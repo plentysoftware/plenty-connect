@@ -6,10 +6,13 @@
 
 import { fingerprint } from './box.mjs';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { statfsSync } from 'node:fs';
 import { HttpError, makePhoneAuth, checkPublicKey, hashPassphrase, checkPassphrase, passphraseProblem } from './auth.mjs';
-import { COLLECTIONS, isCollection, parseShare, formatShare, rightOf, parentRef, viewOnlyShare, b64u, sha256, HOUSEHOLD, prefixOf, PIECE } from './store.mjs';
+import { COLLECTIONS, isCollection, parseShare, formatShare, rightOf, parentRef, viewOnlyShare, b64u, sha256, HOUSEHOLD, prefixOf, PIECE, nameKey, fileHashesIn } from './store.mjs';
+import { PLAIN_LINK_ERROR } from './links.mjs';
 import { cleanAddress, placeOf } from './addr.mjs';
-import { isHomeAddress } from './net.mjs';
+import { isHomeAddress, fetchableAddress } from './net.mjs';
+import { isIP } from 'node:net';
 import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
@@ -39,24 +42,64 @@ const BIG_PIECE_MAX = 8 * 1024 * 1024;
 const WHOLE_MAX = 48 * 1024 * 1024;
 const UPLOAD_MAX = 4 * 1024 ** 3;
 
-export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, restoreLater = null, trustProxy = false, updater = null, storageLimit = 0 } = {}) {
-  const phoneAuth = makePhoneAuth(S, { now });
+/** The most a record may be once written (JSON), notes a little more: so one phone can't fill the disk in a few requests. */
+const RECORD_MAX = 2 * 1024 * 1024;
+const NOTE_MAX = 6 * 1024 * 1024;
+/** Ids nobody may use: they'd reach inherited properties wherever an id is a key. */
+const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+/** JSON keys refused everywhere (a key like "__proto__" could change how the server's own objects behave). */
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+/** Downloads that carry files (pictures, recordings): their size is checked before they're made. */
+const FILE_COLLS = new Set(['recordings', 'wallet', 'recipes', 'plants', 'warranties', 'contacts', 'photoshares', 'notes']);
+/** Phones' backups: how many different apps one phone may keep backups for. */
+const BACKUP_APPS_MAX = 24;
+/** Map regions someone who isn't an admin may add. */
+const MAP_REGIONS_PER_PERSON = 10;
+
+export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, restoreLater = null, trustProxy = false, trustedProxy = () => false, allowV1 = true, minFree = 0, downloadMax = 2 * 1024 ** 3, updater = null, storageLimit = 0 } = {}) {
+  const phoneAuth = makePhoneAuth(S, { now, allowV1 });
+  /** What a phone without the encrypted link is told (an app from before 0.2.0, or a phone that joined before it). */
+  const NEED_BOX = 'This server only takes encrypted requests. Update the app, or join the server again with a new QR code.';
+  /** A new or changed name for a person: not the same as (or a look-alike of) anyone else's on the server (0.20.0). */
+  const uniqueName = (name, except = null) => {
+    if (S.nameTaken(name, except)) throw new HttpError(409, 'name-taken', 'Someone on this server already has that name (or one that looks the same). Use another, like adding an initial.');
+    return name;
+  };
+  const direct = (req) => String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
   /**
    * Who is asking. Proxy headers are only believed with PLENTY_TRUST_PROXY, and only when the connection itself
-   * comes from home (the tunnel or proxy runs in the house or next to the server in Docker): someone reaching the
-   * port directly can't make up their own address. PLENTY_TRUST_PROXY=cloudflare uses CF-Connecting-IP; otherwise
-   * the last X-Forwarded-For address (the one the proxy added; anything before it the visitor could have written).
-   * As restock-server does.
+   * comes from a trusted proxy (PLENTY_TRUSTED_PROXIES; by default the server itself and Docker's own networks): someone
+   * reaching the port directly, or any other gadget at home, can't make up their own address (0.20.0).
+   * PLENTY_TRUST_PROXY=cloudflare uses CF-Connecting-IP; otherwise the last X-Forwarded-For address (the one the proxy
+   * added; anything before it the visitor could have written). As restock-server does.
    */
+  const viaProxy = (req) => !!trustProxy && trustedProxy(direct(req));
   const clientIp = (req) => {
-    const direct = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
-    if (!trustProxy || !isHomeAddress(direct)) return direct;
+    const d = direct(req);
+    if (!viaProxy(req)) return d;
     if (trustProxy === 'cloudflare' && req.headers['cf-connecting-ip']) return String(req.headers['cf-connecting-ip']).trim();
     const xff = String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-    return xff.length ? xff[xff.length - 1] : direct;
+    return xff.length ? xff[xff.length - 1] : d;
+  };
+  const forwarded = (req) => !!(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers.forwarded);
+  let warned = false;
+  /**
+   * Is this request from home? A request that came through a proxy the server doesn't trust is never "home", whatever
+   * address it comes from: it's someone outside, passed on by a tunnel or proxy (0.20.0, failing safe).
+   */
+  const atHome = (req, ip) => {
+    if (forwarded(req) && !viaProxy(req)) {
+      if (!warned) {
+        warned = true;
+        log(`plenty-connect: a request came through a proxy (${trustProxy ? 'not one in PLENTY_TRUSTED_PROXIES' : 'PLENTY_TRUST_PROXY isn\'t set'}), so it's treated as from away. Set PLENTY_TRUST_PROXY (and PLENTY_TRUSTED_PROXIES) to say which proxy is yours: see docs/configuration.md.`);
+      }
+      return false;
+    }
+    return isHomeAddress(ip);
   };
   const fails = new Map(); // ip -> { n, until }
   const two = makeTwoStep(S, { now, HttpError, isHomeAddress });
+  const accounts = new Map(); // name key -> { n, since, until, level }
 
   const cookieOf = (req) => {
     const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]+)`).exec(String(req.headers.cookie ?? ''));
@@ -76,26 +119,72 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const secure = req.socket?.encrypted || /https/i.test(String(req.headers['x-forwarded-proto'] ?? '')) ? '; Secure' : '';
     res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL / 1000}${secure}`);
   };
-  // Wrong passphrases and codes: 5 tries, then a wait that doubles each time (up to an hour), per address.
-  // On top of that, more than 30 wrong tries in 10 minutes from anywhere slows everyone down for a while,
-  // so guesses spread across many addresses (or hidden behind one proxy) don't get far either.
-  const everyone = { n: 0, since: 0, until: 0 };
-  const slowDown = (ip) => {
+  // Wrong passphrases and codes (0.20.0):
+  //   - per address: 5 tries, then a wait that doubles each time (up to an hour), at home too;
+  //   - per name signed in with: 10 wrong in 15 minutes and that name can't sign in from away for a while (15 minutes,
+  //     doubling up to a day while it goes on); at home only after 30. Guesses spread over many addresses get nowhere,
+  //     and they only ever lock out the name being guessed, and only from away: never everyone;
+  //   - the setup and recovery codes (short, and rarely used) also have a household-wide brake from away.
+  const brake = { n: 0, since: 0, until: 0 };
+  const ACCOUNT_WINDOW = 15 * 60_000;
+  const slowDown = (ip, { home = isHomeAddress(ip), account = null, brakeToo = false } = {}) => {
     const f = fails.get(ip);
     if (f && f.until > now()) throw new HttpError(429, 'slow', 'Too many wrong tries. Wait a minute and try again.');
-    // the household-wide slow-down is for guesses from outside: it never locks out someone at home
-    if (everyone.until > now() && !isHomeAddress(ip)) throw new HttpError(429, 'slow', 'Too many wrong tries lately. Wait a few minutes and try again.');
+    if (account != null) {
+      const a = accounts.get(nameKey(account));
+      if (a && a.until > now() && (!home || a.n >= 30)) throw new HttpError(429, 'slow', home ? 'Too many wrong passphrases for that name lately. Wait a few minutes and try again.' : 'Too many wrong passphrases for that name lately. Wait a while, sign in at home, or sign in with your phone.');
+    }
+    if (brakeToo && brake.until > now() && !home) throw new HttpError(429, 'slow', 'Too many wrong tries lately. Wait a few minutes and try again.');
   };
-  const failed = (ip) => {
+  const failed = (ip, { home = isHomeAddress(ip), account = null, brakeToo = false } = {}) => {
     const f = fails.get(ip) ?? { n: 0, until: 0 };
     f.n += 1;
     if (f.n >= 5) f.until = now() + Math.min(60_000 * 2 ** (f.n - 5), 3600_000);
     fails.set(ip, f);
     if (fails.size > 10_000) for (const [k, v] of fails) if (v.until < now()) fails.delete(k);
-    if (now() - everyone.since > 600_000) Object.assign(everyone, { n: 0, since: now() });
-    if (isHomeAddress(ip)) return;
-    everyone.n += 1;
-    if (everyone.n > 30) everyone.until = now() + 300_000;
+    if (account != null) {
+      const k = nameKey(account);
+      const a = accounts.get(k) ?? { n: 0, since: now(), until: 0, level: 0 };
+      if (now() - a.since > ACCOUNT_WINDOW && a.until < now()) Object.assign(a, { n: 0, since: now() });
+      a.n += 1;
+      if (a.n >= 10) {
+        a.until = now() + Math.min(ACCOUNT_WINDOW * 2 ** a.level, 86_400_000);
+        a.level = Math.min(a.level + 1, 7);
+      }
+      accounts.set(k, a);
+      if (accounts.size > 10_000) for (const [x, v] of accounts) if (v.until < now() && now() - v.since > ACCOUNT_WINDOW) accounts.delete(x);
+    }
+    if (!brakeToo || home) return;
+    if (now() - brake.since > 600_000) Object.assign(brake, { n: 0, since: now() });
+    brake.n += 1;
+    if (brake.n > 30) brake.until = now() + 300_000;
+  };
+  // ---- limits per person on what costs the household (a Pl@ntNet day's quota, the AI, Lidarr, fetching links) ----
+  const used = new Map(); // person + what -> times
+  const perPerson = (person, what, max, windowMs) => {
+    const k = `${person}\n${what}`;
+    const t = now();
+    const list = (used.get(k) ?? []).filter((x) => x > t - windowMs);
+    if (list.length >= max) throw new HttpError(429, 'slow', "You've done that a lot just now. Try again in a little while.");
+    list.push(t);
+    used.set(k, list);
+    if (used.size > 20_000) for (const [x, v] of used) if (!v.some((y) => y > t - 86_400_000)) used.delete(x);
+  };
+  // ---- free space on the data disk: below the floor, nothing new is taken (deleting still works) ----
+  let freeAt = 0;
+  let free = Infinity;
+  const diskRoom = (more = 0) => {
+    if (!minFree) return;
+    if (now() - freeAt > 30_000 || more > 64 * 1024 * 1024) {
+      try {
+        const st = statfsSync(S.dataDir);
+        free = Number(st.bavail) * Number(st.bsize);
+      } catch {
+        free = Infinity;
+      }
+      freeAt = now();
+    }
+    if (free - more < minFree) throw new HttpError(507, 'disk-full', "The server's disk is nearly full, so it can't take anything new. An admin needs to free some space.");
   };
   /** Web routes only answer requests from the server's own page: a page elsewhere can't use a signed-in browser. */
   const sameOrigin = (req) => {
@@ -205,23 +294,25 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
 
   // ---------------------------------------------------------------- routes
   const routes = [];
-  const on = (method, pattern, kind, fn) => routes.push({ method, re: new RegExp(`^${pattern}$`), kind, fn });
+  /** [opts.v2]: a phone route only a version 2 signature may use (auth.mjs). */
+  const on = (method, pattern, kind, fn, opts = {}) => routes.push({ method, re: new RegExp(`^${pattern}$`), kind, fn, ...opts });
 
   // ---- anyone ----
   on('GET', '/api/v1/health', 'open', () => ({ ok: true, version: VERSION }));
   // The server's key for the encrypted link (box.mjs). Phones check it against the fingerprint in the QR code.
-  on('GET', '/api/v1/box', 'open', () => ({ serverId: S.serverId, key: S.boxKey.pub, fingerprint: fingerprint(S.boxKey.pub) }));
+  // signing: the request signatures this server takes (auth.mjs); a phone signs with 2 when it's listed
+  on('GET', '/api/v1/box', 'open', () => ({ serverId: S.serverId, key: S.boxKey.pub, fingerprint: fingerprint(S.boxKey.pub), signing: allowV1 ? [1, 2] : [2] }));
   on('GET', '/api/v1/about', 'open', () => {
     const h = S.house();
     return { name: 'Plenty Connect', version: VERSION, serverId: S.serverId, setUp: !!h, house: h ? h.name : null, recovering: two.recovering() };
   });
 
-  on('POST', '/api/v1/setup', 'open', ({ body, req, res, ip }) => {
+  on('POST', '/api/v1/setup', 'open', ({ body, req, res, ip, home }) => {
     if (S.house()) throw new HttpError(409, 'set-up', 'This server is already set up. Sign in with your name and passphrase.');
     // Whoever reaches a new server first could claim it, so setting up needs the code from the server's log.
-    slowDown(ip);
+    slowDown(ip, { home, brakeToo: true });
     if (!S.checkSetupCode(body.setupCode)) {
-      failed(ip);
+      failed(ip, { home, brakeToo: true });
       throw new HttpError(403, 'setup-code', "That setup code isn't right. It's in the server's log (in Dockge: the container's log), or set PLENTY_SETUP_CODE.");
     }
     const problem = passphraseProblem(body.passphrase);
@@ -237,23 +328,24 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return { ok: true, house: name, person: personOut(p) };
   });
 
-  on('POST', '/api/v1/web/login', 'open', ({ body, req, res, ip }) => {
+  on('POST', '/api/v1/web/login', 'open', ({ body, req, res, ip, home }) => {
     sameOrigin(req);
     const h = S.house();
     if (!h) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
-    slowDown(ip);
+    const account = String(body.name ?? '').trim().slice(0, 200);
+    slowDown(ip, { home, account });
     const who = S.personByName(body.name);
     // the same answer (and about the same time) whether the name, the passphrase or admin is what's wrong
     const ok = checkPassphrase(body.passphrase, who?.pass ?? DUMMY_HASH) && !!who?.pass && !!who?.admin;
     if (!ok) {
-      failed(ip);
+      failed(ip, { home, account });
       S.note('sign-in-failed', { ip });
       throw new HttpError(401, 'passphrase', "That name and passphrase don't match an admin on this server.");
     }
     fails.delete(ip);
     learnAddress(req);
     // two-step sign-in: a yes in the Plenty Connect app first (the page waits on /web/login/wait)
-    if (two.needed(ip)) return { twoStep: two.start(who, { browser: browserOf(req.headers['user-agent']), ip }) };
+    if (two.needed(ip, home)) return { twoStep: two.start(who, { browser: browserOf(req.headers['user-agent']), ip, home }) };
     newSession(res, req, who.id);
     S.note('signed-in', { ip, person: who.id });
     return { ok: true, person: personOut(S.person(who.id)) };
@@ -283,14 +375,14 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
    * server itself runs `touch /data/reset-passphrase` in its container, and the server writes a one-time recovery code
    * to its log (good for an hour). With it, they set a new passphrase for someone on the server, who becomes an admin.
    */
-  on('POST', '/api/v1/recover', 'open', ({ body, req, res, ip }) => {
+  on('POST', '/api/v1/recover', 'open', ({ body, req, res, ip, home }) => {
     sameOrigin(req);
     if (!S.house()) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
-    slowDown(ip);
+    slowDown(ip, { home, brakeToo: true });
     if (!two.recovering()) throw new HttpError(409, 'not-recovering', 'There\'s no recovery code waiting. Run: docker exec plenty-connect touch /data/reset-passphrase (the code appears in the log within a minute).');
     // the code first (without using it up), so a wrong guess learns nothing about who's on the server
     if (!two.useRecovery(body.recoveryCode, { peek: true })) {
-      failed(ip);
+      failed(ip, { home, brakeToo: true });
       S.note('recovery-refused', { ip });
       throw new HttpError(403, 'recoveryCode', "That recovery code isn't right, or it was used already. It's in the server's log.");
     }
@@ -301,7 +393,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     two.useRecovery(body.recoveryCode);
     S.setPass(who.id, hashPassphrase(body.passphrase));
     if (!who.admin) S.setAdmin(who.id, true);
-    S.dropSessionsOf(who.id);
+    // a recovery may be because someone else got in: every web sign-in ends, not just this person's (0.20.0)
+    S.dropAllSessions();
     if (body.twoStepOff === true) {
       const h = S.house();
       h.twoStep = { ...twoStepOf(h), on: false };
@@ -328,15 +421,15 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   const QR_TTL = 120_000;
   const hashOf = (x) => createHash('sha256').update(String(x)).digest();
   const sameHash = (a, b) => a.length === b.length && timingSafeEqual(a, b);
-  on('POST', '/api/v1/web/qr', 'open', ({ req, ip }) => {
+  on('POST', '/api/v1/web/qr', 'open', ({ req, ip, home: atHomeNow }) => {
     sameOrigin(req);
     if (!S.house()) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
-    slowDown(ip);
+    slowDown(ip, { home: atHomeNow });
     for (const [k, v] of qr) if (v.expires < now()) qr.delete(k);
     if (qr.size > 200) throw new HttpError(429, 'slow', 'Too many sign-in codes at once. Wait a minute.');
     // Phishing: someone outside could open this page, and send an admin the code's link to tap. So from away
     // it only works if an admin turned it on, and the phone says where and what is asking before it says yes.
-    const home = isHomeAddress(ip);
+    const home = atHomeNow;
     if (!home && !S.house().signInAway) throw new HttpError(403, 'away', 'Signing in with a phone only works at home. Sign in with your name and passphrase, or an admin can allow it from away in Settings.');
     const id = b64u(randomBytes(9));
     const code = b64u(randomBytes(18));
@@ -387,9 +480,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return { ok: true, person: personOut(who) };
   });
 
-  on('POST', '/api/v1/join', 'open', ({ body, ip }) => {
+  on('POST', '/api/v1/join', 'open', ({ body, ip, boxed, requireBox }) => {
     const h = S.house();
     if (!h) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
+    // the join code and the phone's key travel encrypted too (every app since 0.2.0 does)
+    if (requireBox && !boxed) throw new HttpError(400, 'box', NEED_BOX);
     slowDown(ip);
     const inv = S.peekInvite(body.code);
     if (!inv) {
@@ -411,7 +506,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         S.note('person-back', { person: person.id, by: 'joined again' });
       }
       const isNew = !person;
-      if (!person) person = S.addPerson(cleanName(body.name, 'name'));
+      if (!person) person = S.addPerson(uniqueName(cleanName(body.name, 'name')));
       const app = String(dev.app ?? '').slice(0, 40) || null;
       const version = String(dev.version ?? '').slice(0, 20) || null;
       const install = installOf(dev.install);
@@ -433,9 +528,10 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
    * Before joining: what the code is for, so the join screen can say "Joining Home as Declan" with the name filled
    * in and locked (a code made for someone), or ask for a name (a code for someone new). Doesn't use the code up.
    */
-  on('POST', '/api/v1/join/preview', 'open', ({ body, ip }) => {
+  on('POST', '/api/v1/join/preview', 'open', ({ body, ip, boxed, requireBox }) => {
     const h = S.house();
     if (!h) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
+    if (requireBox && !boxed) throw new HttpError(400, 'box', NEED_BOX);
     slowDown(ip);
     const inv = S.peekInvite(body.code);
     if (!inv) {
@@ -477,9 +573,24 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         return st?.connected && ha.canUse(dev.person) ? { connected: true, lists: st.lists.filter((l) => l.on).map((l) => ({ entity: l.entity, name: l.name })) } : { connected: false };
       })(),
       maps: { preferServer: maps?.info().preferServer ?? false },
+      // 0.20.0: the signatures this server takes, and the one this phone has used (2 once it signs the box's key)
+      signing: { versions: allowV1 ? [1, 2] : [2], yours: dev.sig >= 2 ? 2 : 1 },
     };
   });
 
+  /**
+   * A record's data as this person may have it, wherever record data goes to a phone (sync, a conflict's current copy,
+   * history): a calendar link's address can carry a private token, so only admins (who add and change them) and
+   * whoever owns the calendar get it (0.20.0: the conflict answer and history gave it away).
+   */
+  const dataFor = (person, coll, owner, data, admin = S.isAdmin(person)) => {
+    if (!data || typeof data !== 'object') return data;
+    if (coll === 'calendars' && data.kind === 'link' && 'url' in data && !admin && owner !== person) {
+      const { url, ...rest } = data;
+      return rest;
+    }
+    return data;
+  };
   on('GET', '/api/v1/sync', 'phone', ({ dev, query }) => {
     const colls = String(query.get('c') ?? '').split(',').filter(Boolean);
     if (!colls.length || !colls.every(isCollection)) throw new HttpError(400, 'collections', 'Ask for at least one known collection.');
@@ -487,18 +598,47 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'since', 'since must be a whole number.');
     const limit = Math.min(Math.max(Number(query.get('limit') ?? 500) || 500, 1), 2000);
     const out = S.changes(dev.person, colls, since, limit);
-    // a calendar link's address can carry a private token: only admins (who add and change them) get it
-    if (!S.isAdmin(dev.person)) {
-      for (const ch of out.changes) {
-        if (ch.c === 'calendars' && ch.data?.kind === 'link' && 'url' in ch.data) {
-          const { url, ...rest } = ch.data;
-          ch.data = rest;
-        }
-      }
-    }
+    const admin = S.isAdmin(dev.person);
+    for (const ch of out.changes) if (ch.data) ch.data = dataFor(dev.person, ch.c, ch.owner, ch.data, admin);
     S.touchDevice(dev.id, { synced: now() });
     return out;
   });
+
+  /**
+   * Who may make a record with this id (0.20.0). Ids that say whose they are can't be taken first by someone else:
+   *   "<device prefix>.<n>" (what every app names its own records): only that phone's person;
+   *   "<person id>.<anything>" and "<app>-<person id>" (Weather's places, Files' and Gallery's settings): only that person;
+   *   "household.<anything>": only admins; "ha.", "ha_" and "link_" (Home Assistant's and calendar links'): only the server.
+   * Any other id is as before (they aren't predictable: apps make them random).
+   */
+  const DEVICE_ID = /^(dev_[A-Za-z0-9_-]{8})\./;
+  const PERSON_FIRST = /^(per_[A-Za-z0-9_-]{8})\./;
+  const PERSON_LAST = /^[a-z][a-z0-9]{0,30}-(per_[A-Za-z0-9_-]{8})$/;
+  const mayMakeId = (id, dev, admin) => {
+    if (RESERVED_IDS.has(id)) return false;
+    if (/^(ha[._]|link_)/.test(id)) return false;
+    if (id.startsWith('household.')) return admin;
+    const d = DEVICE_ID.exec(id);
+    if (d) return `${d[1]}.` === prefixOf(dev.id) || S.devicePrefixesOf(dev.person).has(`${d[1]}.`);
+    const p = PERSON_FIRST.exec(id) ?? PERSON_LAST.exec(id);
+    if (p) return p[1] === dev.person;
+    return true;
+  };
+  /** A calendar link someone who isn't an admin adds on a phone: a web address, and not one on this network by name. */
+  const linkProblem = (data) => {
+    let u;
+    try {
+      u = new URL(String(data.url ?? '').trim().replace(/^webcals?:\/\//i, 'https://'));
+    } catch {
+      return 'link-url';
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'link-url';
+    if (u.username || u.password) return 'link-url';
+    const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    // a plain address must be a public one; a name is checked (with every address it has) each time it's fetched
+    if (isIP(host) ? !fetchableAddress(host) : (!host.includes('.') || /\.(local|localhost|internal|lan|home|arpa)$/.test(host))) return 'link-address';
+    return null;
+  };
 
   on('POST', '/api/v1/sync', 'phone', ({ dev, body }) => {
     const list = Array.isArray(body.changes) ? body.changes : null;
@@ -507,11 +647,15 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     // 0.6 apps: the last change wins; what it replaced is kept in the record's versions on the server
     const lastWins = body.lastWins === true;
     const admin = S.isAdmin(dev.person);
+    // nothing new while the disk is nearly full (deleting still works)
+    if (list.some((x) => !x?.deleted)) diskRoom();
+    // room in the person's space (records count too since 0.20.0): worked out once, then added to as it goes
+    let room = storageLimit ? storageLimit - usedNow(dev.person) : Infinity;
     const results = S.tx(() => list.map((change) => {
       let ch = change;
       const c = String(ch.c ?? '');
       const id = String(ch.id ?? '');
-      if (!isCollection(c) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) return { c, id, error: 'bad' };
+      if (!isCollection(c) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id) || RESERVED_IDS.has(id)) return { c, id, error: 'bad' };
       const cur = S.getRecord(c, id);
       const base = ch.base == null ? 0 : Number(ch.base);
       // a deleted record can be made again by anyone (it isn't anyone's any more)
@@ -520,12 +664,14 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (cur && cur.rev !== base) {
         if (live && !S.canSee(dev.person, cur.owner, cur.share)) return { c, id, error: 'taken' };
         if (!lastWins || (live && !S.canEdit(dev.person, cur.owner, cur.share))) {
-          return { c, id, conflict: true, current: { rev: cur.rev, deleted: !!cur.deleted, share: cur.share, owner: cur.owner, data: S.readData(cur) } };
+          return { c, id, conflict: true, current: { rev: cur.rev, deleted: !!cur.deleted, share: cur.share, owner: cur.owner, data: dataFor(dev.person, c, cur.owner, S.readData(cur), admin) } };
         }
         won = !!live;
       }
       if (!cur && base !== 0 && !lastWins) return { c, id, conflict: true, current: null };
       if (live && !S.canEdit(dev.person, live.owner, live.share)) return { c, id, error: 'view-only' };
+      // making something new (or again, after it was deleted): only under an id that may be this person's
+      if (!live && !ch.deleted && !mayMakeId(id, dev, admin)) return { c, id, error: 'taken' };
       // new: theirs, or the household's (an admin making a household calendar, list or contact on a phone)
       let owner = live ? live.owner : (cur && cur.owner === HOUSEHOLD) || ch.owner === HOUSEHOLD ? HOUSEHOLD : dev.person;
       if (!live && owner === HOUSEHOLD && !admin && !inHouseholdParent(dev.person, c, ch.data)) owner = dev.person;
@@ -563,7 +709,29 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (!ch.deleted && (ch.data == null || typeof ch.data !== 'object')) return { c, id, error: 'no-data' };
       // ID cards (a licence, a Medicare card) are only ever their owner's, whatever the phone asks for
       if (c === 'wallet' && ch.data?.kind === 'id') share = 'private';
-      const rev = S.putRecord({ coll: c, id, owner, share, deleted: !!ch.deleted, data: ch.deleted ? null : ch.data, by: dev.id, keep: won });
+      // a calendar link that isn't an admin's: only addresses on the internet (checked again whenever it's fetched)
+      if (!ch.deleted && c === 'calendars' && ch.data.kind === 'link' && ch.data.url != null && !admin) {
+        const keepsUrl = live && S.readData(live)?.url === ch.data.url;
+        const problem = keepsUrl ? null : linkProblem(ch.data);
+        if (problem) return { c, id, error: problem };
+      }
+      // someone without the address (it's left out for them) keeps the one it has
+      let data = ch.deleted ? null : ch.data;
+      if (data && c === 'calendars' && live && data.kind === 'link' && !('url' in data)) {
+        const old = S.readData(live);
+        if (old?.kind === 'link' && old.url && dataFor(dev.person, c, live.owner, old, admin) !== old) data = { ...data, url: old.url };
+      }
+      if (data) {
+        const size = Buffer.byteLength(JSON.stringify(data));
+        if (size > (c === 'notes' ? NOTE_MAX : RECORD_MAX)) return { c, id, error: 'too-big' };
+        // what it adds to the owner's space (only someone's own: the household's and shared parents' owners aren't charged)
+        if (owner === dev.person && room !== Infinity) {
+          const grows = size - (live?.data?.length ?? 0);
+          if (grows > 0 && grows > room) return { c, id, error: 'full' };
+          room -= grows;
+        }
+      }
+      const rev = S.putRecord({ coll: c, id, owner, share, deleted: !!ch.deleted, data, by: dev.id, keep: won, writer: dev.person });
       return { c, id, ok: true, rev, owner, share, ...(won ? { replaced: true } : {}) };
     }));
     S.touchDevice(dev.id, { synced: now() });
@@ -571,9 +739,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   });
 
   /** Each person's room on the server (PLENTY_STORAGE_PER_PERSON_GB, 0 for no limit), so one phone can't fill the disk. */
+  /** What a person has put on the server: files, phone backups, records (S.usedBy) and map regions they added. */
+  const usedNow = (person) => S.usedBy(person) + (maps?.bytesBy?.(person) ?? 0);
   const roomFor = (person, more) => {
     if (!storageLimit) return;
-    const used = S.usedBy(person);
+    const used = usedNow(person);
     if (used + more > storageLimit) {
       const gb = (n) => `${Math.round((n / 1024 ** 3) * 10) / 10} GB`;
       throw new HttpError(507, 'full', `Your space on the server is full (${gb(used)} of ${gb(storageLimit)}). Delete some recordings or pictures, or ask an admin to give everyone more room.`);
@@ -589,7 +759,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (!storageLimit) return;
     const mine = S.phoneBackups(dev.id).filter((b) => b.app === app);
     const pushedOut = mine.slice(KEEP_BACKUPS - 1).reduce((n, b) => n + b.size, 0);
-    let short = S.usedBy(dev.person) - pushedOut + size - storageLimit;
+    let short = usedNow(dev.person) - pushedOut + size - storageLimit;
     if (short <= 0) return;
     const older = mine.slice(1, KEEP_BACKUPS - 1).reverse();
     // not enough even with them gone: say the space is full, and delete nothing
@@ -602,6 +772,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   };
   on('PUT', '/api/v1/files', 'phone-raw', ({ dev, raw, req }) => {
     if (!raw.length) throw new HttpError(400, 'empty', 'That file is empty.');
+    diskRoom(raw.length);
     roomFor(dev.person, raw.length);
     const hash = S.putFile(raw, { type: String(req.headers['x-plenty-type'] ?? req.headers['content-type'] ?? 'application/octet-stream').slice(0, 100), owner: dev.person });
     return { hash, size: raw.length };
@@ -641,6 +812,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const u = S.startUpload({ device: dev.id, person: dev.person, sha, size, type });
     if (u.done) return { done: true, hash: sha, size };
     if (u.received === 0) {
+      diskRoom(size);
       // room for it (and the person's other unfinished uploads) in their space on the server
       try {
         roomFor(dev.person, S.uploadingBy(dev.person));
@@ -805,7 +977,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
    * from home (on by default once it's on) and at home (off unless ticked). Turning it on needs a phone of your own
    * with the app, so you can't lock yourself out.
    */
-  on('PUT', '/api/v1/web/two-step', 'web', ({ body, me }) => {
+  on('PUT', '/api/v1/web/two-step', 'web', ({ body, me, token }) => {
     const h = S.house();
     const cur = twoStepOf(h);
     const want = { on: body.on != null ? body.on === true : cur.on, home: body.home != null ? body.home === true : cur.home, away: body.away != null ? body.away === true : cur.away };
@@ -813,6 +985,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (want.on && !want.home && !want.away) throw new HttpError(400, 'where', 'Ask at least one of: away from home, or at home.');
     h.twoStep = want;
     S.setHouse(h);
+    // turned on: sign-ins made without it end (everyone's but the one turning it on), so they need the yes too (0.20.0)
+    if (want.on && !cur.on && token) S.dropSessionsExcept(token);
     S.note('two-step', { ...want, by: me.id });
     return { ok: true, twoStep: want };
   });
@@ -839,7 +1013,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   });
 
   on('POST', '/api/v1/web/people', 'web', ({ body }) => {
-    const p = S.addPerson(cleanName(body.name, 'name'));
+    const p = S.addPerson(uniqueName(cleanName(body.name, 'name')));
     ha?.personAdded?.(p.id);
     return { person: personOut(p) };
   });
@@ -914,7 +1088,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   };
   const colorOf = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : null);
   const kindOf = (coll) => {
-    const k = ITEM_KINDS[coll];
+    const k = Object.hasOwn(ITEM_KINDS, coll) ? ITEM_KINDS[coll] : null;
     if (!k) throw new HttpError(404, 'not-found', 'The household can make calendars, notes, to-do lists and contacts.');
     return k;
   };
@@ -1008,7 +1182,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   on('PATCH', '/api/v1/web/people/(per_[A-Za-z0-9_-]{8})', 'web', ({ m, body, me }) => {
     const p = S.person(m[1]);
     if (!p) throw new HttpError(404, 'not-found', "That person isn't on this server.");
-    if (body.name != null) S.renamePerson(p.id, cleanName(body.name, 'name'));
+    if (body.name != null) S.renamePerson(p.id, uniqueName(cleanName(body.name, 'name'), p.id));
     if (body.passphrase != null) {
       const problem = passphraseProblem(body.passphrase);
       if (problem) throw new HttpError(400, 'passphrase', problem);
@@ -1075,12 +1249,17 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   on('GET', '/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})', 'phone', ({ dev, m }) => {
     const cur = S.getRecord(m[1], m[2]);
     if (!cur || !S.canSee(dev.person, cur.owner, cur.share)) throw new HttpError(404, 'not-found', "That isn't on the server.");
-    return { versions: S.versions(m[1], m[2]) };
+    const admin = S.isAdmin(dev.person);
+    return { versions: S.versions(m[1], m[2]).map((v) => ({ ...v, data: dataFor(dev.person, m[1], cur.owner, v.data, admin) })) };
   });
   on('PUT', '/api/v1/backups', 'phone-raw', ({ dev, raw, query }) => {
     const app = String(query.get('app') ?? '');
     if (!/^[a-z]{2,20}$/.test(app)) throw new HttpError(400, 'app', 'Say which app the backup is from.');
     if (!raw.length) throw new HttpError(400, 'empty', 'That backup is empty.');
+    // one phone keeps backups for so many apps, so made-up app names can't pile them up (0.20.0)
+    const apps = new Set(S.phoneBackups(dev.id).map((b) => b.app));
+    if (!apps.has(app) && apps.size >= BACKUP_APPS_MAX) throw new HttpError(409, 'too-many', 'This phone already keeps backups for as many apps as it can on the server.');
+    diskRoom(raw.length);
     roomForBackup(dev, app, raw.length);
     const id = S.putPhoneBackup(dev.id, app, raw, String(query.get('name') ?? '').slice(0, 120) || null, KEEP_BACKUPS);
     return { id };
@@ -1096,23 +1275,51 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   on('PUT', '/api/v1/maps/([^/]+)', 'phone-stream', ({ m, req, dev, query, sha }) => {
     // every phone downloads these, so only an admin can replace one that's already here
     const name = decodeURIComponent(m[1]);
-    if (!S.isAdmin(dev.person) && maps.list().some((r) => r.name === name)) throw new HttpError(409, 'map-exists', 'That map region is already on the server. An admin can replace it.');
-    return maps.receive(req, name, sha, { version: query.get('version'), by: dev.id });
+    const admin = S.isAdmin(dev.person);
+    if (!admin && maps.list().some((r) => r.name === name)) throw new HttpError(409, 'map-exists', 'That map region is already on the server. An admin can replace it.');
+    const len = Number(req.headers['content-length'] ?? 0);
+    diskRoom(Number.isFinite(len) ? len : 0);
+    // 0.20.0: someone who isn't an admin adds a few regions, and they count towards their space on the server
+    let limit = null;
+    if (!admin) {
+      if (maps.regionsBy(dev.person).length >= MAP_REGIONS_PER_PERSON) throw new HttpError(409, 'too-many', `You've added ${MAP_REGIONS_PER_PERSON} map regions already. An admin can add more.`);
+      if (storageLimit) {
+        roomFor(dev.person, Number.isFinite(len) ? len : 0);
+        limit = Math.max(0, storageLimit - usedNow(dev.person));
+      }
+    }
+    return maps.receive(req, name, sha, { version: query.get('version'), by: dev.id, person: dev.person, limit, admin });
   });
   /** A phone adds, changes or deletes an event in a Home Assistant calendar (where Home Assistant allows it). */
   // ---- Plenty Music: requests to Lidarr, Music Assistant, link lookups, song finds (music.mjs) ----
-  on('GET', '/api/v1/music/config', 'phone', () => music.phoneConfig());
-  on('POST', '/api/v1/music/requests', 'phone', ({ body, dev }) => music.request(dev.person, body));
+  on('GET', '/api/v1/music/config', 'phone', ({ dev }) => music.phoneConfig(dev.person));
+  on('POST', '/api/v1/music/requests', 'phone', ({ body, dev }) => {
+    perPerson(dev.person, 'music-request', 30, 3600_000);
+    return music.request(dev.person, body);
+  });
   on('GET', '/api/v1/music/requests', 'phone', ({ dev }) => music.myRequests(dev.person));
-  on('POST', '/api/v1/music/links', 'phone', ({ body }) => music.links(body));
-  on('POST', '/api/v1/music/finds', 'phone', ({ body, dev }) => music.addFind(dev.person, body));
+  on('POST', '/api/v1/music/links', 'phone', ({ body, dev }) => {
+    perPerson(dev.person, 'music-links', 20, 60_000);
+    return music.links(body);
+  });
+  on('POST', '/api/v1/music/finds', 'phone', ({ body, dev }) => {
+    perPerson(dev.person, 'music-finds', 120, 60_000);
+    return music.addFind(dev.person, body);
+  });
   on('GET', '/api/v1/music/finds', 'phone', ({ dev }) => music.myFinds(dev.person));
   on('POST', '/api/v1/music/finds/remove', 'phone', ({ body, dev }) => music.removeFinds(dev.person, body));
-  on('POST', '/api/v1/ha/calendar', 'phone', ({ body, dev }) => ha.editCalendarEvent({ op: String(body.op ?? ''), calendar: String(body.calendar ?? ''), id: body.id, event: body.event, person: dev.person }));
+  on('POST', '/api/v1/ha/calendar', 'phone', ({ body, dev }) => {
+    perPerson(dev.person, 'ha', 30, 60_000);
+    return ha.editCalendarEvent({ op: String(body.op ?? ''), calendar: String(body.calendar ?? ''), id: body.id, event: body.event, person: dev.person });
+  });
   on('POST', '/api/v1/links/refresh', 'phone', async ({ dev, body }) => {
     const row = S.getRecord('calendars', String(body.calendar ?? ''));
     if (!row || !S.canSee(dev.person, row.owner, row.share)) throw new HttpError(404, 'not-found', "That calendar isn't on the server.");
-    return links.refresh(row.id);
+    perPerson(dev.person, 'link-refresh', 10, 3600_000);
+    const out = await links.refresh(row.id);
+    // what the far end said is for admins: anyone else just hears it didn't work (0.20.0)
+    if (out && !out.ok && !S.isAdmin(dev.person)) return { ok: false, error: PLAIN_LINK_ERROR };
+    return out;
   });
 
   // ---- web: backups ----
@@ -1151,8 +1358,17 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return plants;
   };
   on('GET', '/api/v1/plants/sensors', 'phone', ({ dev }) => plantsOn().sensors(dev.person));
-  on('POST', '/api/v1/plants/identify', 'phone', ({ body }) => plantsOn().identify(body));
-  on('POST', '/api/v1/plants/ai', 'phone', ({ body }) => plantsOn().ai(body));
+  // the household's Pl@ntNet quota and AI are shared: each person gets their fair go (0.20.0)
+  on('POST', '/api/v1/plants/identify', 'phone', ({ body, dev }) => {
+    const p = plantsOn();
+    perPerson(dev.person, 'plants-identify', 30, 86_400_000);
+    return p.identify(body);
+  });
+  on('POST', '/api/v1/plants/ai', 'phone', ({ body, dev }) => {
+    const p = plantsOn();
+    perPerson(dev.person, 'plants-ai', 20, 3600_000);
+    return p.ai(body);
+  });
   on('GET', '/api/v1/web/plants', 'web', () => plantsOn().status());
   on('PUT', '/api/v1/web/plants/identify', 'web', ({ body }) => plantsOn().setIdentify(body));
   on('PUT', '/api/v1/web/plants/ai', 'web', ({ body }) => plantsOn().setAi(body));
@@ -1235,7 +1451,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return { ok: true };
   });
   /** Add a map region from the web page or the app (a .mwm file from Plenty Maps or CoMaps). */
-  on('PUT', '/api/v1/web/maps/([^/]+)', 'web-stream', ({ m, req, me, query, sha }) => maps.receive(req, decodeURIComponent(m[1]), sha, { version: query.get('version'), by: me.id }));
+  on('PUT', '/api/v1/web/maps/([^/]+)', 'web-stream', ({ m, req, me, query, sha }) => maps.receive(req, decodeURIComponent(m[1]), sha, { version: query.get('version'), by: me.id, person: me.id, admin: true }));
   on('DELETE', '/api/v1/web/maps/([^/]+)', 'web', ({ m }) => {
     maps.remove(decodeURIComponent(m[1]));
     return { ok: true };
@@ -1390,7 +1606,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const cal = f ? S.getRecord(f.coll, f.id) : null;
     if (!f || !cal || cal.deleted) throw new HttpError(404, 'not-found', 'This calendar link has been turned off.');
     const name = S.readData(cal)?.name ?? 'Calendar';
-    const rows = S.allVisible('*', 'events').filter((e) => e.data.calendar === f.id).map((e) => ({ id: e.id, data: { ...e.data, rrule: rruleOf(e.data) } }));
+    // only events that are in it, put there by someone who may (its owner, or someone it's shared with "can edit"):
+    // the link goes to people outside the house (0.20.0)
+    const rows = S.allVisible('*', 'events')
+      .filter((e) => e.data.calendar === f.id && (e.owner === cal.owner || S.canEdit(e.owner, cal.owner, cal.share)) && parentRef('events', e.data)?.[1] === f.id)
+      .map((e) => ({ id: e.id, data: { ...e.data, rrule: rruleOf(e.data) } }));
     return { $file: ics(rows, name).bytes, type: 'text/calendar; charset=utf-8' };
   });
 
@@ -1414,7 +1634,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   };
   on('GET', '/api/v1/web/update', 'web', async () => {
     const v = await latest();
-    return { version: VERSION, latest: v, available: !!v && newer(v, VERSION), canUpdate: !!updater?.ready, how: updater?.ready ? null : 'Add the updater to the stack (see the README) to update from here.' };
+    return { version: VERSION, latest: v, available: !!v && newer(v, VERSION), canUpdate: !!updater?.ready, how: updater?.ready ? null : updater?.weak ? 'PLENTY_UPDATE_TOKEN is too short or still the example from the compose file. Make a long random one (openssl rand -hex 24), put it on both containers, and restart.' : 'Add the updater to the stack (see the README) to update from here.' };
   });
   on('POST', '/api/v1/web/update', 'web', async ({ me }) => {
     if (!updater?.ready) throw new HttpError(409, 'no-updater', 'The updater isn\'t set up. Add it to the stack (see the README), then this button updates the server.');
@@ -1428,9 +1648,26 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (!isCollection(coll) && coll !== 'music') throw new HttpError(404, 'not-found', 'There is no data of that kind.');
     if (person !== '*' && !S.person(person)) throw new HttpError(404, 'not-found', "That person isn't on this server.");
     // Music keeps song finds and requests on the server, not as records
+    const rows = coll === 'music' ? [] : S.allVisible(person === '*' ? '*' : person, coll).filter((r) => person === '*' || r.owner === person);
+    // built in memory, so one that's too big to make is refused before it's made (0.20.0): PLENTY_DOWNLOAD_MAX_GB
+    if (FILE_COLLS.has(coll)) {
+      const hashes = new Set();
+      let total = 0;
+      for (const r of rows) {
+        total += Buffer.byteLength(JSON.stringify(r.data));
+        for (const h of fileHashesIn(r.data)) if (!hashes.has(h)) {
+          hashes.add(h);
+          total += S.fileInfo(h)?.size ?? 0;
+        }
+      }
+      if ((password ? total * 2 : total) > downloadMax) {
+        const gb = (n) => `${Math.round((n / 1024 ** 3) * 10) / 10} GB`;
+        throw new HttpError(413, 'too-big', `That download would be ${gb(total)}, more than the server makes in one go (${gb(downloadMax)}). Download one person's at a time, or ask whoever runs the server to raise PLENTY_DOWNLOAD_MAX_GB.`);
+      }
+    }
     const out = coll === 'music'
       ? { bytes: Buffer.from(JSON.stringify(music?.personData?.(person) ?? {}, null, 2)), type: 'application/json', ext: 'json' }
-      : toDownload(coll, S.allVisible(person === '*' ? '*' : person, coll).filter((r) => person === '*' || r.owner === person), (h) => S.getFile(h), (o) => ownerName(o));
+      : toDownload(coll, rows, (h) => S.getFile(h), (o) => ownerName(o));
     const name = `plenty-${coll}-${new Date(now()).toISOString().slice(0, 10)}.${out.ext}`;
     S.note('downloaded', { coll, person, by: me?.id ?? null, password: !!password });
     if (!password) return { $file: out.bytes, type: out.type, name };
@@ -1450,7 +1687,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   // ---------------------------------------------------------------- dispatch
   handle.startRecovery = () => two.startRecovery();
   return handle;
-  async function handle(req, res, url, readBody, { boxed = false, requireBox = false } = {}) {
+  async function handle(req, res, url, readBody, { boxed = false, boxHeader = null, requireBox = false } = {}) {
     const route = routes.find((r) => r.method === req.method && r.re.test(url.pathname));
     if (!route) {
       const known = routes.some((r) => r.re.test(url.pathname));
@@ -1462,22 +1699,29 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const raw = streaming ? Buffer.alloc(0) : await readBody(route.kind === 'phone-raw' ? 50 * 1024 * 1024 : 8 * 1024 * 1024);
     let body = {};
     if (route.kind !== 'phone-raw' && !streaming && raw.length) {
+      let bad = false;
       try {
-        body = JSON.parse(raw.toString('utf8'));
+        // a key like "__proto__" could change how the server's own objects behave: refused wherever JSON comes in (0.20.0)
+        body = JSON.parse(raw.toString('utf8'), (k, v) => {
+          if (BAD_KEYS.has(k)) bad = true;
+          return v;
+        });
       } catch {
         throw new HttpError(400, 'json', "That isn't valid JSON.");
       }
+      if (bad) throw new HttpError(400, 'json', 'That has a name in it the server never takes (__proto__, constructor or prototype).');
+      if (body === null || typeof body !== 'object') body = {};
     }
     if (streaming && boxed) throw new HttpError(400, 'box', 'Send big files without the encrypted link: they are checked by their sha256.');
-    const ctx = { req, res, m, body, raw, query: url.searchParams, ip, boxed };
+    const ctx = { req, res, m, body, raw, query: url.searchParams, ip, boxed, requireBox, home: atHome(req, ip) };
     if (route.kind.startsWith('phone')) {
       if (!S.house()) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
       if (streaming) {
         ctx.sha = String(req.headers['x-content-sha256'] ?? '');
         if (!/^[A-Za-z0-9_-]{43}$/.test(ctx.sha)) throw new HttpError(400, 'checksum', 'Send the file\'s sha256 in X-Content-SHA256.');
       }
-      if (requireBox && !boxed && !streaming) throw new HttpError(400, 'box', 'This server only takes encrypted requests. Update the app.');
-      ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined);
+      if (requireBox && !boxed && !streaming) throw new HttpError(400, 'box', NEED_BOX);
+      ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined, { box: boxHeader, needV2: !!route.v2 });
       S.touchDevice(ctx.dev.id, { ip });
     } else if (route.kind === 'web' || route.kind === 'web-stream') {
       sameOrigin(req);
@@ -1489,9 +1733,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       }
       if (req.headers.authorization) {
         // An admin's phone (the Plenty Connect app) does everything the web page does, with its signed requests.
-        if (requireBox && !boxed && !streaming) throw new HttpError(400, 'box', 'This server only takes encrypted requests. Update the app.');
+        if (requireBox && !boxed && !streaming) throw new HttpError(400, 'box', NEED_BOX);
         if (streaming && !ctx.sha) throw new HttpError(400, 'checksum', 'Send the file\'s sha256 in X-Content-SHA256.');
-        ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined);
+        ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined, { box: boxHeader, needV2: !!route.v2 });
         const p = S.person(ctx.dev.person);
         if (!p?.admin) throw new HttpError(403, 'admin', 'Only admins can do that. An admin can make you one.');
         S.touchDevice(ctx.dev.id, { ip });

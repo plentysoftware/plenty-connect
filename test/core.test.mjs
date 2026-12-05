@@ -32,7 +32,7 @@ function phone() {
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pc-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {} }));
+  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {} }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });

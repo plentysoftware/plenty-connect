@@ -44,7 +44,7 @@ const login = (headers = {}) => req('POST', '/api/v1/web/login', { body: { name:
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pc-2step-'));
-  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_TRUST_PROXY: '1' }, log: (...a) => logs.push(a.join(' ')), timers: false });
+  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1' }, log: (...a) => logs.push(a.join(' ')), timers: false });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Home', yourName: 'Declan', passphrase: PASS } });

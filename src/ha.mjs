@@ -13,7 +13,7 @@
 // too (editCalendarEvent); calendars Home Assistant can only read (holidays, most others) stay view-only, and the
 // app says why. Notes have nothing to sync with: Home Assistant has no notes.
 
-import { seal, open, b64u, sha256 } from './store.mjs';
+import { seal, open, b64u, sha256, parseShare } from './store.mjs';
 import { HttpError } from './auth.mjs';
 import { allDayDay } from './download.mjs';
 
@@ -90,10 +90,11 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
   function setLists({ lists, auto, calendars, calendarSync }) {
     const ha = cfg();
     if (!ha) throw new HttpError(409, 'ha-off', 'Connect Home Assistant first.');
-    for (const [entity, on] of Object.entries(lists ?? {})) if (ha.lists[entity]) ha.lists[entity].on = !!on;
+    // only lists and calendars Home Assistant has (never "__proto__" and the like, which every object has)
+    for (const [entity, on] of Object.entries(lists ?? {})) if (Object.hasOwn(ha.lists, entity)) ha.lists[entity].on = !!on;
     if (auto != null) ha.auto = !!auto;
     ha.calendars ??= {};
-    for (const [entity, on] of Object.entries(calendars ?? {})) if (ha.calendars[entity]) ha.calendars[entity].on = !!on;
+    for (const [entity, on] of Object.entries(calendars ?? {})) if (Object.hasOwn(ha.calendars, entity)) ha.calendars[entity].on = !!on;
     if (calendarSync != null) {
       ha.calendarSync = !!calendarSync;
       // turning it off takes the calendars off the phones
@@ -289,7 +290,13 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
         for (const l of await listsOf(ha)) if (!ha.lists[l.entity]) ha.lists[l.entity] = { name: l.name, on: true };
       }
       const on = Object.entries(ha.lists).filter(([, l]) => l.on);
-      const byName = Object.fromEntries(on.map(([e, l]) => [l.name.toLowerCase(), e]));
+      const byName = new Map(on.map(([e, l]) => [l.name.toLowerCase(), e]));
+      /**
+       * Which to-dos go to Home Assistant (0.20.0): its own, and ones on its lists that everyone in the household can
+       * see, from someone an admin has given Home Assistant to. A private list that happens to share a name with one in
+       * Home Assistant stays private, and someone without Home Assistant can't add to its lists.
+       */
+      const goesToHa = (row) => row && (row.owner === HA_OWNER || ((row.owner === 'household' || canUse(row.owner)) && parseShare(row.share).kind === 'household'));
       // 1. phone changes -> Home Assistant
       let since = ha.rev ?? 0;
       for (;;) {
@@ -308,7 +315,16 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
             continue;
           }
           const d = ch.data;
-          const entity = d.haList && ha.lists[d.haList]?.on ? d.haList : byName[String(d.list ?? '').toLowerCase()];
+          if (!goesToHa(row)) {
+            // it was in Home Assistant, and now isn't shared with the household: it comes out of Home Assistant
+            if (prevUid && parseShare(row?.share).kind !== 'household') {
+              await call(ha, 'POST', '/api/services/todo/remove_item', { entity_id: prevEntity, item: [prevUid] });
+              delete ha.map[prev];
+              did.sent++;
+            }
+            continue;
+          }
+          const entity = d.haList && Object.hasOwn(ha.lists, d.haList) && ha.lists[d.haList].on ? d.haList : byName.get(String(d.list ?? '').toLowerCase());
           if (!entity) continue;
           const due = d.dueDate ? { due_date: d.dueDate } : d.due ? { due_datetime: new Date(d.due).toISOString() } : {};
           if (prevUid && prevEntity === entity) {

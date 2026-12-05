@@ -136,7 +136,7 @@ before(async () => {
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
   fakeBase = `http://127.0.0.1:${fake.address().port}`;
   dir = mkdtempSync(join(tmpdir(), 'pcf-'));
-  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {}, now: () => clock, timers: false });
+  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, now: () => clock, timers: false });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
@@ -491,7 +491,7 @@ test('maps: a region can be added from the web page too', async () => {
 test('backups: putting one back from the web page restarts the server into it', async () => {
   const d2 = mkdtempSync(join(tmpdir(), 'pcr-'));
   let restarted = 0;
-  const open = () => makeServer({ dataDir: d2, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {}, now: () => clock, timers: false, restart: () => restarted++ });
+  const open = () => makeServer({ dataDir: d2, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, now: () => clock, timers: false, restart: () => restarted++ });
   let a = open();
   await new Promise((r) => a.server.listen(0, '127.0.0.1', r));
   const b2 = `http://127.0.0.1:${a.server.address().port}`;

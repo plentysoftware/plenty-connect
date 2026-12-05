@@ -45,7 +45,7 @@ before(async () => {
     fetched.push({ url, opts });
     return new Response('{"status":"started"}', { status: 200 });
   };
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_UPDATE_TOKEN: 'a-long-enough-update-token-1234' }, log: () => {}, timers: false, fetchFn }));
+  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_UPDATE_TOKEN: 'a-long-enough-update-token-1234' }, log: () => {}, timers: false, fetchFn }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
   const st = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Plenty House', yourName: 'Declan', passphrase: 'bin night kettle reef' } });

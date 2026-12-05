@@ -56,7 +56,12 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     if (!c) throw new HttpError(409, 'lidarr', 'Lidarr isn\'t connected.');
     const r = await get(c.url + path, { method, body, headers: { 'X-Api-Key': secret(c.key, 'lidarr-key') } });
     if (r.status === 401) throw new HttpError(400, 'lidarr-key', 'Lidarr didn\'t accept that API key (Settings › General › Security in Lidarr).');
-    if (!r.ok) throw new HttpError(502, 'lidarr', `Lidarr said: ${r.json?.message ?? (Array.isArray(r.json) ? r.json.map((e) => e.errorMessage).join(' ') : r.status)}`);
+    if (!r.ok) {
+      // what Lidarr said is for admins (on the Music tab, and in the log): a phone just hears it didn't work (0.20.0)
+      const said = String(r.json?.message ?? (Array.isArray(r.json) ? r.json.map((e) => e.errorMessage).join(' ') : r.status)).slice(0, 300);
+      log(`plenty-connect: Lidarr said: ${said}`);
+      throw Object.assign(new HttpError(502, 'lidarr', 'Lidarr turned that down. An admin can see why on the Music tab.'), { detail: said });
+    }
     return r.json;
   };
 
@@ -209,11 +214,13 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     if (!r.artist || !(r.title || r.album)) throw new HttpError(400, 'request', 'Say what to request: a title and an artist.');
     if (kind === 'artist' && !c.wholeArtist) throw new HttpError(403, 'whole-artist', 'Whole-artist requests are turned off on this server.');
     const dup = requests().find((x) => x.kind === r.kind && norm(x.title) === norm(r.title) && norm(x.artist) === norm(r.artist) && x.status !== 'failed' && x.status !== 'refused');
-    if (dup) return { ...out(dup), message: 'Already requested' };
     const admin = S.person(person)?.admin;
+    // someone else's request: not who asked for it (0.20.0)
+    if (dup) return { ...out(dup), ...(dup.person !== person && !admin ? { id: null, who: '' } : {}), message: 'Already requested' };
     if (c.approval && !admin) {
       saveRequests([...requests(), r]);
-      log(`music request waiting: ${r.kind} ${r.title} by ${r.artist}`);
+      // (what was asked for stays out of the log: an admin sees it on the Music tab)
+      log('plenty-connect: a music request is waiting for an admin to approve it');
       return { ...out(r), message: 'Sent: an admin approves requests first' };
     }
     return run(r);
@@ -226,6 +233,8 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     } catch (e) {
       r.status = 'failed';
       r.message = e.message;
+      // what Lidarr itself said: on the Music tab only
+      if (e.detail) r.detail = e.detail;
     }
     saveRequests([...requests().filter((x) => x.id !== r.id), r]);
     if (r.status === 'failed') throw new HttpError(502, 'request', r.message);
@@ -265,7 +274,7 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
   function addFind(person, f) {
     const m = cfg();
     m.finds = m.finds ?? {};
-    const list = m.finds[person] ?? [];
+    const list = Object.hasOwn(m.finds, person) ? m.finds[person] : [];
     const cover = String(f.cover ?? '').trim();
     const item = {
       title: String(f.title ?? '').slice(0, 200), artist: String(f.artist ?? '').slice(0, 200), album: String(f.album ?? '').slice(0, 200), year: String(f.year ?? '').slice(0, 10),
@@ -310,6 +319,10 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
   function forgetPerson(person) {
     const m = cfg();
     let changed = false;
+    if (m.ma?.access?.people?.includes(person)) {
+      m.ma.access.people = m.ma.access.people.filter((p) => p !== person);
+      changed = true;
+    }
     if (m.finds?.[person]) {
       delete m.finds[person];
       changed = true;
@@ -324,9 +337,31 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
 
   // ------------------------------------------------------------ what phones and the web page see
 
-  function phoneConfig() {
+  // ------------------------------------------------------------ who gets Music Assistant's token
+  // The app talks to Music Assistant itself, so a phone that may use the speakers gets its address and token. An admin
+  // picks who (0.20.0: everyone, as before, or just the people picked), and is told to give Plenty Music a Music
+  // Assistant user of its own that isn't an admin there: the server can't take a token back from a phone.
+  const maAccessOf = (m = cfg()) => ({ everyone: m.ma?.access?.everyone ?? true, people: Array.isArray(m.ma?.access?.people) ? m.ma.access.people : [] });
+  const mayUseMa = (person) => {
+    const a = maAccessOf();
+    return a.everyone || a.people.includes(person);
+  };
+  function setMaAccess({ everyone, people }) {
     const m = cfg();
-    const ma = m.ma ? { url: m.ma.url, token: secret(m.ma.token, 'ma-token') } : null;
+    if (!m.ma) throw new HttpError(409, 'ma', 'Connect Music Assistant first.');
+    const a = maAccessOf(m);
+    if (everyone != null) a.everyone = !!everyone;
+    if (Array.isArray(people)) {
+      for (const id of people) if (!S.person(String(id))) throw new HttpError(400, 'person', "One of those people isn't on this server any more.");
+      a.people = [...new Set(people.map(String))];
+    }
+    m.ma.access = a;
+    save(m);
+  }
+
+  function phoneConfig(person = null) {
+    const m = cfg();
+    const ma = m.ma && (person == null || mayUseMa(person)) ? { url: m.ma.url, token: secret(m.ma.token, 'ma-token') } : null;
     return {
       requests: !!m.lidarr, wholeArtist: !!m.lidarr?.wholeArtist, approval: !!m.lidarr?.approval,
       musicAssistant: ma, links: true,
@@ -342,9 +377,9 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     const m = cfg();
     return {
       lidarr: m.lidarr ? { url: m.lidarr.url, version: m.lidarr.version, rootFolder: m.lidarr.rootFolder, qualityProfileId: m.lidarr.qualityProfileId, metadataProfileId: m.lidarr.metadataProfileId, approval: !!m.lidarr.approval, wholeArtist: !!m.lidarr.wholeArtist, choices: await lidarrChoices() } : null,
-      musicAssistant: m.ma ? { url: m.ma.url } : null,
+      musicAssistant: m.ma ? { url: m.ma.url, access: maAccessOf(m) } : null,
       odesli: !!m.odesli?.key,
-      requests: requests().slice().reverse().slice(0, 200).map(out),
+      requests: requests().slice().reverse().slice(0, 200).map((r) => ({ ...out(r), ...(r.detail ? { detail: r.detail } : {}) })),
     };
   }
 
@@ -357,7 +392,7 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     if (r.status === 401 || r.status === 403) throw new HttpError(400, 'ma-token', 'Music Assistant didn\'t accept that token.');
     if (!r.ok) throw new HttpError(502, 'ma', `Music Assistant answered ${r.status}. It needs version 2.7 or newer.`);
     const m = cfg();
-    m.ma = { url: u, token: sealIt(t, 'ma-token') };
+    m.ma = { url: u, token: sealIt(t, 'ma-token'), ...(old?.access ? { access: old.access } : {}) };
     save(m);
     const players = Array.isArray(r.json?.result ?? r.json) ? (r.json?.result ?? r.json).length : 0;
     return { ok: true, players };
@@ -372,6 +407,7 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     if (body.odesliKey != null) m.odesli = String(body.odesliKey).trim() ? { key: sealIt(String(body.odesliKey).trim(), 'odesli-key') } : null;
     if (body.country != null && /^[A-Z]{2}$/.test(String(body.country))) m.country = String(body.country);
     save(m);
+    if (body.maAccess != null && typeof body.maAccess === 'object') setMaAccess(body.maAccess);
   }
 
   function disconnect(what) {
@@ -381,5 +417,5 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     save(m);
   }
 
-  return { phoneConfig, request, myRequests, links, addFind, myFinds, removeFinds, personData, forgetPerson, status, connectLidarr, setMusicAssistant, setOptions, disconnect, decide, findRelease };
+  return { phoneConfig, setMaAccess, mayUseMa, request, myRequests, links, addFind, myFinds, removeFinds, personData, forgetPerson, status, connectLidarr, setMusicAssistant, setOptions, disconnect, decide, findRelease };
 }

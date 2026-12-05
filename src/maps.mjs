@@ -30,10 +30,22 @@ export function makeMaps(S, { now = () => Date.now() } = {}) {
     return join(dir, name);
   }
   /** Streams an upload to disk, checking its sha256 matches what the phone signed. */
-  async function receive(req, name, sha, { version, by }) {
+  /** The regions someone (not an admin) added, and the space they take: they count towards that person's space (0.20.0). */
+  function regionsBy(person) {
+    const meta = info();
+    return list().filter((r) => meta.regions[r.name]?.person === person && !meta.regions[r.name]?.admin);
+  }
+  const bytesBy = (person) => regionsBy(person).reduce((n, r) => n + r.size, 0);
+  /**
+   * Streams an upload to disk, checking its sha256 matches what the phone signed. [person]: who sent it (kept, so it
+   * counts towards their space). [limit]: the most it may be (their space left), or null for an admin's.
+   */
+  async function receive(req, name, sha, { version, by, person = null, limit = null, admin = false }) {
     const target = path(name);
     const len = Number(req.headers['content-length'] ?? 0);
+    const max = limit == null ? MAX : Math.min(MAX, limit);
     if (len > MAX) throw new HttpError(413, 'too-big', 'That map is bigger than 4 GB.');
+    if (len > max) throw new HttpError(507, 'full', 'Your space on the server is full. Delete some recordings or pictures, or ask an admin to add the map.');
     const tmp = join(S.tmpDir, `map-${randomBytes(6).toString('hex')}`);
     const hash = createHash('sha256');
     let size = 0;
@@ -41,6 +53,7 @@ export function makeMaps(S, { now = () => Date.now() } = {}) {
       transform(chunk, _e, cb) {
         size += chunk.length;
         if (size > MAX) return cb(new HttpError(413, 'too-big', 'That map is bigger than 4 GB.'));
+        if (size > max) return cb(new HttpError(507, 'full', 'Your space on the server is full. Delete some recordings or pictures, or ask an admin to add the map.'));
         hash.update(chunk);
         cb(null, chunk);
       },
@@ -54,7 +67,7 @@ export function makeMaps(S, { now = () => Date.now() } = {}) {
       throw e;
     }
     const m = info();
-    m.regions[name] = { version: version ?? null, added: now(), by };
+    m.regions[name] = { version: version ?? null, added: now(), by, person, admin: !!admin };
     S.meta.set('maps', m);
     return { name, size };
   }
@@ -76,5 +89,5 @@ export function makeMaps(S, { now = () => Date.now() } = {}) {
     m.preferServer = !!on;
     S.meta.set('maps', m);
   }
-  return { list, receive, send, remove, info, setPrefer };
+  return { list, receive, send, remove, info, setPrefer, regionsBy, bytesBy };
 }
