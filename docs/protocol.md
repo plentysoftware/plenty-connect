@@ -44,8 +44,9 @@ phone once, with its apps; a new app on a phone that's already joined takes that
 other Plenty app on the phone, and hands each over to that app (signature-protected; only apps signed with the same
 key can ask or answer). Each app joins with its own key, as the same person.
 
-Before joining, the phone fetches `GET /api/v1/box` (`{ serverId, key, fingerprint }`), checks that
+Before joining, the phone fetches `GET /api/v1/box` (`{ serverId, key, fingerprint, signing }`), checks that
 base64url(sha256(key)) is the `k` from the QR code, and sends the join request over the encrypted link (below).
+`signing` (0.20.0) lists the request signatures the server takes (`[1, 2]`, or `[2]`): see Signing.
 
 ## The encrypted link
 
@@ -63,24 +64,53 @@ body: iv (12) | tag (16) | ciphertext                    (empty bodies stay empt
 X-Plenty-Box: v1                                         (answer header; every answer, errors too, is encrypted)
 ```
 
-The signature covers the plain body. Only the path and timing can be seen on the network. Big map files
+The signature covers the plain body and (version 2, 0.20.0) the `X-Plenty-Box` header, so nobody on the way can put
+their own key in its place and read the answer. Only the path and timing can be seen on the network. Big map files
 (`PUT /api/v1/maps/...`) are sent without it and are checked by their sha256 instead.
+
+**0.20.0: required by default.** Every phone request (and joining) must come over the encrypted link unless the server
+sets `PLENTY_REQUIRE_ENCRYPTION=0`. Anything else gets 400 `box`: "This server only takes encrypted requests. Update
+the app, or join the server again with a new QR code." (An app that joined before 0.2.0 has no server key: joining
+again gives it one.)
 
 ## Signing
 
 Every phone request after joining carries:
 
 ```
-Authorization: PlentyConnect1 d=<device id>, t=<unix ms>, n=<16–48 char nonce>, s=<signature>
+Authorization: PlentyConnect1 d=<device id>, t=<unix ms>, n=<16–48 char nonce>, s=<signature>, v=2
 ```
 
-`s` is ECDSA P-256 / SHA-256 (DER, base64url) over:
+`s` is ECDSA P-256 / SHA-256 (DER, base64url). **Version 2 (0.20.0)**, marked `v=2`, signs:
 
 ```
-plenty-connect-v1\n<METHOD>\n<path with query>\n<t>\n<n>\n<base64url(sha256(body))>
+plenty-connect-v2\n<METHOD>\n<path with query>\n<t>\n<n>\n<base64url(sha256(body))>\n<box>
 ```
 
-Refused (401): clock more than 10 minutes out (`clock`), nonce reused (`replay`), phone removed (`removed`), bad signature (`auth`).
+where `<box>` is the request's `X-Plenty-Box` header exactly as sent, without spaces around it (`v1 <key>`), or `-`
+when the request isn't encrypted (a map upload). The body hash is of the **plain** body, as before; for a map upload
+it's the `X-Content-SHA256` header's value.
+
+**Version 1** (no `v=`) signs the first six lines only, starting `plenty-connect-v1`. It doesn't cover the box header,
+so someone on the network could replace it with their own key and read the answer to a request with an empty body
+(every GET). The server still takes it from apps older than 0.20.0, so they keep working until they're updated, with
+these limits:
+
+- Once a phone (one device id) has sent one version 2 request, the server remembers it and refuses version 1 in that
+  phone's name for good (401 `auth`). Joining again with a new key starts afresh.
+- `PLENTY_ALLOW_OLD_SIGNATURES=0` refuses version 1 altogether (426 `update-app`: "Update the app…"); `/api/v1/box` and
+  `hello`'s `signing.versions` then say `[2]`. It will be the default once every app signs version 2.
+- A phone uses version 2 when `GET /api/v1/box` (or `hello`) lists `2` in `signing`, and keeps using it with that
+  server from then on (never going back to version 1 because an answer said so).
+
+Why not tie version 1 to a key the phone registered: the box key is made new for every request, so there's no
+"phone's box key" to compare a version 1 request's key with. The safe fix is the signature (version 2).
+
+`hello` (0.20.0) says `signing: { versions: [1, 2], yours: 1 | 2 }`.
+
+Refused (401): clock more than 10 minutes out (`clock`), nonce reused (`replay`), phone removed (`removed`), bad
+signature or a version 1 signature from a phone that signs version 2 (`auth`). 426 `update-app`: version 1 where the
+server no longer takes it.
 
 ## Calls
 
@@ -100,7 +130,7 @@ Refused (401): clock more than 10 minutes out (`clock`), nonce reused (`replay`)
 | `GET /api/v1/maps` | Map regions on the server, and whether phones should get maps here first |
 | `GET /api/v1/maps/<name>.mwm` | Download a region |
 | `PUT /api/v1/maps/<name>.mwm?version=` | Upload a region, streamed. Sign the `X-Content-SHA256` header (the file's sha256, base64url) in place of the body hash |
-| `POST /api/v1/links/refresh` `{ calendar }` | Fetch a calendar link again now |
+| `POST /api/v1/links/refresh` `{ calendar }` | Fetch a calendar link again now (10 an hour per person) |
 
 `hello` also says which Plenty apps on this phone are joined (`you.apps`) and its name (`you.deviceName`), and whether Home Assistant is connected (and which to-do lists), so Plenty To Do can show the
 Home Assistant badge and leave Home Assistant to the server.
@@ -135,6 +165,26 @@ Home Assistant badge and leave Home Assistant to the server.
   edit it belongs to that calendar's owner; someone who can only view it gets `view-only`.
 - When someone can't see a record any more (its share changed), their next sync gets it as
   `{ deleted: true, data: null, gone: "unshared" }`, so their phones drop it.
+- **0.20.0: whose ids are whose.** Making a record (or making a deleted one again) is refused with `taken` when its id
+  says it's someone else's: `dev_xxxxxxxx.<n>` (a phone's own records: only that phone's person), `per_xxxxxxxx.<…>` and
+  `<app>-per_xxxxxxxx` (Weather's places, Files' and Gallery's settings: only that person), `household.<…>` (only
+  admins), `ha.`, `ha_`, `link_` (only the server). `__proto__`, `constructor` and `prototype` are never ids (`bad`).
+  Other ids are as before.
+- **0.20.0: sizes.** A record is at most 2 MB of JSON (a note 6 MB): `too-big`. Records (and their kept copies) count
+  towards each person's space on the server (`PLENTY_STORAGE_PER_PERSON_GB`) with their files, backups and the map
+  regions they added: past it, `full` (deleting always works). Below the server's free-space floor
+  (`PLENTY_MIN_FREE_MB`) nothing new is taken: 507 `disk-full`.
+- **0.20.0: files.** A file hash in a record only lets people who can see that record download the file when whoever
+  wrote it could download it themselves (they sent it, or can see something that uses it). `POST /api/v1/uploads`
+  answers `done` only to someone who may already have the file; anyone else sends it like a new one.
+- **0.20.0: calendar links.** A `calendars` record `{ kind: "link", url }` from someone who isn't an admin must point at
+  the internet: an address at home, on this server, or a name that only means something at home is refused
+  (`link-address`; `link-url` for something that isn't an http(s) or webcal link). The server checks every address
+  the name has, every time it fetches it, and every redirect (at most 3). Admins' (and the household's) links may
+  reach home. The link's address is only sent to admins and the calendar's owner (in sync, conflicts and history); a
+  phone that changes the calendar without it keeps the address it has. `/api/v1/links/refresh` tells someone who
+  isn't an admin only that it didn't work.
+- **0.20.0:** JSON with a key `__proto__`, `constructor` or `prototype` anywhere is refused (400 `json`).
 
 The words for a share are the same everywhere: "Only Declan" (the owner; "Only admins" for the household's),
 "Everyone in the household (view only)", "Everyone in the household (can edit)", or the people's names with what they
@@ -178,7 +228,9 @@ A calendar's owner can make a view-only link anyone can subscribe to in any cale
 ## Done by the server
 
 - **Home Assistant**: every minute. To-dos on Home Assistant lists (`haList` is the list's entity, `ha` the item's uid)
-  are sent to Home Assistant first, then Home Assistant is read back. Records it writes have `by: "ha"`.
+  are sent to Home Assistant first, then Home Assistant is read back. Records it writes have `by: "ha"`. 0.20.0: only
+  Home Assistant's own to-dos, and ones shared with the household by someone an admin has given Home Assistant, go to
+  Home Assistant; one that stops being shared with the household is taken out of it.
 - **Calendar links**: a `calendars` record with `kind: "link"` and `url` is fetched on its `refresh`
   (`hourly`, `daily`, `weekly`); its events are written as `events` with `readOnly: true`, shared view-only.
 - **Backups**: every night after 3 am, kept 1/3/6/12 months or until deleted.
@@ -186,6 +238,13 @@ A calendar's owner can make a view-only link anyone can subscribe to in any cale
 ## Errors
 
 Every error is `{ error: <code>, message: <plain words to show the person> }` with an HTTP status.
+
+0.20.0 adds: 400 `box` (needs the encrypted link), 426 `update-app` (needs a newer app), 409 `name-taken` (someone on
+the server already has that name or one that looks the same), 429 `slow` (too many tries: wrong passphrases per
+address and per name; and per person, Pl@ntNet identifications 30 a day, AI questions 20 an hour, calendar link
+refreshes 10 an hour, music requests 30 an hour, Home Assistant calendar changes 30 a minute), 507 `full` / `disk-full`,
+413 `too-big` (a download over `PLENTY_DOWNLOAD_MAX_GB`). In sync results: `taken`, `too-big`, `full`, `link-address`,
+`link-url`.
 
 
 ## Leaving, removing people, and the recycle bin (0.9.1)
