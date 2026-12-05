@@ -1,12 +1,16 @@
 name: Android app (build)
-# Builds the Plenty Connect phone app (android/) on every change to it.
+# Builds the Plenty Connect phone app (android/) on every change to it: on main, and on the round's work branches
+# (p1-..., p2-...), where each branch's result also goes to the ci-results branch (folder android-build-<branch>,
+# latest.md) for when the Actions page can't be reached. Releases are only made from main (android-release.yml).
 on:
   push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/android-*.yml']
+    branches: [main, 'p1-*', 'p2-*']
+    paths: ['android/**', '.github/workflows/android-*.yml', '.gitmodules']
   pull_request:
     paths: ['android/**']
   workflow_dispatch:
+permissions:
+  contents: write
 defaults:
   run:
     working-directory: android
@@ -23,8 +27,19 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Build Plenty Connect for Android
-        run: ./gradlew --no-daemon :app:assembleFossDebug :app:testFossDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleFossDebug :app:testFossDebugUnitTest 2>&1 | tee build.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plenty-connect-android-debug
           path: android/app/build/outputs/apk/foss/debug/*.apk
+      # the result, errors included, on the ci-results branch (only for pushes to work branches; main keeps its checks)
+      - name: Save the report
+        if: always() && github.event_name == 'push' && github.ref_name != 'main'
+        working-directory: .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          kind="android-build-$(echo "${GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._\n-' '-')"
+          bash android/plenty-apps/tools/publish_ci_result.sh "$kind" "${{ job.status }}" android/build.log
