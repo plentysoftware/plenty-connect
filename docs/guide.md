@@ -340,8 +340,10 @@ another admin.
 - **Encrypted both ways:** the link between phone and server is encrypted even at home (P-256 key agreement,
   HKDF-SHA256, AES-256-GCM), and the data is encrypted on the server's disk. See [protocol.md](protocol.md).
 - **Each app has its own key** and signs every request. Removing a phone stops all its keys at once.
-- **Turn on `PLENTY_REQUIRE_ENCRYPTION: "1"`** once every phone has current apps. Every Plenty app since 0.2.0 uses
-  the encrypted link.
+- **The encrypted link is required** (0.20.0; `PLENTY_REQUIRE_ENCRYPTION: "0"` turns that off, which you shouldn't
+  need: every Plenty app since 0.2.0 uses it). A phone that joined before 0.2.0 is asked to join again.
+- **Phones sign the encrypted link's key too** (0.20.0 apps). Once every app is 0.20.0 or newer, set
+  `PLENTY_ALLOW_OLD_SIGNATURES: "0"` so older-style requests are refused.
 - **Use https for the web page away from home.** At home over http, an admin's passphrase crosses your own network
   unencrypted (phones' links are always encrypted).
 - **Run the image as it comes:** an ordinary user (uid 1000), `read_only: true`, `cap_drop: [ALL]` and
