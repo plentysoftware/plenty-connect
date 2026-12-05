@@ -1,0 +1,62 @@
+// The web page (public/): rules it keeps, checked from its files.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+
+test('the page uses its own dialogs, never the browser\'s prompt, confirm or alert', () => {
+  const found = js.match(/(?<![\w.])(prompt|confirm|alert)\s*\(/g);
+  assert.equal(found, null, `found ${found}`);
+});
+
+test('nothing is put on the page as HTML, and there are no inline scripts or styles (the CSP forbids them)', () => {
+  assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
+  assert.doesNotMatch(html, /\sstyle=/);
+  assert.doesNotMatch(html, /\son[a-z]+=/);
+});
+
+test('every Plenty app has its name for the device chips', () => {
+  const keys = ['talk', 'phone', 'messages', 'contacts', 'calendar', 'notes', 'todo', 'connect', 'clock', 'recorder', 'wallet', 'music',
+    'recipes', 'files', 'maps', 'warranty', 'gallery', 'plants', 'weather', 'mail'];
+  const block = js.slice(js.indexOf('const APP_NAMES = {'), js.indexOf('};', js.indexOf('const APP_NAMES = {')));
+  for (const k of keys) assert.match(block, new RegExp(`\\b${k}: 'Plenty `), k);
+});
+
+// colours: WCAG 2.2 AA for text boxes' edges (3:1), badges and text on green (4.5:1), in light and dark
+const lum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const varsIn = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
+test('colour pairs meet WCAG AA in light and dark', () => {
+  const light = varsIn(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
+  const darkStart = css.indexOf(":root[data-theme='dark'] {");
+  const dark = { ...light, ...varsIn(css.slice(darkStart, css.indexOf('}', darkStart))) };
+  for (const [name, v] of [['light', light], ['dark', dark]]) {
+    assert.ok(ratio(v['field-line'], v.card) >= 3, `${name}: text box edge`);
+    assert.ok(ratio(v['field-line'], v.bg) >= 3, `${name}: text box edge on the page background`);
+    assert.ok(ratio(v.badge, v.tint) >= 4.5, `${name}: green badge`);
+    assert.ok(ratio(v['on-deep'], v.deep) >= 4.5, `${name}: text on a green button or chosen segment`);
+    assert.ok(ratio(v.faint, v.card) >= 4.5, `${name}: hint and placeholder text`);
+    assert.ok(ratio(v['warn-dot'], v.card) >= 3, `${name}: the waiting dot`);
+  }
+});
+
+test('names and titles stop at the server\'s 60 characters, and keys and tokens are kept from password managers', () => {
+  for (const what of ["field('Title', 'title'", "field('Name', 'name'", "field('Your name', 'yourName'"]) {
+    const at = js.indexOf(what);
+    assert.ok(at > 0, what);
+    assert.match(js.slice(at, at + 200), /maxlength: 60/, what);
+  }
+  assert.match(js, /const SECRET = \{ autocomplete: 'new-password'/);
+  for (const what of ["'API key', 'key'", "'Token', 'token'", "'Long-lived access token', 'token'", "'Pl@ntNet API key', 'key'", "'Odesli API key', 'key'"]) {
+    const at = js.indexOf(what);
+    assert.ok(at > 0, what);
+    assert.match(js.slice(at, at + 60), /kind: 'secret'/, what);
+  }
+});
