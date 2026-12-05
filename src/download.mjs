@@ -7,7 +7,11 @@
 
 import { randomBytes, pbkdf2Sync, createCipheriv, createHmac } from 'node:crypto';
 
-const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+// Text in a vCard or iCalendar line: every kind of line break (a bare CR too, which many apps read as one) becomes
+// "\n", and other control characters go, so nothing in a title can start a line of its own (0.20.0).
+const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\r\n|\r|\n|\u2028|\u2029|\u0085/g, '\\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/([,;])/g, '\\$1');
+/** A parameter's value (TYPE=...): letters, digits and dashes only. */
+const param = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 30) || 'OTHER';
 const csvCell = (v) => {
   const s = v == null ? '' : String(v);
   return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
@@ -59,13 +63,13 @@ function vcf(rows) {
     const lines = ['BEGIN:VCARD', 'VERSION:3.0', `UID:${esc(id)}`, `FN:${esc(n.display || [n.given, n.family].filter(Boolean).join(' ') || '(no name)')}`, `N:${esc(n.family)};${esc(n.given)};${esc(n.middle)};${esc(n.prefix)};${esc(n.suffix)}`];
     for (const p of c.phones ?? []) {
       const ph = typeof p === 'string' ? { number: p } : p ?? {};
-      lines.push(`TEL;TYPE=${esc((ph.type || 'cell').toUpperCase())}:${esc(ph.number)}`);
+      lines.push(`TEL;TYPE=${param(ph.type || 'cell')}:${esc(ph.number)}`);
     }
     for (const e of c.emails ?? []) {
       const em = typeof e === 'string' ? { address: e } : e ?? {};
-      lines.push(`EMAIL;TYPE=${esc((em.type || 'home').toUpperCase())}:${esc(em.address)}`);
+      lines.push(`EMAIL;TYPE=${param(em.type || 'home')}:${esc(em.address)}`);
     }
-    for (const a of c.addresses ?? []) lines.push(`ADR;TYPE=${esc((a.type || 'home').toUpperCase())}:;;${esc(a.street)};${esc(a.city)};${esc(a.region)};${esc(a.postcode)};${esc(a.country)}`);
+    for (const a of c.addresses ?? []) lines.push(`ADR;TYPE=${param(a.type || 'home')}:;;${esc(a.street)};${esc(a.city)};${esc(a.region)};${esc(a.postcode)};${esc(a.country)}`);
     if (c.org) lines.push(`ORG:${esc(c.org)}`);
     if (c.birthday) lines.push(`BDAY:${esc(c.birthday)}`);
     if (c.notes) lines.push(`NOTE:${esc(c.notes)}`);

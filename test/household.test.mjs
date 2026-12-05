@@ -46,7 +46,7 @@ const GROUP_S = 'ffee00112233aabb';
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pc-house-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {}, timers: false }));
+  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, timers: false }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Plenty House', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
