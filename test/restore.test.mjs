@@ -16,7 +16,7 @@ import { signingString } from '../src/auth.mjs';
 
 let dir, app, base, cookie, adminId;
 const clock = Date.now();
-const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' };
+const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' };
 
 const req = async (method, path, { body, headers = {}, raw } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });

@@ -11,7 +11,7 @@ import { signingString } from '../src/auth.mjs';
 
 let dir, app, base, cookie;
 let clock = Date.now();
-const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_TRUST_PROXY: '1' };
+const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1' };
 
 const req = async (method, path, { body, headers = {}, raw } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
@@ -157,7 +157,10 @@ test('a made-up X-Forwarded-For address doesn\'t get around the wrong-passphrase
 });
 
 test("guesses from outside don't lock out an admin at home", async () => {
+  // 0.20.0: guesses at one name slow down that name, not everyone (security review F-16): guesses at "x" leave Admin
+  // alone, but enough guesses at Admin itself make Admin wait from away
   for (let i = 0; i < 40; i++) await req('POST', '/api/v1/web/login', { body: { name: 'x', passphrase: 'y' }, headers: { Origin: base, 'X-Forwarded-For': `198.51.100.${i + 20}` } });
+  for (let i = 0; i < 10; i++) await req('POST', '/api/v1/web/login', { body: { name: 'Admin', passphrase: `guess ${i}` }, headers: { Origin: base, 'X-Forwarded-For': `198.18.0.${i + 1}` } });
   const outside = await req('POST', '/api/v1/web/login', { body: { name: 'Admin', passphrase: 'bin night kettle reef' }, headers: { Origin: base, 'X-Forwarded-For': '192.0.2.99' } });
   assert.equal(outside.status, 429, 'from outside: slowed down');
   const home = await req('POST', '/api/v1/web/login', { body: { name: 'Admin', passphrase: 'bin night kettle reef' }, headers: { Origin: base, 'X-Forwarded-For': '192.168.1.50' } });

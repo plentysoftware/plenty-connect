@@ -16,6 +16,17 @@ import { makeLinks } from './links.mjs';
 import { makeBackups } from './backup.mjs';
 import { makeMaps } from './maps.mjs';
 import { BOX_HEADER, parseBoxHeader, boxKeys, sealBox, openBox } from './box.mjs';
+import { parseProxies, DEFAULT_PROXIES } from './net.mjs';
+
+/** An environment switch: on unless it says 0, false, no or off (or the other way round, with [dflt] false). */
+const envFlag = (v, dflt) => {
+  const s = String(v ?? '').trim();
+  if (!s) return dflt;
+  return !/^(0|false|no|off)$/i.test(s);
+};
+/** The compose file's example token, and anything as weak, never turns the updater on. */
+const UPDATE_TOKEN_MIN = 24;
+export const weakUpdateToken = (t) => t.length < UPDATE_TOKEN_MIN || /change-?me|example|placeholder|your-?token|^(.)\1+$/i.test(t) || new Set(t).size < 8;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, '..', 'public');
@@ -41,7 +52,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   const ha = makeHA(S, { now, log, fetchFn });
   const music = makeMusic(S, { now, log, fetchFn });
   const plants = makePlants(S, { ha, log, fetchFn });
-  const links = makeLinks(S, { now, log, fetchFn });
+  const links = makeLinks(S, { now, log });
   const backups = makeBackups(S, { now, log });
   const maps = makeMaps(S, { now });
   const restoreLater = (date) => {
@@ -52,8 +63,11 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   // This container never touches Docker itself.
   const updateToken = String(env.PLENTY_UPDATE_TOKEN ?? '').trim();
   const updateUrl = String(env.PLENTY_UPDATE_URL ?? 'http://plenty-updater:8080').replace(/\/+$/, '');
+  // 0.20.0: the updater can replace this container (it holds Docker's socket), so a short or example token is refused
+  if (updateToken && weakUpdateToken(updateToken)) log(`plenty-connect: PLENTY_UPDATE_TOKEN is too short or still the example, so the Update button stays off. Use ${UPDATE_TOKEN_MIN}+ random letters and numbers (openssl rand -hex 24) on both containers.`);
   const updater = {
-    ready: updateToken.length >= 16,
+    ready: !!updateToken && !weakUpdateToken(updateToken),
+    weak: !!updateToken && weakUpdateToken(updateToken),
     async start() {
       const u = `${updateUrl}/v1/update?container=${encodeURIComponent(env.PLENTY_CONTAINER_NAME ?? 'plenty-connect')}&async=true`;
       // the updater answers straight away (async); it then stops and replaces this container
@@ -67,9 +81,22 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   // PLENTY_STORAGE_PER_PERSON_GB: how much each person's phones can put on the server (pictures, recordings, backups). 0: no limit.
   const perPerson = Number(env.PLENTY_STORAGE_PER_PERSON_GB ?? 20);
   const storageLimit = Number.isFinite(perPerson) && perPerson > 0 ? Math.round(perPerson * 1024 ** 3) : 0;
-  const handle = makeApi(S, { now, log, ha, music, plants, links, backups, maps, restoreLater, updater, storageLimit, trustProxy: /^cloudflare$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) ? 'cloudflare' : /^(1|true|yes)$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) });
-  // PLENTY_REQUIRE_ENCRYPTION=1: phones must use the encrypted link for everything (every app since 0.2.0 does).
-  const requireEncryption = /^(1|true|yes)$/i.test(String(env.PLENTY_REQUIRE_ENCRYPTION ?? ''));
+  // PLENTY_TRUSTED_PROXIES: which proxies' forwarded addresses are believed (with PLENTY_TRUST_PROXY)
+  const proxies = parseProxies(env.PLENTY_TRUSTED_PROXIES ?? DEFAULT_PROXIES);
+  if (proxies.bad.length) log(`plenty-connect: PLENTY_TRUSTED_PROXIES has things that aren't addresses or ranges, left out: ${proxies.bad.join(', ')}`);
+  // PLENTY_MIN_FREE_MB: below this much free space on the data disk, nothing new is taken (deleting still works). 0: off.
+  const minFreeMb = Number(env.PLENTY_MIN_FREE_MB ?? 512);
+  const handle = makeApi(S, {
+    now, log, ha, music, plants, links, backups, maps, restoreLater, updater, storageLimit,
+    trustProxy: /^cloudflare$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) ? 'cloudflare' : /^(1|true|yes)$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()),
+    trustedProxy: proxies.check,
+    // PLENTY_ALLOW_OLD_SIGNATURES=0: phones must sign the 0.20.0 way (auth.mjs); on until every app is 0.20.0 or newer
+    allowV1: envFlag(env.PLENTY_ALLOW_OLD_SIGNATURES, true),
+    minFree: Number.isFinite(minFreeMb) && minFreeMb > 0 ? minFreeMb * 1024 * 1024 : 0,
+    downloadMax: Math.round((Number(env.PLENTY_DOWNLOAD_MAX_GB ?? 2) || 2) * 1024 ** 3),
+  });
+  // The encrypted link is required (0.20.0: on unless PLENTY_REQUIRE_ENCRYPTION=0; every app since 0.2.0 uses it).
+  const requireEncryption = envFlag(env.PLENTY_REQUIRE_ENCRYPTION, true);
   if (!S.house()) log(`plenty-connect: not set up yet. Open the web page and use this setup code: ${S.setupCode()}`);
   // Locked out? `docker exec plenty-connect touch /data/reset-passphrase`: within a minute (or at the next start) a
   // one-time recovery code goes to the log, for setting a new passphrase from the web page's sign-in screen.
@@ -168,9 +195,14 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
     if (url.pathname.startsWith('/api/')) {
       // An encrypted request: open the body, and encrypt the answer.
       let box = null;
+      let boxHeader = null;
       try {
         const phoneKey = parseBoxHeader(req.headers[BOX_HEADER]);
-        if (phoneKey) box = boxKeys(S.boxKey.priv, S.boxKey.pub, phoneKey);
+        if (phoneKey) {
+          box = boxKeys(S.boxKey.priv, S.boxKey.pub, phoneKey);
+          // what a phone signs (auth.mjs, version 2): the header as it sent it
+          boxHeader = `v1 ${phoneKey}`;
+        }
       } catch {
         return send(res, 400, { error: 'box', message: "That request's encryption couldn't be read. Update the app, or join the server again." });
       }
@@ -186,7 +218,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
           }
         : readBody;
       try {
-        const out = await handle(req, res, url, read, { boxed: !!box, requireBox: requireEncryption });
+        const out = await handle(req, res, url, read, { boxed: !!box, boxHeader, requireBox: requireEncryption });
         if (out && out.$handled) return;
         if (out && out.$file) {
           const file = box ? sealBox(box.res, out.$file) : out.$file;
@@ -232,6 +264,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv
   const dataDir = process.env.DATA_DIR ?? '/data';
   // restart: to put a backup back. Docker (restart: unless-stopped) starts it again straight away.
   let stop = () => process.exit(0);
+  // everything the server writes is its own user's alone (0.20.0)
+  process.umask(0o077);
   const { server, store } = makeServer({ dataDir, restart: () => stop(75) });
   server.listen(port, () => console.error(`Plenty Connect ${VERSION} on port ${port}, data in ${dataDir}`));
   stop = (code = 0) => {

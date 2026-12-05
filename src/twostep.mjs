@@ -35,13 +35,14 @@ export function makeTwoStep(S, { now = () => Date.now(), HttpError, isHomeAddres
   /** The phones that can say yes for someone: their Plenty Connect apps still on the server. */
   const phonesOf = (person) => S.devices().filter((d) => d.person === person && d.app === 'connect');
   /** Does a passphrase sign-in from [ip] need a yes? */
-  const needed = (ip) => {
+  /** [home]: whether the request is from home, as the API worked it out (a forwarded request it can't trust is away). */
+  const needed = (ip, home = isHomeAddress(ip)) => {
     const t = twoStepOf(S.house());
-    return t.on && (isHomeAddress(ip) ? t.home : t.away);
+    return t.on && (home ? t.home : t.away);
   };
 
   /** A passphrase sign-in that needs a yes: what the web page shows, and its poll key (only the page has it). */
-  function start(person, { browser, ip }) {
+  function start(person, { browser, ip, home = isHomeAddress(ip) }) {
     prune();
     const phones = phonesOf(person.id);
     if (!phones.length) {
@@ -61,7 +62,7 @@ export function makeTwoStep(S, { now = () => Date.now(), HttpError, isHomeAddres
       const j = randomInt(0, i + 1);
       [choices[i], choices[j]] = [choices[j], choices[i]];
     }
-    waiting.set(id, { person: person.id, poll: hashOf(poll), number, choices, browser, ip, home: isHomeAddress(ip), made: now(), expires: now() + TWO_STEP.waitMs, answer: null, by: null });
+    waiting.set(id, { person: person.id, poll: hashOf(poll), number, choices, browser, ip, home, made: now(), expires: now() + TWO_STEP.waitMs, answer: null, by: null });
     S.note('two-step-asked', { person: person.id, ip });
     return { id, poll, number: String(number), phones: phones.map((d) => d.name), expires: now() + TWO_STEP.waitMs };
   }

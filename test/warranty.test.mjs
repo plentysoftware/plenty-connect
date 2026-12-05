@@ -11,7 +11,7 @@ import { signingString } from '../src/auth.mjs';
 
 let dir, app, base, cookie;
 let clock = Date.now();
-const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_TRUST_PROXY: '1', PLENTY_STORAGE_PER_PERSON_GB: String(4096 / 1024 ** 3) };
+const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1', PLENTY_STORAGE_PER_PERSON_GB: String(4096 / 1024 ** 3) };
 const haCalls = [];
 const fakeFetch = async (url, opts = {}) => {
   haCalls.push({ url: String(url), auth: opts.headers?.Authorization });
