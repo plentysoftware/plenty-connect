@@ -4,7 +4,8 @@
 // phone gets it without each phone fetching the link.
 
 import { HttpError } from './auth.mjs';
-import { b64u, sha256, viewOnlyShare } from './store.mjs';
+import { b64u, sha256, viewOnlyShare, HOUSEHOLD } from './store.mjs';
+import { guardedGet } from './fetchguard.mjs';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT = 20_000;
@@ -124,8 +125,17 @@ export function parseIcs(text) {
 }
 
 // ---------------------------------------------------------------- fetching
-export function makeLinks(S, { now = () => Date.now(), log = () => {}, fetchFn = fetch } = {}) {
-  async function fetchIcs(url) {
+/** What someone who isn't an admin is told when a link doesn't work: nothing about what's at the other end. */
+export const PLAIN_LINK_ERROR = "Couldn't get that calendar. Check the link: it has to be a public address on the internet (an admin can add links to things on your home network).";
+
+/**
+ * [get]: how a link is fetched (fetchguard.guardedGet: only addresses that may be, every redirect checked).
+ * Links that belong to the household or an admin may reach home addresses; anyone else's only the internet (0.20.0).
+ */
+export function makeLinks(S, { now = () => Date.now(), log = () => {}, get = guardedGet } = {}) {
+  /** May this calendar's link reach the home network? The household's (made on the web page) and admins' may. */
+  const mayReachHome = (owner) => owner === HOUSEHOLD || S.isAdmin(owner);
+  async function fetchIcs(url, { home = true } = {}) {
     let u;
     try {
       u = new URL(String(url).trim().replace(/^webcals?:\/\//i, 'https://'));
@@ -134,41 +144,18 @@ export function makeLinks(S, { now = () => Date.now(), log = () => {}, fetchFn =
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new HttpError(400, 'url', 'Use an https://, http:// or webcal:// link.');
     if (u.username || u.password) throw new HttpError(400, 'url', 'Leave the sign-in out of the link.');
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), TIMEOUT);
     try {
-      const r = await fetchFn(u.toString(), { signal: ctl.signal, headers: { Accept: 'text/calendar, */*' }, redirect: 'follow' });
-      if (!r.ok) throw new HttpError(502, 'link', `The calendar link answered ${r.status}.`);
-      const len = Number(r.headers.get('content-length') ?? 0);
-      if (len > MAX_BYTES) throw new HttpError(413, 'link', 'That calendar is too big (over 5 MB).');
-      // Read it a piece at a time and stop at 5 MB, whatever the link says its size is.
-      const chunks = [];
-      let size = 0;
-      if (r.body?.getReader) {
-        const reader = r.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.length;
-          if (size > MAX_BYTES) {
-            ctl.abort();
-            throw new HttpError(413, 'link', 'That calendar is too big (over 5 MB).');
-          }
-          chunks.push(Buffer.from(value));
-        }
-      } else {
-        chunks.push(Buffer.from(await r.arrayBuffer()));
-      }
-      const buf = Buffer.concat(chunks);
-      if (buf.length > MAX_BYTES) throw new HttpError(413, 'link', 'That calendar is too big (over 5 MB).');
-      const text = buf.toString('utf8');
+      // read a piece at a time, stopping at 5 MB whatever the link says its size is
+      const r = await get(u.toString(), { home, timeout: TIMEOUT, maxBytes: MAX_BYTES, headers: { Accept: 'text/calendar, */*' } });
+      if (r.status < 200 || r.status > 299) throw new HttpError(502, 'link', `The calendar link answered ${r.status}.`);
+      const text = r.body.toString('utf8');
       if (!/BEGIN:VCALENDAR/i.test(text)) throw new HttpError(422, 'link', "That link isn't a calendar (.ics).");
       return text;
     } catch (e) {
       if (e instanceof HttpError) throw e;
+      if (e?.code === 'too-big') throw new HttpError(413, 'link', 'That calendar is too big (over 5 MB).');
+      if (e?.code === 'blocked') throw new HttpError(400, 'link-address', home ? `That link can't be used: ${e.message}` : 'That link is on a private network or this server, which only an admin can add.');
       throw new HttpError(502, 'link', e?.name === 'AbortError' ? 'The calendar link didn\'t answer in time.' : "Couldn't reach that calendar link.");
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -180,7 +167,7 @@ export function makeLinks(S, { now = () => Date.now(), log = () => {}, fetchFn =
     const share = viewOnlyShare(row.share);
     const base = `link_${b64u(sha256(calId)).slice(0, 10)}_`;
     try {
-      const events = parseIcs(await fetchIcs(cal.url));
+      const events = parseIcs(await fetchIcs(cal.url, { home: mayReachHome(row.owner) }));
       const keep = new Set();
       // one transaction for the whole refresh: thousands of events written at once, and all or nothing
       S.tx(() => {
@@ -210,7 +197,8 @@ export function makeLinks(S, { now = () => Date.now(), log = () => {}, fetchFn =
       S.meta.set('links', state);
     }
   }
-  const state = S.meta.get('links', {});
+  // keyed by calendar ids, which come from phones: no inherited keys (a calendar called "__proto__")
+  const state = Object.assign(Object.create(null), S.meta.get('links', {}));
 
   /** Run from a timer: refreshes each link calendar when it's due. */
   async function tick() {
@@ -225,5 +213,5 @@ export function makeLinks(S, { now = () => Date.now(), log = () => {}, fetchFn =
     delete state[calId];
     S.meta.set('links', state);
   }
-  return { refresh, tick, status: () => state, fetchIcs, forget };
+  return { refresh, tick, status: () => ({ ...state }), fetchIcs, forget, mayReachHome };
 }
