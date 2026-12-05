@@ -6,7 +6,7 @@
 // Restore from the web page or the app (the server restarts to do it), or by hand: node scripts/restore.mjs <date>
 // Also prunes old note versions (kept 30 days) and files no record uses any more (after 2 days).
 
-import { mkdirSync, readdirSync, rmSync, existsSync, linkSync, copyFileSync, statSync, renameSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, existsSync, linkSync, copyFileSync, statSync, renameSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DAY = 24 * 3600 * 1000;
@@ -15,7 +15,15 @@ const stamp = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export function makeBackups(S, { now = () => Date.now(), log = () => {} } = {}) {
   const dir = join(S.dataDir, 'backups');
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  /** Only the server's own user can read a backup (0.20.0). */
+  const mine = (path, mode) => {
+    try {
+      chmodSync(path, mode);
+    } catch {
+      /* not ours to change */
+    }
+  };
 
   const list = () => readdirSync(dir).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().map((d) => {
     const db = join(dir, d, 'plenty.db');
@@ -34,8 +42,10 @@ export function makeBackups(S, { now = () => Date.now(), log = () => {} } = {}) 
     const target = join(dir, date);
     const tmp = join(dir, `.${date}.tmp`);
     rmSync(tmp, { recursive: true, force: true });
-    mkdirSync(join(tmp, 'files'), { recursive: true });
+    mkdirSync(join(tmp, 'files'), { recursive: true, mode: 0o700 });
+    mine(tmp, 0o700);
     S.db.exec(`VACUUM INTO '${join(tmp, 'plenty.db').replace(/'/g, "''")}'`);
+    mine(join(tmp, 'plenty.db'), 0o600);
     const files = join(S.dataDir, 'files');
     for (const f of readdirSync(files)) {
       try {
@@ -62,6 +72,8 @@ export function makeBackups(S, { now = () => Date.now(), log = () => {} } = {}) 
     }
     for (const d of readdirSync(dir)) if (d.endsWith('.tmp')) rmSync(join(dir, d), { recursive: true, force: true });
     S.pruneVersions(now() - 30 * DAY);
+    // the audit log: 90 days
+    S.pruneLog?.();
     // files nothing points at any more (deleted recordings, a removed person's pictures): gone after 2 days
     // a file nothing has used for 30 days (as long as the phones' recycle bins keep things)
     const dropped = S.dropUnusedFiles?.(now() - 30 * DAY) ?? 0;

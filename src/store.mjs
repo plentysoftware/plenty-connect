@@ -1,14 +1,17 @@
 // Everything Plenty Connect keeps: one SQLite file (DATA_DIR/plenty.db, Node's own node:sqlite) plus
 // DATA_DIR/keys.json (the server's id and its data key) and DATA_DIR/files/ (pictures, attachments).
 //
-// Encrypted at rest: every record's data and every file is sealed with AES-256-GCM under the data key.
+// Encrypted at rest: every record's data and every file is sealed with AES-256-GCM under the data key, and so are
+// (0.20.0) the household's settings (with Music's finds and requests), people's names, phones' names and
+// addresses, the audit log's details and phone backups' names; calendar links' tokens are kept only as hashes.
+// What stays readable in plenty.db: ids, owners and shares, times, sizes and file types (SECURITY.md lists it).
 // This is not end-to-end encryption (the server can read the household's data, so its web page can show
 // it and let people download it); it keeps a copied disk or a copied backup from being readable without
 // keys.json. Keep keys.json out of shared folders, or give the key in PLENTY_DATA_KEY_FILE instead.
 
 import { newBoxKey } from './box.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, readFileSync, mkdirSync, rmSync, readdirSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, rmSync, readdirSync, renameSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
 import { atomicWriteSync } from './files.mjs';
@@ -145,10 +148,16 @@ const pieceName = (hash, i) => `${hash}.p${String(i).padStart(6, '0')}`;
 /** The start of the ids of the records a device sends (ConnectPush: the device id's first 12 characters and a dot). */
 export const prefixOf = (deviceId) => `${String(deviceId).slice(0, 12)}.`;
 
+/**
+ * The containers themselves, which aren't inside anything even when they carry the parent field: a to-do list, a
+ * list of places, a notes folder, a contacts group. Only in their own collection: an event that says it's a "list"
+ * is still in its calendar (0.20.0: before, it skipped the calendar's checks and showed in its view-only link).
+ */
+const CONTAINER_KINDS = { todo: 'list', places: 'list', notes: 'folder', contacts: 'group' };
 /** The parent of a child record: [collection, id], or null. */
 export function parentRef(coll, data) {
   for (const [pc, [cc, field]] of Object.entries(CHILDREN)) {
-    if (cc === coll && data && typeof data[field] === 'string' && data[field] && data.kind !== 'list' && data.kind !== 'folder' && data.kind !== 'group') return [pc, data[field]];
+    if (cc === coll && data && typeof data[field] === 'string' && data[field] && !(CONTAINER_KINDS[coll] && data.kind === CONTAINER_KINDS[coll])) return [pc, data[field]];
   }
   return null;
 }
@@ -223,6 +232,34 @@ function openKeys(dataDir, tmpDir, env) {
   return { data, save };
 }
 
+/**
+ * Names, addresses and other short words kept sealed in a column: "s1:" + base64url(seal). Anything else is read as it
+ * is (what a server from before 0.20.0 wrote; sealed on the next start).
+ */
+const SEALED = 's1:';
+export function sealText(key, text, label) {
+  return text == null ? null : SEALED + b64u(seal(key, Buffer.from(String(text)), label));
+}
+export function openText(key, v, label) {
+  if (typeof v !== 'string' || !v.startsWith(SEALED)) return v ?? null;
+  try {
+    return open(key, Buffer.from(v.slice(SEALED.length), 'base64url'), label).toString('utf8');
+  } catch {
+    return v;
+  }
+}
+const isSealed = (v) => typeof v === 'string' && v.startsWith(SEALED);
+
+/**
+ * How two names are told apart: case, accents, spacing and look-alike letters don't count, so "alice", "Alice" and
+ * "Аlice" (with a Cyrillic А) are the same name.
+ */
+const LOOKALIKE = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'ԁ': 'd', 'ɡ': 'g', 'һ': 'h', 'ӏ': 'l', 'ο': 'o', 'α': 'a', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', '0': 'o', '1': 'l', '|': 'l' };
+export function nameKey(name) {
+  return String(name ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
+    .replace(/./gu, (c) => LOOKALIKE[c] ?? c).replace(/[\s._'’`-]+/g, '').replace(/l/g, 'i');
+}
+
 /** AES-256-GCM: iv (12) | tag (16) | ciphertext. `aad` ties a sealed blob to where it belongs. */
 export function seal(key, plain, aad) {
   const iv = randomBytes(12);
@@ -264,7 +301,28 @@ CREATE TABLE IF NOT EXISTS file_refs (hash TEXT NOT NULL, coll TEXT NOT NULL, id
 CREATE INDEX IF NOT EXISTS file_refs_record ON file_refs (coll, id);
 CREATE TABLE IF NOT EXISTS parents (coll TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, PRIMARY KEY (coll, id));
 CREATE INDEX IF NOT EXISTS parents_parent ON parents (coll, parent);
+CREATE TABLE IF NOT EXISTS file_people (hash TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY (hash, person));
 `;
+/** A web session nobody has used for this long ends (14 days). */
+const SESSION_IDLE = 14 * 86_400_000;
+/** The audit log is kept this long (90 days), then pruned. */
+export const LOG_DAYS = 90;
+
+/**
+ * Only the server's own user can read what it keeps (0.20.0): the database files 0600, its folders 0700. Best
+ * effort: a folder it doesn't own (a bind mount made by root) is left as it is.
+ */
+export function lockDown(dataDir) {
+  const tryMode = (path, mode) => {
+    try {
+      if (existsSync(path)) chmodSync(path, mode);
+    } catch {
+      /* not ours to change */
+    }
+  };
+  for (const f of ['plenty.db', 'plenty.db-wal', 'plenty.db-shm', 'keys.json', 'restore-pending.json']) tryMode(join(dataDir, f), 0o600);
+  for (const d of ['files', 'tmp', 'uploads', 'phone-backups', 'backups', 'maps']) tryMode(join(dataDir, d), 0o700);
+}
 
 export function openStore(dataDir, { env = process.env, now = () => Date.now() } = {}) {
   const tmpDir = join(dataDir, 'tmp');
@@ -275,6 +333,8 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
   const db = new DatabaseSync(join(dataDir, 'plenty.db'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // 0.20.0: only the server's own user can read its database and folders (they were 0644 / 0755 before)
+  lockDown(dataDir);
   // 0.4: everyone has their own passphrase (admins sign in to the web page with it), and a session belongs to a person
   const hasColumn = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
   if (!hasColumn('people', 'pass')) db.exec('ALTER TABLE people ADD COLUMN pass TEXT');
@@ -299,18 +359,32 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
   // 0.12: big files (a long recording) come in pieces and are kept in pieces: files/<hash>.p000000, .p000001, ...
   // (flat, so backups and restores copy them like any other file). [pieces]: how many (null: one sealed file).
   if (!hasColumn('files', 'pieces')) db.exec('ALTER TABLE files ADD COLUMN pieces INTEGER');
+  // 0.20.0: the newest signature a phone has used (2: it signs the encrypted link's key too; older ones are refused)
+  if (!hasColumn('devices', 'sig')) db.exec('ALTER TABLE devices ADD COLUMN sig INTEGER');
+  // 0.20.0: a calendar link's token is kept as a hash (for finding it) and sealed (to show its owner again)
+  if (!hasColumn('feeds', 'sealed')) db.exec('ALTER TABLE feeds ADD COLUMN sealed TEXT');
+  // 0.20.0: when a web session was last used (they end after 14 days unused, as well as after 30 days)
+  if (!hasColumn('sessions', 'seen')) db.exec('ALTER TABLE sessions ADD COLUMN seen INTEGER');
   db.exec(`CREATE TABLE IF NOT EXISTS uploads (
     id TEXT PRIMARY KEY, device TEXT NOT NULL, person TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL,
     type TEXT, received INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL, updated INTEGER NOT NULL)`);
   mkdirSync(join(dataDir, 'uploads'), { recursive: true });
 
+  // The household's settings and the rest of meta are sealed (0.20.0), but for the change counter.
+  const PLAIN_META = new Set(['rev']);
   const meta = {
     get(k, d = null) {
       const r = db.prepare('SELECT v FROM meta WHERE k = ?').get(k);
-      return r ? JSON.parse(r.v) : d;
+      if (!r) return d;
+      const v = JSON.parse(r.v);
+      if (v && typeof v === 'object' && typeof v.$sealed === 'string' && Object.keys(v).length === 1) {
+        return JSON.parse(open(key, Buffer.from(v.$sealed, 'base64url'), `meta/${k}`).toString('utf8'));
+      }
+      return v;
     },
     set(k, v) {
-      db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, JSON.stringify(v));
+      const out = PLAIN_META.has(k) ? JSON.stringify(v) : JSON.stringify({ $sealed: b64u(seal(key, Buffer.from(JSON.stringify(v)), `meta/${k}`)) });
+      db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, out);
     },
   };
   const nextRev = () => {
@@ -318,8 +392,11 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     meta.set('rev', r);
     return r;
   };
+  // The audit log: what happened is plain (sign-in, phone joined), the details (who, which address) are sealed.
+  let notes = 0;
   const note = (kind, detail = {}) => {
-    db.prepare('INSERT INTO log (ts, kind, detail) VALUES (?, ?, ?)').run(now(), kind, JSON.stringify(detail));
+    db.prepare('INSERT INTO log (ts, kind, detail) VALUES (?, ?, ?)').run(now(), kind, sealText(key, JSON.stringify(detail), 'log'));
+    if (++notes % 500 === 0) db.prepare('DELETE FROM log WHERE ts < ?').run(now() - LOG_DAYS * 86_400_000);
   };
   const tx = (fn) => {
     db.exec('BEGIN IMMEDIATE');
@@ -354,6 +431,11 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     db.prepare('UPDATE files SET unused = ? WHERE hash NOT IN (SELECT hash FROM file_refs)').run(now());
     meta.set('file-refs', true);
   }
+  // 0.20.0: who has sent each file (whoever sent it first, for files already on the server)
+  if (!meta.get('file-people', false)) {
+    db.exec('INSERT OR IGNORE INTO file_people (hash, person) SELECT hash, owner FROM files');
+    meta.set('file-people', true);
+  }
   // 0.9.3: what each record is in, for every record already on the server
   if (!meta.get('parents', false)) {
     const add = db.prepare('INSERT OR REPLACE INTO parents (coll, id, parent) VALUES (?, ?, ?)');
@@ -369,6 +451,33 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     }
     meta.set('parents', true);
   }
+  // 0.20.0: what was kept in the clear before is sealed now (once; anything already sealed is left as it is)
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const r of db.prepare('SELECT k, v FROM meta').all()) {
+      if (PLAIN_META.has(r.k)) continue;
+      const v = JSON.parse(r.v);
+      if (!(v && typeof v === 'object' && typeof v.$sealed === 'string')) meta.set(r.k, v);
+    }
+    for (const p of db.prepare('SELECT id, name FROM people').all()) if (!isSealed(p.name)) db.prepare('UPDATE people SET name = ? WHERE id = ?').run(sealText(key, p.name, 'person-name'), p.id);
+    for (const d of db.prepare('SELECT id, name, ip FROM devices').all()) {
+      if (!isSealed(d.name)) db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(sealText(key, d.name, 'device-name'), d.id);
+      if (d.ip != null && !isSealed(d.ip)) db.prepare('UPDATE devices SET ip = ? WHERE id = ?').run(sealText(key, d.ip, 'device-ip'), d.id);
+    }
+    for (const b of db.prepare('SELECT id, name FROM phone_backups WHERE name IS NOT NULL').all()) if (!isSealed(b.name)) db.prepare('UPDATE phone_backups SET name = ? WHERE id = ?').run(sealText(key, b.name, 'backup-name'), b.id);
+    for (const l of db.prepare('SELECT rowid, detail FROM log WHERE detail IS NOT NULL').all()) if (!isSealed(l.detail)) db.prepare('UPDATE log SET detail = ? WHERE rowid = ?').run(sealText(key, l.detail, 'log'), l.rowid);
+    db.prepare('DELETE FROM log WHERE ts < ?').run(now() - LOG_DAYS * 86_400_000);
+    for (const f of db.prepare('SELECT token FROM feeds WHERE sealed IS NULL').all()) {
+      db.prepare('UPDATE feeds SET token = ?, sealed = ? WHERE token = ?').run(b64u(sha256(f.token)), sealText(key, f.token, 'feed-token'), f.token);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  const personRow = (p) => (p ? { ...p, name: openText(key, p.name, 'person-name') } : null);
+  const deviceRow = (d) => (d ? { ...d, name: openText(key, d.name, 'device-name'), ip: openText(key, d.ip, 'device-ip'), apps: JSON.parse(d.apps) } : null);
+
   /** A record's old versions, given to another id: each is sealed to its record's id, so it's sealed again. */
   const moveVersions = (coll, from, to) => {
     const put = db.prepare('INSERT OR IGNORE INTO versions (coll, id, rev, saved, by, data) VALUES (?, ?, ?, ?, ?, ?)');
@@ -433,15 +542,23 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
 
     // ---- people ----
     people() {
-      return db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people ORDER BY added').all();
+      return db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people ORDER BY added').all().map(personRow);
     },
     person(id) {
-      return db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people WHERE id = ?').get(id) ?? null;
+      return personRow(db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people WHERE id = ?').get(id));
     },
-    /** For signing in: the person with this name (any case), with their passphrase hash. */
+    /** For signing in: the person with this name (any case), with their passphrase hash. Someone still on the server first. */
     personByName(name) {
-      const r = db.prepare('SELECT id, name, admin, added, pass FROM people WHERE lower(name) = lower(?) ORDER BY added LIMIT 1').get(String(name ?? '').trim());
-      return r ? { ...r, pass: r.pass ? JSON.parse(r.pass) : null } : null;
+      const want = String(name ?? '').trim().toLowerCase();
+      if (!want) return null;
+      const all = db.prepare('SELECT id, name, admin, added, pass, gone FROM people ORDER BY added').all().map(personRow);
+      const r = all.find((p) => !p.gone && p.name.toLowerCase() === want) ?? all.find((p) => p.name.toLowerCase() === want);
+      return r ? { id: r.id, name: r.name, admin: r.admin, added: r.added, pass: r.pass ? JSON.parse(r.pass) : null } : null;
+    },
+    /** Someone else still on the server whose name is the same as this one, or looks it (see nameKey). */
+    nameTaken(name, except = null) {
+      const k = nameKey(name);
+      return S.people().find((p) => !p.gone && p.id !== except && nameKey(p.name) === k) ?? null;
     },
     passOf(id) {
       const p = db.prepare('SELECT pass FROM people WHERE id = ?').get(id)?.pass;
@@ -458,7 +575,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     },
     addPerson(name, admin = false) {
       const id = newId('per', 6);
-      db.prepare('INSERT INTO people (id, name, admin, added) VALUES (?, ?, ?, ?)').run(id, name, admin ? 1 : 0, now());
+      db.prepare('INSERT INTO people (id, name, admin, added) VALUES (?, ?, ?, ?)').run(id, sealText(key, name, 'person-name'), admin ? 1 : 0, now());
       return S.person(id);
     },
     /** Their data is deleted at [at] (null: kept). */
@@ -489,7 +606,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       return due.map((id) => ({ person: id, ...S.removePerson(id) }));
     },
     renamePerson(id, name) {
-      db.prepare('UPDATE people SET name = ? WHERE id = ?').run(name, id);
+      db.prepare('UPDATE people SET name = ? WHERE id = ?').run(sealText(key, name, 'person-name'), id);
     },
     /**
      * Takes someone off the server: their phones, sign-ins, join codes, phone backups and everything they own
@@ -507,6 +624,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       }
       db.prepare('DELETE FROM invites WHERE person = ?').run(id);
       db.prepare('DELETE FROM hidden WHERE person = ?').run(id);
+      db.prepare('DELETE FROM file_people WHERE person = ?').run(id);
       S.dropSessionsOf(id);
       db.prepare('DELETE FROM people WHERE id = ?').run(id);
       return { records: owned.length, phones: devs.length };
@@ -514,11 +632,18 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
 
     // ---- phones ----
     devices({ all = false } = {}) {
-      return db.prepare(`SELECT * FROM devices ${all ? '' : 'WHERE removed IS NULL'} ORDER BY added`).all().map((d) => ({ ...d, apps: JSON.parse(d.apps) }));
+      return db.prepare(`SELECT * FROM devices ${all ? '' : 'WHERE removed IS NULL'} ORDER BY added`).all().map(deviceRow);
     },
     device(id) {
-      const d = db.prepare('SELECT * FROM devices WHERE id = ?').get(id);
-      return d ? { ...d, apps: JSON.parse(d.apps) } : null;
+      return deviceRow(db.prepare('SELECT * FROM devices WHERE id = ?').get(id));
+    },
+    /** The starts of the ids a person's phones (any of them, ever) give their records. */
+    devicePrefixesOf(person) {
+      return new Set(db.prepare('SELECT id FROM devices WHERE person = ?').all(person).map((d) => prefixOf(d.id)));
+    },
+    /** 0.20.0: this phone signs the encrypted link's key too (auth.mjs); older-style requests in its name are refused. */
+    setSignatureVersion(id, v) {
+      db.prepare('UPDATE devices SET sig = ? WHERE id = ? AND COALESCE(sig, 1) < ?').run(v, id, v);
     },
     /**
      * [grp]: the phone's group (its Android ID, which every Plenty app on it shares), hashed with this server's id.
@@ -526,7 +651,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
      */
     addDevice({ person, name, pub, app, version, grp = null, install = null }) {
       const id = newId('dev', 9);
-      db.prepare('INSERT INTO devices (id, person, name, pub, app, version, apps, added, grp, install) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, person, name, pub, app ?? null, version ?? null, JSON.stringify(app ? { [app]: version ?? null } : {}), now(), grp, install);
+      db.prepare('INSERT INTO devices (id, person, name, pub, app, version, apps, added, grp, install) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, person, sealText(key, name, 'device-name'), pub, app ?? null, version ?? null, JSON.stringify(app ? { [app]: version ?? null } : {}), now(), grp, install);
       // the phone already has a name here (another of its apps joined first): use that one
       const named = grp ? db.prepare('SELECT name FROM devices WHERE grp = ? AND person = ? AND id != ? AND removed IS NULL ORDER BY added LIMIT 1').get(grp, person, id) : null;
       if (named) db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(named.name, id);
@@ -546,7 +671,8 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
         ? db.prepare('SELECT id FROM devices WHERE grp = ? AND person = ? AND app = ? AND install = ? AND removed IS NOT NULL AND replaced_by IS NULL ORDER BY removed DESC LIMIT 1').get(grp, person, app, install)
         : db.prepare('SELECT id FROM devices WHERE grp = ? AND person = ? AND app = ? AND removed IS NOT NULL AND replaced_by IS NULL ORDER BY removed DESC LIMIT 1').get(grp, person, app);
       if (!old) return null;
-      db.prepare('UPDATE devices SET pub = ?, removed = NULL, added = ? WHERE id = ?').run(pub, now(), old.id);
+      // a new key: a new start for which signatures it uses
+      db.prepare('UPDATE devices SET pub = ?, removed = NULL, added = ?, sig = NULL WHERE id = ?').run(pub, now(), old.id);
       // the phone's name: the one its other apps have now, if any
       const named = db.prepare('SELECT name FROM devices WHERE grp = ? AND person = ? AND id != ? AND removed IS NULL ORDER BY added LIMIT 1').get(grp, person, old.id);
       if (named) db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(named.name, old.id);
@@ -557,17 +683,18 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       if (!d) return;
       const apps = { ...d.apps };
       if (app) apps[app] = version ?? apps[app] ?? null;
-      db.prepare('UPDATE devices SET seen = ?, ip = COALESCE(?, ip), app = COALESCE(?, app), version = COALESCE(?, version), apps = ?, synced = COALESCE(?, synced), grp = COALESCE(grp, ?) WHERE id = ?').run(now(), ip ?? null, app ?? null, version ?? null, JSON.stringify(apps), synced ?? null, grp ?? null, id);
+      const sealedIp = ip == null ? null : ip === d.ip ? undefined : sealText(key, ip, 'device-ip');
+      db.prepare('UPDATE devices SET seen = ?, ip = COALESCE(?, ip), app = COALESCE(?, app), version = COALESCE(?, version), apps = ?, synced = COALESCE(?, synced), grp = COALESCE(grp, ?) WHERE id = ?').run(now(), sealedIp ?? null, app ?? null, version ?? null, JSON.stringify(apps), synced ?? null, grp ?? null, id);
     },
     /** A device's apps: this one, and every other app on the same phone. */
     sameDevice(id) {
       const d = S.device(id);
       if (!d) return [];
       if (!d.grp) return [d];
-      return db.prepare('SELECT * FROM devices WHERE grp = ? AND person = ? AND removed IS NULL ORDER BY added').all(d.grp, d.person).map((x) => ({ ...x, apps: JSON.parse(x.apps) }));
+      return db.prepare('SELECT * FROM devices WHERE grp = ? AND person = ? AND removed IS NULL ORDER BY added').all(d.grp, d.person).map(deviceRow);
     },
     renameDevice(id, name) {
-      db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(name, id);
+      db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(sealText(key, name, 'device-name'), id);
     },
     removeDevice(id) {
       db.prepare('UPDATE devices SET removed = ? WHERE id = ? AND removed IS NULL').run(now(), id);
@@ -605,6 +732,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       const own = prefixOf(d.id);
       const count = db.prepare('SELECT COUNT(*) AS n FROM records WHERE owner = ? AND deleted = 0 AND substr(id, 1, ?) = ?');
       return db.prepare('SELECT * FROM devices WHERE person = ? AND app = ? AND removed IS NOT NULL ORDER BY removed DESC').all(d.person, d.app)
+        .map(deviceRow)
         .map((x) => ({ prefix: prefixOf(x.id), name: x.name, removed: x.removed, replaced: !!x.replaced_by, samePhone: !!d.grp && x.grp === d.grp }))
         .filter((x) => x.prefix !== own)
         .map((x) => ({ ...x, records: count.get(d.person, x.prefix.length, x.prefix).n }))
@@ -686,7 +814,12 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
      * versions even where the collection doesn't keep history (a change that won over someone else's).
      * Anyone who could see it before and can't now is told it's gone from their phones (the hidden table).
      */
-    putRecord({ coll, id, owner, share, deleted, data, by, keep = false }) {
+    /**
+     * [writer]: the person whose phone sent it (0.20.0). A file hash in it only counts as the record using that file
+     * (so everyone who can see it may download the file) when the writer may use that file themselves (mayUseFile),
+     * or the record already used it. Left out for the server's own writes (moving, putting back, re-sharing).
+     */
+    putRecord({ coll, id, owner, share, deleted, data, by, keep = false, writer = null }) {
       const prev = db.prepare('SELECT owner, share, rev, by, data, deleted FROM records WHERE coll = ? AND id = ?').get(coll, id);
       // 0.11.1: nothing goes for good straight away. A copy is kept for 30 days (Recently deleted, versions) when a
       // thing is deleted, or written over by another phone or person (a reinstall sending its own over the old
@@ -713,7 +846,9 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       if (!deleted) {
         const add = db.prepare('INSERT OR IGNORE INTO file_refs (hash, coll, id) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM files WHERE hash = ?)');
         const used = db.prepare('UPDATE files SET unused = NULL WHERE hash = ?');
+        const had = new Set(before);
         for (const h of fileHashesIn(data)) {
+          if (writer && !had.has(h) && !S.mayUseFile(writer, h, [coll, id])) continue;
           add.run(h, coll, id, h);
           used.run(h);
         }
@@ -750,20 +885,23 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     },
     // ------------------------------------------------------------ view-only links (a calendar anyone can subscribe to)
     /** The link for a record, made if there isn't one yet. */
+    // (0.20.0: [token] in the table is the link's hash, for finding it; [sealed] is the link, for showing its owner)
     feedFor(coll, id, owner) {
-      const have = db.prepare('SELECT token FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
+      const have = S.feedOf(coll, id);
       if (have) return have.token;
       const token = randomBytes(24).toString('base64url');
-      db.prepare('INSERT INTO feeds (token, coll, id, owner, made) VALUES (?, ?, ?, ?, ?)').run(token, coll, id, owner, now());
+      db.prepare('INSERT INTO feeds (token, coll, id, owner, made, sealed) VALUES (?, ?, ?, ?, ?, ?)').run(b64u(sha256(token)), coll, id, owner, now(), sealText(key, token, 'feed-token'));
       return token;
     },
     feedOf(coll, id) {
-      return db.prepare('SELECT token, made, used FROM feeds WHERE coll = ? AND id = ?').get(coll, id) ?? null;
+      const f = db.prepare('SELECT sealed, made, used FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
+      return f ? { token: openText(key, f.sealed, 'feed-token'), made: f.made, used: f.used } : null;
     },
     feed(token) {
-      const f = db.prepare('SELECT * FROM feeds WHERE token = ?').get(token);
-      if (f) db.prepare('UPDATE feeds SET used = ? WHERE token = ?').run(now(), token);
-      return f ?? null;
+      const h = b64u(sha256(String(token)));
+      const f = db.prepare('SELECT coll, id, owner, made, used FROM feeds WHERE token = ?').get(h);
+      if (f) db.prepare('UPDATE feeds SET used = ? WHERE token = ?').run(now(), h);
+      return f ? { ...f, token: String(token) } : null;
     },
     dropFeed(coll, id) {
       return db.prepare('DELETE FROM feeds WHERE coll = ? AND id = ?').run(coll, id).changes > 0;
@@ -872,13 +1010,29 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     pruneVersions(olderThan) {
       return db.prepare('DELETE FROM versions WHERE saved < ?').run(olderThan).changes;
     },
+    /** The audit log's entries older than LOG_DAYS go. */
+    pruneLog() {
+      return db.prepare('DELETE FROM log WHERE ts < ?').run(now() - LOG_DAYS * 86_400_000).changes;
+    },
+    /** The audit log, newest first, details opened. */
+    log(limit = 200) {
+      return db.prepare('SELECT ts, kind, detail FROM log ORDER BY ts DESC LIMIT ?').all(limit).map((l) => {
+        let detail = null;
+        try {
+          detail = JSON.parse(openText(key, l.detail, 'log'));
+        } catch {
+          /* unreadable */
+        }
+        return { ts: l.ts, kind: l.kind, detail };
+      });
+    },
 
     // ---- a phone's own backup files (sealed on disk in DATA_DIR/phone-backups) ----
     putPhoneBackup(device, app, bytes, name, keep = 10) {
       const id = newId('bak', 9);
       mkdirSync(join(dataDir, 'phone-backups'), { recursive: true });
       atomicWriteSync(join(dataDir, 'phone-backups', id), seal(key, bytes, `phone-backup/${id}`), tmpDir);
-      db.prepare('INSERT INTO phone_backups (id, device, app, made, size, name) VALUES (?, ?, ?, ?, ?, ?)').run(id, device, app, now(), bytes.length, name ?? null);
+      db.prepare('INSERT INTO phone_backups (id, device, app, made, size, name) VALUES (?, ?, ?, ?, ?, ?)').run(id, device, app, now(), bytes.length, sealText(key, name ?? null, 'backup-name'));
       const old = db.prepare('SELECT id FROM phone_backups WHERE device = ? AND app = ? ORDER BY made DESC LIMIT -1 OFFSET ?').all(device, app, keep);
       for (const o of old) {
         db.prepare('DELETE FROM phone_backups WHERE id = ?').run(o.id);
@@ -891,12 +1045,13 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       rmSync(join(dataDir, 'phone-backups', id), { force: true });
     },
     phoneBackups(device) {
-      return db.prepare(`SELECT id, device, app, made, size, name FROM phone_backups ${device ? 'WHERE device = ?' : ''} ORDER BY made DESC`).all(...(device ? [device] : []));
+      return db.prepare(`SELECT id, device, app, made, size, name FROM phone_backups ${device ? 'WHERE device = ?' : ''} ORDER BY made DESC`).all(...(device ? [device] : []))
+        .map((b) => ({ ...b, name: openText(key, b.name, 'backup-name') }));
     },
     getPhoneBackup(id) {
       const row = db.prepare('SELECT * FROM phone_backups WHERE id = ?').get(id);
       if (!row) return null;
-      return { ...row, bytes: open(key, readFileSync(join(dataDir, 'phone-backups', id)), `phone-backup/${id}`) };
+      return { ...row, name: openText(key, row.name, 'backup-name'), bytes: open(key, readFileSync(join(dataDir, 'phone-backups', id)), `phone-backup/${id}`) };
     },
 
     counts() {
@@ -915,6 +1070,8 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
         // sent again: its record is on the way, so its wait starts again (if nothing uses it yet)
         db.prepare('UPDATE files SET unused = ? WHERE hash = ? AND unused IS NOT NULL').run(now(), hash);
       }
+      // whoever sends the bytes has them, so may use them (canReadFile, mayUseFile)
+      if (owner) db.prepare('INSERT OR IGNORE INTO file_people (hash, person) VALUES (?, ?)').run(hash, owner);
       return hash;
     },
     getFile(hash) {
@@ -948,7 +1105,9 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
      * { done: true } when the server has that file already.
      */
     startUpload({ device, person, sha, size, type }) {
-      if (db.prepare('SELECT 1 FROM files WHERE hash = ?').get(sha)) {
+      // Already here: "done" only for someone who may have it anyway. Anyone else sends the bytes like any upload
+      // (and the copy is kept once), so asking can't tell them whether the server holds a file (0.20.0).
+      if (db.prepare('SELECT 1 FROM files WHERE hash = ?').get(sha) && S.canReadFile(person, sha)) {
         db.prepare('UPDATE files SET unused = ? WHERE hash = ? AND unused IS NOT NULL').run(now(), sha);
         return { done: true, hash: sha, size };
       }
@@ -990,7 +1149,10 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       if (!db.prepare('SELECT 1 FROM files WHERE hash = ?').get(u.sha)) {
         for (let k = 0; k < count; k++) renameSync(join(dataDir, 'uploads', `${id}.p${String(k).padStart(6, '0')}`), join(dataDir, 'files', pieceName(u.sha, k)));
         db.prepare('INSERT OR IGNORE INTO files (hash, size, type, owner, added, unused, pieces) VALUES (?, ?, ?, ?, ?, ?, ?)').run(u.sha, u.size, u.type, u.person, now(), now(), count);
+      } else {
+        db.prepare('UPDATE files SET unused = ? WHERE hash = ? AND unused IS NOT NULL').run(now(), u.sha);
       }
+      db.prepare('INSERT OR IGNORE INTO file_people (hash, person) VALUES (?, ?)').run(u.sha, u.person);
       S.dropUpload(id);
       return { offset: u.size, done: true, hash: u.sha };
     },
@@ -1015,8 +1177,21 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     canReadFile(person, hash) {
       const f = db.prepare('SELECT owner FROM files WHERE hash = ?').get(hash);
       if (!f) return false;
-      if (f.owner === person) return true;
+      if (f.owner === person || db.prepare('SELECT 1 FROM file_people WHERE hash = ? AND person = ?').get(hash, person)) return true;
       for (const r of db.prepare('SELECT r.owner, r.share FROM file_refs f JOIN records r ON r.coll = f.coll AND r.id = f.id WHERE f.hash = ? AND r.deleted = 0').all(hash)) {
+        if (canSee(person, r.owner, r.share)) return true;
+      }
+      return false;
+    },
+    /**
+     * May this person put this file in a record (0.20.0)? Only one they could download already: they sent it, or they
+     * can see something that uses it. Otherwise knowing a hash (kept from something unshared since) would be enough.
+     */
+    mayUseFile(person, hash, except = null) {
+      if (db.prepare('SELECT 1 FROM file_people WHERE hash = ? AND person = ?').get(hash, person)) return true;
+      if (db.prepare('SELECT 1 FROM files WHERE hash = ? AND owner = ?').get(hash, person)) return true;
+      for (const r of db.prepare('SELECT r.coll, r.id, r.owner, r.share FROM file_refs f JOIN records r ON r.coll = f.coll AND r.id = f.id WHERE f.hash = ? AND r.deleted = 0').all(hash)) {
+        if (except && r.coll === except[0] && r.id === except[1]) continue;
         if (canSee(person, r.owner, r.share)) return true;
       }
       return false;
@@ -1033,14 +1208,24 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
         rmSync(join(dataDir, 'files', hash), { force: true });
         for (const f of readdirSync(join(dataDir, 'files'))) if (f.startsWith(`${hash}.p`)) rmSync(join(dataDir, 'files', f), { force: true });
         db.prepare('DELETE FROM files WHERE hash = ?').run(hash);
+        db.prepare('DELETE FROM file_people WHERE hash = ?').run(hash);
       }
       return unused.length;
     },
-    /** Bytes one person's phones have put on the server: files they sent and their phones' backups. */
+    /**
+     * Bytes one person's phones have put on the server: files they sent, their phones' backups, and (0.20.0) their
+     * records with the copies of them kept for 30 days.
+     */
     usedBy(person) {
       const f = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE owner = ?').get(person).n;
       const b = db.prepare('SELECT COALESCE(SUM(b.size), 0) AS n FROM phone_backups b JOIN devices d ON d.id = b.device WHERE d.person = ?').get(person).n;
-      return f + b;
+      return f + b + S.recordBytesOf(person);
+    },
+    /** What a person's records take (sealed), with their kept copies. */
+    recordBytesOf(person) {
+      const r = db.prepare('SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM records WHERE owner = ?').get(person).n;
+      const v = db.prepare('SELECT COALESCE(SUM(LENGTH(v.data)), 0) AS n FROM versions v JOIN records r ON r.coll = v.coll AND r.id = v.id WHERE r.owner = ?').get(person).n;
+      return r + v;
     },
     storage() {
       const f = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM files').get().n;
@@ -1051,14 +1236,26 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     // ---- web sessions (hashes of the cookie only) ----
     addSession(token, ttlMs, label, person) {
       db.prepare('DELETE FROM sessions WHERE expires < ?').run(now());
-      db.prepare('INSERT INTO sessions (hash, made, expires, label, person) VALUES (?, ?, ?, ?, ?)').run(b64u(sha256(token)), now(), now() + ttlMs, label ?? null, person ?? null);
+      db.prepare('INSERT INTO sessions (hash, made, expires, label, person, seen) VALUES (?, ?, ?, ?, ?, ?)').run(b64u(sha256(token)), now(), now() + ttlMs, label ?? null, person ?? null, now());
+    },
+    /** Everyone's sessions but one (turning two-step on, a recovery). */
+    dropSessionsExcept(token) {
+      db.prepare('DELETE FROM sessions WHERE hash != ?').run(b64u(sha256(String(token ?? ''))));
     },
     dropSessionsOf(person) {
       db.prepare('DELETE FROM sessions WHERE person = ?').run(person);
     },
     session(token) {
-      const r = db.prepare('SELECT * FROM sessions WHERE hash = ?').get(b64u(sha256(String(token))));
-      return r && r.expires >= now() ? r : null;
+      const h = b64u(sha256(String(token)));
+      const r = db.prepare('SELECT * FROM sessions WHERE hash = ?').get(h);
+      if (!r || r.expires < now()) return null;
+      // 0.20.0: a session nobody has used for 14 days ends too
+      if ((r.seen ?? r.made) < now() - SESSION_IDLE) {
+        db.prepare('DELETE FROM sessions WHERE hash = ?').run(h);
+        return null;
+      }
+      if ((r.seen ?? 0) < now() - 60_000) db.prepare('UPDATE sessions SET seen = ? WHERE hash = ?').run(now(), h);
+      return r;
     },
     dropSession(token) {
       db.prepare('DELETE FROM sessions WHERE hash = ?').run(b64u(sha256(String(token))));
