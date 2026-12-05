@@ -3,8 +3,10 @@
 # The second service, plenty-updater, is what the Update button on the web page (and in the Plenty Connect app)
 # asks to update the server: it pulls the new image and restarts plenty-connect. Plenty Connect itself never
 # touches Docker. Put the same long random token in both places below (any 32+ letters and numbers; one way to make
-# one: openssl rand -hex 24). Already running Plenty Connect? Add PLENTY_UPDATE_TOKEN, the labels and the whole
-# plenty-updater block to your own file, keeping your own ports, data folder and settings: see the README.
+# one: openssl rand -hex 24). The example below is refused: until you change it, the Update button stays off.
+# The updater holds Docker's socket (as good as root on this machine): keep its token secret and never give it a port.
+# Already running Plenty Connect? Add PLENTY_UPDATE_TOKEN, the labels and the whole plenty-updater block to your own
+# file, keeping your own ports, data folder and settings: see the README.
 services:
   plenty-connect:
     image: ghcr.io/plentysoftware/plenty-connect:latest
@@ -15,11 +17,12 @@ services:
     environment:
       TZ: Australia/Brisbane
       PLENTY_UPDATE_TOKEN: change-me-to-a-long-random-token
-      # phones must use the encrypted link for everything (every app since 0.2.0 does)
+      # phones must use the encrypted link for everything (every app since 0.2.0 does; on by default since 0.20.0)
       PLENTY_REQUIRE_ENCRYPTION: "1"
       # Behind Cloudflare Tunnel: "cloudflare". Behind your own reverse proxy: "1". Then remove "ports:" above,
-      # so nothing reaches the server around the proxy.
+      # so nothing reaches the server around the proxy, and say which proxy is yours (default: Docker's own networks).
       # PLENTY_TRUST_PROXY: "cloudflare"
+      # PLENTY_TRUSTED_PROXIES: "172.18.0.5"
       # Keep the data key off the data disk (see docs/configuration.md): a copy of ./data alone then can't be read.
       # PLENTY_DATA_KEY_FILE: /run/secrets/plenty-data-key
     labels:

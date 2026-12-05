@@ -10,10 +10,14 @@ are safe for a server at home.
 | `TZ` | (none) | Your time zone, for the nightly backup and calendar links, e.g. `Australia/Brisbane`. |
 | `PLENTY_SETUP_CODE` | a random code | The code needed to set the server up the first time. Without it a random one is made and written to the log (`docker logs plenty-connect`, or the container's log in Dockge). It stops anyone who reaches a new server first from claiming it. |
 | `PLENTY_DATA_KEY_FILE` | (none) | A file holding the data key (32 bytes, base64url). Keeps the key off the data disk, so a copy of `/data` alone can't be read. **New server:** make one with `openssl rand 32 \| basenc --base64url` (or `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). **Server already running:** copy the `dataKey` value from `data/keys.json` into the file; on the next start the server checks it matches and takes it out of `keys.json`. Mount the file read-only from somewhere other than the data folder (a Docker secret, or another disk), and back it up separately. |
-| `PLENTY_REQUIRE_ENCRYPTION` | off | `1`: phones must use the encrypted link for everything (every Plenty app since 0.2.0 does). Turn it on once all your phones are updated. |
-| `PLENTY_TRUST_PROXY` | off | `cloudflare`: behind Cloudflare Tunnel (uses `CF-Connecting-IP`). `1`: behind your own reverse proxy (Caddy, nginx, Traefik), using the last `X-Forwarded-For` address, the one your proxy added. Either way the headers are only believed when the connection itself comes from a home address (the proxy or tunnel runs in the house or next to the server in Docker), so someone reaching the port directly can't make up an address. Remove the `ports:` mapping when you use a proxy, so nothing reaches the server around it. |
-| `PLENTY_STORAGE_PER_PERSON_GB` | `20` | How much each person's phones can put on the server: pictures, recordings and phone backups. `0` for no limit. Past it, a phone is told its space is full. |
-| `PLENTY_UPDATE_TOKEN` | none | The updater's token (16 characters or more), the same as `WATCHTOWER_HTTP_API_TOKEN` on the updater container. Turns on the Update button on the web page and in the Plenty Connect app. |
+| `PLENTY_REQUIRE_ENCRYPTION` | on | Phones must use the encrypted link for everything, joining too (every Plenty app since 0.2.0 does). 0.20.0: on unless set to `0`. A phone that joined before 0.2.0 is told to update or join again. |
+| `PLENTY_ALLOW_OLD_SIGNATURES` | on | 0.20.0 apps sign the encrypted link's key with each request (docs/protocol.md, "Signing"); older apps don't. `0`: refuse the older kind, once every phone has 0.20.0 apps. (A phone that has signed the new way once is never taken the old way again, whatever this says.) |
+| `PLENTY_TRUST_PROXY` | off | `cloudflare`: behind Cloudflare Tunnel (uses `CF-Connecting-IP`). `1`: behind your own reverse proxy (Caddy, nginx, Traefik), using the last `X-Forwarded-For` address, the one your proxy added. Either way the headers are only believed when the connection itself comes from a proxy in `PLENTY_TRUSTED_PROXIES`, so someone reaching the port directly can't make up an address. Remove the `ports:` mapping when you use a proxy, so nothing reaches the server around it. Without this, a request that came through a proxy counts as **away from home** (and the log says so once). |
+| `PLENTY_TRUSTED_PROXIES` | `127.0.0.0/8, ::1/128, 172.16.0.0/12` | 0.20.0: which proxies' forwarded addresses are believed: addresses or ranges, separated by commas. The default is the server itself and Docker's own networks (a tunnel or proxy in the same stack). A proxy on another machine at home: put its address here, like `192.168.1.2`. Narrow it to your tunnel's container if other containers share the network. (Before 0.20.0 any home address was believed, so any gadget at home could make up where it was.) |
+| `PLENTY_STORAGE_PER_PERSON_GB` | `20` | How much each person's phones can put on the server: pictures, recordings, phone backups and (0.20.0) their records and the map regions they add. `0` for no limit. Past it, a phone is told its space is full. |
+| `PLENTY_MIN_FREE_MB` | `512` | 0.20.0: with less free space than this on the data disk, the server takes nothing new (deleting still works), so a full disk can't break its database or backups. `0`: off. |
+| `PLENTY_DOWNLOAD_MAX_GB` | `2` | 0.20.0: downloads on the web page are made in memory; one bigger than this (recordings, say) is refused with a note to download one person's at a time. |
+| `PLENTY_UPDATE_TOKEN` | none | The updater's token, the same as `WATCHTOWER_HTTP_API_TOKEN` on the updater container. Turns on the Update button on the web page and in the Plenty Connect app. 0.20.0: 24 characters or more, random (`openssl rand -hex 24`); the compose file's example (`change-me…`) and other weak ones are refused, with a line in the log. The updater can replace containers (it holds Docker's socket), so treat the token like a root password. |
 | `PLENTY_UPDATE_URL` | `http://plenty-updater:8080` | Where the updater is, on the stack's own network. |
 | `PLENTY_CONTAINER_NAME` | `plenty-connect` | This container's name, so the updater only updates it. |
 
@@ -32,7 +36,14 @@ Settings.
   `read_only: true` and `cap_drop: [ALL]`.
 - Use https for the web page away from home: at home over http, the passphrase crosses your own network unencrypted
   (phones are different: their link is always encrypted).
-- Turn on `PLENTY_REQUIRE_ENCRYPTION` once every phone has a Plenty app 0.2.0 or newer.
+- Leave `PLENTY_REQUIRE_ENCRYPTION` on (the default since 0.20.0). Once every phone has 0.20.0 apps, set
+  `PLENTY_ALLOW_OLD_SIGNATURES: "0"`.
+- Behind a tunnel or proxy: set `PLENTY_TRUST_PROXY`, and `PLENTY_TRUSTED_PROXIES` to just that proxy's address.
+- The updater (Watchtower) holds Docker's socket, which is as good as root on the machine. Give it a long random token,
+  never publish its port, and consider pinning images to a version tag (`ghcr.io/plentysoftware/plenty-connect:0.20.0`)
+  or digest instead of `:latest` if you'd rather update by hand.
+- The data folder: the server makes its files readable by its own user only (database 0600, folders 0700). Check
+  that a bind-mounted `./data` isn't readable by other users on the machine either.
 
 ```yaml
 services:
@@ -46,7 +57,6 @@ services:
       - "8787:8787"
     environment:
       TZ: Australia/Brisbane
-      PLENTY_REQUIRE_ENCRYPTION: "1"
     volumes:
       - ./data:/data
     tmpfs:
