@@ -1808,7 +1808,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (!d || typeof d !== 'object') return '';
     if (coll === 'mailsettings') return `Mail settings backup${typeof d.device === 'string' && d.device ? ` (${d.device.slice(0, 60)})` : ''}`;
     if (coll === 'weather') return d.kind === 'places' ? `Weather places (${Array.isArray(d.places) ? d.places.length : 0})` : 'Weather settings';
-    if (coll === 'notes' && d.kind !== 'folder') return noteLabel(d.title || d.path || d.name || '', 120);
+    if (coll === 'notes' && d.kind !== 'folder') return noteLabel(d.title || d.path || d.name || '');
     if (coll === 'alarms') return String(d.label || d.name || d.zone || '').slice(0, 120) || clockLine(d);
     return (nameText(d.name) || String(d.title ?? d.path ?? d.label ?? d.list ?? d.number ?? '') ||
       (Array.isArray(d.addresses) ? d.addresses.filter((a) => typeof a === 'string').join(', ') : '')).slice(0, 120);

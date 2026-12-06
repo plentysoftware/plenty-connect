@@ -45,7 +45,7 @@ const SECURITY = {
 /** Over https (directly or behind a proxy that says so), browsers are told to stay on https. */
 const hsts = (req) => (req?.socket?.encrypted || /^https$/i.test(String(req?.headers?.['x-forwarded-proto'] ?? '')) ? { 'Strict-Transport-Security': 'max-age=31536000' } : {});
 
-export function makeServer({ dataDir, env = process.env, now = () => Date.now(), log = (...a) => console.error(...a), fetchFn = fetch, timers = true, restart = () => {} } = {}) {
+export function makeServer({ dataDir, env = process.env, now = () => Date.now(), log = (...a) => console.error(...a), fetchFn = fetch, timers = true, restart = () => {}, linkGet } = {}) {
   // a backup asked for from the web page or the app goes back before the database opens
   restorePending(dataDir, log);
   const S = openStore(dataDir, { env, now });
@@ -53,7 +53,8 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   const ha = makeHA(S, { now, log, fetchFn });
   const music = makeMusic(S, { now, log, fetchFn });
   const plants = makePlants(S, { ha, log, fetchFn });
-  const links = makeLinks(S, { now, log });
+  // [linkGet]: how calendar links are fetched (tests give a stand-in for the internet)
+  const links = makeLinks(S, { now, log, ...(linkGet ? { get: linkGet } : {}) });
   const backups = makeBackups(S, { now, log });
   const maps = makeMaps(S, { now });
   const parcels = makeParcels(S, { now });
