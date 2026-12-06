@@ -1,8 +1,6 @@
-**A fix for 0.20.0.** With encryption required (the 0.20.0 default), two downloads were refused:
+**A small tidy-up of 0.20.1.**
 
-- picking up a file someone sent you with **Plenty Files** (Send through Plenty Connect);
-- downloading map regions in **Plenty Maps** from the server.
+- **People, not Users.** The web page's Users tab is now called **People**, the same word the apps and the help use. The help for a forgotten passphrase now says "People, then your name" too.
+- **The Plenty Connect app** has the newest shared code: long setting names and values wrap instead of being cut off, hints in text boxes are easier to read, the last settings row stays clear of a tablet's taskbar, and tapping the version in About says "Version copied".
 
-Both are files that come back exactly as stored (a sent file is already sealed on the sender's phone), so the server now lets phones ask for them without the encrypted link. The request is still signed, and only the person a file was sent to can pick it up. Nothing else changes.
-
-The Plenty Connect app is the same as 0.20.0 apart from its version number, which always matches the server's.
+Nothing changes on your server or your phones. Phones on 0.20.0 or 0.20.1 keep working as they are. The Plenty Connect app's version always matches the server's.
