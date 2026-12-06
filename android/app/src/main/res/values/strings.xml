@@ -8,14 +8,13 @@
     <string name="cn_settings">Settings</string>
     <string name="cn_refresh">Refresh</string>
     <string name="cn_start_title">Join your household server</string>
-    <string name="cn_start_body">Plenty Connect keeps your Plenty apps in sync with your own server at home, and lets admins run it from here. Open the server\'s web page, tap Add a phone, and scan the code.</string>
+    <string name="cn_start_body">Plenty Connect keeps your Plenty apps in sync with your own server at home, and lets admins run it from here. Open the server\'s web page, select Add a device, and scan the code.</string>
     <string name="cn_start_scan">Scan the server\'s QR code</string>
     <string name="cn_start_no_server">No server yet? It runs on your own computer or NAS with Docker. See apps.plentysoftware.org/connect.</string>
     <string name="cn_status_title">%1$s</string>
     <string name="cn_status_you">You: %1$s</string>
     <string name="cn_status_admin">Admin</string>
     <string name="cn_status_checking">Checking the server…</string>
-    <string name="cn_status_ok">Connected · Plenty Connect %1$s · %2$d people, %3$d phones</string>
     <string name="cn_status_ok_short">Connected · Plenty Connect %1$s</string>
     <plurals name="cn_devices_count">
         <item quantity="one">%d device</item>
@@ -58,20 +57,19 @@
 
     <!-- Admin -->
     <string name="cn_admin_title">Run the server</string>
-    <string name="cn_admin_body">Everything the web page does: people and admins, phones, Home Assistant, calendars, backups, maps and downloads.</string>
+    <string name="cn_admin_body">The server\'s settings, the same as on its web page: people and devices, the household\'s things, Home Assistant, music, plants, warranties, maps, backups and more.</string>
     <string name="cn_admin_open">Open</string>
     <string name="cn_admin">Run the server</string>
-    <string name="cn_admin_desc">People, phones, Home Assistant, calendar links, backups, maps, addresses and downloads. The same as the server\'s web page.</string>
+    <string name="cn_admin_desc">Run the household server from your phone: people and devices, the household\'s things, what the server does for the Plenty apps, and the server itself. The same settings as its web page.</string>
     <string name="cn_loading">Loading…</string>
     <string name="cn_failed">That didn\'t work: %1$s</string>
     <string name="cn_done">Done</string>
 
-    <string name="cn_people">Users</string>
+    <string name="cn_people">People</string>
     <string name="cn_people_desc">Everyone on the server, with each of their phones and tablets once and the Plenty apps on it. Admins can open the web page and run the server from this app.</string>
     <string name="cn_people_label">People and devices</string>
     <string name="cn_person_desc">Their devices, whether they\'re an admin, and their passphrase for the web page.</string>
     <string name="cn_add_person">Add someone</string>
-    <string name="cn_add_person_hint">Their name</string>
     <string name="cn_admin_yes">Admin</string>
     <string name="cn_rename">Rename</string>
     <string name="cn_name_hint">Name</string>
@@ -79,7 +77,7 @@
     <string name="cn_is_admin_info">Admins can open the server\'s web page and change everything on the server, there or from this app. Someone always has to be an admin.</string>
     <string name="cn_make_admin_sure">Make %1$s an admin? They\'ll be able to change everything on the server.</string>
     <string name="cn_set_pass">Passphrase for the web page</string>
-    <string name="cn_set_pass_info">So they can sign in to the web page with their name. At least 12 characters. Tell them in person. They can also sign in with their phone instead.</string>
+    <string name="cn_set_pass_info">So they can sign in to the web page with their name. Tell them in person. They can also sign in with their phone instead.</string>
     <string name="cn_set_pass_hint">New passphrase</string>
     <string name="cn_pass_set">Set</string>
     <string name="cn_pass_not_set">Not set</string>
@@ -91,24 +89,20 @@
     <string name="cn_phone_desc">The Plenty apps on it. Rename it or remove it (every app on it) from the server.</string>
     <string name="cn_add_phone">Add a device</string>
     <string name="cn_add_phone_info">Shows a QR code to scan with the new phone or tablet. It can connect every Plenty app on it at once. It works once and runs out in 15 minutes.</string>
-    <string name="cn_add_phone_who">Who is it for?</string>
+    <string name="cn_add_phone_who">Whose device is it?</string>
     <string name="cn_someone_new">Someone new</string>
-    <string name="cn_qr_title">Scan with the new device</string>
-    <string name="cn_qr_body">In any Plenty app: Settings, Plenty Connect, Scan the QR code. Or point the phone\'s camera at it. It works once, for 15 minutes.</string>
+    <string name="cn_qr_body">On the phone or tablet, open the Plenty Connect app (or any Plenty app: Settings › Plenty Connect) and scan this. It can connect the other Plenty apps on that device at the same time.</string>
     <string name="cn_remove_phone">Remove from the server</string>
     <string name="cn_remove_phone_sure">Remove %1$s? Every Plenty app on it stops syncing. What it already shared stays on the server.</string>
     <string name="cn_last_seen">Last seen</string>
     <string name="cn_never">Never</string>
     <string name="cn_apps_on_it">Apps</string>
-    <string name="cn_removed">Removed</string>
 
     <string name="cn_ha">Home Assistant</string>
     <string name="cn_ha_desc">The server talks to Home Assistant for the whole household: to-do lists both ways, and calendars if you like.</string>
     <string name="cn_ha_connect">Connect Home Assistant</string>
-    <string name="cn_ha_url_hint">http://homeassistant.local:8123</string>
     <string name="cn_ha_token_hint">Long-lived access token</string>
-    <string name="cn_ha_token_note">In Home Assistant: your profile, Security, Long-lived access tokens, Create token.</string>
-    <string name="cn_ha_status">Status</string>
+    <string name="cn_ha_token_note">In Home Assistant: your profile › Security › Long-lived access tokens › Create token.</string>
     <string name="cn_ha_sync">Sync now</string>
     <string name="cn_ha_disconnect">Disconnect</string>
     <string name="cn_ha_disconnect_sure">Disconnect Home Assistant? To-dos already on phones stay there.</string>
@@ -123,16 +117,12 @@
     <string name="cn_links">Calendar links</string>
     <string name="cn_links_desc">Calendars from a web address (school terms, sport, public holidays), fetched by the server and shared with the household.</string>
     <string name="cn_link_add">Add a calendar link</string>
-    <string name="cn_link_name_hint">Name, like School terms</string>
-    <string name="cn_link_url_hint">https://… .ics</string>
 
     <string name="cn_backups">Backups</string>
     <string name="cn_backups_desc">The server backs itself up every night. Phones keep their own backup files here too.</string>
     <string name="cn_backup_now">Back up now</string>
     <string name="cn_keep">Keep backups for</string>
     <string name="cn_keep_info">Older server backups are deleted.</string>
-    <string name="cn_months">%1$d months</string>
-    <string name="cn_month">1 month</string>
     <string name="cn_forever">Until deleted</string>
     <string name="cn_server_backups">Server backups</string>
     <string name="cn_phone_backups">Phone backups</string>
@@ -157,11 +147,11 @@
     <string name="cn_update_same">The server is back, still on %1$s.</string>
     <string name="cn_update_slow">The server hasn\'t come back after 5 minutes. Check it in Dockge.</string>
     <string name="cn_update_no_updater">The updater isn\'t set up on the server yet. Add the plenty-updater part to the server\'s compose file (see the README), then this button updates it.</string>
-    <string name="cn_addresses_desc">Phones try the home address first, then away from home.</string>
-    <string name="cn_home">At home</string>
-    <string name="cn_away">Away from home</string>
+    <string name="cn_addresses_desc">Phones try the local address first, then the public one.</string>
+    <string name="cn_home">Local (at home)</string>
+    <string name="cn_away">Public (away from home)</string>
     <string name="cn_home_hint">192.168.1.20:8787</string>
-    <string name="cn_away_hint">connect.example.com</string>
+    <string name="cn_away_hint">https://connect.example.com</string>
     <string name="cn_not_set">Not set</string>
 
     <string name="cn_download">Download data</string>
@@ -195,7 +185,6 @@
     <string name="cn_bin_delete_later_sure">Delete %1$s\'s data in 30 days? Until then you can still keep it, or download it.</string>
     <string name="cn_bin_delete_now">Delete now</string>
     <string name="cn_bin_delete_now_sure">Delete %1$s and everything they own for good, now? This can\'t be undone. Download their data first if you want it.</string>
-    <string name="cn_link_count">%1$d events · checked %2$s</string>
     <string name="cn_link_check">Check now</string>
     <string name="cn_link_often">Check for changes</string>
     <string name="cn_hourly">Every hour</string>
@@ -216,19 +205,10 @@
     <string name="cn_your_pass_info">For signing in to the web page with your name. Changing it signs you out of every browser.</string>
 
     <!-- Settings -->
-    <string name="cn_settings_desc">How Plenty Connect looks, your server, privacy and help.</string>
-    <string name="cn_app_label">The app</string>
-    <string name="cn_server_things">Linked and kept on the server</string>
-    <string name="cn_about">About</string>
-    <string name="cn_about_desc">Version, licence and source code.</string>
-    <string name="cn_version">Version</string>
-    <string name="cn_licence">Licence</string>
-    <string name="cn_licence_value">GPL-3.0</string>
-    <string name="cn_source">Source code</string>
+    <string name="cn_settings_desc">Your server, how Plenty Connect looks, privacy and help.</string>
     <string name="cn_privacy_note">No ads, no account, no analytics, no tracking. Plenty Connect only talks to your own server, over an encrypted link.</string>
     <!-- 0.3: devices, the household's things, Home Assistant access -->
     <string name="cn_app_synced">%1$s %2$s · synced %3$s</string>
-    <string name="cn_devices_count">%1$d devices</string>
     <string name="cn_household_label">The household\'s things</string>
     <string name="cn_house_calendars">Calendars</string>
     <string name="cn_house_notes">Notes</string>
@@ -241,7 +221,6 @@
     <string name="cn_house_text">Note</string>
     <string name="cn_house_phones">Phone numbers (separate with commas)</string>
     <string name="cn_house_colour">Colour</string>
-    <string name="cn_house_colour_hint">Like #3A8F5C. Each person can pick their own on their phone.</string>
     <string name="cn_house_share">Who can see it</string>
     <string name="cn_share_private">Only admins</string>
     <string name="cn_share_view">Everyone in the household (view only)</string>
@@ -256,7 +235,7 @@
     <string name="cn_link_who_info">Everyone in the household, or just the people you pick. It\'s always view only: its events come from the website.</string>
     <!-- Recently deleted (server 0.11.1) -->
     <string name="cn_deleted">Recently deleted</string>
-    <string name="cn_deleted_desc">Things deleted in the last 30 days, on every phone and the web page</string>
+    <string name="cn_deleted_desc">Things deleted in the last 30 days, on every phone and the web page.</string>
     <string name="cn_deleted_info">Anything deleted from a phone or the web page is kept here for 30 days, then it goes for good. Put back brings it back on every phone it was on, with its calendar, list or folder if that went too.</string>
     <string name="cn_deleted_none">Nothing deleted in the last 30 days.</string>
     <string name="cn_deleted_when">deleted %1$s</string>
@@ -275,13 +254,239 @@
     <string name="cn_ts_no_info">It wasn\'t me</string>
     <string name="cn_ts_yes_done">Signed in. Look at the web page.</string>
     <string name="cn_ts_no_done">Blocked. That web page isn\'t signed in.</string>
-    <string name="cn_ts_section">Sign-in and security</string>
     <string name="cn_ts_setting">Two-step sign-in (recommended)</string>
     <string name="cn_ts_setting_info">Signing in to the web page with a name and passphrase also needs a yes in this app: the page shows a number, and you tap the same one here. Phones keep syncing as they are.</string>
     <string name="cn_ts_away">Away from home (https)</string>
     <string name="cn_ts_away_info">Signing in from outside your home network, like your Cloudflare address.</string>
     <string name="cn_ts_home">At home (http)</string>
     <string name="cn_ts_home_info">On your own network too. Off: at home the passphrase alone is enough, so a lost phone can\'t lock you out at home.</string>
-    <string name="cn_ts_without">%1$s: an admin without the Plenty Connect app, so can\'t sign in with a passphrase where two-step asks. Add a device for them.</string>
     <string name="cn_ts_old_server">Update the server to Plenty Connect 0.13 for two-step sign-in.</string>
+
+    <plurals name="cn_ts_without">
+        <item quantity="one">%1$s is an admin without the Plenty Connect app, so can\'t sign in with a passphrase where two-step asks. Add a device for them, or they can sign in at home.</item>
+        <item quantity="other">%1$s are admins without the Plenty Connect app, so can\'t sign in with a passphrase where two-step asks. Add a device for them, or they can sign in at home.</item>
+    </plurals>
+    <plurals name="cn_link_count">
+        <item quantity="one">%1$d event · checked %2$s</item>
+        <item quantity="other">%1$d events · checked %2$s</item>
+    </plurals>
+    <plurals name="cn_events">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <plurals name="cn_months_n">
+        <item quantity="one">%d month</item>
+        <item quantity="other">%d months</item>
+    </plurals>
+    <plurals name="cn_days_before">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <plurals name="cn_ma_speakers">
+        <item quantity="one">Connected: %d speaker</item>
+        <item quantity="other">Connected: %d speakers</item>
+    </plurals>
+
+    <!-- 0.20.0: plain words for the server's answers -->
+    <string name="cn_err_unknown">Something went wrong, and the server didn\'t say what. Try again.</string>
+    <string name="cn_err_box">This server only takes encrypted requests. Update the app, or join the server again with a new QR code.</string>
+    <string name="cn_err_update_app">Your Plenty Connect server is newer than this app. Update Plenty Connect on this phone, then try again.</string>
+    <string name="cn_err_name_taken">Someone on this server already has that name (or one that looks the same). Use another, like adding an initial.</string>
+    <string name="cn_err_slow">That\'s been done a lot just now. Wait a little while, then try again.</string>
+    <string name="cn_form_empty">Fill in %1$s.</string>
+    <string name="cn_form_short">%1$s needs at least %2$d characters.</string>
+    <string name="cn_form_checking">Checking with the server…</string>
+    <string name="cn_save">Save</string>
+    <string name="cn_connect">Connect</string>
+    <string name="cn_stop">Stop</string>
+    <string name="cn_make_it">Make it</string>
+    <string name="cn_gone">That isn\'t on the server any more.</string>
+    <string name="cn_you">%1$s (you)</string>
+    <string name="cn_no_devices">No devices yet.</string>
+    <string name="cn_no_apps">No Plenty apps on it.</string>
+    <string name="cn_key_set">Set</string>
+    <string name="cn_key_not_set">Not set</string>
+    <string name="cn_api_key">API key</string>
+    <string name="cn_token">Token</string>
+    <string name="cn_commas">Separate more than one with commas.</string>
+
+    <!-- 0.20.0: settings in the family order -->
+    <string name="cn_connect_note">Plenty Connect keeps nothing of its own to sync. It joins your other Plenty apps and runs the server: Sync now checks the server.</string>
+    <string name="cn_why_camera">To scan the server\'s QR codes: joining it, and signing in to its web page.</string>
+    <string name="cn_server_ok">The server is fine.</string>
+    <string name="cn_server_check">Checking the server</string>
+
+    <!-- 0.20.0: the main screen -->
+    <string name="cn_home_line">Local (at home): %1$s</string>
+    <string name="cn_away_line">Public (away from home): %1$s</string>
+    <string name="cn_signin_not_code">That isn\'t a sign-in code from your server\'s web page.</string>
+
+    <!-- 0.20.0: Run the server, grouped like the web page -->
+    <string name="cn_for_apps_label">For the Plenty apps</string>
+    <string name="cn_security_label">Privacy and security</string>
+    <string name="cn_data_label">Your data</string>
+    <string name="cn_add_person_info">They get a QR code to join with their phone straight away. Their name is how they show up on everyone\'s phones.</string>
+    <string name="cn_add_person_help">Up to 60 characters. Everyone sees it in the household.</string>
+    <string name="cn_add_person_yes">Add</string>
+    <string name="cn_make_admin">Make admin</string>
+    <string name="cn_set_pass_intro">A passphrase for %1$s to sign in to the web page with.</string>
+    <string name="cn_pass_help">At least 12 characters. A few random words works well.</string>
+    <string name="cn_pass_short">Use at least 12 characters. A few random words works well.</string>
+    <string name="cn_pass_changed">Passphrase changed.</string>
+    <string name="cn_your_pass_intro">For signing in to the web page as %1$s. Changing it signs you out of every browser. Phones keep syncing.</string>
+    <string name="cn_change_pass">Change passphrase</string>
+    <string name="cn_ts_needs_app">Join this Plenty Connect app to the server as you first: it\'s where you say yes. Add a device for yourself, and scan the code with this app.</string>
+    <string name="cn_signin_away">Sign in with a phone from away from home</string>
+    <string name="cn_signin_away_info">Off: the web page only shows its sign-in QR code at home, so someone outside can\'t send an admin a sign-in link to tap. Signing in with your name and passphrase works anywhere either way.</string>
+
+    <!-- 0.20.0: Add a device, as on the web page -->
+    <string name="cn_add_phone_who_hint">Someone new types their name on the device when they join.</string>
+    <string name="cn_qr_making">Making a code…</string>
+    <string name="cn_qr_description">QR code to join this server</string>
+    <string name="cn_qr_joins_as">Joins as %1$s. Works once, for 15 minutes.</string>
+    <string name="cn_qr_once">Works once, for 15 minutes.</string>
+    <string name="cn_away_not_set">Not set: syncs only at home</string>
+    <string name="cn_copy_link">Copy link</string>
+    <string name="cn_copied">Copied</string>
+    <string name="cn_copy_failed">Couldn\'t copy</string>
+    <string name="cn_new_code">New code</string>
+    <string name="cn_go_addresses">Set the server address</string>
+
+    <!-- 0.20.0: the server's address -->
+    <string name="cn_home_help">Like 192.168.1.20:8787, a .local name or a Tailscale address. http:// is fine at home.</string>
+    <string name="cn_away_help">An https:// address, like a domain behind Cloudflare Tunnel. Leave empty if phones only sync at home.</string>
+    <string name="cn_addresses_note">New QR codes use these addresses. Phones already joined pick them up at their next sync.</string>
+    <string name="cn_addresses_saved">Saved. New QR codes use these addresses.</string>
+
+    <!-- 0.20.0: Home Assistant -->
+    <string name="cn_ha_desc_long">The server talks to Home Assistant for the whole household, so phones don\'t each need a token, and lists keep syncing when you\'re away from home.</string>
+    <string name="cn_ha_url">Home Assistant address</string>
+    <string name="cn_ha_url_help">The address you open Home Assistant with.</string>
+    <string name="cn_ha_connected">Connected to %1$s · last synced %2$s. Syncs every minute: due dates sync; reminders and repeats stay on each phone.</string>
+    <string name="cn_ha_synced">Done: %1$d sent to Home Assistant, %2$d read back.</string>
+    <string name="cn_ha_no_lists">Home Assistant has no to-do lists.</string>
+    <string name="cn_ha_new_users_info">Someone added to the server gets Home Assistant straight away.</string>
+
+    <!-- 0.20.0: Music (Plenty Music) -->
+    <string name="cn_music">Music</string>
+    <string name="cn_music_desc">What the server does for Plenty Music: music requests through Lidarr, Music Assistant\'s speakers, and links to other music apps.</string>
+    <string name="cn_lidarr">Requests (Lidarr)</string>
+    <string name="cn_lidarr_desc">People ask for music from Plenty Music (a song, an album, or everything by an artist) and the server adds it to Lidarr. Lidarr\'s key stays here; phones never see it.</string>
+    <string name="cn_lidarr_connect">Connect Lidarr</string>
+    <string name="cn_lidarr_url">Lidarr address</string>
+    <string name="cn_lidarr_url_help">The address you open Lidarr with.</string>
+    <string name="cn_lidarr_key_help">In Lidarr: Settings › General › Security › API Key.</string>
+    <string name="cn_lidarr_connected">Connected to Lidarr %1$s at %2$s</string>
+    <string name="cn_lidarr_root">Root folder</string>
+    <string name="cn_lidarr_quality">Quality profile</string>
+    <string name="cn_lidarr_metadata">Metadata profile</string>
+    <string name="cn_lidarr_approval">Admins approve requests first</string>
+    <string name="cn_lidarr_approval_info">Requests from people who aren\'t admins wait here until you say yes.</string>
+    <string name="cn_lidarr_whole">Allow whole-artist requests</string>
+    <string name="cn_lidarr_whole_info">Everything by an artist: every studio album, and new ones as they come out.</string>
+    <string name="cn_lidarr_note">A song request gets its single if there is one, otherwise the album it\'s on (Lidarr gets whole releases). Only the requested release is monitored, so an artist\'s whole back catalogue doesn\'t come with it.</string>
+    <string name="cn_lidarr_disconnect">Disconnect Lidarr</string>
+    <string name="cn_lidarr_disconnect_title">Disconnect Lidarr?</string>
+    <string name="cn_lidarr_disconnect_sure">Requests stop working until it\'s connected again.</string>
+    <string name="cn_requests">Requests</string>
+    <string name="cn_requests_none">No requests yet.</string>
+    <string name="cn_request_title">%1$s · %2$s</string>
+    <string name="cn_request_waiting">Waiting</string>
+    <string name="cn_request_refused">Refused</string>
+    <string name="cn_request_added">Sent to Lidarr</string>
+    <string name="cn_request_failed">Didn\'t work</string>
+    <string name="cn_request_approve">Approve</string>
+    <string name="cn_request_refuse">Refuse</string>
+    <string name="cn_ma">Speakers (Music Assistant)</string>
+    <string name="cn_ma_desc">Set up once here and every phone in the household can play on Music Assistant\'s speakers and groups from Plenty Music.</string>
+    <string name="cn_ma_shared">Shared: %1$s</string>
+    <string name="cn_ma_connect">Connect Music Assistant</string>
+    <string name="cn_ma_change">Change Music Assistant</string>
+    <string name="cn_ma_own_user">Give Plenty Music a Music Assistant user of its own that isn\'t an admin there: the phones you pick get its token, and the server can\'t take a token back from a phone.</string>
+    <string name="cn_ma_url">Music Assistant address</string>
+    <string name="cn_ma_url_help">Music Assistant 2.7 or newer.</string>
+    <string name="cn_ma_token_help">In Music Assistant: Settings › Users › Create token.</string>
+    <string name="cn_ma_token_keep">In Music Assistant: Settings › Users › Create token. Leave empty to keep the current one.</string>
+    <string name="cn_ma_everyone">Everyone in the household</string>
+    <string name="cn_ma_everyone_info">Turn off to pick who gets Music Assistant\'s address and token on their phone. A phone that already has the token keeps it: make a new token in Music Assistant to take it back.</string>
+    <string name="cn_ma_stop">Stop sharing</string>
+    <string name="cn_ma_stop_title">Stop sharing Music Assistant?</string>
+    <string name="cn_ma_stop_sure">Phones can no longer play on its speakers from Plenty Music until it\'s set up again.</string>
+    <string name="cn_odesli">Open in other apps (Odesli)</string>
+    <string name="cn_odesli_desc">When Listen finds a song, Plenty Music offers it in Apple Music, Spotify, YouTube Music and others. The server looks these up for the household with one key, and remembers them for a week.</string>
+    <string name="cn_odesli_key">Odesli API key</string>
+    <string name="cn_odesli_key_help">Optional. Email developers@song.link for one; without it lookups are limited.</string>
+    <string name="cn_odesli_remove">Remove the key</string>
+    <string name="cn_odesli_remove_sure">Lookups go on without a key, so they\'re limited.</string>
+
+    <!-- 0.20.0: Plants (Plenty Plants) -->
+    <string name="cn_plants">Plants</string>
+    <string name="cn_plants_desc">What the server does for Plenty Plants: identifying plants with one Pl@ntNet key for everyone, and the household\'s own AI.</string>
+    <string name="cn_identify">Identify plants</string>
+    <string name="cn_identify_desc">Phones send their photos here and the server asks Pl@ntNet, so nobody needs a key of their own. The key stays on the server.</string>
+    <string name="cn_identify_on">Phones can identify plants through this server. The key stays on the server.</string>
+    <string name="cn_plantnet_key">Pl@ntNet API key</string>
+    <string name="cn_plantnet_help">Free from my.plantnet.org (Settings › API key): 500 identifications a day, shared by everyone here.</string>
+    <string name="cn_identify_stop">Stop identifying plants</string>
+    <string name="cn_identify_stop_title">Stop identifying plants?</string>
+    <string name="cn_identify_stop_sure">The Pl@ntNet key comes off the server, and phones can\'t identify plants through it until a key is added again.</string>
+    <string name="cn_ai">Household AI</string>
+    <string name="cn_ai_desc">Lets Plenty Plants ask your own AI about a plant (choose \"My Plenty Connect server\" in the app\'s Sources and AI). Nothing goes to an AI company.</string>
+    <string name="cn_ai_using">Using %1$s at %2$s</string>
+    <string name="cn_ai_connect">Connect your AI</string>
+    <string name="cn_ai_change">Change your AI</string>
+    <string name="cn_ai_url">AI address</string>
+    <string name="cn_ai_url_help">An Ollama server on your network (or one that works like it).</string>
+    <string name="cn_ai_model">Model</string>
+    <string name="cn_ai_model_help">A model it already has. One that understands photos (like llava or gemma3) can look at plant photos too.</string>
+    <string name="cn_ai_key">Key</string>
+    <string name="cn_ai_key_help">Only if your AI needs one.</string>
+    <string name="cn_ai_key_keep">Only if your AI needs one. Leave empty to keep the current one.</string>
+    <string name="cn_ai_stop">Stop using the household AI</string>
+    <string name="cn_ai_stop_title">Stop using the household AI?</string>
+    <string name="cn_ai_stop_sure">Plenty Plants can no longer ask it about plants until it\'s connected again.</string>
+    <string name="cn_sensors">Soil sensors</string>
+    <string name="cn_sensors_on">Home Assistant is connected: people allowed to use it can link a plant to a soil moisture sensor.</string>
+    <string name="cn_sensors_off">Connect Home Assistant to water plants by their soil moisture sensors.</string>
+
+    <!-- 0.20.0: Warranties (Plenty Warranty) -->
+    <string name="cn_warranties">Warranties</string>
+    <string name="cn_warranties_desc">How long warranties usually last, and when Plenty Warranty reminds people, for everyone.</string>
+    <string name="cn_warranty_intro">These are everyone\'s settings until each person picks their own in Plenty Warranty (Settings › Notifications). Phones pick up changes at their next sync.</string>
+    <string name="cn_warranty_months">Usual warranty length</string>
+    <string name="cn_warranty_months_info">What a new warranty starts with in Plenty Warranty, until it\'s changed.</string>
+    <string name="cn_warranty_remind">Remind people before a warranty ends</string>
+    <string name="cn_warranty_on_day">On the day it ends</string>
+    <string name="cn_warranty_too_many">Up to %1$d reminders. Turn one off first.</string>
+    <string name="cn_warranty_hour">At about</string>
+    <string name="cn_warranty_soon">\"Ending soon\" means</string>
+    <string name="cn_warranty_soon_info">How close to its end a warranty shows as ending soon.</string>
+    <string name="cn_days_or_less">%1$d days or less</string>
+    <string name="cn_warranty_expired">Also tell people once a warranty has ended</string>
+    <string name="cn_warranty_claims">Nudge about open claims</string>
+    <string name="cn_never_nudge">Never</string>
+    <string name="cn_every_days">Every %1$d days</string>
+    <string name="cn_warranty_new">New warranties go</string>
+    <string name="cn_warranty_new_private">To the person who adds them</string>
+    <string name="cn_warranty_new_household">To the household</string>
+
+    <!-- 0.20.0: the household's things, links, backups, maps, downloads -->
+    <string name="cn_house_none">None yet.</string>
+    <string name="cn_house_colour_info">Everyone sees this colour to start with, and can change it on their own phone.</string>
+    <string name="cn_house_emails">Email addresses</string>
+    <string name="cn_house_contact_notes">Notes</string>
+    <string name="cn_links_none">No calendar links yet.</string>
+    <string name="cn_link_name_example">School terms</string>
+    <string name="cn_link_url">Web address</string>
+    <string name="cn_link_url_help">The calendar\'s address: https://, http:// or webcal://, usually ending in .ics.</string>
+    <string name="cn_link_add_yes">Add</string>
+    <string name="cn_deleted_back_done">%1$s is back.</string>
+    <string name="cn_backup_made">Backed up.</string>
+    <string name="cn_backups_none">None yet.</string>
+    <string name="cn_maps_on_server">On the server</string>
+    <string name="cn_maps_none">No map regions on the server yet.</string>
+    <string name="cn_map_sent">%1$s is on the server.</string>
+    <string name="cn_no_file_picker">This phone has no app for picking files.</string>
+    <string name="cn_download_getting">Getting %1$s from the server…</string>
+    <string name="cn_download_not_saved">It couldn\'t be saved there. Try another folder.</string>
 </resources>
