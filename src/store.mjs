@@ -32,7 +32,7 @@ export const COLLECTIONS = {
   places: 'Saved places and lists',
   tracks: 'Tracks',
   settings: 'Settings and colours',
-  alarms: 'Alarms, timers and world clocks',
+  alarms: 'Alarms, timers, world clocks and Clock settings',
   recordings: 'Voice recordings',
   wallet: 'Wallet cards, passes and tickets',
   recipes: 'Recipes',
@@ -41,7 +41,28 @@ export const COLLECTIONS = {
   photoshares: 'Photos sent to family (until they have them)',
   planthomes: 'Plant homes and spots',
   plants: 'Plants and their care journals',
+  // 0.20.0: Plenty Weather's places and settings (always private), Plenty Mail's locked settings backups (private only)
+  weather: 'Weather places and settings',
+  mailsettings: 'Mail settings backups (locked)',
 };
+/**
+ * Collections whose records are only ever their owner's (0.20.0): weather places and settings are forced private;
+ * a Mail settings backup that asks to be shared is refused (see POST /api/v1/sync).
+ */
+export const PRIVATE_ONLY = new Set(['weather', 'mailsettings']);
+/**
+ * Keys newer apps added to records that older apps leave out (0.20.0). When a change to a record leaves one of these
+ * out altogether, the server keeps the one it has, so an older phone can't wipe them (an explicit null still clears
+ * one). collection -> keys.
+ */
+export const KEEP_IF_LEFT_OUT = {
+  recordings: ['transcript', 'markers', 'format', 'rate', 'channels', 'bitrate', 'author', 'device', 'place'],
+  calls: ['note'],
+  notes: ['files'],
+  recipes: ['nutrition', 'ownShare', 'bookShares'],
+};
+/** The containers whose leftover contents go to Recently deleted with them (0.20.0): [their kind, or null for any]. */
+export const CASCADE = { calendars: null, todo: 'list', notes: 'folder', places: 'list' };
 /**
  * How a record is shared:
  *   'private'                          only its owner
@@ -321,7 +342,7 @@ export function lockDown(dataDir) {
     }
   };
   for (const f of ['plenty.db', 'plenty.db-wal', 'plenty.db-shm', 'keys.json', 'restore-pending.json']) tryMode(join(dataDir, f), 0o600);
-  for (const d of ['files', 'tmp', 'uploads', 'phone-backups', 'backups', 'maps']) tryMode(join(dataDir, d), 0o700);
+  for (const d of ['files', 'tmp', 'uploads', 'phone-backups', 'backups', 'maps', 'parcels']) tryMode(join(dataDir, d), 0o700);
 }
 
 export function openStore(dataDir, { env = process.env, now = () => Date.now() } = {}) {
@@ -369,6 +390,20 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     id TEXT PRIMARY KEY, device TEXT NOT NULL, person TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL,
     type TEXT, received INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL, updated INTEGER NOT NULL)`);
   mkdirSync(join(dataDir, 'uploads'), { recursive: true });
+  // 0.20.0: which collections each device syncs (the web page's "Devices using this"), when a view-only calendar
+  // link stops working by itself, and whether someone may make view-only calendar links (on unless an admin turns it off)
+  if (!hasColumn('devices', 'colls')) db.exec('ALTER TABLE devices ADD COLUMN colls TEXT');
+  if (!hasColumn('feeds', 'expires')) db.exec('ALTER TABLE feeds ADD COLUMN expires INTEGER');
+  if (!hasColumn('people', 'feeds_off')) db.exec('ALTER TABLE people ADD COLUMN feeds_off INTEGER');
+  // 0.20.0, Plenty Files: each device's inbox key (P-256, for files sent to it), and files waiting to be picked up.
+  // A parcel's body is sealed on the sending phone (the server can't read it or its name) and kept in DATA_DIR/parcels.
+  db.exec(`CREATE TABLE IF NOT EXISTS inbox_keys (device TEXT PRIMARY KEY, key TEXT NOT NULL, app TEXT, added INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS parcels (id TEXT PRIMARY KEY, from_person TEXT NOT NULL, from_device TEXT NOT NULL, to_person TEXT NOT NULL,
+      keys TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL, sent INTEGER NOT NULL, expires INTEGER NOT NULL, uploaded INTEGER);
+    CREATE INDEX IF NOT EXISTS parcels_to ON parcels (to_person);
+    CREATE INDEX IF NOT EXISTS parcels_from ON parcels (from_person);
+    CREATE TABLE IF NOT EXISTS nowplaying (person TEXT NOT NULL, device TEXT NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (person, device));`);
+  mkdirSync(join(dataDir, 'parcels'), { recursive: true });
 
   // The household's settings and the rest of meta are sealed (0.20.0), but for the change counter.
   const PLAIN_META = new Set(['rev']);
@@ -476,7 +511,13 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     throw e;
   }
   const personRow = (p) => (p ? { ...p, name: openText(key, p.name, 'person-name') } : null);
-  const deviceRow = (d) => (d ? { ...d, name: openText(key, d.name, 'device-name'), ip: openText(key, d.ip, 'device-ip'), apps: JSON.parse(d.apps) } : null);
+  const deviceRow = (d) => (d ? { ...d, name: openText(key, d.name, 'device-name'), ip: openText(key, d.ip, 'device-ip'), apps: JSON.parse(d.apps), colls: (() => {
+    try {
+      return d.colls ? JSON.parse(d.colls) : [];
+    } catch {
+      return [];
+    }
+  })() } : null);
 
   /** A record's old versions, given to another id: each is sealed to its record's id, so it's sealed again. */
   const moveVersions = (coll, from, to) => {
@@ -542,10 +583,10 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
 
     // ---- people ----
     people() {
-      return db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people ORDER BY added').all().map(personRow);
+      return db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone, feeds_off AS feedsOff FROM people ORDER BY added').all().map(personRow);
     },
     person(id) {
-      return personRow(db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone FROM people WHERE id = ?').get(id));
+      return personRow(db.prepare('SELECT id, name, admin, added, pass IS NOT NULL AS hasPass, leave_at AS leaveAt, gone, feeds_off AS feedsOff FROM people WHERE id = ?').get(id));
     },
     /** For signing in: the person with this name (any case), with their passphrase hash. Someone still on the server first. */
     personByName(name) {
@@ -566,6 +607,13 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     },
     setPass(id, hash) {
       db.prepare('UPDATE people SET pass = ? WHERE id = ?').run(JSON.stringify(hash), id);
+    },
+    /** May this person make view-only calendar links (0.20.0)? On unless an admin turned it off for them. */
+    setFeedsAllowed(id, on) {
+      db.prepare('UPDATE people SET feeds_off = ? WHERE id = ?').run(on ? null : 1, id);
+    },
+    feedsAllowed(id) {
+      return !db.prepare('SELECT feeds_off FROM people WHERE id = ?').get(id)?.feeds_off;
     },
     setAdmin(id, admin) {
       db.prepare('UPDATE people SET admin = ? WHERE id = ?').run(admin ? 1 : 0, id);
@@ -625,6 +673,9 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       db.prepare('DELETE FROM invites WHERE person = ?').run(id);
       db.prepare('DELETE FROM hidden WHERE person = ?').run(id);
       db.prepare('DELETE FROM file_people WHERE person = ?').run(id);
+      // 0.20.0: files sent to them or by them through Plenty Files, and what they were playing in Plenty Music
+      for (const p of db.prepare('SELECT id FROM parcels WHERE from_person = ? OR to_person = ?').all(id, id)) S.dropParcel(p.id);
+      db.prepare('DELETE FROM nowplaying WHERE person = ?').run(id);
       S.dropSessionsOf(id);
       db.prepare('DELETE FROM people WHERE id = ?').run(id);
       return { records: owned.length, phones: devs.length };
@@ -698,6 +749,27 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     },
     removeDevice(id) {
       db.prepare('UPDATE devices SET removed = ? WHERE id = ? AND removed IS NULL').run(now(), id);
+      // its inbox key goes with it: nothing more can be sent to it (keys already wrapped for it are no use to anyone)
+      db.prepare('DELETE FROM inbox_keys WHERE device = ?').run(id);
+    },
+    /** Which collections a device syncs (what it asks for and sends), for the web page's "Devices using this". */
+    noteColls(id, colls) {
+      const d = db.prepare('SELECT colls FROM devices WHERE id = ?').get(id);
+      if (!d) return;
+      let have = [];
+      try {
+        have = d.colls ? JSON.parse(d.colls) : [];
+      } catch {
+        have = [];
+      }
+      const next = [...new Set([...have, ...colls.filter(isCollection)])].sort();
+      if (next.length !== have.length) db.prepare('UPDATE devices SET colls = ? WHERE id = ?').run(JSON.stringify(next), id);
+    },
+    /** A parcel and its body go (picked up, cancelled, out of time, or its sender or recipient deleted). */
+    dropParcel(id) {
+      db.prepare('DELETE FROM parcels WHERE id = ?').run(id);
+      rmSync(join(dataDir, 'parcels', id), { force: true });
+      rmSync(join(dataDir, 'parcels', `${id}.part`), { force: true });
     },
     /** Which install a device is, learnt from a 0.11 app on a device that joined before it said. */
     setInstall(id, install) {
@@ -886,22 +958,28 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     // ------------------------------------------------------------ view-only links (a calendar anyone can subscribe to)
     /** The link for a record, made if there isn't one yet. */
     // (0.20.0: [token] in the table is the link's hash, for finding it; [sealed] is the link, for showing its owner)
-    feedFor(coll, id, owner) {
+    // (0.20.0: [expires], when it stops working by itself; null for never)
+    feedFor(coll, id, owner, expires = null) {
       const have = S.feedOf(coll, id);
       if (have) return have.token;
       const token = randomBytes(24).toString('base64url');
-      db.prepare('INSERT INTO feeds (token, coll, id, owner, made, sealed) VALUES (?, ?, ?, ?, ?, ?)').run(b64u(sha256(token)), coll, id, owner, now(), sealText(key, token, 'feed-token'));
+      db.prepare('INSERT INTO feeds (token, coll, id, owner, made, sealed, expires) VALUES (?, ?, ?, ?, ?, ?, ?)').run(b64u(sha256(token)), coll, id, owner, now(), sealText(key, token, 'feed-token'), expires);
       return token;
     },
     feedOf(coll, id) {
-      const f = db.prepare('SELECT sealed, made, used FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
-      return f ? { token: openText(key, f.sealed, 'feed-token'), made: f.made, used: f.used } : null;
+      const f = db.prepare('SELECT sealed, made, used, expires FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
+      if (f?.expires && f.expires <= now()) {
+        db.prepare('DELETE FROM feeds WHERE coll = ? AND id = ?').run(coll, id);
+        return null;
+      }
+      return f ? { token: openText(key, f.sealed, 'feed-token'), made: f.made, used: f.used, expires: f.expires ?? null } : null;
     },
     feed(token) {
       const h = b64u(sha256(String(token)));
-      const f = db.prepare('SELECT coll, id, owner, made, used FROM feeds WHERE token = ?').get(h);
-      if (f) db.prepare('UPDATE feeds SET used = ? WHERE token = ?').run(now(), h);
-      return f ? { ...f, token: String(token) } : null;
+      const f = db.prepare('SELECT coll, id, owner, made, used, expires FROM feeds WHERE token = ?').get(h);
+      if (!f || (f.expires && f.expires <= now())) return null;
+      db.prepare('UPDATE feeds SET used = ? WHERE token = ?').run(now(), h);
+      return { ...f, token: String(token) };
     },
     dropFeed(coll, id) {
       return db.prepare('DELETE FROM feeds WHERE coll = ? AND id = ?').run(coll, id).changes > 0;
@@ -912,6 +990,30 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       if (!r || r.deleted) return null;
       if (r.share === share && (owner == null || r.owner === owner)) return r.rev;
       return S.putRecord({ coll, id, owner: owner ?? r.owner, share, deleted: false, data: S.readData(r), by: r.by });
+    },
+    /**
+     * A calendar, to-do list, note folder or list of places was deleted (0.20.0): what's still in it goes to Recently
+     * deleted too, deleted by the same hand, so putting the container back brings them back with it. Returns how many.
+     */
+    deleteContents(coll, id, by) {
+      if (!Object.hasOwn(CASCADE, coll)) return 0;
+      const [cc, field] = CHILDREN[coll];
+      const kids = db.prepare('SELECT r.* FROM parents p JOIN records r ON r.coll = p.coll AND r.id = p.id WHERE p.coll = ? AND p.parent = ? AND r.deleted = 0').all(cc, id);
+      let n = 0;
+      for (const k of kids) {
+        if (k.coll === coll && k.id === id) continue;
+        let d = null;
+        try {
+          d = S.readData(k);
+        } catch {
+          continue;
+        }
+        // (a list inside a list isn't taken: only what's on it)
+        if (d?.[field] !== id || (CONTAINER_KINDS[cc] && d.kind === CONTAINER_KINDS[cc])) continue;
+        S.putRecord({ coll: cc, id: k.id, owner: k.owner, share: k.share, deleted: true, data: null, by });
+        n++;
+      }
+      return n;
     },
     /** Changes after `since` that this person can see, in the given collections, oldest first. */
     changes(person, colls, since, limit = 500) {
@@ -1219,7 +1321,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     usedBy(person) {
       const f = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE owner = ?').get(person).n;
       const b = db.prepare('SELECT COALESCE(SUM(b.size), 0) AS n FROM phone_backups b JOIN devices d ON d.id = b.device WHERE d.person = ?').get(person).n;
-      return f + b + S.recordBytesOf(person);
+      return f + b + S.recordBytesOf(person) + S.parcelBytesFrom(person);
     },
     /** What a person's records take (sealed), with their kept copies. */
     recordBytesOf(person) {
@@ -1230,7 +1332,14 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     storage() {
       const f = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM files').get().n;
       const r = db.prepare('SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM records').get().n;
-      return { files: f, records: r };
+      // 0.20.0: phones' backup files and files waiting to be picked up too (maps are added by the API, which knows them)
+      const b = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM phone_backups').get().n;
+      const p = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM parcels').get().n;
+      return { files: f, records: r, phoneBackups: b, parcels: p };
+    },
+    /** Bytes in files someone has sent through Plenty Files that are waiting to be picked up (they count as theirs). */
+    parcelBytesFrom(person) {
+      return db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM parcels WHERE from_person = ?').get(person).n;
     },
 
     // ---- web sessions (hashes of the cookie only) ----

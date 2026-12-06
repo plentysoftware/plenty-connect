@@ -15,6 +15,7 @@ import { makePlants } from './plants.mjs';
 import { makeLinks } from './links.mjs';
 import { makeBackups } from './backup.mjs';
 import { makeMaps } from './maps.mjs';
+import { makeParcels } from './parcels.mjs';
 import { BOX_HEADER, parseBoxHeader, boxKeys, sealBox, openBox } from './box.mjs';
 import { parseProxies, DEFAULT_PROXIES } from './net.mjs';
 
@@ -55,6 +56,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   const links = makeLinks(S, { now, log });
   const backups = makeBackups(S, { now, log });
   const maps = makeMaps(S, { now });
+  const parcels = makeParcels(S, { now });
   const restoreLater = (date) => {
     askRestore(dataDir, date);
     setTimeout(restart, 300);
@@ -87,7 +89,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   // PLENTY_MIN_FREE_MB: below this much free space on the data disk, nothing new is taken (deleting still works). 0: off.
   const minFreeMb = Number(env.PLENTY_MIN_FREE_MB ?? 512);
   const handle = makeApi(S, {
-    now, log, ha, music, plants, links, backups, maps, restoreLater, updater, storageLimit,
+    now, log, ha, music, plants, links, backups, maps, parcels, restoreLater, updater, storageLimit,
     trustProxy: /^cloudflare$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) ? 'cloudflare' : /^(1|true|yes)$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()),
     trustedProxy: proxies.check,
     // PLENTY_ALLOW_OLD_SIGNATURES=0: phones must sign the 0.20.0 way (auth.mjs); on until every app is 0.20.0 or newer
@@ -124,6 +126,10 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
       backups.tick();
       // big files' uploads nobody carried on with for a week
       S.dropStaleUploads(now() - 7 * 86_400_000);
+      // 0.20.0: files sent through Plenty Files after their 7 days (and ones whose upload never finished, after a day),
+      // and what people were playing in Plenty Music more than 7 days ago
+      parcels.tidy();
+      music.tidyNowPlaying();
       // people in the recycle bin whose 30 days are up: their data goes for good
       for (const p of S.purgeLeavers()) {
         music.forgetPerson(p.person);
@@ -256,7 +262,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   });
   server.requestTimeout = 120_000;
   server.on('close', () => timer && clearInterval(timer));
-  return { server, store: S, ha, links, backups, maps, work, handle, checkReset };
+  return { server, store: S, ha, links, backups, maps, parcels, music, work, handle, checkReset };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
