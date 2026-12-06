@@ -1,9 +1,9 @@
 # screens-tablet: success
 
-- commit: b4435d97d00e2c4886e4a5ab2a5f8cf59a4ed37f
+- commit: 10b5552129b765470f45027a9fb77442bec9e6d2
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/47589499954
-- time: 2026-12-06T01:07:43Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/47630364985
+- time: 2026-12-06T09:31:36Z
 
 ## Errors
 ```
@@ -108,7 +108,7 @@ Screen: tablet, 1600x2560
 - Settings > Privacy and security > About Hide from screenshots: opened a new screen or dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen or dialog
-- Settings > About > Version, 0.20.0 (22): **nothing happened**
+- Settings > About > Version, 0.20.1 (23): **nothing happened**
 - Settings > About > About Version: opened a new screen or dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 - Settings > About > What's new: opened another app (com.android.chrome)

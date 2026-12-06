@@ -4,7 +4,7 @@
 
 - Nothing happened after tapping **Settings > Make it yours > About Spacing**
 - Nothing happened after tapping **Settings > Make it yours > Names under the tabs, Always**
-- Nothing happened after tapping **Settings > About > Version, 0.20.0 (22)**
+- Nothing happened after tapping **Settings > About > Version, 0.20.1 (23)**
 Screen: tablet, 1600x2560
 
 
@@ -374,7 +374,7 @@ Settings > About
 
 - Settings > About: opened a new screen or dialog
 
-- Settings > About > Version, 0.20.0 (22): **nothing happened**
+- Settings > About > Version, 0.20.1 (23): **nothing happened**
 
 ![Settings > About > About Version](shots/074-settings-about-about-version.png)  
 Settings > About > About Version
