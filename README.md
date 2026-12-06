@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/plentysoftware/plenty-connect/releases"><img alt="Testing version" src="https://img.shields.io/github/v/release/plentysoftware/plenty-connect?include_prereleases&label=testing&color=ffcd00"></a>
+  <a href="https://github.com/plentysoftware/plenty-connect/releases"><img alt="Beta version" src="https://img.shields.io/github/v/release/plentysoftware/plenty-connect?include_prereleases&label=beta&color=ffcd00"></a>
   <img alt="Android 8.0 or newer" src="https://img.shields.io/badge/Android-8.0%2B-0B6E4F">
   <img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-0F1F3A">
   <img alt="No account, no ads, no tracking" src="https://img.shields.io/badge/no%20account%20·%20no%20ads%20·%20no%20tracking-grey">
@@ -31,7 +31,7 @@
 
 Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and every phone in the house syncs and backs up through it. No account, no cloud, no tracking: everything stays on your server.
 
-> **Testing.** Plenty Connect is in testing (versions 0.x; the badge above shows the newest). It works, but expect rough edges, and back up anything important. Images tagged "(testing)" may not have been tried on a server yet.
+> **Beta.** Plenty Connect is in beta (versions 0.x; the badge above shows the newest). It's well tested and in daily use, but back up anything important. Update the server and the Plenty apps together.
 
 ## What it does
 
