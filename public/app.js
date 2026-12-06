@@ -158,7 +158,7 @@ async function api(method, path, body) {
 
 const state = { about: null, overview: null };
 const TABS = [
-  ['overview', 'Overview'], ['users', 'Users'], ['calls', 'Calls'], ['messages', 'Messages'], ['contacts', 'Contacts'],
+  ['overview', 'Overview'], ['users', 'People'], ['calls', 'Calls'], ['messages', 'Messages'], ['contacts', 'Contacts'],
   ['calendars', 'Calendars'], ['notes', 'Notes'], ['todo', 'To-do lists'], ['recipes', 'Recipes'], ['recordings', 'Recordings'], ['clock', 'Clock'], ['warranties', 'Warranties'], ['plants', 'Plants'], ['maps', 'Maps'],
   ['home-assistant', 'Home Assistant'], ['music', 'Music'], ['deleted', 'Recently deleted'], ['backups', 'Backups'], ['download', 'Download data'], ['settings', 'Settings'],
 ];
@@ -542,7 +542,7 @@ function recoverPage(tried = false) {
   const off = h('input', { type: 'checkbox', id: 'f-ts-off', name: 'twoStepOff' });
   welcome('Set a new passphrase', 'With the recovery code from the server\'s log. The person becomes an admin, and every browser signed in as them is signed out.',
     [field('Recovery code', 'recoveryCode', { autocomplete: 'off', hint: 'Like 1A2B-3C4D-5E6F, from the line "RECOVERY CODE" in the server\'s log.' }),
-      field('Your name', 'name', { autocomplete: 'username', maxlength: 60, hint: 'As it is on the server (the Users tab).' }),
+      field('Your name', 'name', { autocomplete: 'username', maxlength: 60, hint: 'As it is on the server (the People tab).' }),
       newPassField('New passphrase'),
       h('label', { class: 'field check', for: 'f-ts-off' }, off, ' Also turn off two-step sign-in (if you can\'t say yes on your phone)')],
     'Set it and sign in', (f) => api('POST', '/api/v1/recover', { recoveryCode: f.recoveryCode.value, name: f.name.value, passphrase: f.passphrase.value, twoStepOff: off.checked }));
@@ -1480,7 +1480,7 @@ function parcelLimits() {
     body.replaceChildren(
       h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-max' }, 'Biggest file'), one),
       h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-person' }, 'Waiting for one person (and from one person)'), all),
-      err, h('p', { class: 'muted' }, 'The Users tab shows how many files are waiting for each person, and how big. Never their names: the server can\'t read them.'));
+      err, h('p', { class: 'muted' }, 'The People tab shows how many files are waiting for each person, and how big. Never their names: the server can\'t read them.'));
   }).catch((e) => body.replaceChildren(message('error', e.message)));
   return body;
 }
