@@ -8,28 +8,8 @@
         android:name="android.permission.USE_FINGERPRINT"
         tools:node="remove" />
 
-    <!-- Join once: to find the other Plenty apps on this phone and hand each its join code -->
-    <queries>
-        <intent>
-            <action android:name="org.plentysoftware.connect.JOIN_ONCE" />
-        </intent>
-        <package android:name="org.plentysoftware.talk" />
-        <package android:name="org.plentysoftware.phone" />
-        <package android:name="org.plentysoftware.messages" />
-        <package android:name="org.plentysoftware.contacts" />
-        <package android:name="org.plentysoftware.calendar" />
-        <package android:name="org.plentysoftware.notes" />
-        <package android:name="org.plentysoftware.todo" />
-        <package android:name="org.plentysoftware.maps" />
-        <package android:name="org.plentysoftware.talk.debug" />
-        <package android:name="org.plentysoftware.phone.debug" />
-        <package android:name="org.plentysoftware.messages.debug" />
-        <package android:name="org.plentysoftware.contacts.debug" />
-        <package android:name="org.plentysoftware.calendar.debug" />
-        <package android:name="org.plentysoftware.notes.debug" />
-        <package android:name="org.plentysoftware.todo.debug" />
-        <package android:name="org.plentysoftware.maps.debug" />
-    </queries>
+    <!-- Join once: the other Plenty apps this app can see (and their JOIN_ONCE screens) come from the shared code's
+         manifest (plenty-apps commons), so the list is kept in one place for every app. -->
 
     <application
         android:name=".ConnectApp"
@@ -72,15 +52,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Settings: not exported, so nothing outside the app can open one of its pages. Android's "App settings"
+             button comes in through the alias below, which always opens the main page. -->
         <activity
             android:name=".ConnectSettingsActivity"
+            android:exported="false"
+            android:label="@string/cn_settings"
+            android:parentActivityName=".MainActivity" />
+
+        <activity-alias
+            android:name=".SettingsEntry"
             android:exported="true"
             android:label="@string/cn_settings"
-            android:parentActivityName=".MainActivity">
+            android:targetActivity=".ConnectSettingsActivity">
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
     </application>
 </manifest>
