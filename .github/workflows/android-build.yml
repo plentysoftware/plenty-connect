@@ -1,10 +1,10 @@
 name: Android app (build)
 # Builds the Plenty Connect phone app (android/) on every change to it: on main, and on the round's work branches
-# (p1-..., p2-...), where each branch's result also goes to the ci-results branch (folder android-build-<branch>,
+# (p1-..., p2-..., p3-...), where each branch's result also goes to the ci-results branch (folder android-build-<branch>,
 # latest.md) for when the Actions page can't be reached. Releases are only made from main (android-release.yml).
 on:
   push:
-    branches: [main, 'p1-*', 'p2-*']
+    branches: [main, 'p1-*', 'p2-*', 'p3-*']
     paths: ['android/**', '.github/workflows/android-*.yml', '.gitmodules']
   pull_request:
     paths: ['android/**']
