@@ -17,7 +17,7 @@ import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
 
-export const VERSION = '0.20.0';
+export const VERSION = '0.20.1';
 const INVITE_TTL = 15 * 60 * 1000;
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const COOKIE = 'plenty_session';
@@ -2170,7 +2170,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         ctx.sha = String(req.headers['x-content-sha256'] ?? '');
         if (!/^[A-Za-z0-9_-]{43}$/.test(ctx.sha)) throw new HttpError(400, 'checksum', 'Send the file\'s sha256 in X-Content-SHA256.');
       }
-      if (requireBox && !boxed && !streaming) throw new HttpError(400, 'box', NEED_BOX);
+      // 'phone-out' routes stream a file back as it is (a map region, a parcel already sealed on the phone), never
+      // boxed, so the phone may ask for them without the encrypted link. The request is still signed.
+      if (requireBox && !boxed && !streaming && route.kind !== 'phone-out') throw new HttpError(400, 'box', NEED_BOX);
       ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined, { box: boxHeader, needV2: !!route.v2 });
       S.touchDevice(ctx.dev.id, { ip });
     } else if (route.kind === 'web' || route.kind === 'web-stream') {
