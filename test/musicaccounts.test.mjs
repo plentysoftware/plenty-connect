@@ -190,7 +190,7 @@ test('deleting a person takes their now playing and frees their music-server use
   await web('DELETE', `/api/v1/web/people/${p.person}?now=1`);
   assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM nowplaying WHERE person = ?').get(p.person).n, 0);
   assert.equal((await web('GET', '/api/v1/web/music')).json.servers[0].links[p.person], undefined);
-  // the Users tab: who each person is on the music server, and their requests
+  // the People tab: who each person is on the music server, and their requests
   const users = (await web('GET', '/api/v1/web/users')).json.users;
   assert.ok(Array.isArray(users[0].music.links));
   assert.ok(Array.isArray(users[0].music.requests));
