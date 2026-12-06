@@ -2,7 +2,6 @@ package org.plentysoftware.connect.app
 
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import org.plentysoftware.ui.PlentyDialogs
 
 /**
@@ -25,13 +24,14 @@ class SignInActivity : ConnectBaseActivity() {
         val code = link.getQueryParameter("q")
         val server = link.getQueryParameter("s")
         when {
-            !client.isJoined -> return say(getString(R.string.cn_signin_not_joined))
-            code.isNullOrEmpty() || !Regex("^[A-Za-z0-9_-]{12}\\.[A-Za-z0-9_-]{24}$").matches(code) -> return say(getString(R.string.cn_failed, link.toString().take(40)))
-            server != null && client.serverId != null && server != client.serverId -> return say(getString(R.string.cn_signin_other_server, client.serverName ?: ""))
+            !client.isJoined -> return problem(getString(R.string.cn_signin_not_joined))
+            code.isNullOrEmpty() || !Regex("^[A-Za-z0-9_-]{12}\\.[A-Za-z0-9_-]{24}$").matches(code) -> return problem(getString(R.string.cn_signin_not_code))
+            server != null && client.serverId != null && server != client.serverId -> return problem(getString(R.string.cn_signin_other_server, client.serverName ?: ""))
         }
         // what's asking (0.9.3 servers): the browser, and whether it's at home, before saying yes
-        Api.call(this, "POST", "/api/v1/qr/peek", Api.obj("code" to code)) { out, problem ->
-            if (out == null && problem != null && !problem.contains("Nothing here", ignoreCase = true)) return@call say(getString(R.string.cn_failed, problem))
+        Api.call(this, "POST", "/api/v1/qr/peek", Api.obj("code" to code)) { out, p ->
+            // 0.9.2 and older servers don't have peek ("Nothing here"): ask without saying where it's from
+            if (out == null && p != null && p.status != 404 && !p.text.contains("Nothing here", ignoreCase = true)) return@call problem(p.text)
             confirm(client.personName ?: "", code!!, out)
         }
     }
@@ -49,8 +49,8 @@ class SignInActivity : ConnectBaseActivity() {
             message = listOfNotNull(where, getString(R.string.cn_signin_body, name)).joinToString("\n\n"),
             yes = getString(R.string.cn_signin_yes),
             onYes = {
-                Api.call(this, "POST", "/api/v1/qr/approve", Api.obj("code" to code)) { out, problem ->
-                    say(if (out != null) getString(R.string.cn_signin_done) else getString(R.string.cn_failed, problem ?: "?"))
+                Api.call(this, "POST", "/api/v1/qr/approve", Api.obj("code" to code)) { out, p ->
+                    if (out != null) done(getString(R.string.cn_signin_done)) else problem(p?.text ?: getString(R.string.cn_err_unknown))
                 }
             },
             no = getString(R.string.cn_signin_no),
@@ -58,8 +58,14 @@ class SignInActivity : ConnectBaseActivity() {
         )?.setOnCancelListener { finish() }
     }
 
-    private fun say(text: String) {
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    /** It worked: a short message, and this see-through screen closes. */
+    private fun done(text: String) {
+        Ui.done(this, text)
         finish()
+    }
+
+    /** It didn't: the reason in a Plenty dialog, and the screen closes once it's read. */
+    private fun problem(text: String) {
+        Ui.problem(this, getString(R.string.cn_signin_title), text) { finish() }
     }
 }
