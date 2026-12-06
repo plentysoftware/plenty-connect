@@ -43,8 +43,8 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. |
 | POST | `/api/v1/web/invite` | The web page (signed in) | Web page: invite |
 | PUT | `/api/v1/web/addresses` | The web page (signed in) | Web page: addresses |
-| PATCH | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the Users tab works on whole devices). |
-| DELETE | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the Users tab works on whole devices). |
+| PATCH | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the People tab works on whole devices). |
+| DELETE | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the People tab works on whole devices). |
 | POST | `/api/v1/web/people` | The web page (signed in) | Add a person (they get Home Assistant if new people do). |
 | GET | `/api/v1/web/users` | The web page (signed in) | Everyone, each of their devices once, and the Plenty apps on each (version, last sync), and whether they have Home Assistant. 0.20.0: `shareLinks`, `mailBackups: [{ id, phone, at, accounts }]`, `music: { links, requests }`, `parcels: { waiting, waitingBytes, sent, sentBytes }`. |
 | PATCH | `/api/v1/web/devices/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename (PATCH) or remove (DELETE) a whole device: every Plenty app on it. |
