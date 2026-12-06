@@ -249,3 +249,18 @@ test('the web page shows counts and sizes only: no names, no way to download', a
   // an admin's web session can't take the body (a phone route, for the recipient's devices)
   assert.ok([400, 401].includes((await web('GET', `/api/v1/parcels/${id}/body`)).status));
 });
+
+test('0.20.1: a phone picks up a parcel without the encrypted link (the body is sealed already), still signed', async () => {
+  const a = await files('Ula');
+  const b = await files('Uma');
+  const bytes = randomBytes(5000);
+  const id = (await send(a, b, bytes)).json.id;
+  assert.equal((await putBody(a, id, bytes)).status, 200);
+  const got = await b.call('GET', `/api/v1/parcels/${id}/body`, null, { box: false });
+  assert.equal(got.status, 200);
+  assert.equal(sha(got.buf ?? Buffer.from(got.raw ?? got.text ?? '')), sha(bytes));
+  const other = await joinAs(T, 'Ulf', { app: 'files' });
+  assert.equal((await other.call('GET', `/api/v1/parcels/${id}/body`, null, { box: false })).status, 404);
+  // anything else still needs the encrypted link
+  assert.equal((await b.call('GET', '/api/v1/parcels', null, { box: false })).status, 400);
+});
