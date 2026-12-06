@@ -489,4 +489,117 @@
     <string name="cn_no_file_picker">This phone has no app for picking files.</string>
     <string name="cn_download_getting">Getting %1$s from the server…</string>
     <string name="cn_download_not_saved">It couldn\'t be saved there. Try another folder.</string>
+
+    <!-- 0.20.0: Home Assistant for apps -->
+    <string name="cn_ha_apps">For apps</string>
+    <string name="cn_ha_apps_desc">Apps like Plenty Clock can only turn on (or off) what\'s ticked here, for people who have Home Assistant.</string>
+    <plurals name="cn_ha_ticked">
+        <item quantity="one">%d thing ticked.</item>
+        <item quantity="other">%d things ticked.</item>
+    </plurals>
+    <string name="cn_ha_none_ticked">Nothing is ticked yet.</string>
+    <string name="cn_ha_apps_tip">Tip: make a few scenes in Home Assistant, like \"Wake up\" (bedroom lights on slowly, blinds open) and \"Bedtime\" (everything off), then tick them here. Plenty Clock can run them when an alarm rings.</string>
+    <string name="cn_ha_scenes">Scenes</string>
+    <string name="cn_ha_lights">Lights</string>
+    <string name="cn_ha_scripts">Scripts</string>
+    <string name="cn_ha_switches">Switches</string>
+    <string name="cn_ha_switch_warning">A switch can run anything plugged into it, like a pool pump or a siren. Only tick ones that are safe for any app to turn on and off.</string>
+    <string name="cn_ha_no_entities">Home Assistant has no lights, scenes, scripts or switches.</string>
+
+    <!-- 0.20.0: music servers and who\'s who -->
+    <string name="cn_music_servers">Music servers (Jellyfin or Emby)</string>
+    <string name="cn_music_servers_desc">Connect the household\'s Jellyfin or Emby once. Each person then adds it in Plenty Music without typing a password (Jellyfin\'s Quick Connect), as their own user there.</string>
+    <string name="cn_music_server_add">Add a music server</string>
+    <string name="cn_music_server_add_more">Add another music server</string>
+    <string name="cn_music_server_change">Change %1$s</string>
+    <string name="cn_music_server_remove">Remove</string>
+    <string name="cn_music_server_remove_title">Remove %1$s?</string>
+    <string name="cn_music_server_remove_sure">Phones that already signed in keep working. Who\'s who here is forgotten.</string>
+    <string name="cn_music_whos_who">%1$s: who\'s who</string>
+    <string name="cn_music_kind">Which kind of music server is it?</string>
+    <string name="cn_jellyfin">Jellyfin</string>
+    <string name="cn_jellyfin_info">People sign in on their phones without a password, with Quick Connect.</string>
+    <string name="cn_emby">Emby</string>
+    <string name="cn_emby_info">People sign in once with their password.</string>
+    <string name="cn_version_n">version %1$s</string>
+    <string name="cn_music_emby_password">Emby has no Quick Connect: people sign in once with their password (Plenty Music fills in the address and their name).</string>
+    <string name="cn_music_qc_on">Quick Connect is on: people sign in on their phones without a password.</string>
+    <string name="cn_music_qc_off">Quick Connect is off, so people need their password. Turn it on in Jellyfin › Dashboard › General › Quick Connect.</string>
+    <string name="cn_music_self_pick">Let people pick who they are</string>
+    <string name="cn_music_self_pick_info">The first time someone adds it in Plenty Music, they pick their user from the ones nobody has yet. You can change it below.</string>
+    <string name="cn_music_not_picked">Not picked yet</string>
+    <string name="cn_music_name_help">What people see in Plenty Music.</string>
+    <string name="cn_music_url">Address at home</string>
+    <string name="cn_music_url_help">The address you open it with at home.</string>
+    <string name="cn_music_away_url">Address away from home</string>
+    <string name="cn_music_away_help">Optional. An https:// address phones use when they\'re out.</string>
+    <string name="cn_music_key">Admin API key</string>
+    <string name="cn_music_key_help">Jellyfin: Dashboard › API Keys › +. Emby: Settings › API Keys. It stays on this server: phones never get it.</string>
+    <string name="cn_music_key_keep">Leave empty to keep the current key. Jellyfin: Dashboard › API Keys › +. Emby: Settings › API Keys. It stays on this server: phones never get it.</string>
+    <string name="cn_music_is">%1$s: they\'re %2$s there</string>
+
+    <!-- 0.20.0: under each person -->
+    <string name="cn_share_links">Share calendar links</string>
+    <string name="cn_share_links_info">Can make view-only links to their calendars for people outside the house. Turning it off turns their links off.</string>
+    <string name="cn_mail_backup">Mail settings backup</string>
+    <string name="cn_mail_locked">locked with their passphrase</string>
+    <string name="cn_mail_backup_delete">Delete this Mail settings backup?</string>
+    <string name="cn_mail_backup_delete_sure">It goes to Recently deleted for 30 days. %1$s\'s email and Plenty Mail on their phone aren\'t touched.</string>
+    <string name="cn_a_phone">A phone</string>
+    <string name="cn_made_when">made %1$s</string>
+    <plurals name="cn_accounts">
+        <item quantity="one">%d account</item>
+        <item quantity="other">%d accounts</item>
+    </plurals>
+    <plurals name="cn_parcels_waiting">
+        <item quantity="one">%1$d file waiting for them (%2$s)</item>
+        <item quantity="other">%1$d files waiting for them (%2$s)</item>
+    </plurals>
+
+    <!-- 0.20.0: sending files -->
+    <string name="cn_parcels">Sending files</string>
+    <string name="cn_parcels_desc">How big a file Plenty Files can send through the server, and how much may wait for one person.</string>
+    <string name="cn_parcels_intro">Plenty Files can send a file to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space.</string>
+    <string name="cn_parcels_max">Biggest file</string>
+    <string name="cn_parcels_person">Waiting for one person</string>
+    <string name="cn_parcels_person_info">And waiting from one person. The biggest file can\'t be more than this.</string>
+    <string name="cn_parcels_note">Each person\'s page shows how many files are waiting for them, and how big. Never their names: the server can\'t read them.</string>
+
+    <!-- 0.20.0: where the web page is signed in -->
+    <string name="cn_sessions">Where the web page is signed in</string>
+    <string name="cn_sessions_desc">Every browser signed in to the server\'s web page, newest first. Sign out any you don\'t know or don\'t use any more.</string>
+    <string name="cn_session_line">%1$s · signed in %2$s · last used %3$s</string>
+    <string name="cn_sign_out">Sign out</string>
+    <string name="cn_session_out_title">Sign out %1$s?</string>
+    <string name="cn_session_out_sure">%1$s will need to sign in again there.</string>
+    <string name="cn_session_out_done">Signed out.</string>
+    <string name="cn_sessions_none">No browser is signed in.</string>
+    <string name="cn_sessions_note">Sign-ins end after 30 days, or 14 days unused.</string>
+
+    <!-- 0.20.0: a household calendar\'s view-only link -->
+    <string name="cn_feed">Share link</string>
+    <string name="cn_feed_title">Share link for %1$s</string>
+    <string name="cn_feed_page_desc">A view-only link to this calendar for people outside the house.</string>
+    <string name="cn_feed_on">On</string>
+    <string name="cn_feed_none">No link</string>
+    <string name="cn_feed_desc">Anyone with the link can see this calendar (only see) in any calendar app, without joining the server. Good for grandparents or a babysitter. Turn it off or make a new one any time.</string>
+    <string name="cn_feed_until">Stops working after</string>
+    <string name="cn_feed_1_day">1 day</string>
+    <string name="cn_feed_1_week">1 week</string>
+    <string name="cn_feed_1_month">1 month</string>
+    <string name="cn_feed_3_months">3 months</string>
+    <string name="cn_feed_1_year">1 year</string>
+    <string name="cn_feed_make">Make a link</string>
+    <string name="cn_feed_used">last used %1$s</string>
+    <string name="cn_feed_not_used">not used yet</string>
+    <string name="cn_feed_stops">stops working on %1$s</string>
+    <string name="cn_feed_forever">works until turned off</string>
+    <string name="cn_feed_home_only">only works at home until the server has a public address</string>
+    <string name="cn_feed_no_public">Add the server\'s public address (Server address) first, so the link works from anywhere.</string>
+    <string name="cn_feed_new_label">A new link</string>
+    <string name="cn_feed_new">New link</string>
+    <string name="cn_feed_new_info">Pick when it stops first, to give it an end date. The old link stops working.</string>
+    <string name="cn_feed_new_sure">The old link stops working, and anyone using it needs the new one.</string>
+    <string name="cn_feed_off">Turn off the link</string>
+    <string name="cn_feed_off_sure">The link stops working for everyone who has it.</string>
 </resources>
