@@ -270,7 +270,7 @@ soon as it's back.
 run `docker compose pull && docker compose up -d` in the stack's folder.
 
 **Which version am I on?** It's at the top of the web page, and in the Plenty Connect app. Release notes are on the
-[releases page](https://github.com/plentysoftware/plenty-connect/releases). Versions starting with 0 are testing
+[releases page](https://github.com/plentysoftware/plenty-connect/releases). Versions starting with 0 are beta
 releases.
 
 Your data is untouched by updates. It's in `./data`, not in the image.
