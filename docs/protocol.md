@@ -132,6 +132,12 @@ server no longer takes it.
 | `PUT /api/v1/maps/<name>.mwm?version=` | Upload a region, streamed. Sign the `X-Content-SHA256` header (the file's sha256, base64url) in place of the body hash |
 | `POST /api/v1/links/refresh` `{ calendar }` | Fetch a calendar link again now (10 an hour per person) |
 
+`hello` (0.20.0) says `features`: what this server can do, so an app checks for a feature rather than comparing
+version numbers (compare versions number by number if you must: 0.20.0 is newer than 0.17.0). Today:
+`weather`, `mailsettings`, `parcels`, `ha-control`, `music-accounts`, `nowplaying`, `links`, `history-names`, `call-notes`,
+`keep-left-out`, `feed-expiry`, `container-delete`. Older servers have no `features` (and answer 404 for routes they
+don't have). `collections` lists `weather` and `mailsettings` too.
+
 `hello` also says which Plenty apps on this phone are joined (`you.apps`) and its name (`you.deviceName`), and whether Home Assistant is connected (and which to-do lists), so Plenty To Do can show the
 Home Assistant badge and leave Home Assistant to the server.
 
@@ -185,6 +191,28 @@ Home Assistant badge and leave Home Assistant to the server.
   phone that changes the calendar without it keeps the address it has. `/api/v1/links/refresh` tells someone who
   isn't an admin only that it didn't work.
 - **0.20.0:** JSON with a key `__proto__`, `constructor` or `prototype` anywhere is refused (400 `json`).
+- **0.20.0: only ever the owner's.** `weather` records are always private, whatever `share` says; their ids must be
+  `<your person id>.places` or `<your person id>.settings` (else `taken`). A `mailsettings` record asking for any share
+  but `private` is refused (`private-only`; leaving `share` out is fine), and its id must be the phone's own
+  (`dev_xxxxxxxx.<…>`, Mail uses `<prefix>backup`). Notes' templates (`kind: "template"`) and Wallet's ID cards are
+  always private.
+- **0.20.0: a call's note.** `calls` may carry `note`, words up to 1000 characters; anything longer (or not words) is
+  refused with `note-too-long` (not cut short, so the phone and the server agree).
+- **0.20.0: keys an older app leaves out are kept.** When a change leaves one of these keys out altogether, the server
+  keeps the one it has: `recordings`: `transcript, markers, format, rate, channels, bitrate, author, device, place`;
+  `calls`: `note`; `notes`: `files`; `recipes`: `nutrition, ownShare, bookShares`. **To remove one, send it as `null`**
+  (an explicit null clears it). Every other key is still stored exactly as sent.
+- **0.20.0: where a recording was made** (`place`) only goes to its owner: never to people it's shared with (in sync,
+  conflicts and history), to the web page, or into anyone's download but the owner's own. A change from someone who
+  hasn't got it keeps the owner's (above).
+- **0.20.0: deleting a container takes its contents.** Deleting a calendar, a to-do list (`kind: "list"`), a notes folder
+  (`kind: "folder"`) or a list of places (`kind: "list"`) deletes what's still in it too, by the same hand, so it's all in
+  Recently deleted and comes back together. Deleting something that's already deleted answers `ok` (with its `rev`),
+  so a phone deleting a calendar and then its events gets no conflicts.
+- **0.20.0: sizes and space, in words.** A recording may be 6 MB of JSON like a note (transcripts). `too-big` and `full`
+  results carry a `message` to show; 507 `full` answers too (and `used`, `limit`).
+- **0.20.0: which collections a device syncs** (what it asks for and sends) is noted, so the web page can say which
+  devices use each kind.
 
 The words for a share are the same everywhere: "Only Declan" (the owner; "Only admins" for the household's),
 "Everyone in the household (view only)", "Everyone in the household (can edit)", or the people's names with what they
@@ -198,6 +226,64 @@ A calendar's owner can make a view-only link anyone can subscribe to in any cale
 - `POST /api/v1/feeds/calendars/<id>` `{ renew?: true }`: makes it (or a new one; the old one stops working). Answers
   `{ token, url, webcal, outside }`. `url` uses the server's away-from-home address when it has one (`outside: true`).
 - `DELETE /api/v1/feeds/calendars/<id>`: turns it off.
+- 0.20.0: `POST` takes `expiresDays: 1 | 7 | 30 | 90 | 365` (left out or null: never); the answer and `GET` say `expires`
+  (ms, or null). After that the link stops working by itself. Giving `expiresDays` to a calendar with a link makes a new
+  one. An admin can turn **Share calendar links** off for a person: their links stop working, and `POST` answers 403
+  `share-links-off`. The web page makes the household's calendars' links (`/api/v1/web/feeds/calendars/<id>`).
+
+### Calendar links anyone can add (0.20.0)
+
+- `POST /api/v1/links { name, url, color?, refresh?, share?, owner? }`: anyone in the household adds a link the server
+  fetches (it checks it first). Shared with the household, view only, unless `share` says otherwise (always made view
+  only). An admin may say `owner: "household"`. Someone who isn't an admin can only use internet addresses
+  (`link-address`, `link-url`, with plain words). 20 a person. Plenty Calendar's **Share with family** sends a link that
+  was only on the phone this way (then drops its own copy).
+- `PATCH /api/v1/links/<id> { name, color, refresh, share }` and `DELETE /api/v1/links/<id>`: its owner only (admins for
+  the household's). Deleting takes its events.
+- `GET /api/v1/sync` gives the link's `url` to its owner and admins only, as before.
+
+### Sending files to someone (0.20.0, Plenty Files)
+
+A mailbox for handing over, not storage. Each device that can take files publishes an inbox key
+(`PUT /api/v1/inbox-key { key, app }`, P-256 SPKI base64url). The sender picks a person from `GET /api/v1/people`,
+seals the file and its name on the phone (a fresh file key, wrapped for each of their devices), and sends:
+
+1. `POST /api/v1/parcels { to, keys: { deviceId: wrappedKey }, name, size, sha256 }` → `{ id, expires }`
+2. `PUT /api/v1/parcels/<id>/body` with the sealed bytes, streamed, signed like a map upload (sign the
+   `X-Content-SHA256` header, which must be the parcel's `sha256`). Not over the encrypted link: it's sealed already.
+3. The recipient's device lists `GET /api/v1/parcels` (only ones with a key for it), gets
+   `GET /api/v1/parcels/<id>/body` (streamed, not boxed), then `DELETE /api/v1/parcels/<id>`.
+
+The server keeps the bytes as they came and never sees the file or its name. A parcel goes 7 days after it's sent;
+an upload that never finished goes after a day. Limits (admin): the biggest parcel (2 GB), and what may wait for one
+person and from one person (10 GB each): 413 with words to show. What you sent counts toward your space until it's
+picked up (507 `full`). Removing a device removes its inbox key; deleting a person deletes their parcels both ways.
+
+### Home Assistant for apps (0.20.0, Plenty Clock)
+
+Only for people an admin gave Home Assistant (403 `ha-access`), and only when it's connected (409 `ha-off`):
+
+- `GET /api/v1/ha/entities?domains=light,scene,script,switch` → `{ entities: [{ entity, name, domain }] }`: only entities an
+  admin ticked on the web page's Home Assistant tab (**For apps**).
+- `POST /api/v1/ha/service { domain, service, data }`: `turn_on`, or `turn_off` (not scenes), on one ticked entity
+  (`data.entity_id`); lights may add `brightness_pct` (0–100, whole) and `transition` (0–7200 s). Anything else is 400;
+  not ticked is 403 `not-allowed`.
+- `POST /api/v1/ha/event { type, data }`: `type` matches `^plenty_[a-z_]{1,40}$`; `data` is flat (words, numbers,
+  true/false, names of letters, digits and `_`), under 2 KB. The server adds `person` (the person's name), replacing any
+  the phone sent.
+- 30 of these a minute per person (429 `slow`).
+
+### Music servers and Carry on (0.20.0, Plenty Music)
+
+`GET /api/v1/music/accounts`, `POST /api/v1/music/accounts/link`, `PUT` and `GET /api/v1/music/nowplaying`: see
+[api.md](api.md). The admin key never leaves the server. When Jellyfin won't let the server approve a Quick Connect code
+with the admin key, the answer is 409 `quick-connect-failed`: show the password form (filled in from `me`). Emby is 409
+`no-quick-connect`. What's playing is kept sealed per person and `deviceId`, 7 days, at most 400 songs; it isn't a sync.
+
+### Who changed a note (0.20.0)
+
+`GET /api/v1/history/<collection>/<id>`: each version has `byName` (the person's name, even if that phone was removed;
+"the web page", "Home Assistant" or "a calendar link"), `deviceName` and `app` (the app's name), beside `by` as before.
 - `GET /api/v1/feed/<token>.ics`: the calendar as iCalendar, no sign-in (the token is the key).
 
 ## What's in a record
@@ -205,22 +291,24 @@ A calendar's owner can make a view-only link anyone can subscribe to in any cale
 | Collection | `data` |
 |---|---|
 | `contacts` | `{ name: {given, family, middle, prefix, suffix, display}, phones: [{type, number}], emails: [{type, address}], addresses: [{type, street, city, region, postcode, country}], org, birthday, notes, groups: [], photo: <file hash>, starred }` |
-| `calls` | `{ number, name, type: incoming\|outgoing\|missed\|rejected\|blocked, start: <ms>, duration: <s>, sim }` |
+| `calls` | `{ number, name, type: incoming\|outgoing\|missed\|rejected\|blocked, start: <ms>, duration: <s>, sim, note: <up to 1000 characters, 0.20.0> }` |
 | `messages` | `{ thread, addresses: [], type: in\|out, body, date: <ms>, read, sim, parts: [{type, file: <hash>, name}] }` |
 | `calendars` | `{ name, color, kind: own\|household\|link\|ha\|holidays\|birthdays, url (links), refresh }` (each phone can show its own colour) |
 | `events` | `{ calendar, title, start: <ms>, end: <ms>, allDay, tz, location, notes, rrule, reminders: [<minutes before>] }` |
-| `notes` | `{ path: "Folder/Sub/Title.md", text, tags: [], pinned, locked, files: [<hash>] }` (locked notes: `text` is sealed on the phone) |
-| `todo` | `{ list, title, done, due: <ms>, notes, order, ha: <Home Assistant item uid> }`, or a list itself: `{ kind: "list", name, list, color }` |
+| `notes` | `{ title, path: "Folder/Sub/Title.md", text, tags: [], pinned, modified, folder, locked, files: [{ name, hash, size, type }] }` (locked notes: `text` and the files are sealed on the phone; the server never opens them, and the web page never shows or changes them). A folder: `{ kind: "folder", name, path }`. A template (0.20.0, always private): `{ kind: "template", name, path: ".templates/<name>.md", text, files }` |
+| `todo` | `{ list, listId, title, done, due: <ms>, notes, order, ha: <Home Assistant item uid> }`, or a list itself: `{ kind: "list", name, list, color, shopping: true (0.20.0: a shopping list, shown in the web page's shopping view) }`. Plenty Recipes' shopping items (ids `<prefix>shop<16 hex>`) count as shopping too. |
 | `contacts` (family) | the household's: `{ name, phones: [], emails: [], notes, family: true }` |
 | `places` | `{ list, name, lat, lon, note, color }` |
 | `tracks` | `{ name, file: <hash of .gpx>, length, start }` |
 | `settings` | `{ app, values: {...} }` |
-| `alarms` | an alarm `{ kind: "alarm", hour, minute, days: [1-7, Monday first], label, on, sound, vibrate, snooze }`, a saved timer `{ kind: "timer", label, seconds }` or a world clock `{ kind: "city", zone, name, order }` |
-| `recordings` | `{ name, file: <hash of the audio>, ext, seconds, made: <ms>, size, starred, note }` |
+| `alarms` | an alarm `{ kind: "alarm", hour, minute, days: [1-7, Monday first], label, on, sound, vibrate, snooze }`, a saved timer `{ kind: "timer", label, seconds }`, a world clock `{ kind: "city", zone, name, order }`, and (Clock 0.5) an alarm group `{ kind: "group", name }`, saved stopwatch times `{ kind: "laps", label, laps }` and Clock's settings `{ kind: "settings", … }` (one per phone; not shown on the web page) |
+| `recordings` | `{ name, file: <hash of the audio>, ext, seconds, made: <ms>, size, starred, note }`, and (Voice Recorder 0.5) `transcript: [[startMs, endMs, "text"]], markers: [ms], format, rate, channels, bitrate, author, device, place: "lat,lon"` (`place` only ever goes to the owner) |
+| `weather` | (0.20.0, always private) `<person id>.places`: `{ kind: "places", changed, places: [{ id, name, area, lat, lon, mine, geohash }] }`; `<person id>.settings`: `{ kind: "settings", changed, weather, look, radarKm }` |
+| `mailsettings` | (0.20.0, private only) one per phone, id `<prefix>backup`: `{ v, at, device, accounts, salt, iter, iv, box }`. `box` is sealed on the phone with the person's passphrase; the server never opens it, never shows it, and never puts it in a download |
 | `wallet` | a card, pass or ID card: `{ kind: "card"\|"pass"\|"id", name, number, format: <ZXing barcode format, or "NONE">, shown, colour: "#RRGGBB", group, note, balance, unit, from: <ms>, expiry: <ms>, starred, archived, front: <hash of a photo>, back: <hash of a photo>, pass: <hash of the .pkpass>, when: <ms, for passes>, where, made: <ms> }`. An ID card is always private: the server ignores any other share for it. |
 | `recipes` | a recipe (Plenty Recipes): `{ name, description, ingredients: [<line as written; "## " starts a heading>], steps: [<text>], notes, prepMinutes, cookMinutes, totalMinutes, serves, yield, effort: "easy"\|"medium"\|"project", tags: [], books: [], sourceUrl, sourceName, photoFile: <hash of the photo>, created: <ms>, modified: <ms> }` |
 | `mealplan` | a meal on the plan: `{ day: "yyyy-MM-dd", slot: "breakfast"\|"lunch"\|"dinner"\|"other", text, recipe: <the recipe's record id>, serves, name: <a label for the web page> }`. Shared with the household when the phone's Family meal plan is on. |
-| `warranties` | a warranty (Plenty Warranty): `{ kind: "warranty", name, brand, model, serials: [], category, tags: [], vendor: <where it was bought>, type, purchaseDate: "yyyy-MM-dd", price, currency, lifetime, years, months, days, expiresOn: <an end date typed in, wins over the length>, expires: <the end worked out, "yyyy-MM-dd", "lifetime" or "">, url, notes, archived, remind: [<days before>] or absent for the usual, cover: <a file's id>, files: [{ id, name, kind: "receipt"\|"photo"\|"manual"\|"other", mime, size, hash }], claims: [{ id, date, status: "Submitted"\|"In Progress"\|"Approved"\|"Denied"\|"Resolved"\|"Cancelled", number, description, resolution, resolvedDate, files: [...] }], created, updated }`. Also in this collection: `household.warranty-defaults` (owned by the household, `household:view`: `{ kind: "defaults", remind, hour, soonDays, expired, claimDays, newPlace }`, the reminder settings an admin sets for everyone, from the web page or the app) and each person's own `<device>.reminders` (`{ kind: "prefs", ... }`, private). |
+| `warranties` | a warranty (Plenty Warranty): `{ kind: "warranty", name, brand, model, serials: [], category, tags: [], vendor: <where it was bought>, type, purchaseDate: "yyyy-MM-dd", price, currency, lifetime, years, months, days, expiresOn: <an end date typed in, wins over the length>, expires: <the end worked out, "yyyy-MM-dd", "lifetime" or "">, url, notes, archived, remind: [<days before>] or absent for the usual, cover: <a file's id>, files: [{ id, name, kind: "receipt"\|"photo"\|"manual"\|"other", mime, size, hash }], claims: [{ id, date, status: "Submitted"\|"In Progress"\|"Approved"\|"Denied"\|"Resolved"\|"Cancelled", number, description, resolution, resolvedDate, files: [...] }], created, updated }`. Also in this collection: `household.warranty-defaults` (owned by the household, `household:view`: `{ kind: "defaults", remind, hour, soonDays, expired, claimDays, newPlace, defaultMonths }` (0.20.0: `defaultMonths`, how long a new warranty lasts to start with, 1–1200, 12 by default), the reminder settings an admin sets for everyone, from the web page or the app) and each person's own `<device>.reminders` (`{ kind: "prefs", ... }`, private). |
 | `photoshares` | photos sent to family (Plenty Gallery): `{ kind: "photos", name, files: [{ id, name, mime, size, hash, taken }], to: [<person ids>], got: [<person ids who have them>], sent: <ms> }`, shared with those people "can edit" (so each can tick themselves off in `got`) or the household. The sender's phone deletes it once everyone in `to` is in `got`, or after 30 days, and the files go with it. Plenty Gallery never backs photos up to the server. |
 | `planthomes` | a home in Plenty Plants: `{ name, place, lat, lon, climate, spots: [{ id, name, light, outdoors, lux, luxAt }], created }` (0.16) |
 | `plants` | a plant (Plenty Plants): `{ name, scientific, family, homeId, spotId, status, careKey, every: {}, last: {}, snoozed: {}, toxicity, lightNeed, potCm, notes, photos: [hash], log: [{ id, kind, at, by, text, photo }], parentId, sensor, dryBelow, created, changed }`. `homeId` and `parentId` are record ids (0.16) |
@@ -244,7 +332,10 @@ the server already has that name or one that looks the same), 429 `slow` (too ma
 address and per name; and per person, Pl@ntNet identifications 30 a day, AI questions 20 an hour, calendar link
 refreshes 10 an hour, music requests 30 an hour, Home Assistant calendar changes 30 a minute), 507 `full` / `disk-full`,
 413 `too-big` (a download over `PLENTY_DOWNLOAD_MAX_GB`). In sync results: `taken`, `too-big`, `full`, `link-address`,
-`link-url`.
+`link-url`; and (later in 0.20.0) `private-only`, `note-too-long`. Also 0.20.0: 413 `too-many-waiting` / `too-much-sent`
+(parcels), 403 `share-links-off`, `ha-access`, `not-allowed`, `not-linked`, `taken`, `quick-connect-off`, 409 `ha-off`,
+`quick-connect-failed`, `no-quick-connect`, `locked` (the web page changing a locked note), 429 `slow` also for Home
+Assistant for apps (30 a minute), music sign-ins (10 a minute), new calendar links (10 an hour) and parcels (60 an hour).
 
 
 ## Leaving, removing people, and the recycle bin (0.9.1)
