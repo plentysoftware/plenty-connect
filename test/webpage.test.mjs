@@ -60,3 +60,12 @@ test('names and titles stop at the server\'s 60 characters, and keys and tokens 
     assert.match(js.slice(at, at + 60), /kind: 'secret'/, what);
   }
 });
+
+test('0.20.0: the page has Recordings and Clock tabs, never offers Mail backups to download, and fetches downloads so a 413 shows', () => {
+  assert.match(js, /\['recordings', 'Recordings'\]/);
+  assert.match(js, /\['clock', 'Clock'\]/);
+  assert.match(js, /filter\(\(\[coll\]\) => coll !== 'mailsettings'\)/);
+  assert.doesNotMatch(js, /location\.href = `\/api\/v1\/web\/download/);
+  // a note's files download as files, never shown on the page
+  assert.match(js, /href: `\/api\/v1\/web\/files\/\$\{f\.hash\}\?name=\$\{encodeURIComponent\(f\.name\)\}`, download: f\.name/);
+});
