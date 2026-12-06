@@ -2,7 +2,7 @@
 
 ## Problems
 
-- Nothing happened after tapping **Settings > About > Version, 0.20.0 (22)**
+- Nothing happened after tapping **Settings > About > Version, 0.20.1 (23)**
 Screen: normal, 1080x2400
 
 
@@ -378,7 +378,7 @@ Settings > About
 
 - Settings > About: opened a new screen or dialog
 
-- Settings > About > Version, 0.20.0 (22): **nothing happened**
+- Settings > About > Version, 0.20.1 (23): **nothing happened**
 
 ![Settings > About > About Version](shots/076-settings-about-about-version.png)  
 Settings > About > About Version
