@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The family's navy and green, the same as the server's web page (--bar #13233F, --accent #2FBF71) and the
+    <!-- The family's navy and green, the same as the server's web page (bar #13233F, accent #2FBF71) and the
          first choices in Make it yours, so the app and the page it runs look like one thing. -->
     <color name="connect_icon_background">#FF13233F</color>
     <color name="plenty_default_bar">#FF13233F</color>
