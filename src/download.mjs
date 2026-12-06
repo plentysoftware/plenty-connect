@@ -1,6 +1,9 @@
 // "Download your data" on the web page: each kind of data in a file other apps can open.
 //   contacts -> .vcf (vCard 3.0)      calls, todo -> .csv      events -> .ics
-//   notes    -> .zip of .md files      recordings, wallet, recipes, warranties, plants -> .zip with their files
+//   notes    -> .zip of .md files (0.20.0: with their photos and files in .attachments/ beside each note, templates in
+//               .templates/, and locked notes as they are: still locked, Plenty Notes opens them with the password)
+//   weather  -> .zip with each person's places.json and settings.json (0.20.0)
+//   recordings, wallet, recipes, warranties, plants -> .zip with their files
 //   everything else -> .json
 // The record shapes are in docs/protocol.md ("What's in a record").
 // With a password, whatever it is goes in a .zip encrypted with AES-256 (zip()).
@@ -202,26 +205,63 @@ const safePath = (p, fallback) => {
   return parts.length ? parts.join('/') : fallback;
 };
 
-/** [ownerOf]: an owner's id in words (for the spreadsheets that say whose each row is). */
-export function toDownload(coll, rows, getFile = () => null, ownerOf = (o) => o) {
+/** [ownerOf]: an owner's id in words (for the spreadsheets that say whose each row is). [single]: one person's download. */
+export function toDownload(coll, rows, getFile = () => null, ownerOf = (o) => o, { single = false } = {}) {
   switch (coll) {
     case 'contacts':
       return vcf(rows);
     case 'events':
       return ics(rows);
     case 'calls':
-      return { bytes: Buffer.from(csv(['Date', 'Type', 'Number', 'Name', 'Seconds', 'SIM'], rows.map(({ data: c }) => [iso(c.start), c.type, c.number, c.name, c.duration, c.sim]))), type: 'text/csv; charset=utf-8', ext: 'csv' };
+      // (0.20.0: the call's note, from Plenty Talk 0.9)
+      return { bytes: Buffer.from(csv(['Date', 'Type', 'Number', 'Name', 'Seconds', 'SIM', 'Note'], rows.map(({ data: c }) => [iso(c.start), c.type, c.number, c.name, c.duration, c.sim, typeof c.note === 'string' ? c.note : '']))), type: 'text/csv; charset=utf-8', ext: 'csv' };
     case 'todo':
       return { bytes: Buffer.from(csv(['List', 'To-do', 'Done', 'Due', 'Notes'], rows.map(({ data: t }) => [t.list, t.title, t.done ? 'yes' : 'no', t.due ? iso(t.due) : '', t.notes]))), type: 'text/csv; charset=utf-8', ext: 'csv' };
     case 'notes': {
+      // every note as a .md file where it is in its folders; its photos and files at <folder>/.attachments/<name>, so
+      // ![x](.attachments/<name>) still works once unzipped. Templates are under .templates/ (their own path). A locked
+      // note is kept as it is: its text (and its files) stay sealed, and Plenty Notes opens them with the password.
       const used = new Set();
-      const files = rows.filter((r) => !r.data.locked).map(({ id, data: n }) => {
-        let name = safePath(n.path, `${id}.md`);
+      const attached = new Map(); // zip path -> hash
+      const files = [];
+      for (const { id, data: n } of rows) {
+        if (n.kind === 'folder') continue;
+        let name = safePath(n.path ?? (n.kind === 'template' ? `.templates/${n.name ?? id}.md` : null), `${id}.md`);
         if (!/\.md$/i.test(name)) name += '.md';
         while (used.has(name)) name = name.replace(/\.md$/i, ' (2).md');
         used.add(name);
-        return { name, bytes: Buffer.from(String(n.text ?? '')) };
-      });
+        files.push({ name, bytes: Buffer.from(String(n.text ?? '')) });
+        const folder = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
+        for (const f of Array.isArray(n.files) ? n.files : []) {
+          if (!f || typeof f.hash !== 'string') continue;
+          let path = `${folder}.attachments/${safePath(f.name, f.hash).replace(/\//g, '_')}`;
+          if (attached.get(path) === f.hash) continue;
+          while (attached.has(path)) path = path.replace(/(\.[A-Za-z0-9]+)?$/, (ext) => ` (2)${ext}`);
+          const bytes = getFile(f.hash);
+          if (!bytes) continue;
+          attached.set(path, f.hash);
+          files.push({ name: path, bytes: bytes.bytes });
+        }
+      }
+      return { bytes: zip(files), type: 'application/zip', ext: 'zip' };
+    }
+    case 'weather': {
+      // Plenty Weather's places and settings as the app keeps them: one person's two files, or a folder each
+      const used = new Set();
+      const files = [];
+      for (const { owner, data: w } of rows) {
+        const kind = w.kind === 'places' ? 'places' : w.kind === 'settings' ? 'settings' : null;
+        if (!kind) continue;
+        let folder = single ? '' : `${safePath(ownerOf(owner), 'Someone').replace(/\//g, '_')}/`;
+        let name = `${folder}${kind}.json`;
+        while (used.has(name)) {
+          folder = folder ? `${folder.slice(0, -1)} (2)/` : '';
+          name = `${folder}${kind}.json`;
+          if (!folder) break;
+        }
+        used.add(name);
+        files.push({ name, bytes: Buffer.from(JSON.stringify(w, null, 2)) });
+      }
       return { bytes: zip(files), type: 'application/zip', ext: 'zip' };
     }
     case 'recordings': {
