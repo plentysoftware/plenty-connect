@@ -4,31 +4,32 @@ import android.app.Activity
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.serialization.json.JsonObject
+import org.fossify.commons.helpers.ensureBackgroundThread
+import org.plentysoftware.settings.ColourDialog
 import org.plentysoftware.settings.PlentySettingsScreen
 import org.plentysoftware.settings.SettingsPage
 import org.plentysoftware.settings.SettingsRow
 import org.plentysoftware.settings.SettingsSection
 import org.plentysoftware.settings.SharedPages
-import org.plentysoftware.share.SendOnce
+import org.plentysoftware.theme.PlentyTheme
+import org.plentysoftware.ui.PlentyChoice
 import org.plentysoftware.ui.PlentyDialogs
-import org.plentysoftware.ui.PlentyUi
-import org.plentysoftware.ui.ask
 import org.plentysoftware.ui.choose
-import org.plentysoftware.ui.showPlenty
-import kotlinx.serialization.json.JsonObject
-import org.fossify.commons.extensions.toast
-import org.fossify.commons.helpers.ensureBackgroundThread
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Running the server from the phone: everything the web page does, for admins. The pages are the same Plenty
- * settings pages as everywhere else; what's on them comes from the server (the web page's own routes, signed by
- * this phone), and every change goes straight back to it.
+ * Running the server from the phone, for admins: the same settings as the server's web page, as Plenty settings
+ * pages. What's on them comes from the server (the web page's own routes, signed by this phone), and every change
+ * goes straight back to it.
+ *
+ * The main page follows the web page's Settings order and the family's grouping: People and devices, the household's
+ * things, what the server does for the Plenty apps (Home Assistant, Music, Plants, Warranties, Maps), the server
+ * (its address and updates), Privacy and security (two-step sign-in, signing in with a phone from away, your
+ * passphrase), then Your data (Recently deleted, Backups, Download data).
  */
 class AdminActivity : ConnectBaseActivity() {
     private lateinit var screen: PlentySettingsScreen
@@ -52,7 +53,9 @@ class AdminActivity : ConnectBaseActivity() {
                 } catch (_: Exception) {
                     false
                 }
-                runOnUiThread { toast(if (ok) getString(R.string.cn_download_saved) else getString(R.string.cn_failed, "?")) }
+                runOnUiThread {
+                    if (ok) Ui.done(this, s(R.string.cn_download_saved)) else Ui.problem(this, s(R.string.cn_download), s(R.string.cn_download_not_saved))
+                }
             }
         }
     }
@@ -73,8 +76,9 @@ class AdminActivity : ConnectBaseActivity() {
 
     private fun s(id: Int) = getString(id)
     private fun s(id: Int, vararg a: Any) = getString(id, *a)
+    private val cancel get() = s(org.fossify.commons.R.string.cancel)
 
-    // ------------------------------------------------------------------ loading
+    // ------------------------------------------------------------------ loading and changing
 
     /** The server's answer for [key] (a GET path), loading it first if need be (the page redraws when it comes). */
     private fun get(key: String): JsonObject? {
@@ -83,24 +87,54 @@ class AdminActivity : ConnectBaseActivity() {
             loading.add(key)
             Api.call(this, "GET", key) { out, p ->
                 loading.remove(key)
-                if (out != null) data[key] = out else problems[key] = p ?: "?"
+                if (out != null) data[key] = out else problems[key] = p?.text ?: s(R.string.cn_err_unknown)
                 screen.draw()
             }
         }
         return null
     }
 
-    /** A change: sends it, then reloads what it touched and redraws. */
+    private fun forget(keys: List<String>) = keys.forEach { data.remove(it); problems.remove(it) }
+
+    /** A change: sends it, then reloads what it touched and redraws. What went wrong is said in a dialog. */
     private fun change(method: String, path: String, body: JsonObject? = null, reload: List<String> = listOf(OVERVIEW), then: (JsonObject) -> Unit = {}) {
         Api.call(this, method, path, body) { out, p ->
             if (out == null) {
-                PlentyDialogs.show(this, s(R.string.cn_admin), s(R.string.cn_failed, p ?: "?"), s(org.fossify.commons.R.string.ok), {})
+                Ui.problem(this, s(R.string.cn_admin), p?.text ?: s(R.string.cn_err_unknown))
             } else {
                 then(out)
             }
-            reload.forEach { data.remove(it); problems.remove(it) }
+            forget(reload)
             screen.draw()
         }
+    }
+
+    /**
+     * A change made in a [Form]: what went wrong stays in the form, by its box (the server's error code names the box),
+     * and the form closes once the server says yes.
+     */
+    private fun form(
+        title: String, intro: String?, fields: List<Field>, yes: String,
+        method: String, path: String, reload: List<String> = listOf(OVERVIEW),
+        codes: Map<String, String> = emptyMap(),
+        body: (Map<String, String>) -> JsonObject,
+        then: (JsonObject) -> Unit = {},
+    ) {
+        Form.show(this, title, intro, fields, yes, codes) { values, back ->
+            Api.call(this, method, path, body(values)) { out, p ->
+                back(p)
+                if (out != null) {
+                    forget(reload)
+                    screen.draw()
+                    then(out)
+                }
+            }
+        }
+    }
+
+    /** A dangerous change, asked first. */
+    private fun sure(a: Activity, title: String, text: String, yes: String, go: () -> Unit) {
+        PlentyDialogs.show(a, title, text, yes, go, cancel)
     }
 
     /** A note while a page waits for the server, or what went wrong. */
@@ -109,6 +143,8 @@ class AdminActivity : ConnectBaseActivity() {
 
     private fun ago(ms: Long?): String = if (ms == null || ms <= 0) s(R.string.cn_never)
     else DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+    private fun note(text: String) = SettingsSection(null, listOf(SettingsRow.Note(text)))
 
     // ------------------------------------------------------------------ pages
 
@@ -123,6 +159,9 @@ class AdminActivity : ConnectBaseActivity() {
         id.startsWith(HOUSE) -> house(id.removePrefix(HOUSE))
         id.startsWith(ITEM) -> item(id.removePrefix(ITEM))
         id == HA -> ha()
+        id == MUSIC -> music()
+        id == PLANTS -> plants()
+        id == WARRANTIES -> warranties()
         id == LINKS -> links()
         id.startsWith(LINK) -> link(id.removePrefix(LINK))
         id == BACKUPS -> backups()
@@ -144,65 +183,96 @@ class AdminActivity : ConnectBaseActivity() {
             SettingsSection(
                 s(R.string.cn_people_label), listOf(
                     SettingsRow.Page(s(R.string.cn_people), org.fossify.commons.R.drawable.plenty_ic_person, PEOPLE, summary = { o.list("people").size.toString() }),
-                    SettingsRow.Page(s(R.string.cn_phones), org.fossify.commons.R.drawable.plenty_ic_call, PHONES, summary = { o.list("users").sumOf { it.list("devices").size }.toString() }),
-                    SettingsRow.Action(s(R.string.cn_add_phone), s(R.string.cn_add_phone_info), icon = org.fossify.commons.R.drawable.plenty_ic_send) { addPhone(null) },
+                    SettingsRow.Page(s(R.string.cn_phones), R.drawable.cn_ic_device, PHONES, summary = { o.list("users").sumOf { it.list("devices").size }.toString() }),
+                    SettingsRow.Action(s(R.string.cn_add_phone), s(R.string.cn_add_phone_info), icon = R.drawable.cn_ic_qr) { addPhone(null) },
                 )
             ),
             SettingsSection(
                 s(R.string.cn_household_label), listOf(
-                    SettingsRow.Page(s(R.string.cn_house_calendars), org.fossify.commons.R.drawable.plenty_ic_home, HOUSE + "calendars"),
-                    SettingsRow.Page(s(R.string.cn_house_notes), org.fossify.commons.R.drawable.plenty_ic_home, HOUSE + "notes"),
-                    SettingsRow.Page(s(R.string.cn_house_lists), org.fossify.commons.R.drawable.plenty_ic_home, HOUSE + "todo"),
-                    SettingsRow.Page(s(R.string.cn_house_contacts), org.fossify.commons.R.drawable.plenty_ic_person, HOUSE + "contacts"),
+                    SettingsRow.Page(s(R.string.cn_house_calendars), R.drawable.cn_ic_calendar, HOUSE + "calendars"),
+                    SettingsRow.Page(s(R.string.cn_links), R.drawable.cn_ic_link, LINKS),
+                    SettingsRow.Page(s(R.string.cn_house_notes), R.drawable.cn_ic_note, HOUSE + "notes"),
+                    SettingsRow.Page(s(R.string.cn_house_lists), org.fossify.commons.R.drawable.plenty_ic_checklist, HOUSE + "todo"),
+                    SettingsRow.Page(s(R.string.cn_house_contacts), R.drawable.cn_ic_people, HOUSE + "contacts"),
                 )
             ),
             SettingsSection(
-                s(R.string.cn_server_things), listOf(
+                s(R.string.cn_for_apps_label), listOf(
                     SettingsRow.Page(s(R.string.cn_ha), org.fossify.commons.R.drawable.plenty_ic_home, HA),
-                    SettingsRow.Page(s(R.string.cn_links), org.fossify.commons.R.drawable.plenty_ic_globe, LINKS),
+                    SettingsRow.Page(s(R.string.cn_music), R.drawable.cn_ic_music, MUSIC),
+                    SettingsRow.Page(s(R.string.cn_plants), R.drawable.cn_ic_plant, PLANTS),
+                    SettingsRow.Page(s(R.string.cn_warranties), R.drawable.cn_ic_receipt, WARRANTIES),
+                    SettingsRow.Page(s(R.string.cn_maps), R.drawable.cn_ic_map, MAPS),
+                )
+            ),
+            SettingsSection(
+                s(R.string.cn_server_label), listOf(
+                    SettingsRow.Page(s(R.string.cn_addresses), org.fossify.commons.R.drawable.plenty_ic_globe, ADDRESSES),
+                    updateRow(),
+                )
+            ),
+            securitySection(o),
+            SettingsSection(
+                s(R.string.cn_data_label), listOf(
                     SettingsRow.Page(s(R.string.cn_deleted), org.fossify.commons.R.drawable.plenty_ic_bin, DELETED),
                     SettingsRow.Page(s(R.string.cn_backups), org.fossify.commons.R.drawable.plenty_ic_backup, BACKUPS),
-                    SettingsRow.Page(s(R.string.cn_maps), org.fossify.commons.R.drawable.plenty_ic_globe, MAPS),
-                    SettingsRow.Page(s(R.string.cn_download), org.fossify.commons.R.drawable.plenty_ic_data, DOWNLOAD),
-                )
-            ),
-            SettingsSection(
-                s(R.string.cn_server_label), listOf(updateRow()),
-            ),
-            twoStepSection(o),
-            SettingsSection(
-                s(R.string.cn_addresses), listOf(
-                    SettingsRow.Page(s(R.string.cn_addresses), org.fossify.commons.R.drawable.plenty_ic_sync, ADDRESSES),
-                    SettingsRow.Action(s(R.string.cn_your_pass), s(R.string.cn_your_pass_info), icon = org.fossify.commons.R.drawable.plenty_ic_key) { a ->
-                        PlentyDialogs.ask(a, s(R.string.cn_your_pass), s(R.string.cn_set_pass_hint), password = true, note = s(R.string.cn_set_pass_info)) { pass ->
-                            change("POST", "/api/v1/web/passphrase", Api.obj("passphrase" to pass)) { toast(s(R.string.cn_done)) }
-                        }
-                    },
+                    SettingsRow.Page(s(R.string.cn_download), R.drawable.cn_ic_download, DOWNLOAD),
                 )
             ),
         )
-        return SettingsPage(PlentySettingsScreen.MAIN, o.str("house") ?: s(R.string.cn_admin), org.fossify.commons.R.drawable.plenty_ic_home, s(R.string.cn_admin_desc), sections)
+        return SettingsPage(PlentySettingsScreen.MAIN, o.str("house") ?: s(R.string.cn_admin), R.drawable.cn_ic_server, s(R.string.cn_admin_desc), sections)
     }
 
-    /** Two-step sign-in for the web page (servers 0.13 and newer say how it's set in the overview). */
-    private fun twoStepSection(o: JsonObject): SettingsSection {
-        val ts = o.obj("twoStep") ?: return SettingsSection(s(R.string.cn_ts_section), listOf(SettingsRow.Note(s(R.string.cn_ts_old_server))))
+    /**
+     * Privacy and security, as on the web page: two-step sign-in (servers 0.13 and newer say how it's set in the
+     * overview), signing in with a phone from away from home, and your own passphrase.
+     */
+    private fun securitySection(o: JsonObject): SettingsSection {
+        val rows = ArrayList<SettingsRow>()
+        val ts = o.obj("twoStep")
         val path = "/api/v1/web/two-step"
-        val without = (ts["adminsWithout"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: emptyList()
-        val on = ts.bool("on")
-        return SettingsSection(s(R.string.cn_ts_section), listOfNotNull(
-            SettingsRow.Toggle(s(R.string.cn_ts_setting), s(R.string.cn_ts_setting_info), get = { ts.bool("on") }, set = { want ->
-                change("PUT", path, Api.obj("on" to want, "away" to true))
-            }),
-            if (on) SettingsRow.Toggle(s(R.string.cn_ts_away), s(R.string.cn_ts_away_info), get = { ts.bool("away") }, set = { want ->
-                change("PUT", path, Api.obj("away" to want))
-            }) else null,
-            if (on) SettingsRow.Toggle(s(R.string.cn_ts_home), s(R.string.cn_ts_home_info), get = { ts.bool("home") }, set = { want ->
-                change("PUT", path, Api.obj("home" to want))
-            }) else null,
-            if (on && without.isNotEmpty()) SettingsRow.Note(s(R.string.cn_ts_without, without.joinToString(", "))) else null,
-        ))
+        if (ts == null) {
+            rows.add(SettingsRow.Note(s(R.string.cn_ts_old_server)))
+        } else {
+            val on = ts.bool("on")
+            // turning it on needs a Plenty Connect app of your own (where you say yes): this one, once it's joined
+            val canTurnOn = on || ts.bool("yours") || ts["yours"] == null
+            val without = ts.strings("adminsWithout")
+            rows.add(SettingsRow.Toggle(s(R.string.cn_ts_setting), s(R.string.cn_ts_setting_info), get = { on }, set = { want ->
+                if (want && !canTurnOn) {
+                    PlentyDialogs.show(this, s(R.string.cn_ts_setting), s(R.string.cn_ts_needs_app), s(R.string.cn_add_phone), { addPhone(o.obj("me").str("id")) }, cancel)
+                    screen.draw()
+                } else {
+                    change("PUT", path, Api.obj("on" to want, "away" to true))
+                }
+            }))
+            if (on) {
+                rows.add(SettingsRow.Toggle(s(R.string.cn_ts_away), s(R.string.cn_ts_away_info), get = { ts.bool("away") }, set = { want ->
+                    change("PUT", path, Api.obj("away" to want))
+                }))
+                rows.add(SettingsRow.Toggle(s(R.string.cn_ts_home), s(R.string.cn_ts_home_info), get = { ts.bool("home") }, set = { want ->
+                    change("PUT", path, Api.obj("home" to want))
+                }))
+                if (without.isNotEmpty()) rows.add(SettingsRow.Note(resources.getQuantityString(R.plurals.cn_ts_without, without.size, without.joinToString(", "))))
+            }
+        }
+        if (o["signInAway"] != null) rows.add(SettingsRow.Toggle(s(R.string.cn_signin_away), s(R.string.cn_signin_away_info), get = { o.bool("signInAway") }, set = { want ->
+            change("PUT", "/api/v1/web/signin-away", Api.obj("on" to want))
+        }))
+        rows.add(SettingsRow.Action(s(R.string.cn_your_pass), s(R.string.cn_your_pass_info), icon = org.fossify.commons.R.drawable.plenty_ic_key) { _ ->
+            form(
+                s(R.string.cn_your_pass), s(R.string.cn_your_pass_intro, o.obj("me").str("name") ?: ""),
+                listOf(passField()), s(R.string.cn_change_pass), "POST", "/api/v1/web/passphrase", reload = emptyList(),
+                body = { v -> Api.obj("passphrase" to v["passphrase"]) },
+            ) { Ui.done(this, s(R.string.cn_pass_changed)) }
+        })
+        return SettingsSection(s(R.string.cn_security_label), rows)
     }
+
+    private fun passField() = Field(
+        "passphrase", s(R.string.cn_set_pass_hint), help = s(R.string.cn_pass_help), kind = Field.Kind.NEW_PASSPHRASE,
+        minLength = 12, tooShort = s(R.string.cn_pass_short), maxLength = 200,
+    )
 
     // ---- people
     private fun people(): SettingsPage {
@@ -215,16 +285,18 @@ class AdminActivity : ConnectBaseActivity() {
                     val id = p.str("id") ?: ""
                     val count = users[id].list("devices").size
                     SettingsRow.Page(
-                        (p.str("name") ?: "?") + if (id == me) " (you)" else "",
+                        if (id == me) s(R.string.cn_you, p.str("name") ?: "?") else p.str("name") ?: "?",
                         org.fossify.commons.R.drawable.plenty_ic_person, PERSON + id,
                         summary = { listOfNotNull(if (p.bool("admin")) s(R.string.cn_admin_yes) else null, resources.getQuantityString(R.plurals.cn_devices_count, count, count)).joinToString(" · ") },
                     )
                 }),
                 SettingsSection(null, listOf(
-                    SettingsRow.Action(s(R.string.cn_add_person), icon = org.fossify.commons.R.drawable.plenty_ic_person) { a ->
-                        PlentyDialogs.ask(a, s(R.string.cn_add_person), s(R.string.cn_add_person_hint)) { name ->
-                            change("POST", "/api/v1/web/people", Api.obj("name" to name))
-                        }
+                    SettingsRow.Action(s(R.string.cn_add_person), s(R.string.cn_add_person_info), icon = org.fossify.commons.R.drawable.plenty_ic_person) { _ ->
+                        form(
+                            s(R.string.cn_add_person), null, listOf(Field("name", s(R.string.cn_name_hint), help = s(R.string.cn_add_person_help), maxLength = 60)),
+                            s(R.string.cn_add_person_yes), "POST", "/api/v1/web/people",
+                            body = { v -> Api.obj("name" to v["name"]) },
+                        ) { out -> (out.obj("person") ?: out).str("id")?.let { id -> addPhone(id) } }
                     },
                     SettingsRow.Page(s(R.string.cn_bin), org.fossify.commons.R.drawable.plenty_ic_bin, BIN,
                         summary = { o.list("removed").size.takeIf { it > 0 }?.toString() }),
@@ -239,57 +311,56 @@ class AdminActivity : ConnectBaseActivity() {
         val p = o.list("people").firstOrNull { it.str("id") == id }
         val name = p.str("name") ?: "?"
         val isMe = o.obj("me").str("id") == id
-        val sections = if (o == null) waiting(OVERVIEW) else if (p == null) listOf(SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_failed, "?"))))) else listOf(
+        val path = "/api/v1/web/people/$id"
+        val sections = if (o == null) waiting(OVERVIEW) else if (p == null) listOf(note(s(R.string.cn_gone))) else listOf(
             SettingsSection(null, listOf(
-                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_rename), s(R.string.cn_name_hint), initial = name) { n ->
-                        change("PATCH", "/api/v1/web/people/$id", Api.obj("name" to n))
-                    }
+                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { _ ->
+                    form(s(R.string.cn_rename), null, listOf(Field("name", s(R.string.cn_name_hint), initial = name, maxLength = 60)), s(R.string.cn_save),
+                        "PATCH", path, body = { v -> Api.obj("name" to v["name"]) })
                 },
                 SettingsRow.Toggle(s(R.string.cn_is_admin), s(R.string.cn_is_admin_info), get = { p.bool("admin") }, set = { on ->
                     if (on) {
-                        PlentyDialogs.show(this, s(R.string.cn_is_admin), s(R.string.cn_make_admin_sure, name), s(R.string.cn_is_admin), {
-                            change("PATCH", "/api/v1/web/people/$id", Api.obj("admin" to true))
-                        }, s(org.fossify.commons.R.string.cancel), { screen.draw() })
+                        PlentyDialogs.show(this, s(R.string.cn_is_admin), s(R.string.cn_make_admin_sure, name), s(R.string.cn_make_admin), {
+                            change("PATCH", path, Api.obj("admin" to true))
+                        }, cancel, { screen.draw() })
                     } else {
-                        change("PATCH", "/api/v1/web/people/$id", Api.obj("admin" to false))
+                        change("PATCH", path, Api.obj("admin" to false))
                     }
                 }, visible = { !isMe }),
                 SettingsRow.Action(s(R.string.cn_set_pass), s(R.string.cn_set_pass_info),
                     value = { s(if (p.bool("hasPassphrase")) R.string.cn_pass_set else R.string.cn_pass_not_set) },
-                    visible = { p.bool("admin") && !isMe }) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_set_pass), s(R.string.cn_set_pass_hint), password = true, note = s(R.string.cn_set_pass_info)) { pass ->
-                        change("PATCH", "/api/v1/web/people/$id", Api.obj("passphrase" to pass)) { toast(s(R.string.cn_done)) }
-                    }
+                    visible = { p.bool("admin") && !isMe }) { _ ->
+                    form(s(R.string.cn_set_pass), s(R.string.cn_set_pass_intro, name), listOf(passField()), s(R.string.cn_save),
+                        "PATCH", path, body = { v -> Api.obj("passphrase" to v["passphrase"]) }) { Ui.done(this, s(R.string.cn_pass_changed)) }
                 },
-                SettingsRow.Action(s(R.string.cn_add_phone_for, name), s(R.string.cn_add_phone_info)) { addPhone(id) },
-                SettingsRow.Action(s(R.string.cn_download_theirs), icon = org.fossify.commons.R.drawable.plenty_ic_data) { a ->
+                SettingsRow.Action(s(R.string.cn_add_phone_for, name), s(R.string.cn_add_phone_info), icon = R.drawable.cn_ic_qr) { addPhone(id) },
+                SettingsRow.Action(s(R.string.cn_download_theirs), icon = R.drawable.cn_ic_download) { a ->
                     PlentySettingsScreen.open(a, AdminActivity::class.java, "$DOWNLOAD:$id")
                 },
             )),
+            SettingsSection(s(R.string.cn_their_phones), o.list("users").firstOrNull { it.str("id") == id }.list("devices").map { d ->
+                SettingsRow.Page(d.str("name") ?: "?", R.drawable.cn_ic_device, PHONE + (d.str("id") ?: ""),
+                    summary = { d.list("apps").mapNotNull { appName(it.str("app")) }.joinToString(", ") + " · " + ago(d.long("synced")) })
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_no_devices))) }),
             SettingsSection(null, listOf(
                 SettingsRow.Action(s(R.string.cn_remove_person), s(R.string.cn_remove_person_info), danger = true, visible = { !isMe }) { a ->
                     removePerson(a, id, name)
                 },
             )),
-            SettingsSection(s(R.string.cn_their_phones), o.list("users").firstOrNull { it.str("id") == id }.list("devices").map { d ->
-                SettingsRow.Page(d.str("name") ?: "?", org.fossify.commons.R.drawable.plenty_ic_call, PHONE + (d.str("id") ?: ""),
-                    summary = { d.list("apps").mapNotNull { appName(it.str("app")) }.joinToString(", ") + " · " + ago(d.long("synced")) })
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
         )
         return SettingsPage(PERSON + id, name, org.fossify.commons.R.drawable.plenty_ic_person, s(R.string.cn_person_desc), sections)
     }
 
     /** Taking someone off: keep their data, or have it deleted in 30 days (with a last warning). Either way, to the recycle bin. */
-    private fun removePerson(a: android.app.Activity, id: String, name: String) {
+    private fun removePerson(a: Activity, id: String, name: String) {
         PlentyDialogs.choose(a, s(R.string.cn_remove_person_title, name), s(R.string.cn_remove_person_sure, name), listOf(
-            org.plentysoftware.ui.PlentyChoice(s(R.string.cn_remove_keep), s(R.string.cn_remove_keep_info)) {
+            PlentyChoice(s(R.string.cn_remove_keep), s(R.string.cn_remove_keep_info)) {
                 change("DELETE", "/api/v1/web/people/$id?data=keep") { finishPage() }
             },
-            org.plentysoftware.ui.PlentyChoice(s(R.string.cn_remove_delete), s(R.string.cn_remove_delete_info), danger = true) {
-                PlentyDialogs.show(a, s(R.string.cn_are_you_sure), s(R.string.cn_remove_delete_sure, name), s(R.string.cn_remove_delete), {
+            PlentyChoice(s(R.string.cn_remove_delete), s(R.string.cn_remove_delete_info), danger = true) {
+                sure(a, s(R.string.cn_are_you_sure), s(R.string.cn_remove_delete_sure, name), s(R.string.cn_remove_delete)) {
                     change("DELETE", "/api/v1/web/people/$id?data=delete") { finishPage() }
-                }, s(org.fossify.commons.R.string.cancel))
+                }
             },
         ))
     }
@@ -304,9 +375,9 @@ class AdminActivity : ConnectBaseActivity() {
                 val pname = p.str("name") ?: "?"
                 val at = p.long("deleteAt")
                 SettingsRow.Page(pname, org.fossify.commons.R.drawable.plenty_ic_person, BIN_PERSON + pid,
-                    summary = { if (at != null && at > 0) s(R.string.cn_bin_deleted_on, android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(at))) else s(R.string.cn_bin_kept) })
+                    summary = { if (at != null && at > 0) s(R.string.cn_bin_deleted_on, android.text.format.DateFormat.getMediumDateFormat(this).format(Date(at))) else s(R.string.cn_bin_kept) })
             }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_bin_empty))) }),
-            SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_bin_note)))),
+            note(s(R.string.cn_bin_note)),
         )
         return SettingsPage(BIN, s(R.string.cn_bin), org.fossify.commons.R.drawable.plenty_ic_bin, s(R.string.cn_bin_desc), sections)
     }
@@ -317,49 +388,49 @@ class AdminActivity : ConnectBaseActivity() {
         val name = p.str("name") ?: "?"
         val at = p.long("deleteAt")?.takeIf { it > 0 }
         val reload = listOf(OVERVIEW)
-        val sections = if (o == null) waiting(OVERVIEW) else if (p == null) listOf(SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_bin_empty))))) else listOf(
+        val sections = if (o == null) waiting(OVERVIEW) else if (p == null) listOf(note(s(R.string.cn_bin_empty))) else listOf(
             SettingsSection(null, listOf(
-                SettingsRow.Note(if (at != null) s(R.string.cn_bin_deleted_on, android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(at))) else s(R.string.cn_bin_kept)),
-                SettingsRow.Action(s(R.string.cn_download_theirs), icon = org.fossify.commons.R.drawable.plenty_ic_data) { a ->
+                SettingsRow.Note(if (at != null) s(R.string.cn_bin_deleted_on, android.text.format.DateFormat.getMediumDateFormat(this).format(Date(at))) else s(R.string.cn_bin_kept)),
+                SettingsRow.Action(s(R.string.cn_download_theirs), icon = R.drawable.cn_ic_download) { a ->
                     PlentySettingsScreen.open(a, AdminActivity::class.java, "$DOWNLOAD:$id")
                 },
                 SettingsRow.Action(s(R.string.cn_bin_back), s(R.string.cn_bin_back_info)) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_bin_back), s(R.string.cn_bin_back_sure, name), s(R.string.cn_bin_back), {
-                        change("POST", "/api/v1/web/people/$id/back", reload = reload) { finishPage(); addPhone(id) }
-                    }, s(org.fossify.commons.R.string.cancel))
+                    sure(a, s(R.string.cn_bin_back), s(R.string.cn_bin_back_sure, name), s(R.string.cn_bin_back)) {
+                        change("POST", "/api/v1/web/people/$id/back", reload = reload) { addPhone(id, then = { finishPage() }) }
+                    }
                 },
                 if (at != null) SettingsRow.Action(s(R.string.cn_bin_keep)) { _ ->
                     change("POST", "/api/v1/web/people/$id/keep", reload = reload)
                 } else SettingsRow.Action(s(R.string.cn_bin_delete_later)) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_bin_delete_later), s(R.string.cn_bin_delete_later_sure, name), s(R.string.cn_bin_delete_later), {
+                    sure(a, s(R.string.cn_bin_delete_later), s(R.string.cn_bin_delete_later_sure, name), s(R.string.cn_bin_delete_later)) {
                         change("POST", "/api/v1/web/people/$id/delete-later", reload = reload)
-                    }, s(org.fossify.commons.R.string.cancel))
+                    }
                 },
             )),
             SettingsSection(null, listOf(
                 SettingsRow.Action(s(R.string.cn_bin_delete_now), danger = true) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_are_you_sure), s(R.string.cn_bin_delete_now_sure, name), s(R.string.cn_bin_delete_now), {
+                    sure(a, s(R.string.cn_are_you_sure), s(R.string.cn_bin_delete_now_sure, name), s(R.string.cn_bin_delete_now)) {
                         change("DELETE", "/api/v1/web/people/$id?now=1", reload = reload) { finishPage() }
-                    }, s(org.fossify.commons.R.string.cancel))
+                    }
                 },
             )),
         )
         return SettingsPage(BIN_PERSON + id, name, org.fossify.commons.R.drawable.plenty_ic_person, s(R.string.cn_bin_person_desc), sections)
     }
 
-    // ---- phones
+    // ---- devices
     private fun phones(): SettingsPage {
         val o = get(OVERVIEW)
         val sections = if (o == null) waiting(OVERVIEW) else {
             listOf(
                 SettingsSection(null, o.list("users").flatMap { u -> u.list("devices").map { u to it } }.map { (u, d) ->
-                    SettingsRow.Page(d.str("name") ?: "?", org.fossify.commons.R.drawable.plenty_ic_call, PHONE + (d.str("id") ?: ""),
+                    SettingsRow.Page(d.str("name") ?: "?", R.drawable.cn_ic_device, PHONE + (d.str("id") ?: ""),
                         summary = { (u.str("name") ?: "") + " · " + d.list("apps").mapNotNull { appName(it.str("app")) }.joinToString(", ") })
-                }.ifEmpty { listOf(SettingsRow.Note("—")) }),
-                SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_add_phone), s(R.string.cn_add_phone_info), icon = org.fossify.commons.R.drawable.plenty_ic_send) { addPhone(null) })),
+                }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_no_devices))) }),
+                SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_add_phone), s(R.string.cn_add_phone_info), icon = R.drawable.cn_ic_qr) { addPhone(null) })),
             )
         }
-        return SettingsPage(PHONES, s(R.string.cn_phones), org.fossify.commons.R.drawable.plenty_ic_call, s(R.string.cn_phones_desc), sections)
+        return SettingsPage(PHONES, s(R.string.cn_phones), R.drawable.cn_ic_device, s(R.string.cn_phones_desc), sections)
     }
 
     private fun phone(id: String): SettingsPage {
@@ -368,65 +439,50 @@ class AdminActivity : ConnectBaseActivity() {
         val name = d.str("name") ?: "?"
         // the phone you're holding (the server says, by any of its apps): not offered for removing
         val mine = d.bool("here") || d.list("apps").any { it.str("device") == Api.client(this).deviceId }
-        val sections = if (o == null) waiting(OVERVIEW) else if (d == null) listOf(SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_failed, "?"))))) else listOf(
+        val sections = if (o == null) waiting(OVERVIEW) else if (d == null) listOf(note(s(R.string.cn_gone))) else listOf(
             SettingsSection(null, listOf(
                 SettingsRow.Action(s(R.string.cn_last_seen), value = { ago(d.long("seen")) }) {},
-                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_rename), s(R.string.cn_name_hint), initial = name) { n ->
-                        change("PATCH", "/api/v1/web/devices/$id", Api.obj("name" to n))
-                    }
-                },
-                SettingsRow.Action(s(R.string.cn_remove_phone), danger = true, visible = { !mine }) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_remove_phone), s(R.string.cn_remove_phone_sure, name), s(R.string.cn_remove_phone), {
-                        change("DELETE", "/api/v1/web/devices/$id") { finishPage() }
-                    }, s(org.fossify.commons.R.string.cancel))
+                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { _ ->
+                    form(s(R.string.cn_rename), null, listOf(Field("name", s(R.string.cn_name_hint), initial = name, maxLength = 60)), s(R.string.cn_save),
+                        "PATCH", "/api/v1/web/devices/$id", body = { v -> Api.obj("name" to v["name"]) })
                 },
             )),
             SettingsSection(s(R.string.cn_apps_on_it), d.list("apps").map { a ->
                 SettingsRow.Note(s(R.string.cn_app_synced, appName(a.str("app")) ?: "?", a.str("version") ?: "", ago(a.long("synced"))))
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_no_apps))) }),
+            SettingsSection(null, listOf(
+                SettingsRow.Action(s(R.string.cn_remove_phone), danger = true, visible = { !mine }) { a ->
+                    sure(a, s(R.string.cn_remove_phone), s(R.string.cn_remove_phone_sure, name), s(R.string.cn_remove_phone)) {
+                        change("DELETE", "/api/v1/web/devices/$id") { finishPage() }
+                    }
+                },
+            )),
         )
-        return SettingsPage(PHONE + id, name, org.fossify.commons.R.drawable.plenty_ic_call, s(R.string.cn_phone_desc), sections)
+        return SettingsPage(PHONE + id, name, R.drawable.cn_ic_device, s(R.string.cn_phone_desc), sections)
     }
 
     private fun finishPage() {
         if (intent.getStringExtra(PlentySettingsScreen.EXTRA_PAGE) != null) finish()
     }
 
-    /** Shows a join QR code for [person] (or someone new), the same as the web page's Add a phone. */
-    private fun addPhone(person: String?) {
-        val o = get(OVERVIEW)
-        if (person == null && o != null) {
-            val people = o.list("people")
-            val names = (people.map { it.str("name") ?: "?" } + s(R.string.cn_someone_new)).toTypedArray()
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle(s(R.string.cn_add_phone_who))
-                .setItems(names) { _, i -> invite(people.getOrNull(i)?.str("id")) }
-                .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-                .showPlenty(this@AdminActivity)
+    /** Add a device: the same dialog as the web page's (whose it is, the QR code, the addresses, Copy link, New code). */
+    private fun addPhone(person: String?, then: () -> Unit = {}) {
+        val o = data[OVERVIEW]
+        if (o == null) {
+            // not loaded yet: load it, then come back here
+            Api.call(this, "GET", OVERVIEW) { out, p ->
+                if (out == null) return@call Ui.problem(this, s(R.string.cn_add_phone), p?.text ?: s(R.string.cn_err_unknown))
+                data[OVERVIEW] = out
+                addPhone(person, then)
+            }
             return
         }
-        invite(person)
-    }
-
-    private fun invite(person: String?) {
-        change("POST", "/api/v1/web/invite", Api.obj("person" to person), reload = emptyList()) { out ->
-            val link = out.str("link") ?: return@change
-            val size = PlentyUi.dp(this, 260)
-            val qr = SendOnce.qr(link, size) ?: return@change
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(PlentyUi.dp(context, 24), PlentyUi.dp(context, 8), PlentyUi.dp(context, 24), 0)
-                addView(ImageView(context).apply {
-                    setImageBitmap(qr)
-                    contentDescription = s(R.string.cn_qr_title)
-                    adjustViewBounds = true
-                }, LinearLayout.LayoutParams(size, size).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL })
-                addView(PlentyUi.text(context, s(R.string.cn_qr_body), 0.9f).apply { setPadding(0, PlentyUi.dp(context, 12), 0, 0) })
-            }
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle(s(R.string.cn_qr_title)).setView(box)
-                .setPositiveButton(R.string.cn_done) { _, _ -> data.remove(OVERVIEW); screen.draw() }
-                .showPlenty(this@AdminActivity)
-        }
+        JoinQr(this, o.list("people"), person, openAddresses = { PlentySettingsScreen.open(this, AdminActivity::class.java, ADDRESSES) }) {
+            // someone may have joined while it showed
+            forget(listOf(OVERVIEW))
+            screen.draw()
+            then()
+        }.show()
     }
 
     // ---- Home Assistant
@@ -434,21 +490,30 @@ class AdminActivity : ConnectBaseActivity() {
         val h = get(HA_PATH)
         val sections = when {
             h == null -> waiting(HA_PATH)
-            !h.bool("connected") -> listOf(SettingsSection(null, listOf(
-                SettingsRow.Note(s(R.string.cn_ha_desc)),
-                SettingsRow.Action(s(R.string.cn_ha_connect), icon = org.fossify.commons.R.drawable.plenty_ic_home) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_ha_connect), s(R.string.cn_ha_url_hint), initial = "http://homeassistant.local:8123") { url ->
-                        PlentyDialogs.ask(a, s(R.string.cn_ha_connect), s(R.string.cn_ha_token_hint), password = true, note = s(R.string.cn_ha_token_note)) { token ->
-                            change("PUT", HA_PATH, Api.obj("url" to url, "token" to token, "auto" to true), reload = listOf(HA_PATH))
-                        }
-                    }
-                },
-            )))
-            else -> listOf(
+            !h.bool("connected") -> listOf(
+                note(s(R.string.cn_ha_desc_long)),
                 SettingsSection(null, listOf(
-                    SettingsRow.Note(h.str("error") ?: (h.str("url") + " · " + ago(h.long("lastOk")))),
-                    SettingsRow.Action(s(R.string.cn_ha_sync), icon = org.fossify.commons.R.drawable.plenty_ic_sync) {
-                        change("POST", "$HA_PATH/sync", reload = listOf(HA_PATH)) { toast(s(R.string.cn_done)) }
+                    SettingsRow.Action(s(R.string.cn_ha_connect), icon = org.fossify.commons.R.drawable.plenty_ic_home) { _ ->
+                        form(
+                            s(R.string.cn_ha_connect), null, listOf(
+                                Field("url", s(R.string.cn_ha_url), example = "http://homeassistant.local:8123", initial = "http://homeassistant.local:8123", help = s(R.string.cn_ha_url_help), kind = Field.Kind.ADDRESS),
+                                Field("token", s(R.string.cn_ha_token_hint), help = s(R.string.cn_ha_token_note), kind = Field.Kind.SECRET),
+                            ),
+                            s(R.string.cn_connect), "PUT", HA_PATH, reload = listOf(HA_PATH),
+                            body = { v -> Api.obj("url" to v["url"], "token" to v["token"], "auto" to true) },
+                        )
+                    },
+                )),
+            )
+            else -> listOfNotNull(
+                SettingsSection(null, listOf(
+                    SettingsRow.Note(h.str("error")?.let { s(R.string.cn_failed, it) } ?: s(R.string.cn_ha_connected, h.str("url") ?: "", ago(h.long("lastOk")))),
+                    SettingsRow.Action(s(R.string.cn_ha_sync), icon = org.fossify.commons.R.drawable.plenty_ic_sync) { _ ->
+                        change("POST", "$HA_PATH/sync", reload = listOf(HA_PATH)) { out ->
+                            val r = out.obj("result")
+                            r.str("error")?.let { Ui.problem(this, s(R.string.cn_ha), it) }
+                                ?: Ui.done(this, s(R.string.cn_ha_synced, r.int("sent") ?: 0, r.int("read") ?: 0))
+                        }
                     },
                 )),
                 haAccess(h),
@@ -461,7 +526,7 @@ class AdminActivity : ConnectBaseActivity() {
                     SettingsRow.Toggle(l.str("name") ?: e, e, get = { l.bool("on") }, set = { on ->
                         change("PATCH", HA_PATH, Api.obj("lists" to mapOf(e to on)), reload = listOf(HA_PATH))
                     })
-                }),
+                }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_ha_no_lists))) }),
                 SettingsSection(s(R.string.cn_ha_calendars), listOf<SettingsRow>(
                     SettingsRow.Toggle(s(R.string.cn_ha_calendar_sync), s(R.string.cn_ha_calendar_sync_info), get = { h.bool("calendarSync") }, set = { on ->
                         change("PATCH", HA_PATH, Api.obj("calendarSync" to on), reload = listOf(HA_PATH)) {
@@ -470,15 +535,17 @@ class AdminActivity : ConnectBaseActivity() {
                     }),
                 ) + (if (h.bool("calendarSync")) h.list("calendars").map { c ->
                     val e = c.str("entity") ?: ""
-                    SettingsRow.Toggle(c.str("name") ?: e, "$e · ${c.int("count") ?: 0}", get = { c.bool("on") }, set = { on ->
+                    val n = c.int("count") ?: 0
+                    SettingsRow.Toggle(c.str("name") ?: e, "$e · " + resources.getQuantityString(R.plurals.cn_events, n, n), get = { c.bool("on") }, set = { on ->
                         change("PATCH", HA_PATH, Api.obj("calendars" to mapOf(e to on)), reload = listOf(HA_PATH))
                     })
                 } else emptyList()) + listOf(SettingsRow.Note(s(R.string.cn_ha_notes)))),
+                haEntities(h),
                 SettingsSection(null, listOf(
                     SettingsRow.Action(s(R.string.cn_ha_disconnect), danger = true) { a ->
-                        PlentyDialogs.show(a, s(R.string.cn_ha_disconnect), s(R.string.cn_ha_disconnect_sure), s(R.string.cn_ha_disconnect), {
+                        sure(a, s(R.string.cn_ha_disconnect), s(R.string.cn_ha_disconnect_sure), s(R.string.cn_ha_disconnect)) {
                             change("DELETE", HA_PATH, reload = listOf(HA_PATH))
-                        }, s(org.fossify.commons.R.string.cancel))
+                        }
                     },
                 )),
             )
@@ -486,11 +553,20 @@ class AdminActivity : ConnectBaseActivity() {
         return SettingsPage(HA, s(R.string.cn_ha), org.fossify.commons.R.drawable.plenty_ic_home, s(R.string.cn_ha_desc), sections)
     }
 
+    /**
+     * TODO(0.20.0, Home Assistant entities): the server (branch p1-server) is adding the entities an admin ticks for
+     * the apps (lights, scenes, scripts; switches only if ticked), with a suggestion to set up scenes like "Wake up"
+     * and "Bedtime". When its API lands, build that section here from the Home Assistant status [h] (a Toggle per
+     * entity, grouped by kind, PATCHed to the same route the web page uses). Until then: nothing shown.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun haEntities(h: JsonObject): SettingsSection? = null
+
     /** Who gets Home Assistant: everyone, or the people picked (and whether new people get it). */
     private fun haAccess(h: JsonObject): SettingsSection {
         val a = h.obj("access")
         val everyone = a?.let { it.bool("everyone") } ?: true
-        val picked = (a?.get("people") as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+        val picked = a.strings("people")
         val people = get(OVERVIEW).list("people")
         fun save(vararg x: Pair<String, Any?>) = change("PATCH", HA_PATH, Api.obj("access" to mapOf(*x)), reload = listOf(HA_PATH))
         val rows = ArrayList<SettingsRow>()
@@ -502,9 +578,264 @@ class AdminActivity : ConnectBaseActivity() {
                 val id = p.str("id") ?: return@forEach
                 rows.add(SettingsRow.Toggle(p.str("name") ?: "?", get = { id in picked }, set = { on -> save("people" to if (on) picked + id else picked - id) }))
             }
-            rows.add(SettingsRow.Toggle(s(R.string.cn_ha_new_users), get = { a.bool("newUsers") }, set = { on -> save("newUsers" to on) }))
+            rows.add(SettingsRow.Toggle(s(R.string.cn_ha_new_users), s(R.string.cn_ha_new_users_info), get = { a.bool("newUsers") }, set = { on -> save("newUsers" to on) }))
         }
         return SettingsSection(s(R.string.cn_ha_access), rows)
+    }
+
+    // ---- Music (Plenty Music): requests through Lidarr, Music Assistant's speakers, Odesli links
+    private fun music(): SettingsPage {
+        val m = get(MUSIC_PATH)
+        val reload = listOf(MUSIC_PATH)
+        val sections = ArrayList<SettingsSection>()
+        if (m == null) {
+            sections.addAll(waiting(MUSIC_PATH))
+        } else {
+            val lidarr = m.obj("lidarr")
+            if (lidarr == null) {
+                sections.add(SettingsSection(s(R.string.cn_lidarr), listOf(
+                    SettingsRow.Note(s(R.string.cn_lidarr_desc)),
+                    SettingsRow.Action(s(R.string.cn_lidarr_connect), icon = R.drawable.cn_ic_music) { _ ->
+                        form(
+                            s(R.string.cn_lidarr_connect), null, listOf(
+                                Field("url", s(R.string.cn_lidarr_url), example = "http://192.168.1.10:8686", help = s(R.string.cn_lidarr_url_help), kind = Field.Kind.ADDRESS),
+                                Field("key", s(R.string.cn_api_key), help = s(R.string.cn_lidarr_key_help), kind = Field.Kind.SECRET),
+                            ),
+                            s(R.string.cn_connect), "PUT", "$MUSIC_PATH/lidarr", reload = reload,
+                            body = { v -> Api.obj("url" to v["url"], "key" to v["key"]) },
+                        )
+                    },
+                )))
+            } else {
+                val ch = lidarr.obj("choices")
+                val rows = ArrayList<SettingsRow>()
+                rows.add(SettingsRow.Note(ch.str("error")?.let { s(R.string.cn_failed, it) } ?: s(R.string.cn_lidarr_connected, lidarr.str("version") ?: "", lidarr.str("url") ?: "")))
+                val roots = ch.list("roots").mapNotNull { r -> r.str("path")?.let { it to it } }
+                if (roots.isNotEmpty()) rows.add(SettingsRow.Choice(s(R.string.cn_lidarr_root), options = { roots }, get = { lidarr.str("rootFolder") ?: roots.first().first }, set = { v ->
+                    change("PATCH", MUSIC_PATH, Api.obj("rootFolder" to v), reload = reload)
+                }))
+                val quality = ch.list("quality").mapNotNull { q -> q.int("id")?.let { it to (q.str("name") ?: "$it") } }
+                if (quality.isNotEmpty()) rows.add(SettingsRow.Choice(s(R.string.cn_lidarr_quality), options = { quality }, get = { lidarr.int("qualityProfileId") ?: quality.first().first }, set = { v ->
+                    change("PATCH", MUSIC_PATH, Api.obj("qualityProfileId" to v), reload = reload)
+                }))
+                val meta = ch.list("metadata").mapNotNull { q ->
+                    val albums = q.strings("albums")
+                    q.int("id")?.let { it to (q.str("name") ?: "$it") + if (albums.isNotEmpty()) " (${albums.joinToString(", ")})" else "" }
+                }
+                if (meta.isNotEmpty()) rows.add(SettingsRow.Choice(s(R.string.cn_lidarr_metadata), options = { meta }, get = { lidarr.int("metadataProfileId") ?: meta.first().first }, set = { v ->
+                    change("PATCH", MUSIC_PATH, Api.obj("metadataProfileId" to v), reload = reload)
+                }))
+                rows.add(SettingsRow.Toggle(s(R.string.cn_lidarr_approval), s(R.string.cn_lidarr_approval_info), get = { lidarr.bool("approval") }, set = { on ->
+                    change("PATCH", MUSIC_PATH, Api.obj("approval" to on), reload = reload)
+                }))
+                rows.add(SettingsRow.Toggle(s(R.string.cn_lidarr_whole), s(R.string.cn_lidarr_whole_info), get = { lidarr.bool("wholeArtist") }, set = { on ->
+                    change("PATCH", MUSIC_PATH, Api.obj("wholeArtist" to on), reload = reload)
+                }))
+                rows.add(SettingsRow.Note(s(R.string.cn_lidarr_note)))
+                rows.add(SettingsRow.Action(s(R.string.cn_lidarr_disconnect), danger = true) { a ->
+                    sure(a, s(R.string.cn_lidarr_disconnect_title), s(R.string.cn_lidarr_disconnect_sure), s(R.string.cn_ha_disconnect)) {
+                        change("DELETE", "$MUSIC_PATH/lidarr", reload = reload)
+                    }
+                })
+                sections.add(SettingsSection(s(R.string.cn_lidarr), rows))
+                sections.add(SettingsSection(s(R.string.cn_requests), m.list("requests").map { r ->
+                    val title = s(R.string.cn_request_title, r.str("title") ?: "?", r.str("artist") ?: "?")
+                    val line = listOfNotNull(r.str("kind"), r.str("who"), ago(r.long("at") ?: r.str("at")?.toLongOrNull()), requestState(r.str("status")), r.str("message")).joinToString(" · ")
+                    val id = r.str("id") ?: ""
+                    if (r.str("status") == "waiting") {
+                        SettingsRow.Action(title, value = { requestState("waiting") }) { a ->
+                            PlentyDialogs.choose(a, title, line, listOf(
+                                PlentyChoice(s(R.string.cn_request_approve)) { change("POST", "$MUSIC_PATH/requests/$id/approve", reload = reload) },
+                                PlentyChoice(s(R.string.cn_request_refuse), danger = true) { change("POST", "$MUSIC_PATH/requests/$id/refuse", reload = reload) },
+                            ))
+                        }
+                    } else {
+                        SettingsRow.Note("$title\n$line")
+                    }
+                }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_requests_none))) }))
+            }
+
+            // Music Assistant: its speakers for every phone (or the people picked)
+            val ma = m.obj("musicAssistant")
+            val maRows = ArrayList<SettingsRow>()
+            maRows.add(SettingsRow.Note(if (ma != null) s(R.string.cn_ma_shared, ma.str("url") ?: "") else s(R.string.cn_ma_desc)))
+            maRows.add(SettingsRow.Action(s(if (ma != null) R.string.cn_ma_change else R.string.cn_ma_connect), icon = R.drawable.cn_ic_music) { _ ->
+                form(
+                    s(if (ma != null) R.string.cn_ma_change else R.string.cn_ma_connect), s(R.string.cn_ma_own_user), listOf(
+                        Field("url", s(R.string.cn_ma_url), example = "http://homeassistant.local:8095", initial = ma.str("url") ?: "http://homeassistant.local:8095", help = s(R.string.cn_ma_url_help), kind = Field.Kind.ADDRESS),
+                        Field("token", s(R.string.cn_token), help = s(if (ma != null) R.string.cn_ma_token_keep else R.string.cn_ma_token_help), kind = Field.Kind.SECRET, optional = ma != null),
+                    ),
+                    s(if (ma != null) R.string.cn_save else R.string.cn_connect), "PUT", "$MUSIC_PATH/assistant", reload = reload, codes = mapOf("ma-token" to "token", "ma" to "url"),
+                    body = { v -> Api.obj("url" to v["url"], "token" to v["token"]) },
+                ) { out -> Ui.done(this, resources.getQuantityString(R.plurals.cn_ma_speakers, out.int("players") ?: 0, out.int("players") ?: 0)) }
+            })
+            if (ma != null) {
+                val access = ma.obj("access")
+                val everyone = access?.let { it.bool("everyone") } ?: true
+                val picked = access.strings("people")
+                val people = get(OVERVIEW).list("people")
+                fun save(vararg x: Pair<String, Any?>) = change("PATCH", MUSIC_PATH, Api.obj("maAccess" to mapOf(*x)), reload = reload)
+                maRows.add(SettingsRow.Toggle(s(R.string.cn_ma_everyone), s(R.string.cn_ma_everyone_info), get = { everyone }, set = { on ->
+                    save("everyone" to on, "people" to if (!on && picked.isEmpty()) people.mapNotNull { it.str("id") } else picked)
+                }))
+                if (!everyone) people.forEach { p ->
+                    val id = p.str("id") ?: return@forEach
+                    maRows.add(SettingsRow.Toggle(p.str("name") ?: "?", get = { id in picked }, set = { on -> save("people" to if (on) picked + id else picked - id) }))
+                }
+                maRows.add(SettingsRow.Action(s(R.string.cn_ma_stop), danger = true) { a ->
+                    sure(a, s(R.string.cn_ma_stop_title), s(R.string.cn_ma_stop_sure), s(R.string.cn_ma_stop)) {
+                        change("DELETE", "$MUSIC_PATH/assistant", reload = reload)
+                    }
+                })
+            }
+            sections.add(SettingsSection(s(R.string.cn_ma), maRows))
+            musicAccounts(m)?.let { sections.add(it) }
+
+            // Odesli: one key for the household's "open in other apps" lookups
+            val odesli = m.bool("odesli")
+            sections.add(SettingsSection(s(R.string.cn_odesli), listOfNotNull(
+                SettingsRow.Note(s(R.string.cn_odesli_desc)),
+                SettingsRow.Action(s(R.string.cn_odesli_key), value = { s(if (odesli) R.string.cn_key_set else R.string.cn_key_not_set) }) { _ ->
+                    form(
+                        s(R.string.cn_odesli_key), null, listOf(Field("key", s(R.string.cn_odesli_key), help = s(R.string.cn_odesli_key_help), kind = Field.Kind.SECRET)),
+                        s(R.string.cn_save), "PATCH", MUSIC_PATH, reload = reload, codes = mapOf("odesliKey" to "key"),
+                        body = { v -> Api.obj("odesliKey" to v["key"]) },
+                    )
+                },
+                if (odesli) SettingsRow.Action(s(R.string.cn_odesli_remove), danger = true) { a ->
+                    sure(a, s(R.string.cn_odesli_remove), s(R.string.cn_odesli_remove_sure), s(R.string.cn_odesli_remove)) {
+                        change("PATCH", MUSIC_PATH, Api.obj("odesliKey" to ""), reload = reload)
+                    }
+                } else null,
+            )))
+        }
+        return SettingsPage(MUSIC, s(R.string.cn_music), R.drawable.cn_ic_music, s(R.string.cn_music_desc), sections)
+    }
+
+    private fun requestState(status: String?) = when (status) {
+        "waiting" -> s(R.string.cn_request_waiting)
+        "refused" -> s(R.string.cn_request_refused)
+        "added", "sent" -> s(R.string.cn_request_added)
+        "failed" -> s(R.string.cn_request_failed)
+        else -> status
+    }
+
+    /**
+     * TODO(0.20.0, Music household accounts): the server (branch p1-server) is adding the household's Music
+     * accounts. When its API lands, build that section here from the Music status [m] (the same route the web page
+     * uses). Until then: nothing shown.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun musicAccounts(m: JsonObject): SettingsSection? = null
+
+    // ---- Plants (Plenty Plants): identifying plants with one Pl@ntNet key, the household's own AI
+    private fun plants(): SettingsPage {
+        val p = get(PLANTS_PATH)
+        val reload = listOf(PLANTS_PATH)
+        val sections = if (p == null) waiting(PLANTS_PATH) else {
+            val idSet = p.obj("identify").bool("set")
+            val ai = p.obj("ai")
+            val aiSet = ai.bool("set")
+            listOf(
+                SettingsSection(s(R.string.cn_identify), listOfNotNull(
+                    SettingsRow.Note(s(if (idSet) R.string.cn_identify_on else R.string.cn_identify_desc)),
+                    SettingsRow.Action(s(R.string.cn_plantnet_key), value = { s(if (idSet) R.string.cn_key_set else R.string.cn_key_not_set) }, icon = R.drawable.cn_ic_plant) { _ ->
+                        form(
+                            s(R.string.cn_plantnet_key), null, listOf(Field("key", s(R.string.cn_plantnet_key), help = s(R.string.cn_plantnet_help), kind = Field.Kind.SECRET)),
+                            s(R.string.cn_save), "PUT", "$PLANTS_PATH/identify", reload = reload, codes = mapOf("plantnetKey" to "key"),
+                            body = { v -> Api.obj("plantnetKey" to v["key"]) },
+                        )
+                    },
+                    if (idSet) SettingsRow.Action(s(R.string.cn_identify_stop), danger = true) { a ->
+                        sure(a, s(R.string.cn_identify_stop_title), s(R.string.cn_identify_stop_sure), s(R.string.cn_stop)) {
+                            change("PUT", "$PLANTS_PATH/identify", Api.obj("plantnetKey" to ""), reload = reload)
+                        }
+                    } else null,
+                )),
+                SettingsSection(s(R.string.cn_ai), listOfNotNull(
+                    SettingsRow.Note(if (aiSet) s(R.string.cn_ai_using, ai.str("model") ?: "", ai.str("url") ?: "") else s(R.string.cn_ai_desc)),
+                    SettingsRow.Action(s(if (aiSet) R.string.cn_ai_change else R.string.cn_ai_connect), icon = R.drawable.cn_ic_plant) { _ ->
+                        form(
+                            s(if (aiSet) R.string.cn_ai_change else R.string.cn_ai_connect), null, listOf(
+                                Field("url", s(R.string.cn_ai_url), example = "http://192.168.1.10:11434", initial = ai.str("url") ?: "", help = s(R.string.cn_ai_url_help), kind = Field.Kind.ADDRESS),
+                                Field("model", s(R.string.cn_ai_model), example = "gemma3", initial = ai.str("model") ?: "", help = s(R.string.cn_ai_model_help), kind = Field.Kind.ADDRESS),
+                                Field("key", s(R.string.cn_ai_key), help = s(if (aiSet) R.string.cn_ai_key_keep else R.string.cn_ai_key_help), kind = Field.Kind.SECRET, optional = true),
+                            ),
+                            s(if (aiSet) R.string.cn_save else R.string.cn_connect), "PUT", "$PLANTS_PATH/ai", reload = reload,
+                            body = { v -> Api.obj("url" to v["url"], "model" to v["model"], "key" to v["key"]) },
+                        )
+                    },
+                    if (aiSet) SettingsRow.Action(s(R.string.cn_ai_stop), danger = true) { a ->
+                        sure(a, s(R.string.cn_ai_stop_title), s(R.string.cn_ai_stop_sure), s(R.string.cn_stop)) {
+                            change("PUT", "$PLANTS_PATH/ai", Api.obj("url" to ""), reload = reload)
+                        }
+                    } else null,
+                )),
+                SettingsSection(s(R.string.cn_sensors), listOf(
+                    SettingsRow.Note(s(if (p.obj("sensors").bool("haConnected")) R.string.cn_sensors_on else R.string.cn_sensors_off)),
+                )),
+            )
+        }
+        return SettingsPage(PLANTS, s(R.string.cn_plants), R.drawable.cn_ic_plant, s(R.string.cn_plants_desc), sections)
+    }
+
+    // ---- Warranties (Plenty Warranty): reminders for everyone, until each person picks their own
+    private fun warranties(): SettingsPage {
+        val w = get(WARRANTY_PATH)
+        val d = w.obj("defaults")
+        val sections = if (w == null || d == null) waiting(WARRANTY_PATH) else {
+            val remind = d["remind"]?.let { (it as? kotlinx.serialization.json.JsonArray)?.mapNotNull { x -> (x as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() } }.orEmpty()
+            // the whole set goes back each time (the server keeps one record for the household)
+            fun save(vararg x: Pair<String, Any?>) {
+                val now = linkedMapOf<String, Any?>(
+                    "remind" to remind, "hour" to (d.int("hour") ?: 9), "soonDays" to (d.int("soonDays") ?: 30), "expired" to (d["expired"] == null || d.bool("expired")),
+                    "claimDays" to (d.int("claimDays") ?: 14), "newPlace" to (d.str("newPlace") ?: "private"), "defaultMonths" to (d.int("defaultMonths") ?: 12),
+                )
+                x.forEach { (k, v) -> now[k] = v }
+                change("PUT", WARRANTY_PATH, Api.obj(*now.toList().toTypedArray()), reload = listOf(WARRANTY_PATH))
+            }
+            val days = listOf(90, 60, 30, 14, 7, 3, 1, 0)
+            listOf(
+                note(s(R.string.cn_warranty_intro)),
+                SettingsSection(null, listOf(
+                    SettingsRow.Choice(s(R.string.cn_warranty_months), s(R.string.cn_warranty_months_info),
+                        options = { listOf(3, 6, 12, 24, 36, 60).map { m -> m to resources.getQuantityString(R.plurals.cn_months_n, m, m) } },
+                        get = { d.int("defaultMonths") ?: 12 }, set = { v -> save("defaultMonths" to v) }),
+                )),
+                SettingsSection(s(R.string.cn_warranty_remind), days.map { n ->
+                    SettingsRow.Toggle(if (n == 0) s(R.string.cn_warranty_on_day) else resources.getQuantityString(R.plurals.cn_days_before, n, n), get = { n in remind }, set = { on ->
+                        val want = (if (on) remind + n else remind - n).distinct().sortedDescending()
+                        if (want.size > MAX_REMINDERS) {
+                            Ui.problem(this, s(R.string.cn_warranty_remind), s(R.string.cn_warranty_too_many, MAX_REMINDERS))
+                            screen.draw()
+                        } else {
+                            save("remind" to want)
+                        }
+                    })
+                }),
+                SettingsSection(null, listOf(
+                    SettingsRow.Choice(s(R.string.cn_warranty_hour), options = { (6..21).map { hr -> hr to hourName(hr) } },
+                        get = { d.int("hour") ?: 9 }, set = { v -> save("hour" to v) }),
+                    SettingsRow.Choice(s(R.string.cn_warranty_soon), s(R.string.cn_warranty_soon_info), options = { listOf(7, 14, 30, 60, 90).map { n -> n to s(R.string.cn_days_or_less, n) } },
+                        get = { d.int("soonDays") ?: 30 }, set = { v -> save("soonDays" to v) }),
+                    SettingsRow.Toggle(s(R.string.cn_warranty_expired), get = { d["expired"] == null || d.bool("expired") }, set = { on -> save("expired" to on) }),
+                    SettingsRow.Choice(s(R.string.cn_warranty_claims), options = { listOf(0 to s(R.string.cn_never_nudge)) + listOf(7, 14, 30).map { n -> n to s(R.string.cn_every_days, n) } },
+                        get = { d.int("claimDays") ?: 14 }, set = { v -> save("claimDays" to v) }),
+                    SettingsRow.Choice(s(R.string.cn_warranty_new), options = { listOf("private" to s(R.string.cn_warranty_new_private), "household" to s(R.string.cn_warranty_new_household)) },
+                        get = { d.str("newPlace") ?: "private" }, set = { v -> save("newPlace" to v) }),
+                )),
+            )
+        }
+        return SettingsPage(WARRANTIES, s(R.string.cn_warranties), R.drawable.cn_ic_receipt, s(R.string.cn_warranties_desc), sections)
+    }
+
+    /** An hour of the day as this phone shows times ("9:00 am" or "09:00"). */
+    private fun hourName(hour: Int): String {
+        val at = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, 0)
+        }
+        return android.text.format.DateFormat.getTimeFormat(this).format(at.time)
     }
 
     // ---- updating the server (through the updater container next to it)
@@ -525,20 +856,20 @@ class AdminActivity : ConnectBaseActivity() {
                     else -> s(R.string.cn_update_latest, now)
                 }
             },
-            icon = org.fossify.commons.R.drawable.plenty_ic_sync,
+            icon = R.drawable.cn_ic_update,
         ) { a ->
             when {
                 updating || u == null -> {}
-                u.bool("canUpdate") != true -> PlentyDialogs.show(a, s(R.string.cn_update), s(R.string.cn_update_no_updater), s(org.fossify.commons.R.string.ok), {})
-                else -> PlentyDialogs.show(a, s(R.string.cn_update),
+                u.bool("canUpdate") != true -> Ui.problem(a, s(R.string.cn_update), u.str("how") ?: s(R.string.cn_update_no_updater))
+                else -> sure(a, s(R.string.cn_update),
                     if (available && latest != null) s(R.string.cn_update_sure, now, latest) else s(R.string.cn_update_sure_same, now),
-                    s(R.string.cn_update_now), {
-                        change("POST", UPDATE_PATH, reload = emptyList()) {
-                            updating = true
-                            screen.draw()
-                            waitForServer(now, System.currentTimeMillis())
-                        }
-                    }, s(org.fossify.commons.R.string.cancel))
+                    s(R.string.cn_update_now)) {
+                    change("POST", UPDATE_PATH, reload = emptyList()) {
+                        updating = true
+                        screen.draw()
+                        waitForServer(now, System.currentTimeMillis())
+                    }
+                }
             }
         }
     }
@@ -553,15 +884,14 @@ class AdminActivity : ConnectBaseActivity() {
                 when {
                     v != null && (v != was || gone > 60_000) -> {
                         updating = false
-                        data.remove(UPDATE_PATH)
-                        data.remove(OVERVIEW)
+                        forget(listOf(UPDATE_PATH, OVERVIEW))
                         screen.draw()
                         PlentyDialogs.show(this, s(R.string.cn_update), if (v != was) s(R.string.cn_update_done, v) else s(R.string.cn_update_same, v), s(org.fossify.commons.R.string.ok), {})
                     }
                     gone > 5 * 60_000 -> {
                         updating = false
                         screen.draw()
-                        PlentyDialogs.show(this, s(R.string.cn_update), s(R.string.cn_update_slow), s(org.fossify.commons.R.string.ok), {})
+                        Ui.problem(this, s(R.string.cn_update), s(R.string.cn_update_slow))
                     }
                     else -> waitForServer(was, since)
                 }
@@ -577,22 +907,34 @@ class AdminActivity : ConnectBaseActivity() {
         else -> R.string.cn_house_contacts
     })
 
+    private fun houseIcon(coll: String) = when (coll) {
+        "calendars" -> R.drawable.cn_ic_calendar
+        "notes" -> R.drawable.cn_ic_note
+        "todo" -> org.fossify.commons.R.drawable.plenty_ic_checklist
+        else -> R.drawable.cn_ic_people
+    }
+
     private fun shareChoices() = listOf("private" to s(R.string.cn_share_private), "household:view" to s(R.string.cn_share_view), "household" to s(R.string.cn_share_edit))
+
+    /** The household's colours to start from (the web page's default first), and the family's accent colours. */
+    private fun colours() = (listOf(0xFF3A8F5C.toInt()) + PlentyTheme.ACCENT_COLORS).distinct()
 
     /** Recently deleted (server 0.11.1): everything deleted in the last 30 days, each with Put back. */
     private fun deleted(): SettingsPage {
         val key = "/api/v1/web/deleted"
         val l = get(key)
         val sections = if (l == null) waiting(key) else listOf(
-            SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_deleted_info)))),
+            note(s(R.string.cn_deleted_info)),
             SettingsSection(null, l.list("items").map { it2 ->
                 val name = it2.str("name") ?: "?"
                 val by = it2.str("by")?.let { s(R.string.cn_deleted_by, it) } ?: ""
                 val old = if (it2.bool("oldInstall")) " · " + s(R.string.cn_deleted_old) else ""
                 SettingsRow.Action(name, "${it2.str("kind") ?: ""} · ${it2.str("owner") ?: ""} · ${s(R.string.cn_deleted_when, ago(it2.long("deleted")))}$by$old") { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_deleted_back), s(R.string.cn_deleted_back_sure, name), s(R.string.cn_deleted_back), {
-                        change("POST", "/api/v1/web/deleted/restore", Api.obj("c" to (it2.str("c") ?: ""), "id" to (it2.str("id") ?: "")), reload = listOf(key))
-                    }, s(org.fossify.commons.R.string.cancel))
+                    sure(a, s(R.string.cn_deleted_back), s(R.string.cn_deleted_back_sure, name), s(R.string.cn_deleted_back)) {
+                        change("POST", "/api/v1/web/deleted/restore", Api.obj("c" to (it2.str("c") ?: ""), "id" to (it2.str("id") ?: "")), reload = listOf(key)) {
+                            Ui.done(this, s(R.string.cn_deleted_back_done, name))
+                        }
+                    }
                 }
             }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_deleted_none))) }),
         )
@@ -604,20 +946,28 @@ class AdminActivity : ConnectBaseActivity() {
         val l = get(key)
         val sections = if (l == null) waiting(key) else listOf(
             SettingsSection(null, l.list("items").filter { it.bool("household") && (coll != "todo" || it.str("kind") == "list") && it.str("kind") != "link" }.map { it2 ->
-                SettingsRow.Page(it2.str("label") ?: "?", org.fossify.commons.R.drawable.plenty_ic_home, ITEM + coll + ":" + (it2.str("id") ?: ""), summary = { it2.str("share") })
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+                SettingsRow.Page(it2.str("label") ?: "?", houseIcon(coll), ITEM + coll + ":" + (it2.str("id") ?: ""), summary = { it2.str("share") })
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_house_none))) }),
             SettingsSection(null, listOf(
-                SettingsRow.Action(s(R.string.cn_house_new), icon = org.fossify.commons.R.drawable.plenty_ic_home) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_house_new), s(if (coll == "notes") R.string.cn_house_title else R.string.cn_house_name)) { name ->
-                        val body = if (coll == "notes") Api.obj("title" to name, "text" to "", "share" to "household") else Api.obj("name" to name, "share" to if (coll == "todo") "household" else "household:view")
-                        change("POST", "/api/v1/web/items/$coll", body, reload = listOf(key)) { out ->
-                            out.str("id")?.let { PlentySettingsScreen.open(this, AdminActivity::class.java, "$ITEM$coll:$it") }
-                        }
-                    }
+                SettingsRow.Action(s(R.string.cn_house_new), icon = houseIcon(coll)) { _ ->
+                    val notes = coll == "notes"
+                    form(
+                        s(R.string.cn_house_new), s(R.string.cn_house_desc),
+                        listOf(Field(if (notes) "title" else "name", s(if (notes) R.string.cn_house_title else R.string.cn_house_name), maxLength = 60)),
+                        s(R.string.cn_make_it), "POST", "/api/v1/web/items/$coll", reload = listOf(key), codes = if (notes) mapOf("name" to "title") else emptyMap(),
+                        body = { v ->
+                            when (coll) {
+                                "notes" -> Api.obj("title" to v["title"], "text" to "", "share" to "household")
+                                "calendars" -> Api.obj("name" to v["name"], "color" to "#3A8F5C", "share" to "household:view")
+                                "todo" -> Api.obj("name" to v["name"], "color" to "#2FBF71", "share" to "household")
+                                else -> Api.obj("name" to v["name"], "share" to "household:view")
+                            }
+                        },
+                    ) { out -> out.str("id")?.let { PlentySettingsScreen.open(this, AdminActivity::class.java, "$ITEM$coll:$it") } }
                 },
             )),
         )
-        return SettingsPage(HOUSE + coll, houseTitle(coll), org.fossify.commons.R.drawable.plenty_ic_home, s(R.string.cn_house_desc), sections)
+        return SettingsPage(HOUSE + coll, houseTitle(coll), houseIcon(coll), s(R.string.cn_house_desc), sections)
     }
 
     private fun item(ref: String): SettingsPage {
@@ -629,33 +979,51 @@ class AdminActivity : ConnectBaseActivity() {
         val label = d.str("name") ?: d.str("title") ?: "?"
         val reload = listOf(key, "/api/v1/web/list/$coll")
         fun patch(vararg x: Pair<String, Any?>) = change("PATCH", key, Api.obj(*x), reload = reload)
+        fun edit(title: String, field: Field, code: Map<String, String> = emptyMap(), body: (String) -> JsonObject) =
+            form(title, null, listOf(field), s(R.string.cn_save), "PATCH", key, reload = reload, codes = code, body = { v -> body(v[field.key].orEmpty()) })
         val rows = ArrayList<SettingsRow>()
         if (it0 != null) {
-            rows.add(SettingsRow.Action(s(if (coll == "notes") R.string.cn_house_title else R.string.cn_house_name), value = { label }) { a ->
-                PlentyDialogs.ask(a, s(R.string.cn_rename), s(R.string.cn_name_hint), initial = label) { n -> patch((if (coll == "notes") "title" else "name") to n) }
+            val notes = coll == "notes"
+            rows.add(SettingsRow.Action(s(if (notes) R.string.cn_house_title else R.string.cn_house_name), value = { label }) { _ ->
+                val k = if (notes) "title" else "name"
+                edit(s(R.string.cn_rename), Field(k, s(if (notes) R.string.cn_house_title else R.string.cn_house_name), initial = label, maxLength = 60), if (notes) mapOf("name" to "title") else emptyMap()) { v -> Api.obj(k to v) }
             })
-            if (coll == "calendars" || coll == "todo") rows.add(SettingsRow.Action(s(R.string.cn_house_colour), value = { d.str("color") ?: "" }) { a ->
-                PlentyDialogs.ask(a, s(R.string.cn_house_colour), s(R.string.cn_house_colour_hint), initial = d.str("color") ?: "#3A8F5C") { c -> patch("color" to c.trim()) }
+            if (coll == "calendars" || coll == "todo") rows.add(SettingsRow.Colour(
+                s(R.string.cn_house_colour), s(R.string.cn_house_colour_info), palette = colours(),
+                get = { ColourDialog.parse(d.str("color")) ?: colours().first() },
+                set = { c -> patch("color" to ColourDialog.code(c)) },
+            ))
+            if (notes) rows.add(SettingsRow.Action(s(R.string.cn_house_text), value = { d.str("text")?.take(40) }) { _ ->
+                edit(s(R.string.cn_house_text), Field("text", s(R.string.cn_house_text), initial = d.str("text") ?: "", kind = Field.Kind.LONG, optional = true)) { v -> Api.obj("text" to v) }
             })
-            if (coll == "notes") rows.add(SettingsRow.Action(s(R.string.cn_house_text), value = { d.str("text")?.take(40) }) { a ->
-                PlentyDialogs.ask(a, s(R.string.cn_house_text), s(R.string.cn_house_text), initial = d.str("text") ?: "") { t -> patch("text" to t) }
-            })
-            if (coll == "contacts") rows.add(SettingsRow.Action(s(R.string.cn_house_phones), value = { (d?.get("phones") as? kotlinx.serialization.json.JsonArray)?.joinToString(", ") { e -> (e as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "" } }) { a ->
-                val now = (d?.get("phones") as? kotlinx.serialization.json.JsonArray)?.joinToString(", ") { e -> (e as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "" }.orEmpty()
-                PlentyDialogs.ask(a, s(R.string.cn_house_phones), s(R.string.cn_house_phones), initial = now) { t -> patch("phones" to t.split(',').map { x -> x.trim() }.filter { x -> x.isNotEmpty() }) }
-            })
+            if (coll == "contacts") {
+                val phones = d.strings("phones").joinToString(", ")
+                val emails = d.strings("emails").joinToString(", ")
+                rows.add(SettingsRow.Action(s(R.string.cn_house_phones), value = { phones.ifEmpty { null } }) { _ ->
+                    edit(s(R.string.cn_house_phones), Field("phones", s(R.string.cn_house_phones), initial = phones, help = s(R.string.cn_commas), optional = true)) { v -> Api.obj("phones" to listOfCommas(v)) }
+                })
+                rows.add(SettingsRow.Action(s(R.string.cn_house_emails), value = { emails.ifEmpty { null } }) { _ ->
+                    edit(s(R.string.cn_house_emails), Field("emails", s(R.string.cn_house_emails), initial = emails, help = s(R.string.cn_commas), kind = Field.Kind.ADDRESS, optional = true)) { v -> Api.obj("emails" to listOfCommas(v)) }
+                })
+                rows.add(SettingsRow.Action(s(R.string.cn_house_contact_notes), value = { d.str("notes")?.take(40) }) { _ ->
+                    edit(s(R.string.cn_house_contact_notes), Field("notes", s(R.string.cn_house_contact_notes), initial = d.str("notes") ?: "", kind = Field.Kind.LONG, optional = true, maxLength = 5000)) { v -> Api.obj("notes" to v) }
+                })
+            }
             rows.add(SettingsRow.Choice(title = s(R.string.cn_house_share), options = { shareChoices() }, get = { it0.str("share")?.takeIf { sh -> shareChoices().any { c -> c.first == sh } } ?: "household:view" }, set = { v -> patch("share" to v) }))
         }
         val sections = if (it0 == null) waiting(key) else listOf(
             SettingsSection(null, rows),
+            note(s(R.string.cn_house_desc)),
             SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_house_delete), danger = true) { a ->
-                PlentyDialogs.show(a, s(R.string.cn_house_delete), s(R.string.cn_house_delete_sure, label), s(R.string.cn_house_delete), {
+                sure(a, s(R.string.cn_house_delete), s(R.string.cn_house_delete_sure, label), s(R.string.cn_house_delete)) {
                     change("DELETE", key, reload = reload) { finishPage() }
-                }, s(org.fossify.commons.R.string.cancel))
+                }
             })),
         )
-        return SettingsPage(ITEM + ref, label, org.fossify.commons.R.drawable.plenty_ic_home, s(R.string.cn_house_desc), sections)
+        return SettingsPage(ITEM + ref, label, houseIcon(coll), houseTitle(coll), sections)
     }
+
+    private fun listOfCommas(v: String) = v.split(',').map { x -> x.trim() }.filter { x -> x.isNotEmpty() }
 
     private fun appName(app: String?) = when (app) {
         null -> null
@@ -674,6 +1042,10 @@ class AdminActivity : ConnectBaseActivity() {
         "warranty" -> "Plenty Warranty"
         "gallery" -> "Plenty Gallery"
         "plants" -> "Plenty Plants"
+        "music" -> "Plenty Music"
+        "files" -> "Plenty Files"
+        "weather" -> "Plenty Weather"
+        "mail" -> "Plenty Mail"
         "connect" -> "Plenty Connect"
         else -> app
     }
@@ -685,20 +1057,28 @@ class AdminActivity : ConnectBaseActivity() {
         val sections = if (l == null) waiting(LINKS_LIST) else listOf(
             SettingsSection(null, l.list("items").filter { it.str("kind") == "link" }.map { c ->
                 val state = st.obj("status").obj(c.str("id") ?: "")
-                SettingsRow.Page(c.str("label") ?: "?", org.fossify.commons.R.drawable.plenty_ic_globe, LINK + (c.str("id") ?: ""),
-                    summary = { state.str("error") ?: s(R.string.cn_link_count, state.int("count") ?: 0, ago(state.long("at"))) })
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+                SettingsRow.Page(c.str("label") ?: "?", R.drawable.cn_ic_link, LINK + (c.str("id") ?: ""),
+                    summary = { state.str("error") ?: linkCount(state) })
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_links_none))) }),
             SettingsSection(null, listOf(
-                SettingsRow.Action(s(R.string.cn_link_add), icon = org.fossify.commons.R.drawable.plenty_ic_globe) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_link_add), s(R.string.cn_link_name_hint)) { name ->
-                        PlentyDialogs.ask(a, s(R.string.cn_link_add), s(R.string.cn_link_url_hint)) { url ->
-                            change("POST", LINKS_PATH, Api.obj("name" to name, "url" to url), reload = listOf(LINKS_LIST, LINKS_PATH))
-                        }
-                    }
+                SettingsRow.Action(s(R.string.cn_link_add), icon = R.drawable.cn_ic_link) { _ ->
+                    form(
+                        s(R.string.cn_link_add), null, listOf(
+                            Field("name", s(R.string.cn_name_hint), example = s(R.string.cn_link_name_example), maxLength = 60),
+                            Field("url", s(R.string.cn_link_url), example = "https://example.com/calendar.ics", help = s(R.string.cn_link_url_help), kind = Field.Kind.ADDRESS),
+                        ),
+                        s(R.string.cn_link_add_yes), "POST", LINKS_PATH, reload = listOf(LINKS_LIST, LINKS_PATH),
+                        body = { v -> Api.obj("name" to v["name"], "url" to v["url"]) },
+                    )
                 },
             )),
         )
-        return SettingsPage(LINKS, s(R.string.cn_links), org.fossify.commons.R.drawable.plenty_ic_globe, s(R.string.cn_links_desc), sections)
+        return SettingsPage(LINKS, s(R.string.cn_links), R.drawable.cn_ic_link, s(R.string.cn_links_desc), sections)
+    }
+
+    private fun linkCount(state: JsonObject?): String {
+        val n = state.int("count") ?: 0
+        return resources.getQuantityString(R.plurals.cn_link_count, n, n, ago(state.long("at")))
     }
 
     private fun link(id: String): SettingsPage {
@@ -708,10 +1088,10 @@ class AdminActivity : ConnectBaseActivity() {
         val name = c.str("label") ?: "?"
         val state = st.obj("status").obj(id)
         val reload = listOf(LINKS_LIST, LINKS_PATH)
-        val sections = if (l == null) waiting(LINKS_LIST) else if (c == null) listOf(SettingsSection(null, listOf(SettingsRow.Note("—")))) else listOf(
+        val sections = if (l == null) waiting(LINKS_LIST) else if (c == null) listOf(note(s(R.string.cn_gone))) else listOf(
             SettingsSection(null, listOf(
-                SettingsRow.Note(state.str("error")?.let { s(R.string.cn_failed, it) } ?: s(R.string.cn_link_count, state.int("count") ?: 0, ago(state.long("at")))),
-                SettingsRow.Action(s(R.string.cn_link_check), icon = org.fossify.commons.R.drawable.plenty_ic_sync) {
+                SettingsRow.Note(state.str("error")?.let { s(R.string.cn_failed, it) } ?: linkCount(state)),
+                SettingsRow.Action(s(R.string.cn_link_check), icon = org.fossify.commons.R.drawable.plenty_ic_sync) { _ ->
                     change("POST", "$LINKS_PATH/$id/refresh", reload = reload)
                 },
                 SettingsRow.Choice(
@@ -728,21 +1108,20 @@ class AdminActivity : ConnectBaseActivity() {
                         change("PATCH", "$LINKS_PATH/$id", Api.obj("share" to want), reload = reload)
                     }
                 },
-                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { a ->
-                    PlentyDialogs.ask(a, s(R.string.cn_rename), s(R.string.cn_link_name_hint), initial = name) { n ->
-                        change("PATCH", "$LINKS_PATH/$id", Api.obj("name" to n), reload = reload)
-                    }
+                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { _ ->
+                    form(s(R.string.cn_rename), null, listOf(Field("name", s(R.string.cn_name_hint), initial = name, maxLength = 60)), s(R.string.cn_save),
+                        "PATCH", "$LINKS_PATH/$id", reload = reload, body = { v -> Api.obj("name" to v["name"]) })
                 },
             )),
             SettingsSection(null, listOf(
                 SettingsRow.Action(s(R.string.cn_link_remove), danger = true) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_link_remove), s(R.string.cn_link_remove_sure, name), s(R.string.cn_link_remove), {
+                    sure(a, s(R.string.cn_link_remove), s(R.string.cn_link_remove_sure, name), s(R.string.cn_link_remove)) {
                         change("DELETE", "$LINKS_PATH/$id", reload = reload) { finishPage() }
-                    }, s(org.fossify.commons.R.string.cancel))
+                    }
                 },
             )),
         )
-        return SettingsPage(LINK + id, name, org.fossify.commons.R.drawable.plenty_ic_globe, s(R.string.cn_links_desc), sections)
+        return SettingsPage(LINK + id, name, R.drawable.cn_ic_link, s(R.string.cn_links_desc), sections)
     }
 
     // ---- backups
@@ -750,13 +1129,13 @@ class AdminActivity : ConnectBaseActivity() {
         val b = get(BACKUPS_PATH)
         val sections = if (b == null) waiting(BACKUPS_PATH) else listOf(
             SettingsSection(null, listOf(
-                SettingsRow.Action(s(R.string.cn_backup_now), icon = org.fossify.commons.R.drawable.plenty_ic_backup) {
-                    change("POST", BACKUPS_PATH, reload = listOf(BACKUPS_PATH)) { toast(s(R.string.cn_done)) }
+                SettingsRow.Action(s(R.string.cn_backup_now), icon = org.fossify.commons.R.drawable.plenty_ic_backup) { _ ->
+                    change("POST", BACKUPS_PATH, reload = listOf(BACKUPS_PATH)) { Ui.done(this, s(R.string.cn_backup_made)) }
                 },
                 SettingsRow.Choice(
                     title = s(R.string.cn_keep),
                     info = s(R.string.cn_keep_info),
-                    options = { listOf(1, 3, 6, 12, 0).map { m -> m to (if (m == 0) s(R.string.cn_forever) else if (m == 1) s(R.string.cn_month) else s(R.string.cn_months, m)) } },
+                    options = { listOf(1, 3, 6, 12, 0).map { m -> m to (if (m == 0) s(R.string.cn_forever) else resources.getQuantityString(R.plurals.cn_months_n, m, m)) } },
                     get = { b.int("keepMonths") ?: 3 },
                     set = { m -> change("PUT", BACKUPS_PATH, Api.obj("keepMonths" to m), reload = listOf(BACKUPS_PATH)) },
                 ),
@@ -764,21 +1143,21 @@ class AdminActivity : ConnectBaseActivity() {
             SettingsSection(s(R.string.cn_server_backups), b.list("server").map { x ->
                 val date = x.str("date") ?: "?"
                 SettingsRow.Action(date, s(R.string.cn_restore_info), value = { Formatter.formatShortFileSize(this, x.long("size") ?: 0) }) { a ->
-                    PlentyDialogs.show(a, s(R.string.cn_restore), s(R.string.cn_restore_sure, date), s(R.string.cn_restore), {
+                    sure(a, s(R.string.cn_restore), s(R.string.cn_restore_sure, date), s(R.string.cn_restore)) {
                         change("POST", "$BACKUPS_PATH/restore", Api.obj("date" to date, "confirm" to date), reload = listOf(BACKUPS_PATH)) {
                             PlentyDialogs.show(this, s(R.string.cn_restore), s(R.string.cn_restoring), s(org.fossify.commons.R.string.ok), {})
                         }
-                    }, s(org.fossify.commons.R.string.cancel))
+                    }
                 }
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_backups_none))) }),
             SettingsSection(s(R.string.cn_phone_backups), b.list("phones").map { x ->
-                SettingsRow.Note((x.str("phone") ?: "?") + " · " + (x.str("app") ?: "") + " · " + date(x.long("made")) + " · " + Formatter.formatShortFileSize(this, x.long("size") ?: 0))
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+                SettingsRow.Note((x.str("phone") ?: "?") + " · " + (appName(x.str("app")) ?: "") + " · " + date(x.long("made")) + " · " + Formatter.formatShortFileSize(this, x.long("size") ?: 0))
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_backups_none))) }),
         )
         return SettingsPage(BACKUPS, s(R.string.cn_backups), org.fossify.commons.R.drawable.plenty_ic_backup, s(R.string.cn_backups_desc), sections)
     }
 
-    private fun date(ms: Long?) = if (ms == null) "" else SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(ms))
+    private fun date(ms: Long?) = if (ms == null) "" else android.text.format.DateFormat.getMediumDateFormat(this).format(Date(ms))
 
     // ---- maps
     private fun maps(): SettingsPage {
@@ -789,45 +1168,48 @@ class AdminActivity : ConnectBaseActivity() {
                     change("PUT", MAPS_PATH, Api.obj("preferServer" to on), reload = listOf(MAPS_PATH))
                 }),
             )),
-            SettingsSection(null, m.list("regions").map { r ->
+            SettingsSection(s(R.string.cn_maps_on_server), m.list("regions").map { r ->
                 val name = r.str("name") ?: "?"
                 SettingsRow.Action(name.removeSuffix(".mwm"), value = { Formatter.formatShortFileSize(this, r.long("size") ?: 0) }) { a ->
-                    PlentyDialogs.show(a, name, s(R.string.cn_map_remove_sure, name), s(org.fossify.commons.R.string.delete), {
+                    sure(a, name, s(R.string.cn_map_remove_sure, name), s(org.fossify.commons.R.string.delete)) {
                         change("DELETE", "$MAPS_PATH/" + android.net.Uri.encode(name), reload = listOf(MAPS_PATH))
-                    }, s(org.fossify.commons.R.string.cancel))
+                    }
                 }
-            }.ifEmpty { listOf(SettingsRow.Note("—")) }),
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_maps_none))) }),
             SettingsSection(null, listOf(
-                SettingsRow.Action(s(R.string.cn_map_add), s(R.string.cn_map_add_info), icon = org.fossify.commons.R.drawable.plenty_ic_globe) {
+                SettingsRow.Action(s(R.string.cn_map_add), s(R.string.cn_map_add_info), icon = R.drawable.cn_ic_map) { a ->
                     try {
                         pickMap.launch(arrayOf("application/octet-stream", "*/*"))
                     } catch (_: Exception) {
-                        toast(s(R.string.cn_failed, "?"))
+                        Ui.problem(a, s(R.string.cn_map_add), s(R.string.cn_no_file_picker))
                     }
                 },
             )),
         )
-        return SettingsPage(MAPS, s(R.string.cn_maps), org.fossify.commons.R.drawable.plenty_ic_globe, s(R.string.cn_maps_desc), sections)
+        return SettingsPage(MAPS, s(R.string.cn_maps), R.drawable.cn_ic_map, s(R.string.cn_maps_desc), sections)
     }
 
-    // ---- addresses
+    // ---- the server's addresses: Local (at home) and Public (away from home), the same words as the join code
     private fun addresses(): SettingsPage {
         val o = get(OVERVIEW)
         val a = o.obj("addresses")
         val home = a.str("home")
         val away = a.str("away")
-        fun edit(which: String, hint: String, current: String?) = { act: Activity ->
-            PlentyDialogs.ask(act, s(if (which == "home") R.string.cn_home else R.string.cn_away), hint, initial = current ?: "") { v ->
-                val body = if (which == "home") Api.obj("home" to v, "away" to (away ?: "")) else Api.obj("home" to (home ?: ""), "away" to v)
-                change("PUT", "/api/v1/web/addresses", body)
-            }
-            Unit
+        val edit = { _: Activity ->
+            form(
+                s(R.string.cn_addresses), s(R.string.cn_addresses_desc), listOf(
+                    Field("home", s(R.string.cn_home), example = s(R.string.cn_home_hint), initial = home ?: "", help = s(R.string.cn_home_help), kind = Field.Kind.ADDRESS, optional = true),
+                    Field("away", s(R.string.cn_away), example = s(R.string.cn_away_hint), initial = away ?: "", help = s(R.string.cn_away_help), kind = Field.Kind.ADDRESS, optional = true),
+                ),
+                s(R.string.cn_save), "PUT", "/api/v1/web/addresses",
+                body = { v -> Api.obj("home" to v["home"], "away" to v["away"]) },
+            ) { Ui.done(this, s(R.string.cn_addresses_saved)) }
         }
         val sections = if (o == null) waiting(OVERVIEW) else listOf(SettingsSection(null, listOf(
-            SettingsRow.Action(s(R.string.cn_home), value = { home ?: s(R.string.cn_not_set) }, onClick = edit("home", s(R.string.cn_home_hint), home)),
-            SettingsRow.Action(s(R.string.cn_away), value = { away ?: s(R.string.cn_not_set) }, onClick = edit("away", s(R.string.cn_away_hint), away)),
-        )))
-        return SettingsPage(ADDRESSES, s(R.string.cn_addresses), org.fossify.commons.R.drawable.plenty_ic_sync, s(R.string.cn_addresses_desc), sections)
+            SettingsRow.Action(s(R.string.cn_home), value = { home ?: s(R.string.cn_not_set) }, onClick = edit),
+            SettingsRow.Action(s(R.string.cn_away), value = { away ?: s(R.string.cn_not_set) }, onClick = edit),
+        )), note(s(R.string.cn_addresses_note)))
+        return SettingsPage(ADDRESSES, s(R.string.cn_addresses), org.fossify.commons.R.drawable.plenty_ic_globe, s(R.string.cn_addresses_desc), sections)
     }
 
     /** Sends a map region file (.mwm) to the server, streamed, checked by its sha256. */
@@ -838,10 +1220,10 @@ class AdminActivity : ConnectBaseActivity() {
             null
         }.orEmpty().substringAfterLast('/')
         if (!Regex("^[A-Za-z0-9_.-]+\\.mwm$").matches(name)) {
-            PlentyDialogs.show(this, s(R.string.cn_map_add), s(R.string.cn_map_not_map), s(org.fossify.commons.R.string.ok), {})
+            Ui.problem(this, s(R.string.cn_map_add), s(R.string.cn_map_not_map))
             return
         }
-        toast(s(R.string.cn_map_sending, name))
+        Ui.done(this, s(R.string.cn_map_sending, name))
         ensureBackgroundThread {
             val problem = try {
                 // read once for the checksum, then again to send
@@ -860,13 +1242,13 @@ class AdminActivity : ConnectBaseActivity() {
                 Api.client(this).uploadStream("$MAPS_PATH/" + android.net.Uri.encode(name), size, sha) { contentResolver.openInputStream(uri)!! }
                 null
             } catch (e: Exception) {
-                e.message ?: "?"
+                Api.problem(this, e)
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                if (problem != null) PlentyDialogs.show(this, s(R.string.cn_map_add), s(R.string.cn_failed, problem), s(org.fossify.commons.R.string.ok), {})
-                else toast(s(R.string.cn_done))
-                data.remove(MAPS_PATH)
+                if (problem != null) Ui.problem(this, s(R.string.cn_map_add), problem.text)
+                else Ui.done(this, s(R.string.cn_map_sent, name))
+                forget(listOf(MAPS_PATH))
                 screen.draw()
             }
         }
@@ -889,20 +1271,21 @@ class AdminActivity : ConnectBaseActivity() {
                 )),
                 SettingsSection(null, (o.obj("collections")?.entries ?: emptySet()).map { (coll, label) ->
                     val name = (label as? kotlinx.serialization.json.JsonPrimitive)?.content ?: coll
-                    SettingsRow.Action(name, value = { if (downloadWho == null) (counts.int(coll) ?: 0).toString() else null }) { downloadOne(coll) }
+                    SettingsRow.Action(name, value = { if (downloadWho == null) (counts.int(coll) ?: 0).toString() else null }) { downloadOne(coll, name) }
                 }),
             )
         }
-        return SettingsPage(pageId, s(R.string.cn_download), org.fossify.commons.R.drawable.plenty_ic_data, s(R.string.cn_download_desc), sections)
+        return SettingsPage(pageId, s(R.string.cn_download), R.drawable.cn_ic_download, s(R.string.cn_download_desc), sections)
     }
 
-    private fun downloadOne(coll: String) {
-        toast(s(R.string.cn_loading))
+    private fun downloadOne(coll: String, name: String) {
+        Ui.done(this, s(R.string.cn_download_getting, name))
         ensureBackgroundThread {
             val bytes = try {
                 Api.client(this).download("/api/v1/web/download/$coll" + (downloadWho?.let { "?person=" + android.net.Uri.encode(it) } ?: ""))
             } catch (e: Exception) {
-                runOnUiThread { toast(s(R.string.cn_failed, e.message ?: "?")) }
+                val p = Api.problem(this, e)
+                runOnUiThread { if (!isDestroyed) Ui.problem(this, s(R.string.cn_download), p.text) }
                 null
             } ?: return@ensureBackgroundThread
             val ext = when (coll) {
@@ -923,10 +1306,15 @@ class AdminActivity : ConnectBaseActivity() {
         const val OVERVIEW = "/api/v1/web/overview"
         const val UPDATE_PATH = "/api/v1/web/update"
         const val HA_PATH = "/api/v1/web/ha"
+        const val MUSIC_PATH = "/api/v1/web/music"
+        const val PLANTS_PATH = "/api/v1/web/plants"
+        const val WARRANTY_PATH = "/api/v1/web/warranty-defaults"
         const val LINKS_PATH = "/api/v1/web/links"
         const val LINKS_LIST = "/api/v1/web/list/calendars"
         const val BACKUPS_PATH = "/api/v1/web/backups"
         const val MAPS_PATH = "/api/v1/web/maps"
+        /** The server keeps up to this many "before it ends" reminders. */
+        const val MAX_REMINDERS = 6
         const val PEOPLE = "people"
         const val PERSON = "person:"
         const val BIN = "bin"
@@ -935,6 +1323,9 @@ class AdminActivity : ConnectBaseActivity() {
         const val PHONES = "phones"
         const val PHONE = "phone:"
         const val HA = "ha"
+        const val MUSIC = "music"
+        const val PLANTS = "plants"
+        const val WARRANTIES = "warranties"
         const val LINKS = "links"
         const val LINK = "link:"
         const val BACKUPS = "backups"
