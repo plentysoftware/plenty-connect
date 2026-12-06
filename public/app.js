@@ -52,6 +52,9 @@ const I = {
   menu: ['M4 6h16M4 12h16M4 18h16'],
   chevron: ['M6 9l6 6 6-6'],
   more: [{ c: [5, 12, 1.4, 1], fill: 'currentColor' }, { c: [12, 12, 1.4, 1], fill: 'currentColor' }, { c: [19, 12, 1.4, 1], fill: 'currentColor' }],
+  link: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+  search: [{ c: [11, 11, 6] }, 'M20 20l-4.3-4.3'],
+  file: ['M6 3h8l4 4v14H6z', 'M14 3v4h4'],
 };
 // drawn in currentColor: the CSS gives it the accent in the top bar and the deeper green on the sign-in pages
 function logo(size = 34, color = 'currentColor') {
@@ -105,7 +108,7 @@ const APP_NAMES = {
   calculator: 'Plenty Calculator',
 };
 const appName = (k) => APP_NAMES[k] ?? k ?? 'An app';
-const COLL_FILE = { contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file' };
+const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file' };
 
 // ------------------------------------------------------------------ accessibility and look (this browser only)
 const PREF_KEY = 'plenty-connect-look';
@@ -156,7 +159,7 @@ async function api(method, path, body) {
 const state = { about: null, overview: null };
 const TABS = [
   ['overview', 'Overview'], ['users', 'Users'], ['calls', 'Calls'], ['messages', 'Messages'], ['contacts', 'Contacts'],
-  ['calendars', 'Calendars'], ['notes', 'Notes'], ['todo', 'To-do lists'], ['recipes', 'Recipes'], ['warranties', 'Warranties'], ['plants', 'Plants'], ['maps', 'Maps'],
+  ['calendars', 'Calendars'], ['notes', 'Notes'], ['todo', 'To-do lists'], ['recipes', 'Recipes'], ['recordings', 'Recordings'], ['clock', 'Clock'], ['warranties', 'Warranties'], ['plants', 'Plants'], ['maps', 'Maps'],
   ['home-assistant', 'Home Assistant'], ['music', 'Music'], ['deleted', 'Recently deleted'], ['backups', 'Backups'], ['download', 'Download data'], ['settings', 'Settings'],
 ];
 const tabNow = () => {
@@ -169,7 +172,7 @@ function shell(content) {
   const tab = tabNow();
   const h_ = state.overview;
   const label = TABS.find(([k]) => k === tab)[1];
-  // On a phone the 18 sections fold into one "Sections" button that opens the list; on a wide screen they're all shown.
+  // On a phone the 20 sections fold into one "Sections" button that opens the list; on a wide screen they're all shown.
   const list = h('div', { class: 'tabs-list', id: 'tab-list' },
     TABS.map(([k, l]) => h('a', { class: 'tab', href: `#${k}`, 'aria-current': k === tab ? 'page' : null }, l)));
   const nav = h('nav', { class: 'tabs', 'aria-label': 'Sections', 'data-open': 'false' });
@@ -215,6 +218,23 @@ function message(kind, text) {
   return h('p', { class: kind, role: kind === 'error' ? 'alert' : 'status' }, text);
 }
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "Synced by Pixel 8 (Alice) and Tablet (Sam)": the devices that sync a kind of data (each data tab says). */
+function usingLine(colls) {
+  const using = state.overview?.using ?? {};
+  const seen = new Set();
+  const devs = [];
+  for (const c of [].concat(colls)) for (const d of using[c] ?? []) {
+    const k = `${d.name}\n${d.person}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      devs.push(`${d.name} (${d.person})`);
+    }
+  }
+  const words = devs.length ? `Synced by ${devs.length <= 6 ? devs.join(', ') : `${devs.slice(0, 6).join(', ')} and ${devs.length - 6} more`}` : 'No devices sync this yet.';
+  return h('span', { class: 'using' }, icon(I.phone, { size: 14 }), words);
+}
+/** A card's line under its heading, with the devices that sync these kinds of data. */
+const subWith = (sub, colls) => [sub ?? '', usingLine(colls)];
 
 // ------------------------------------------------------------------ text boxes, with their errors right next to them
 let seq = 0;
@@ -445,7 +465,7 @@ function setupPage() {
       field('Your name', 'yourName', { autocomplete: 'name', maxlength: 60 }),
       newPassField('Your passphrase', 'passphrase', 'At least 12 characters. A few random words works well. You sign in to this page with your name and this. You can make other people admins later, each with their own.')],
     'Set up', (f) => api('POST', '/api/v1/setup', { setupCode: f.setupCode.value, houseName: f.houseName.value.trim() || undefined, yourName: f.yourName.value, passphrase: f.passphrase.value }),
-    { 'setup-code': 'setupCode', name: 'yourName' });
+    { 'setup-code': 'setupCode', setupCode: 'setupCode', name: 'yourName' });
 }
 function loginPage() {
   welcome(`Sign in to ${state.about.house}`, 'For admins: your name and passphrase, or scan the code with the Plenty Connect app on your phone.',
@@ -704,6 +724,7 @@ async function musicTab() {
       box.replaceChildren(message('error', ex.message));
     }
   };
+  cards.push(...musicServerCards(st, tryIt));
   // Lidarr: requests
   if (!st.lidarr) {
     const err = h('div');
@@ -751,7 +772,8 @@ async function musicTab() {
     const rerr = h('div');
     const rrun = tryIt(rerr);
     const rows = st.requests.map((r) => h('div', { class: 'setting' },
-      h('div', { class: 'grow' }, h('span', { class: 'name' }, `${r.title} · ${r.artist}`), h('span', { class: 'muted' }, `${r.kind} · ${r.who} · ${ago(Number(r.at))} · ${r.status}${r.message ? ` · ${r.message}` : ''}`)),
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, `${r.title} · ${r.artist}`), h('span', { class: 'muted' }, `${r.kind} · ${r.who} · ${ago(Number(r.at))} · ${r.status}${r.message ? ` · ${r.message}` : ''}`),
+        r.detail ? h('span', { class: 'muted' }, `Lidarr said: ${r.detail}`) : null),
       r.status === 'waiting' ? h('div', { class: 'actions' },
         h('button', { class: 'btn btn-small', onclick: () => rrun(() => api('POST', `/api/v1/web/music/requests/${r.id}/refuse`)) }, 'Refuse', h('span', { class: 'sr' }, ` ${r.title}`)),
         h('button', { class: 'btn btn-small btn-primary', onclick: () => rrun(() => api('POST', `/api/v1/web/music/requests/${r.id}/approve`)) }, 'Approve', h('span', { class: 'sr' }, ` ${r.title}`))) : null));
@@ -775,7 +797,7 @@ async function musicTab() {
     maErr.replaceChildren(message('note', 'Checking Music Assistant…'));
     try { const r = await api('PUT', '/api/v1/web/music/assistant', { url: maForm.url.value, token: maForm.token.value }); maErr.replaceChildren(message('good', `Connected: ${plural(r.players, 'speaker')}`)); setTimeout(route, 1200); } catch (ex) { showError(maForm, maErr, ex); }
   });
-  cards.push(card('Speakers (Music Assistant)', maForm, { sub: 'Set up once here and every phone in the household can play on Music Assistant\'s speakers and groups from Plenty Music.' }));
+  cards.push(card('Speakers (Music Assistant)', h('div', {}, maForm, st.musicAssistant ? maAccess(st.musicAssistant.access, tryIt(maErr)) : null), { sub: 'Set up once here and every phone in the household can play on Music Assistant\'s speakers and groups from Plenty Music.' }));
   // Odesli
   const oErr = h('div');
   const oForm = h('form', { class: 'card-body', novalidate: true },
@@ -784,6 +806,93 @@ async function musicTab() {
   oForm.addEventListener('submit', async (e) => { e.preventDefault(); clearErrors(oForm); try { await api('PATCH', '/api/v1/web/music', { odesliKey: oForm.key.value }); route(); } catch (ex) { showError(oForm, oErr, ex, { odesliKey: 'key' }); } });
   cards.push(card('Open in other apps (Odesli)', oForm, { sub: 'When Listen finds a song, Plenty Music offers it in Apple Music, Spotify, YouTube Music and others. The server looks these up for the household with one key, and remembers them for a week.' }));
   return cards;
+}
+
+/** Who gets Music Assistant's address and token on their phone: everyone, or the people picked. */
+function maAccess(a0, run) {
+  const a = a0 ?? { everyone: true, people: [] };
+  const people = state.overview?.people ?? [];
+  const save = (x) => run(() => api('PATCH', '/api/v1/web/music', { maAccess: x }));
+  const rows = [h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ma-all' }, 'Everyone in the household'), h('span', { class: 'muted' }, 'Turn off to pick who can play on the speakers')),
+    switchBtn('ma-all', a.everyone, () => save({ everyone: !a.everyone, people: a.everyone && !a.people.length ? people.map((p) => p.id) : a.people })))];
+  if (!a.everyone) {
+    for (const p of people) {
+      const on = a.people.includes(p.id);
+      rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: `ma-p-${p.id}` }, p.name), h('span', { class: 'muted' }, on ? 'Can play on the speakers' : 'Doesn\'t get Music Assistant')),
+        switchBtn(`ma-p-${p.id}`, on, () => save({ everyone: false, people: on ? a.people.filter((x) => x !== p.id) : [...a.people, p.id] }))));
+    }
+  }
+  return h('div', {}, h('h3', { class: 'sub-head' }, 'Who gets the speakers'), rows,
+    h('p', { class: 'muted setting-note' }, 'Phones that get it keep Music Assistant\'s token, and the server can\'t take it back from a phone. Give Plenty Music a Music Assistant user of its own that isn\'t an admin there (Music Assistant: Settings › Users), and use its token here.'));
+}
+
+/** The household's Jellyfin or Emby: set up once with an admin API key (it stays here), and who's who. */
+function musicServerCards(st, tryIt) {
+  const servers = st.servers ?? [];
+  const people = state.overview?.people ?? [];
+  const err = h('div');
+  const run = tryIt(err);
+  const serverForm = (x) => {
+    const f = h('form', { class: 'card-body', novalidate: true });
+    const ferr = h('div');
+    const kid = uid('jf-kind');
+    const kind = h('select', { id: kid, name: 'kind' }, [['jellyfin', 'Jellyfin'], ['emby', 'Emby']].map(([v, t]) => h('option', { value: v, selected: (x?.kind ?? 'jellyfin') === v ? true : null }, t)));
+    f.append(h('div', { class: 'form' },
+      h('label', { class: 'field', for: kid }, 'Kind', kind),
+      field('Name', 'name', { value: x?.name ?? '', maxlength: 60, autocomplete: 'off', placeholder: 'Jellyfin', hint: 'What people see in Plenty Music.' }),
+      field('Address at home', 'url', { kind: 'address', value: x?.url ?? '', placeholder: 'http://192.168.1.10:8096', hint: 'The address you open it with at home.' }),
+      field('Address away from home', 'awayUrl', { kind: 'address', value: x?.awayUrl ?? '', placeholder: 'https://jellyfin.example.com', hint: 'Optional. An https:// address phones use when they\'re out.' }),
+      field('Admin API key', 'key', { kind: 'secret', hint: `${x ? 'Leave empty to keep the current key. ' : ''}Jellyfin: Dashboard › API Keys › +. Emby: Settings › API Keys. It stays on this server: phones never get it.` })),
+    ferr, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, x ? 'Save' : 'Connect')));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearErrors(f);
+      ferr.replaceChildren(message('note', 'Checking the server…'));
+      try {
+        await api('PUT', '/api/v1/web/music/servers', { id: x?.id, kind: kind.value, name: f.name.value, url: f.url.value, awayUrl: f.awayUrl.value, key: f.key.value });
+        await route();
+      } catch (ex) {
+        showError(f, ferr, ex);
+      }
+    });
+    return f;
+  };
+  const out = [];
+  const blocks = servers.map((x) => {
+    const pid = uid('jf-pick');
+    const qc = x.kind === 'emby'
+      ? message('note', 'Emby has no Quick Connect: people sign in once with their password (Plenty Music fills in the address and their name).')
+      : x.quickConnect ? message('good', 'Quick Connect is on: people sign in on their phones without a password.')
+        : message('note', 'Quick Connect is off, so people need their password. Turn it on in Jellyfin › Dashboard › General › Quick Connect.');
+    return h('div', { class: 'server' },
+      h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, x.name, h('span', { class: 'badge' }, x.kind === 'emby' ? 'EMBY' : 'JELLYFIN')),
+        h('span', { class: 'muted' }, [x.url, x.awayUrl, x.version ? `version ${x.version}` : null].filter(Boolean).join(' · '))),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-small', onclick: async () => {
+          const { dlg, body, foot } = modal(`Change ${x.name}`, { wide: true });
+          body.append(serverForm(x));
+          foot.append(cancelButton(dlg));
+          dlg.showModal();
+        } }, icon(I.edit, { size: 16 }), 'Change', h('span', { class: 'sr' }, ` ${x.name}`)),
+        h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
+          if (!await confirmDialog(`Remove ${x.name}?`, 'Phones that already signed in keep working. Who\'s who here is forgotten.', { ok: 'Remove', danger: true })) return;
+          run(() => api('DELETE', `/api/v1/web/music/servers/${x.id}`));
+        } }, 'Remove', h('span', { class: 'sr' }, ` ${x.name}`)))),
+      x.error ? h('div', { class: 'card-body' }, message('error', x.error)) : h('div', { class: 'card-body' }, qc),
+      h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: pid }, 'Let people pick who they are'), h('span', { class: 'muted', id: `${pid}-d` }, 'The first time someone adds it in Plenty Music, they pick their user from the ones nobody has yet. You can change it below.')),
+        switchBtn(pid, x.selfPick, () => run(() => api('PATCH', `/api/v1/web/music/servers/${x.id}`, { selfPick: !x.selfPick })), { describedby: `${pid}-d` })),
+      h('h3', { class: 'sub-head' }, 'Who\'s who'),
+      people.map((p) => {
+        const sid = uid('jf-who');
+        const sel = h('select', { id: sid, class: 'fit', onchange: (e) => run(() => api('PATCH', `/api/v1/web/music/servers/${x.id}`, { links: { [p.id]: e.target.value || null } })) },
+          h('option', { value: '' }, 'Not picked yet'),
+          x.users.map((u) => h('option', { value: u.id, selected: x.links?.[p.id]?.id === u.id ? true : null }, u.name)));
+        return h('div', { class: 'setting' }, h('label', { class: 'grow name', for: sid }, p.name), sel);
+      }));
+  });
+  out.push(card('Music servers (Jellyfin or Emby)', h('div', {}, err, blocks, servers.length ? h('details', { class: 'card-body add-more' }, h('summary', {}, 'Add another music server'), serverForm(null)) : serverForm(null)),
+    { sub: 'Connect the household\'s Jellyfin or Emby once. Each person then adds it in Plenty Music without typing a password (Jellyfin\'s Quick Connect), as their own user there.' }));
+  return out;
 }
 
 // ------------------------------------------------------------------ the tabs
@@ -855,11 +964,11 @@ async function overviewTab() {
   const waiting = devices.filter((d) => !fresh(d.synced)).length;
   const last = devices.reduce((a, d) => (d.synced && (!a || d.synced > a.synced) ? d : a), null);
   const total = Object.values(o.counts).reduce((a, b) => a + b, 0);
-  // storage: what's synced, plus the phones' backup files and the map files kept here
-  const [b, m] = await Promise.all([api('GET', '/api/v1/web/backups').catch(() => null), api('GET', '/api/v1/web/maps').catch(() => null)]);
+  // storage: what's synced, plus the phones' backup files, files waiting to be picked up and the map files kept here
   const synced = o.storage.files + o.storage.records;
-  const backupsSize = (b?.phones ?? []).reduce((n, x) => n + (x.size ?? 0), 0);
-  const mapsSize = (m?.regions ?? []).reduce((n, x) => n + (x.size ?? 0), 0);
+  const backupsSize = o.storage.phoneBackups ?? 0;
+  const mapsSize = o.storage.maps ?? 0;
+  const parcelsSize = o.storage.parcels ?? 0;
   const people = o.users.map((u) => h('div', { class: 'person' },
     h('div', { class: 'person-head' },
       h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.user, { size: 20 })),
@@ -875,7 +984,7 @@ async function overviewTab() {
       stat('Devices', String(devices.length), devices.length ? `${devices.length - waiting} up to date, ${waiting} waiting` : 'None yet: use Add a device'),
       stat('Last sync', ago(o.lastSync), last ? `From ${last.name} (${last.who})` : 'Nothing yet'),
       stat('Items', total.toLocaleString(), 'Contacts, calls, texts, notes and more'),
-      stat('Storage', size(synced + backupsSize + mapsSize), [`Synced ${size(synced)}`, backupsSize ? `phone backups ${size(backupsSize)}` : null, mapsSize ? `maps ${size(mapsSize)}` : null].filter(Boolean).join(' · '))),
+      stat('Storage', size(synced + backupsSize + mapsSize + parcelsSize), [`Synced ${size(synced)}`, backupsSize ? `phone backups ${size(backupsSize)}` : null, mapsSize ? `maps ${size(mapsSize)}` : null, parcelsSize ? `files waiting ${size(parcelsSize)}` : null].filter(Boolean).join(' · '))),
     card('People and devices', devices.length || o.users.length ? h('div', {}, people) : h('p', { class: 'empty' }, 'No devices yet. Use Add a device and scan the code with a Plenty app.'), { right: h('a', { href: '#users' }, 'Manage') }),
   ];
 }
@@ -888,7 +997,7 @@ async function usersTab() {
     const acts = h('div', { class: 'actions' },
       h('button', { class: 'btn btn-small', onclick: () => addPhone(p.id) }, icon(I.plus, { size: 16 }), 'Add a device', h('span', { class: 'sr' }, ` for ${p.name}`)),
       h('button', { class: 'btn btn-small', onclick: () => askDialog(`Rename ${p.name}`, 'Name', {
-        value: p.name, hint: 'Shown on every phone in the household.', save: async (name) => { await api('PATCH', `/api/v1/web/people/${p.id}`, { name }); await refresh(); },
+        value: p.name, hint: 'Shown on every phone in the household. Nobody else here can have the same name.', codes: ['name', 'name-taken'], save: async (name) => { await api('PATCH', `/api/v1/web/people/${p.id}`, { name }); await refresh(); },
       }) }, 'Rename', h('span', { class: 'sr' }, ` ${p.name}`)),
       moreMenu(p.name, [
         !you ? { label: p.admin ? 'Stop being admin' : 'Make admin', onclick: async () => {
@@ -900,25 +1009,60 @@ async function usersTab() {
         { label: 'Download their data', href: `#download?person=${encodeURIComponent(p.id)}`, icon: I.down },
         !you ? { label: 'Remove from the server', danger: true, onclick: () => removePerson(p) } : null,
       ]));
+    // the joining date and a short id tell two people with similar names apart
     const facts = [p.admin ? 'Admin' : 'Member', p.admin && !p.hasPassphrase ? 'signs in with their phone' : null,
-      p.homeAssistant == null ? null : p.homeAssistant ? 'Home Assistant: yes' : 'Home Assistant: no', `on the server since ${ago(p.added)}`].filter(Boolean).join(' · ');
+      p.homeAssistant == null ? null : p.homeAssistant ? 'Home Assistant: yes' : 'Home Assistant: no', `joined ${dateOf(p.added)}`, `ID ${p.id.slice(4)}`].filter(Boolean).join(' · ');
     return h('section', { class: 'card user-card' },
       h('div', { class: 'card-head' },
         h('div', { class: 'head-title' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.user, { size: 22 })),
           h('div', {}, h('h2', {}, p.name, you ? ' (you)' : ''), h('p', {}, facts))),
         acts),
-      p.devices.length ? p.devices.map((d) => deviceItem(d, { actions: true })) : h('p', { class: 'empty' }, `No devices yet. Use Add a device and scan the code on ${p.name}'s phone or tablet.`));
+      p.devices.length ? p.devices.map((d) => deviceItem(d, { actions: true })) : h('p', { class: 'empty' }, `No devices yet. Use Add a device and scan the code on ${p.name}'s phone or tablet.`),
+      personExtras(p));
   });
   return [
     h('div', { class: 'bar' },
       h('p', { class: 'muted grow' }, 'Each person, with each of their phones and tablets once, and the Plenty apps on it. Everyone\'s devices share their things. Admins can open this page and look after the household\'s things.'),
       h('button', { class: 'btn', onclick: () => askDialog('Add a person', 'Their name', {
-        ok: 'Add', hint: 'As the household knows them. You can add their devices next.', save: async (name) => { await api('POST', '/api/v1/web/people', { name }); await refresh(); },
+        ok: 'Add', hint: 'As the household knows them. You can add their devices next.', codes: ['name', 'name-taken'], save: async (name) => { await api('POST', '/api/v1/web/people', { name }); await refresh(); },
       }) }, icon(I.user, { size: 18 }), 'Add a person'),
       h('button', { class: 'btn btn-primary', onclick: () => addPhone() }, icon(I.plus, { size: 18 }), 'Add a device')),
     ...blocks,
     recycleBin(removed),
   ];
+}
+
+/**
+ * Under each person: whether they may share calendar links, their Mail settings backups (phone, time, accounts: never
+ * what's in them, with Delete), who they are on the music server and their Lidarr requests, and files waiting for them.
+ */
+function personExtras(p) {
+  const rows = [];
+  const lid = uid('share-links');
+  rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: lid }, 'Share calendar links'),
+    h('span', { class: 'muted', id: `${lid}-d` }, 'Can make view-only links to their calendars for people outside the house. Turning it off turns their links off.')),
+  switchBtn(lid, p.shareLinks !== false, () => act(() => api('PATCH', `/api/v1/web/people/${p.id}`, { shareLinks: p.shareLinks === false })), { describedby: `${lid}-d` })));
+  for (const b of p.mailBackups ?? []) {
+    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Mail settings backup'),
+      h('span', { class: 'muted' }, [b.phone ?? 'A phone', `made ${ago(b.at)}`, b.accounts != null ? plural(b.accounts, 'account') : null, 'locked with their passphrase'].filter(Boolean).join(' · '))),
+    h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
+      if (!await confirmDialog('Delete this Mail settings backup?', `It goes to Recently deleted for 30 days. ${p.name}'s email and Plenty Mail on their phone aren't touched.`, { ok: 'Delete', danger: true })) return;
+      await act(() => api('DELETE', `/api/v1/web/records/mailsettings/${encodeURIComponent(b.id)}`));
+    } }, 'Delete', h('span', { class: 'sr' }, ` the Mail settings backup from ${b.phone ?? 'a phone'}`))));
+  }
+  const m = p.music;
+  if (m?.links?.length || m?.requests?.length) {
+    const reqs = m.requests ?? [];
+    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Music'),
+      m.links?.length ? h('span', { class: 'muted' }, m.links.map((l) => `${l.user} on ${l.server}`).join(' · ')) : null,
+      reqs.length ? h('span', { class: 'muted' }, `${plural(reqs.length, 'request')}: ${reqs.slice(0, 3).map((r) => `${r.title} (${r.status})`).join(', ')}${reqs.length > 3 ? '…' : ''}`) : null)));
+  }
+  const f = p.parcels;
+  if (f && (f.waiting || f.sent)) {
+    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Files waiting'),
+      h('span', { class: 'muted' }, [f.waiting ? `${f.waiting} for ${p.name} (${size(f.waitingBytes)})` : null, f.sent ? `${f.sent} sent, not picked up yet (${size(f.sentBytes)})` : null].filter(Boolean).join(' · ')))));
+  }
+  return h('div', { class: 'person-extra' }, rows);
 }
 
 // ------------------------------------------------------------------ sharing, the same words everywhere
@@ -969,10 +1113,14 @@ function sharePicker(cur = 'household:view', id = uid('share')) {
 // the server takes names and titles up to 60 characters, a contact's notes up to 5000
 const KINDS = {
   calendars: { one: 'calendar', title: 'New household calendar', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Family" or "Bins".' }), colourField(d.color ?? '#3A8F5C', 'Everyone sees this colour to start with, and can change it on their own phone.')] },
-  todo: { one: 'list', title: 'New household to-do list', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Groceries" or "Weekend jobs".' }), colourField(d.color ?? '#2FBF71', 'Shown next to the list in Plenty To Do.')] },
+  todo: { one: 'list', title: 'New household to-do list', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Groceries" or "Weekend jobs".' }), colourField(d.color ?? '#2FBF71', 'Shown next to the list in Plenty To Do.'), checkField('It\'s a shopping list', 'shopping', !!d.shopping, 'Shown with the other shopping lists on this page.')] },
   notes: { one: 'note', title: 'New household note', codes: { name: 'title' }, fields: (d) => [field('Title', 'title', { value: d.title ?? '', maxlength: 60, autocomplete: 'off', hint: 'Up to 60 characters. In Plenty Notes, it\'s in the Household folder.' }), textArea('Note', 'text', d.text ?? '', 500000)] },
   contacts: { one: 'contact', title: 'New family contact', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off' }), field('Phone numbers', 'phones', { value: (d.phones ?? []).join(', '), type: 'tel', autocomplete: 'off', hint: 'Separate more than one with commas.' }), field('Email addresses', 'emails', { value: (d.emails ?? []).join(', '), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hint: 'Separate more than one with commas.' }), textArea('Notes', 'notes', d.notes ?? '', 5000)] },
 };
+function checkField(label, name, on, hint) {
+  const id = uid(`f-${name}`);
+  return h('div', { class: 'field wide' }, h('label', { class: 'check', for: id }, h('input', { id, name, type: 'checkbox', checked: on ? true : null, 'aria-describedby': hint ? `${id}-hint` : null }), ` ${label}`), hint ? h('span', { class: 'hint', id: `${id}-hint` }, hint) : null);
+}
 function colourField(v, hint) {
   const id = uid('f-color');
   return h('label', { class: 'field', for: id }, 'Colour', h('input', { id, name: 'color', type: 'color', value: v, 'aria-describedby': `${id}-hint` }), h('span', { class: 'hint', id: `${id}-hint` }, hint));
@@ -1007,6 +1155,7 @@ async function itemDialog(coll, id) {
     try {
       const body2 = { share: share.value() };
       for (const n of ['name', 'title', 'text', 'color', 'notes']) if (f[n]) body2[n] = f[n].value;
+      if (f.shopping) body2.shopping = f.shopping.checked;
       if (f.phones) body2.phones = listOf(f.phones.value);
       if (f.emails) body2.emails = listOf(f.emails.value);
       await api(id ? 'PATCH' : 'POST', `/api/v1/web/items/${coll}${id ? `/${id}` : ''}`, body2);
@@ -1036,6 +1185,12 @@ const shorten = (t, max = 90) => {
   const at = cut.lastIndexOf(' ');
   return `${(at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s.,;:–-]+$/, '')}…`;
 };
+/** A note's photos and files: each downloads as a file (never opened on this page); a locked note's stay locked. */
+function noteFiles(it) {
+  return h('span', { class: 'files' }, it.files.map((f) => (f.hash
+    ? h('a', { class: 'chip file', href: `/api/v1/web/files/${f.hash}?name=${encodeURIComponent(f.name)}`, download: f.name }, icon(I.down, { size: 14 }), f.name, h('span', { class: 'muted' }, ` · ${size(f.size || 0)}`), h('span', { class: 'sr' }, ' (download)'))
+    : h('span', { class: 'chip file' }, icon(I.lock, { size: 14 }), f.name, h('span', { class: 'sr' }, ' (locked)')))));
+}
 /** A note's name as people know it: the file name, without its folder or ".md". */
 const noteName = (label) => String(label).split('/').pop().replace(/\.md$/i, '');
 
@@ -1045,10 +1200,14 @@ const noteName = (label) => String(label).split('/').pop().replace(/\.md$/i, '')
  */
 async function listTab(title, colls, { emptyText, groupWord, make, keep }) {
   const parts = [];
-  for (const [coll, heading, sub] of colls) {
+  for (const [coll, heading, sub0] of colls) {
     let items = [];
+    let sub = sub0;
     try {
-      items = (await api('GET', `/api/v1/web/list/${coll}`)).items;
+      const res = await api('GET', `/api/v1/web/list/${coll}`);
+      items = res.items;
+      // Notes' templates are their owners' own: counted, never listed
+      if (res.templates) sub = `${sub} ${plural(res.templates, 'template')} (private to whoever made ${res.templates === 1 ? 'it' : 'them'}) ${res.templates === 1 ? 'isn\'t' : 'aren\'t'} listed.`;
     } catch (e) {
       parts.push(message('error', e.message));
       continue;
@@ -1064,12 +1223,16 @@ async function listTab(title, colls, { emptyText, groupWord, make, keep }) {
       const label = shorten(full) || '(no name)';
       return h('div', { class: `item cols${withActs ? ' with-acts' : ''}` },
         h('div', { class: 'grow' },
-          h('span', { class: 'name', title: label !== full ? full : null }, dot, label, it.locked ? h('span', { class: 'badge' }, 'LOCKED') : null, it.household ? h('span', { class: 'badge' }, 'HOUSEHOLD') : null),
+          h('span', { class: 'name', title: label !== full ? full : null }, dot, label, it.locked ? h('span', { class: 'badge' }, 'LOCKED') : null, it.household ? h('span', { class: 'badge' }, 'HOUSEHOLD') : null, it.feed ? h('span', { class: 'badge' }, 'LINK') : null),
           it.group && groupWord && !it.household ? h('span', { class: 'muted' }, `${groupWord}: ${it.group}`) : null,
-          it.sub ? h('span', { class: 'muted' }, it.sub) : null),
+          it.sub ? h('span', { class: 'muted' }, it.sub) : null,
+          it.nutrition && Object.keys(it.nutrition).length ? h('span', { class: 'muted' }, `Per serve: ${Object.entries(it.nutrition).map(([k, v]) => `${k} ${v}`).join(' · ')}`) : null,
+          it.files?.length ? noteFiles(it) : null),
         h('div', { class: 'grow' }, h('span', {}, it.share), h('span', { class: 'muted' }, `${it.owner}${phoneWords(it)} · changed ${ago(it.updated)}`)),
         withActs ? h('div', { class: 'actions' }, mine ? [
-          h('button', { class: 'btn btn-small', onclick: () => itemDialog(coll, it.id) }, icon(I.edit, { size: 16 }), 'Change', h('span', { class: 'sr' }, ` ${label}`)),
+          // a locked note is changed only in Plenty Notes (saving over it here would lose it)
+          it.locked ? h('span', { class: 'muted' }, 'Change it in Plenty Notes') : h('button', { class: 'btn btn-small', onclick: () => itemDialog(coll, it.id) }, icon(I.edit, { size: 16 }), 'Change', h('span', { class: 'sr' }, ` ${label}`)),
+          coll === 'calendars' ? h('button', { class: 'btn btn-small', onclick: () => feedDialog(it) }, icon(I.link, { size: 16 }), 'Share link', h('span', { class: 'sr' }, ` for ${label}`)) : null,
           h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
             const what = coll === 'calendars' ? ' and its events' : coll === 'todo' ? ' and its to-dos' : '';
             if (!await confirmDialog(`Delete ${label}${what}?`, 'It goes from every phone. You can put it back from Recently deleted for 30 days.', { ok: 'Delete', danger: true })) return;
@@ -1077,7 +1240,7 @@ async function listTab(title, colls, { emptyText, groupWord, make, keep }) {
           } }, 'Delete', h('span', { class: 'sr' }, ` ${label}`))] : null) : null);
     });
     const right = make === coll ? h('button', { class: 'btn btn-primary btn-small', onclick: () => itemDialog(coll) }, icon(I.plus, { size: 16 }), `New ${KINDS[coll].one}`) : null;
-    parts.push(card(heading, rows.length ? rows : h('p', { class: 'empty' }, emptyText), { sub, right }));
+    parts.push(card(heading, rows.length ? rows : h('p', { class: 'empty' }, emptyText), { sub: subWith(sub, coll), right }));
   }
   return parts;
 }
@@ -1090,7 +1253,7 @@ function downloadTab() {
   const protect = h('input', { type: 'checkbox', id: 'dl-protect', checked: true });
   const pass = h('input', { type: 'password', id: 'dl-pass', name: 'password', autocomplete: 'new-password', maxlength: 200, 'aria-describedby': 'dl-pass-hint', ...{ 'data-1p-ignore': 'true', 'data-lpignore': 'true' } });
   const passField = h('label', { class: 'field wide fit', for: 'dl-pass' }, 'Password for the file', pass,
-    h('span', { class: 'hint', id: 'dl-pass-hint' }, 'At least 8 characters. The file comes as an encrypted .zip: open it with this password in 7-Zip, a phone\'s file manager, or the zip tools on a Mac or Linux. Windows\' own File Explorer can\'t open it: use 7-Zip.'));
+    h('span', { class: 'hint', id: 'dl-pass-hint' }, 'At least 8 characters; 12 or more (a few words) is much harder to guess. The file comes as an encrypted .zip: open it with this password in 7-Zip, a phone\'s file manager, or the zip tools on a Mac or Linux. Windows\' own File Explorer can\'t open it: use 7-Zip.'));
   const out = h('div');
   const form = h('form', { class: 'card-body', novalidate: true });
   const passProblem = () => (protect.checked && pass.value.length < 8 ? 'Choose a password of at least 8 characters, or untick Protect with a password.' : null);
@@ -1119,13 +1282,17 @@ function downloadTab() {
     const q = who.value === '*' ? '' : `?person=${encodeURIComponent(who.value)}`;
     if (!protect.checked) {
       if (!await confirmDialog('Download without a password?', 'Anyone who gets the file can read it. A password is recommended if it will be copied, emailed or shared.', { ok: 'Download' })) return;
-      location.href = `/api/v1/web/download/${coll}${q}`;
-      return;
+    } else {
+      const problem = passProblem();
+      if (problem) return fieldError(pass, problem);
+      if (pass.value.length < 12 && !await confirmDialog('Use a short password?', 'Passwords under 12 characters are much easier to guess. A few random words, like "bin night kettle reef", is better.', { ok: 'Use it anyway' })) return;
     }
-    const problem = passProblem();
-    if (problem) return fieldError(pass, problem);
+    // fetched (not just opened), so when it can't be made (too big: 413) the reason shows here
+    out.replaceChildren(message('note', 'Making the file…'));
     try {
-      const r = await fetch(`/api/v1/web/download/${coll}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: who.value, password: pass.value }) });
+      const r = protect.checked
+        ? await fetch(`/api/v1/web/download/${coll}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: who.value, password: pass.value }) })
+        : await fetch(`/api/v1/web/download/${coll}${q}`, { credentials: 'same-origin' });
       if (!r.ok) {
         const e = await r.json().catch(() => null);
         throw Object.assign(new Error(e?.message ?? 'The server didn\'t answer properly. Check it is running.'), { code: e?.error });
@@ -1137,7 +1304,7 @@ function downloadTab() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      out.replaceChildren(message('good', `Downloaded ${name}, protected with your password.`));
+      out.replaceChildren(message('good', protect.checked ? `Downloaded ${name}, protected with your password.` : `Downloaded ${name}.`));
     } catch (ex) {
       showError(form, out, ex);
     }
@@ -1146,8 +1313,9 @@ function downloadTab() {
     e.preventDefault();
     if (e.submitter?.value) go(e.submitter.value);
   });
-  const buttons = [...Object.entries(o.collections), ['music', 'Music: song finds and requests']].map(([coll, name]) => h('button', { class: 'dl', type: 'submit', name: 'coll', value: coll },
-    h('span', { class: 'dl-text' }, h('span', { class: 'dl-name' }, name), h('span', { class: 'sr' }, ', '), h('span', { class: 'muted' }, COLL_FILE[coll] ?? '.json file')),
+  // Mail's backups are locked with each person's passphrase: there's nothing readable to download
+  const buttons = [['all', 'Everything'], ...Object.entries(o.collections).filter(([coll]) => coll !== 'mailsettings'), ['music', 'Music: song finds, requests and what\'s playing']].map(([coll, name]) => h('button', { class: `dl${coll === 'all' ? ' dl-all' : ''}`, type: 'submit', name: 'coll', value: coll },
+    h('span', { class: 'dl-text' }, h('span', { class: 'dl-name' }, name), h('span', { class: 'sr' }, ', '), h('span', { class: 'muted' }, coll === 'all' ? 'Every kind below in one .zip' : COLL_FILE[coll] ?? '.json file')),
     icon(I.down, { size: 20 })));
   form.append(
     h('label', { class: 'field wide', for: 'dl-who' }, 'Whose data', who),
@@ -1155,7 +1323,7 @@ function downloadTab() {
     passField,
     out,
     h('div', { class: 'downloads', role: 'group', 'aria-label': 'Download' }, buttons),
-    h('p', { class: 'muted' }, 'Files go straight to this computer, one kind at a time. Locked notes are left out.'));
+    h('p', { class: 'muted' }, 'Files go straight to this computer. Locked notes stay locked (Plenty Notes opens them with their password). Mail settings backups aren\'t here: only Plenty Mail can open them.'));
   return [card('Download your data', form)];
 }
 
@@ -1288,12 +1456,54 @@ function settingsTab() {
     card('Server address', addrForm, { sub: 'Phones try the local address first, then the public one. Same as Restock.' }),
     card('Accessibility', access, { sub: 'These are saved in this browser only.' }),
     card('Privacy and security', security, { sub: 'How admins sign in to this page.' }),
+    card('Sending files', parcelLimits(), { sub: 'Plenty Files can send a file to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space.' }),
     card('About and updates', upd, { sub: 'Updating pulls the newest Plenty Connect and restarts it. Your data stays as it is.' }),
-    card('Signed in', h('div', { class: 'card-body' }, h('p', { class: 'muted' }, `Signed in as ${o.me?.name ?? 'an admin'} in this browser.`), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: async () => {
-      await api('POST', '/api/v1/web/logout');
-      await start();
-    } }, 'Sign out')))),
+    card('Where this page is signed in', sessionsList(o), { sub: 'Every browser signed in to this page, newest first. Sign out any you don\'t know or don\'t use any more.' }),
   ];
+}
+
+/** The biggest file Plenty Files may send, and how much may wait for (and from) one person. */
+function parcelLimits() {
+  const body = h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Loading…'));
+  const GB = 1024 ** 3;
+  const opts = (vals, cur) => [...new Set([...vals, cur])].sort((a, b) => a - b).map((v) => h('option', { value: v, selected: v === cur ? true : null }, v >= GB ? `${Math.round((v / GB) * 10) / 10} GB` : `${Math.round(v / 1024 / 1024)} MB`));
+  api('GET', '/api/v1/web/parcels').then(({ limits }) => {
+    const err = h('div');
+    const one = h('select', { id: 'pl-max', name: 'maxBytes', class: 'fit' }, opts([256 * 1024 * 1024, GB / 2, GB, 2 * GB, 4 * GB, 8 * GB], limits.maxBytes));
+    const all = h('select', { id: 'pl-person', name: 'perPersonBytes', class: 'fit' }, opts([GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB], limits.perPersonBytes));
+    const save = () => act(async () => {
+      err.replaceChildren();
+      await api('PUT', '/api/v1/web/parcels', { maxBytes: Number(one.value), perPersonBytes: Number(all.value) });
+    });
+    one.addEventListener('change', save);
+    all.addEventListener('change', save);
+    body.replaceChildren(
+      h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-max' }, 'Biggest file'), one),
+      h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-person' }, 'Waiting for one person (and from one person)'), all),
+      err, h('p', { class: 'muted' }, 'The Users tab shows how many files are waiting for each person, and how big. Never their names: the server can\'t read them.'));
+  }).catch((e) => body.replaceChildren(message('error', e.message)));
+  return body;
+}
+
+/** Where this page is signed in, with Sign out for each (this browser's signs you out here). */
+function sessionsList(o) {
+  const body = h('div', {}, h('p', { class: 'muted card-body' }, 'Loading…'));
+  api('GET', '/api/v1/web/sessions').then(({ sessions }) => {
+    body.replaceChildren(...sessions.map((x) => h('div', { class: 'item' },
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, x.browser, x.current ? h('span', { class: 'badge' }, 'THIS BROWSER') : null),
+        h('span', { class: 'muted' }, `${x.person} · signed in ${dateOf(x.made)} · last used ${ago(x.seen)}`)),
+      h('button', { class: `btn btn-small${x.current ? '' : ' btn-danger'}`, onclick: async () => {
+        if (x.current) {
+          await api('POST', '/api/v1/web/logout');
+          await start();
+          return;
+        }
+        if (!await confirmDialog(`Sign out ${x.browser}?`, `${x.person} will need to sign in again there.`, { ok: 'Sign out', danger: true })) return;
+        await act(() => api('DELETE', `/api/v1/web/sessions/${x.id}`));
+      } }, 'Sign out', h('span', { class: 'sr' }, ` ${x.browser} (${x.person})`)))),
+    h('p', { class: 'muted setting-note' }, `Signed in as ${o.me?.name ?? 'an admin'} in this browser. Sign-ins end after 30 days, or 14 days unused.`));
+  }).catch((e) => body.replaceChildren(h('div', { class: 'card-body' }, message('error', e.message))));
+  return body;
 }
 
 
@@ -1337,7 +1547,7 @@ async function warrantiesTab() {
   });
   const n = (k) => items.filter((it) => stateOf(it) === k).length;
   const list = card('Warranties', rows.length ? rows : h('p', { class: 'empty' }, 'No warranties yet. They show up once Plenty Warranty syncs.'), {
-    sub: rows.length ? `${n('Covered') + n('For life')} covered, ${n('Ending soon')} ending soon, ${n('Ended')} ended. Receipts, photos and claims are kept with each one; Download data has them all.` : 'From Plenty Warranty, with their receipts, photos and claims.',
+    sub: subWith(rows.length ? `${n('Covered') + n('For life')} covered, ${n('Ending soon')} ending soon, ${n('Ended')} ended. Receipts, photos and claims are kept with each one; Download data has them all.` : 'From Plenty Warranty, with their receipts, photos and claims.', 'warranties'),
   });
 
   // when reminders come, for everyone (each person can still pick their own in the app)
@@ -1357,12 +1567,13 @@ async function warrantiesTab() {
     h('label', { class: 'check setting-check' }, h('input', { type: 'checkbox', name: 'expired', checked: d.expired ? true : null }), ' Also tell people once a warranty has ended'),
     select('Nudge about open claims', 'claimDays', [[0, 'Never'], [7, 'Every 7 days'], [14, 'Every 14 days'], [30, 'Every 30 days']], d.claimDays),
     select('New warranties go', 'newPlace', [['private', 'To the person who adds them'], ['household', 'To the household']], d.newPlace),
+    select('A new warranty lasts, to start with', 'defaultMonths', [[3, '3 months'], [6, '6 months'], [12, '1 year'], [24, '2 years'], [36, '3 years'], [60, '5 years'], ...(![3, 6, 12, 24, 36, 60].includes(d.defaultMonths ?? 12) ? [[d.defaultMonths, `${d.defaultMonths} months`]] : [])], d.defaultMonths ?? 12),
     err, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save for everyone')));
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = {
       remind: days.filter((v) => f[`d${v}`].checked), hour: Number(f.hour.value), soonDays: Number(f.soonDays.value),
-      expired: f.expired.checked, claimDays: Number(f.claimDays.value), newPlace: f.newPlace.value,
+      expired: f.expired.checked, claimDays: Number(f.claimDays.value), newPlace: f.newPlace.value, defaultMonths: Number(f.defaultMonths.value),
     };
     try {
       await api('PUT', '/api/v1/web/warranty-defaults', body);
@@ -1371,7 +1582,7 @@ async function warrantiesTab() {
       err.replaceChildren(message('error', ex.message));
     }
   });
-  const defaults = card('Reminders for everyone', f, { sub: 'When Plenty Warranty reminds people before their warranties end, until they pick their own in the app (Settings › Notifications). Admins can change these in the app too.' });
+  const defaults = card('Reminders for everyone', f, { sub: 'When Plenty Warranty reminds people before their warranties end, until they pick their own in the app (Settings › Notifications), and how long a new warranty lasts to start with (1 year is the usual maker\'s warranty in Australia). Admins can change these in the app too.' });
   return [list, defaults];
 }
 
@@ -1479,6 +1690,7 @@ async function haTab() {
           try { await api('DELETE', '/api/v1/web/ha'); route(); } catch (e) { out.replaceChildren(message('error', e.message)); }
         } }, 'Disconnect'))), { sub: 'Syncs every minute. Due dates sync; reminders and repeats stay on each phone.' }),
     haAccessCard(st),
+    await haAppsCard(),
     card('To-do lists', h('div', {},
       h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ha-auto' }, 'Add new lists by themselves'), h('span', { class: 'muted' }, 'New Home Assistant to-do lists appear in Plenty To Do')),
         switchBtn('ha-auto', st.auto, safely(async () => {
@@ -1501,6 +1713,34 @@ async function haTab() {
         })))) : [h('p', { class: 'empty' }, 'No calendars yet: press Sync now.')]) : [])),
       { sub: 'A month back to a year ahead, read every minute. Calendars Home Assistant can change (Local Calendar, CalDAV) can be changed from Plenty Calendar too; the ones it can only read (holidays, Google and others) stay view-only. Notes don\'t sync with Home Assistant: it has no notes.' }),
   ];
+}
+
+/**
+ * What apps may switch (Plenty Clock's lights and wake-up scenes): only what's ticked here, and only on and off. Switches
+ * stand out, because a switch can run a pump or a siren.
+ */
+async function haAppsCard() {
+  let list;
+  try {
+    list = (await api('GET', '/api/v1/web/ha/entities')).entities;
+  } catch (e) {
+    return card('For apps', h('div', { class: 'card-body' }, message('error', e.message)));
+  }
+  const WORDS = { light: 'Lights', scene: 'Scenes', script: 'Scripts', switch: 'Switches' };
+  const groups = ['scene', 'light', 'script', 'switch'].map((d) => [d, list.filter((e) => e.domain === d)]).filter(([, l]) => l.length);
+  const rows = groups.map(([d, l]) => h('div', {},
+    h('h3', { class: 'sub-head' }, WORDS[d]),
+    d === 'switch' ? h('p', { class: 'muted setting-note' }, 'A switch can run anything plugged into it, like a pool pump or a siren. Only tick ones that are safe for any app to turn on and off.') : null,
+    l.map((e) => {
+      const id = `hae-${e.entity}`;
+      return h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id }, e.name), h('span', { class: 'muted' }, e.entity)),
+        switchBtn(id, e.on, () => act(() => api('PATCH', '/api/v1/web/ha', { control: { [e.entity]: !e.on } }))));
+    })));
+  const ticked = list.filter((e) => e.on).length;
+  return card('For apps', h('div', {},
+    h('div', { class: 'card-body' }, message('note', 'Tip: make a few scenes in Home Assistant, like "Wake up" (bedroom lights on slowly, blinds open) and "Bedtime" (everything off), then tick them here. Plenty Clock can run them when an alarm rings.')),
+    rows.length ? rows : h('p', { class: 'empty' }, 'Home Assistant has no lights, scenes, scripts or switches.')),
+  { sub: `Apps like Plenty Clock can only turn on (or off) what's ticked here, for people who have Home Assistant. ${ticked ? `${plural(ticked, 'thing')} ticked.` : 'Nothing is ticked yet.'}` });
 }
 
 /** Who gets Home Assistant: everyone, or the people picked (and whether new people get it). */
@@ -1706,7 +1946,7 @@ async function linksCard() {
     const often = h('select', { class: 'small', 'aria-label': `How often to check ${c.label}` }, [['hourly', 'Every hour'], ['daily', 'Every day'], ['weekly', 'Every week']].map(([v, t]) => h('option', { value: v, selected: v === (c.refresh ?? 'daily') ? true : null }, t)));
     often.addEventListener('change', () => act(() => api('PATCH', `/api/v1/web/links/${c.id}`, { refresh: often.value })));
     return h('div', { class: 'item' },
-      h('div', { class: 'grow' }, h('span', { class: 'name' }, c.label), h('span', { class: 'muted' }, (st.error ? `Problem: ${st.error}` : `${plural(st.count ?? 0, 'event')} · checked ${ago(st.at)}`) + ` · ${c.share}`)),
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, c.label), h('span', { class: 'muted' }, (st.error ? `Problem: ${st.error}` : `${plural(st.count ?? 0, 'event')} · checked ${ago(st.at)}`) + ` · added by ${c.household ? 'the household' : c.owner} · ${c.share}`)),
       h('div', { class: 'actions' }, often,
         h('button', { class: 'btn btn-small', onclick: () => act(() => api('POST', `/api/v1/web/links/${c.id}/refresh`)) }, 'Check now', h('span', { class: 'sr' }, ` ${c.label}`)),
         h('button', { class: 'btn btn-small', title: c.share, onclick: () => linkShareDialog(c) }, 'Who sees it', h('span', { class: 'sr' }, ` (${c.label}: ${c.share})`)),
@@ -1717,7 +1957,116 @@ async function linksCard() {
           if (!await confirmDialog(`Remove ${c.label}?`, 'It goes from every phone.', { ok: 'Remove', danger: true })) return;
           await act(() => api('DELETE', `/api/v1/web/links/${c.id}`));
         } }, 'Remove', h('span', { class: 'sr' }, ` ${c.label}`))));
-  }), { sub: 'Links the server checks for the household.' });
+  }), { sub: 'Links the server checks: the household\'s, and ones people added from Plenty Calendar (anyone can add one there, and "Share with family" moves a phone\'s own link here). Admins can manage them all.' });
+}
+
+/** A household calendar's view-only link for people outside the house: make one (with an end date if wanted), copy it, renew it, turn it off. */
+async function feedDialog(cal) {
+  const { dlg, body, foot } = modal(`Share link for ${cal.label}`);
+  const out = h('div', { class: 'feed' });
+  const err = h('div');
+  body.append(h('p', { class: 'muted' }, 'Anyone with the link can see this calendar (only see) in any calendar app, without joining the server. Good for grandparents or a babysitter. Turn it off or make a new one any time.'), out, err);
+  foot.append(h('button', { class: 'btn btn-primary', type: 'button', onclick: () => dlg.close() }, 'Done'));
+  dlg.addEventListener('close', () => refresh().catch(() => {}));
+  const until = h('select', { id: uid('feed-until'), class: 'fit' }, [['', 'Never'], ['1', '1 day'], ['7', '1 week'], ['30', '1 month'], ['90', '3 months'], ['365', '1 year']].map(([v, t]) => h('option', { value: v }, t)));
+  const show = async () => {
+    err.replaceChildren();
+    const f = await api('GET', `/api/v1/web/feeds/calendars/${cal.id}`);
+    const make = (renew) => async () => {
+      try {
+        await api('POST', `/api/v1/web/feeds/calendars/${cal.id}`, { renew, expiresDays: until.value ? Number(until.value) : null });
+        await show();
+      } catch (e) {
+        err.replaceChildren(message('error', e.message));
+      }
+    };
+    const choice = h('label', { class: 'field fit', for: until.id }, 'Stops working after', until);
+    if (!f.token) {
+      out.replaceChildren(choice, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: make(false) }, icon(I.link, { size: 18 }), 'Make a link')));
+      return;
+    }
+    const copy = h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(f.url);
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Couldn\'t copy';
+      }
+    } }, 'Copy link');
+    out.replaceChildren(
+      h('p', { class: 'link-text' }, f.url ?? 'Add the server\'s public address in Settings first, so the link works from anywhere.'),
+      h('p', { class: 'muted' }, [`Made ${ago(f.made)}`, f.used ? `last used ${ago(f.used)}` : 'not used yet', f.expires ? `stops working on ${dateOf(f.expires)}` : 'works until turned off', f.outside ? null : 'only works at home until the server has a public address'].filter(Boolean).join(' · ')),
+      h('div', { class: 'actions' }, copy,
+        h('button', { class: 'btn btn-small', type: 'button', onclick: make(true) }, 'New link', h('span', { class: 'sr' }, ' (the old one stops working)')),
+        h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: async () => {
+          try {
+            await api('DELETE', `/api/v1/web/feeds/calendars/${cal.id}`);
+            await show();
+          } catch (e) {
+            err.replaceChildren(message('error', e.message));
+          }
+        } }, 'Turn off')),
+      choice, h('p', { class: 'muted' }, 'Pick when it stops, then New link, to give it an end date.'));
+  };
+  try {
+    await show();
+  } catch (e) {
+    err.replaceChildren(message('error', e.message));
+  }
+  dlg.showModal();
+}
+
+// ------------------------------------------------------------------ recordings (Plenty Voice Recorder)
+const clockTime = (sec) => {
+  const n = Math.round(Number(sec) || 0);
+  return n >= 3600 ? `${Math.floor(n / 3600)}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+};
+/** Recordings with their transcripts (as text or subtitles), and a search through what was said. Never where they were made. */
+async function recordingsTab() {
+  let items = [];
+  try {
+    items = (await api('GET', '/api/v1/web/list/recordings')).items;
+  } catch (e) {
+    return [message('error', e.message)];
+  }
+  const found = h('div');
+  const qid = uid('rec-q');
+  const q = h('input', { id: qid, name: 'q', type: 'text', autocomplete: 'off', maxlength: 100, placeholder: 'Words people said', 'aria-describedby': `${qid}-hint` });
+  const form = h('form', { class: 'card-body', novalidate: true, role: 'search' },
+    h('div', { class: 'form' }, h('label', { class: 'field', for: qid }, 'Search recordings', q, h('span', { class: 'hint', id: `${qid}-hint` }, 'Finds words in names, notes and transcripts.'))),
+    h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, icon(I.search, { size: 18 }), 'Search')), found);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors(form);
+    found.replaceChildren();
+    if (q.value.trim().length < 2) return fieldError(q, 'Type at least 2 letters.');
+    try {
+      const r = await api('GET', `/api/v1/web/recordings/search?q=${encodeURIComponent(q.value.trim())}`);
+      found.replaceChildren(r.items.length ? h('div', { class: 'results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, `Found in ${plural(r.items.length, 'recording')}:`), r.items.map((it) => h('div', { class: 'result' },
+        h('span', { class: 'name' }, it.label || '(no name)', h('span', { class: 'muted' }, ` · ${it.owner}`)),
+        it.matches.map((m) => h('span', { class: 'muted' }, h('b', {}, clockTime(m.at / 1000)), ` ${m.text}`))))) : message('note', 'Nothing found.'));
+    } catch (ex) {
+      showError(form, found, ex);
+    }
+  });
+  const rows = items.map((it) => h('div', { class: 'item cols with-acts' },
+    h('div', { class: 'grow' },
+      h('span', { class: 'name' }, it.label || '(no name)', it.hasTranscript ? h('span', { class: 'badge' }, 'TRANSCRIPT') : null),
+      it.sub ? h('span', { class: 'muted' }, it.sub) : null,
+      h('span', { class: 'muted' }, [it.format ? it.format.toUpperCase() : null, it.seconds ? clockTime(it.seconds) : null, it.markers ? plural(it.markers, 'marker') : null].filter(Boolean).join(' · ') || 'Recording')),
+    h('div', { class: 'grow' }, h('span', {}, it.share), h('span', { class: 'muted' }, `${it.owner}${phoneWords(it)} · changed ${ago(it.updated)}`)),
+    h('div', { class: 'actions' }, it.hasTranscript ? [
+      h('a', { class: 'btn btn-small', href: `/api/v1/web/recordings/${encodeURIComponent(it.id)}/transcript?as=txt`, download: '' }, icon(I.down, { size: 16 }), '.txt', h('span', { class: 'sr' }, ` transcript of ${it.label}`)),
+      h('a', { class: 'btn btn-small', href: `/api/v1/web/recordings/${encodeURIComponent(it.id)}/transcript?as=srt`, download: '' }, icon(I.down, { size: 16 }), '.srt', h('span', { class: 'sr' }, ` subtitles of ${it.label}`))] : h('span', { class: 'muted' }, 'No transcript'))));
+  return [
+    card('Recordings', rows.length ? rows : h('p', { class: 'empty' }, 'No recordings yet. They show up once Plenty Voice Recorder syncs.'), { sub: subWith('Recordings people sync from Plenty Voice Recorder, with their transcripts. Download a transcript as text, or as subtitles (.srt). Where a recording was made is never shown here. Download data has the recordings themselves.', 'recordings') }),
+    card('Search what was said', form),
+  ];
+}
+
+// ------------------------------------------------------------------ Clock
+function clockTab() {
+  return listTab('Clock', [['alarms', 'Alarms, timers and world clocks', 'From Plenty Clock: alarms, saved timers, world clocks, alarm groups and saved stopwatch times. Clock\'s own settings aren\'t shown.']], { emptyText: 'Nothing yet. It shows up once Plenty Clock syncs.' });
 }
 
 // ------------------------------------------------------------------ calendars (with links the server subscribes to)
@@ -1766,7 +2115,30 @@ async function todoTab() {
   const rows = [...lists.values()].sort((a, b) => a.name.localeCompare(b.name)).map((l) => h('div', { class: 'item cols' },
     h('div', { class: 'grow' }, h('span', { class: 'name' }, l.name), h('span', { class: 'muted' }, plural(l.n, 'to-do'))),
     h('div', { class: 'grow' }, h('span', {}, l.share), h('span', { class: 'muted' }, `${l.owner} · changed ${ago(l.updated)}`))));
-  return [made, card('All lists', rows.length ? rows : h('p', { class: 'empty' }, 'No to-dos yet. They show up once Plenty To Do syncs.'), { sub: 'Every list with to-dos on the server, and who they\'re shared with. Lists from Home Assistant are set on the Home Assistant tab.' })];
+  return [made, shoppingCard(items), card('All lists', rows.length ? rows : h('p', { class: 'empty' }, 'No to-dos yet. They show up once Plenty To Do syncs.'), { sub: subWith('Every list with to-dos on the server, and who they\'re shared with. Lists from Home Assistant are set on the Home Assistant tab.', 'todo') })];
+}
+/** Shopping lists on their own: each list with what's on it, ticked off or still to get. */
+function shoppingCard(items) {
+  const lists = items.filter((it) => it.kind === 'list' && it.shopping);
+  const ids = new Set(lists.map((l) => l.id));
+  const names = new Set(lists.map((l) => l.label));
+  const byList = new Map(lists.map((l) => [l.label, { name: l.label, share: l.share, things: [] }]));
+  for (const it of items) {
+    if (it.kind === 'list') continue;
+    if (!(it.shopping || (it.listId && ids.has(it.listId)) || names.has(it.group))) continue;
+    const name = it.group || 'Shopping';
+    if (!byList.has(name)) byList.set(name, { name, share: it.share, things: [] });
+    byList.get(name).things.push(it);
+  }
+  const blocks = [...byList.values()].sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
+    const left = l.things.filter((t) => !t.done).length;
+    return h('div', { class: 'shop' },
+      h('div', { class: 'shop-head' }, h('span', { class: 'name' }, l.name), h('span', { class: 'muted' }, `${left} to get · ${l.things.length - left} ticked off · ${l.share}`)),
+      l.things.length ? h('ul', { class: 'shop-list' }, l.things.sort((a, b) => Number(a.done) - Number(b.done) || a.label.localeCompare(b.label)).map((t) => h('li', { class: t.done ? 'done' : null },
+        h('span', { class: 'tick', 'aria-hidden': 'true' }, t.done ? '✓' : ''), h('span', {}, t.label || '(no name)'), t.done ? h('span', { class: 'sr' }, ' (ticked off)') : null))) : h('p', { class: 'muted' }, 'Nothing on it.'));
+  });
+  return card('Shopping lists', blocks.length ? h('div', { class: 'card-body' }, blocks) : h('p', { class: 'empty' }, 'No shopping lists yet. Make one with New list (tick "It\'s a shopping list"), or they show up once Plenty To Do or Plenty Recipes syncs one.'),
+    { sub: 'Shopping lists from Plenty To Do and Plenty Recipes, and the household\'s, with what\'s still to get.' });
 }
 
 // ------------------------------------------------------------------ routing
@@ -1800,9 +2172,11 @@ async function route() {
     case 'messages': content = await listTab('Messages', [['messages', 'Text messages', 'Texts people sync from Plenty Talk or Plenty Messages.']], { emptyText: 'No messages yet. They show up once Plenty Talk or Plenty Messages syncs texts.', groupWord: 'Conversation' }); break;
     case 'contacts': content = await listTab('Contacts', [['contacts', 'Contacts', 'Family contacts belong to the household and show in Plenty Talk and Plenty Contacts on everyone\'s phone they\'re shared with. People\'s own contacts show too, if they sync them.']], { make: 'contacts', emptyText: 'No contacts yet. Use New contact to add one for the whole family.', groupWord: 'Group' }); break;
     case 'calendars': content = await calendarsTab(); break;
-    case 'notes': content = await listTab('Notes', [['notes', 'Notes on this server', 'Household notes are in a Household folder in Plenty Notes. Locked notes stay locked here.']], { make: 'notes', emptyText: 'No notes yet. Use New note, or they show up once Plenty Notes syncs.', groupWord: 'Folder' }); break;
+    case 'notes': content = await listTab('Notes', [['notes', 'Notes on this server', 'Household notes are in a Household folder in Plenty Notes. Locked notes stay locked here: only Plenty Notes opens them. A note\'s photos and files download from here.']], { make: 'notes', emptyText: 'No notes yet. Use New note, or they show up once Plenty Notes syncs.', groupWord: 'Folder' }); break;
     case 'todo': content = await todoTab(); break;
-    case 'recipes': content = await listTab('Recipes', [['recipes', 'Recipes on this server', 'Recipes from Plenty Recipes. Photos are kept with each recipe.'], ['mealplan', 'Meal plan', 'The meals on everyone\'s plan in Plenty Recipes.']], { emptyText: 'Nothing yet. It shows up once Plenty Recipes syncs.' }); break;
+    case 'recordings': content = await recordingsTab(); break;
+    case 'clock': content = await clockTab(); break;
+    case 'recipes': content = await listTab('Recipes', [['recipes', 'Recipes on this server', 'Recipes from Plenty Recipes, with nutrition per serve when the app has worked it out. Photos are kept with each recipe.'], ['mealplan', 'Meal plan', 'The meals on everyone\'s plan in Plenty Recipes.']], { emptyText: 'Nothing yet. It shows up once Plenty Recipes syncs.' }); break;
     case 'warranties': content = await warrantiesTab(); break;
     case 'plants': content = await plantsTab(); break;
     case 'maps': content = await mapsTab(); break;
