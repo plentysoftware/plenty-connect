@@ -523,7 +523,7 @@ function twoStepWait(t) {
 /** Locked out: the recovery code from the server's log sets a new passphrase. */
 function recoverPage(tried = false) {
   const how = h('div', { class: 'card-body' },
-    h('p', {}, 'Another admin can set a new passphrase for you (Users, then your name). Admins can also sign in by scanning the code on the sign-in page with the Plenty Connect app, and change their passphrase in the app without the old one.'),
+    h('p', {}, 'Another admin can set a new passphrase for you (People, then your name). Admins can also sign in by scanning the code on the sign-in page with the Plenty Connect app, and change their passphrase in the app without the old one.'),
     h('p', {}, 'Nobody can? Whoever runs the server can make a one-time recovery code. On the server, run:'),
     h('pre', {}, h('code', {}, 'docker exec plenty-connect touch /data/reset-passphrase')),
     h('p', { class: 'muted' }, 'Within a minute, the server\'s log (in Dockge: the container\'s log) shows "RECOVERY CODE" with a code, good for an hour, once. Use your container\'s name if it isn\'t plenty-connect. Then come back here.'),
