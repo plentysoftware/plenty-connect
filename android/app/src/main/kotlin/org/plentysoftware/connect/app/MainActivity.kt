@@ -2,13 +2,13 @@ package org.plentysoftware.connect.app
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import org.plentysoftware.PlentyApps
 import org.plentysoftware.connect.ConnectAutoJoinActivity
@@ -20,10 +20,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.setNavigationBarAppearance
 import org.fossify.commons.extensions.setStatusBarAppearance
-import org.fossify.commons.extensions.toast
 
 /**
  * Plenty Connect on the phone: join the household server once, then join every other Plenty app from here, sign
@@ -36,8 +34,10 @@ class MainActivity : ConnectBaseActivity() {
     private var problem: String? = null
     private var checking = false
 
-    /** Join once: what happened to each app, by package. */
-    private val appState = LinkedHashMap<String, String>()
+    /** Join once: what happened to each app, by package (the words, and how it went). */
+    private val appState = LinkedHashMap<String, Pair<String, AppState>>()
+
+    private enum class AppState { WAITING, JOINED, PROBLEM }
     private var queue = ArrayList<Pair<String, String>>() // package to its join link
     private var joinedNow = 0
     private var alreadyNow = 0
@@ -47,9 +47,9 @@ class MainActivity : ConnectBaseActivity() {
         if (pkg != null) {
             val already = r.data?.getBooleanExtra(ConnectAutoJoinActivity.EXTRA_ALREADY, false) == true
             appState[pkg] = when {
-                r.resultCode == RESULT_OK && already -> getString(R.string.cn_app_already).also { alreadyNow++ }
-                r.resultCode == RESULT_OK -> getString(R.string.cn_app_joined).also { joinedNow++ }
-                else -> getString(R.string.cn_app_failed, r.data?.getStringExtra(ConnectAutoJoinActivity.EXTRA_PROBLEM) ?: getString(R.string.cn_app_old))
+                r.resultCode == RESULT_OK && already -> (getString(R.string.cn_app_already) to AppState.JOINED).also { alreadyNow++ }
+                r.resultCode == RESULT_OK -> (getString(R.string.cn_app_joined) to AppState.JOINED).also { joinedNow++ }
+                else -> getString(R.string.cn_app_failed, r.data?.getStringExtra(ConnectAutoJoinActivity.EXTRA_PROBLEM) ?: getString(R.string.cn_app_old)) to AppState.PROBLEM
             }
         }
         draw()
@@ -97,7 +97,7 @@ class MainActivity : ConnectBaseActivity() {
             val (out, p) = try {
                 Api.client(this).hello() to null
             } catch (e: Exception) {
-                null to (e.message ?: getString(R.string.cn_failed, "?"))
+                null to Api.problem(this, e).text
             }
             runOnUiThread {
                 checking = false
@@ -126,7 +126,7 @@ class MainActivity : ConnectBaseActivity() {
         // the server
         card(getString(R.string.cn_status_title, client.serverName ?: "Plenty Connect"), null) { c ->
             val you = client.personName ?: ""
-            c.addView(PlentyUi.text(this, getString(R.string.cn_status_you, you) + if (admin) "  ·  " + getString(R.string.cn_status_admin) else "", 0.95f))
+            c.addView(PlentyUi.text(this, getString(R.string.cn_status_you, you) + if (admin) "  ·  " + getString(R.string.cn_status_admin) else "", 0.95f).apply { setPadding(0, PlentyUi.dp(context, 4), 0, 0) })
             val status = when {
                 problem != null -> getString(R.string.cn_status_problem, problem)
                 hello == null -> getString(R.string.cn_status_checking)
@@ -136,8 +136,9 @@ class MainActivity : ConnectBaseActivity() {
                 }
             }
             c.addView(small(status + if (client.isEncrypted) "  ·  " + getString(R.string.cn_status_encrypted) else ""))
-            val where = listOfNotNull(client.home, client.away).joinToString("\n")
-            if (where.isNotEmpty()) c.addView(small(where))
+            // the server's addresses, in the same words as Settings and the join code
+            client.home?.let { c.addView(small(getString(R.string.cn_home_line, it))) }
+            client.away?.let { c.addView(small(getString(R.string.cn_away_line, it))) }
         }
 
         // join once
@@ -149,15 +150,36 @@ class MainActivity : ConnectBaseActivity() {
                 c.addView(small(getString(R.string.cn_apps_none)))
                 return@card
             }
+            val faint = Ui.secondary(this)
             apps.forEach { (pkg, label) ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = PlentyUi.dp(context, 48)
                     setPadding(0, PlentyUi.dp(context, 6), 0, PlentyUi.dp(context, 6))
+                    // the app and how it's doing, read as one line
+                    isFocusable = true
                 }
-                row.addView(PlentyUi.text(this, label, 1f).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
                 val key = PlentyApps.id(pkg).substringAfterLast('.')
-                row.addView(PlentyUi.text(this, appState[pkg] ?: getString(if (key in joinedHere) R.string.cn_app_already else R.string.cn_app_waiting), 0.85f).apply { alpha = 0.8f })
+                val (words, state) = appState[pkg] ?: if (key in joinedHere) getString(R.string.cn_app_already) to AppState.JOINED else getString(R.string.cn_app_waiting) to AppState.WAITING
+                row.addView(ImageView(this).apply {
+                    setImageResource(when (state) {
+                        AppState.JOINED -> R.drawable.cn_ic_status_ok
+                        AppState.WAITING -> R.drawable.cn_ic_status_waiting
+                        AppState.PROBLEM -> R.drawable.cn_ic_status_problem
+                    })
+                    imageTintList = ColorStateList.valueOf(when (state) {
+                        AppState.JOINED -> PlentyTheme.readableAccent(PlentyTheme.buttonColor(context), PlentyUi.cardColor(context), true)
+                        AppState.WAITING -> faint
+                        AppState.PROBLEM -> PlentyTheme.readableAccent(0xFFC62828.toInt(), PlentyUi.cardColor(context), true)
+                    })
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(PlentyUi.dp(this, 22), PlentyUi.dp(this, 22)).apply { marginEnd = PlentyUi.dp(this@MainActivity, 12) })
+                val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(PlentyUi.text(this, label, 1f))
+                texts.addView(PlentyUi.text(this, words, 0.85f, faint))
+                row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.contentDescription = "$label, $words"
                 c.addView(row)
             }
             // only the ones that aren't joined yet (joining one that is just says so)
@@ -185,29 +207,16 @@ class MainActivity : ConnectBaseActivity() {
             PlentyUi.card(this, 20)
         }
         c.addView(PlentyUi.text(this, title, 1.15f, bold = true).apply { androidx.core.view.ViewCompat.setAccessibilityHeading(this, true) })
-        if (body != null) c.addView(PlentyUi.text(this, body, 0.92f).apply { alpha = 0.85f; setPadding(0, PlentyUi.dp(context, 4), 0, PlentyUi.dp(context, 6)) })
+        if (body != null) c.addView(PlentyUi.text(this, body, 0.92f, Ui.secondary(this)).apply { setPadding(0, PlentyUi.dp(context, 4), 0, PlentyUi.dp(context, 6)) })
         fill(c)
         list.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = PlentyUi.dp(this@MainActivity, 12) })
     }
 
-    private fun small(t: String) = PlentyUi.text(this, t, 0.85f).apply { alpha = 0.75f; setPadding(0, PlentyUi.dp(context, 4), 0, 0) }
+    /** A second line on a card: a colour that reads on the card (worked out, not faded). */
+    private fun small(t: String) = PlentyUi.text(this, t, 0.85f, Ui.secondary(this)).apply { setPadding(0, PlentyUi.dp(context, 4), 0, 0) }
 
     private fun button(holder: LinearLayout, label: String, main: Boolean, onClick: () -> Unit) {
-        val fill = PlentyTheme.buttonColor(this)
-        val accent = getProperPrimaryColor()
-        holder.addView(TextView(this).apply {
-            text = label
-            gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD)
-            textSize = 16f
-            minHeight = PlentyUi.dp(context, if (PlentyTheme.bigTouch(context)) 60 else 50)
-            setTextColor(if (main) PlentyTheme.onColor(fill) else accent)
-            background = if (main) PlentyUi.rounded(context, fill, 24) else PlentyUi.rounded(context, 0, 24, stroke = accent)
-            isClickable = true
-            isFocusable = true
-            contentDescription = label
-            setOnClickListener { onClick() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = PlentyUi.dp(this@MainActivity, 10) })
+        holder.addView(Ui.button(this, label, main, onClick), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = PlentyUi.dp(this@MainActivity, 10) })
     }
 
     // ------------------------------------------------------------------ join once
@@ -228,13 +237,13 @@ class MainActivity : ConnectBaseActivity() {
 
     private fun joinAll(packages: List<String>) {
         if (queue.isNotEmpty()) return
-        packages.forEach { appState[it] = getString(R.string.cn_app_joining) }
+        packages.forEach { appState[it] = getString(R.string.cn_app_joining) to AppState.WAITING }
         joinedNow = 0
         alreadyNow = 0
         draw()
         Api.call(this, "POST", "/api/v1/join-codes", Api.obj("apps" to JsonArray(packages.map { JsonPrimitive(PlentyApps.id(it)) }))) { out, p ->
             if (out == null) {
-                packages.forEach { appState[it] = getString(R.string.cn_app_failed, p ?: "?") }
+                packages.forEach { appState[it] = getString(R.string.cn_app_failed, p?.text ?: getString(R.string.cn_err_unknown)) to AppState.PROBLEM }
                 draw()
                 return@call
             }
@@ -246,7 +255,7 @@ class MainActivity : ConnectBaseActivity() {
 
     private fun nextJoin() {
         val (pkg, link) = queue.firstOrNull() ?: run {
-            if (joinedNow + alreadyNow > 0) toast(getString(R.string.cn_apps_done, joinedNow, alreadyNow))
+            if (joinedNow + alreadyNow > 0) Ui.done(this, getString(R.string.cn_apps_done, joinedNow, alreadyNow))
             return
         }
         val intent = Intent(ConnectAutoJoinActivity.ACTION).setPackage(pkg)
@@ -256,7 +265,7 @@ class MainActivity : ConnectBaseActivity() {
             joinOne.launch(intent)
         } catch (_: Exception) {
             queue.removeFirstOrNull()
-            appState[pkg] = getString(R.string.cn_app_old)
+            appState[pkg] = getString(R.string.cn_app_old) to AppState.PROBLEM
             draw()
             nextJoin()
         }

@@ -3,7 +3,6 @@ package org.plentysoftware.connect.app
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.plentysoftware.ui.PlentyChoice
 import org.plentysoftware.ui.PlentyDialogs
@@ -83,12 +82,12 @@ object TwoStep {
 
     private fun answer(activity: Activity, id: String, body: kotlinx.serialization.json.JsonObject) {
         Api.call(activity, "POST", "/api/v1/two-step/$id", body) { out, problem ->
-            val text = when {
-                out != null && out.bool("signedIn") -> activity.getString(R.string.cn_ts_yes_done)
-                out != null -> activity.getString(R.string.cn_ts_no_done)
-                else -> problem ?: activity.getString(R.string.cn_failed, "?")
+            when {
+                out != null && out.bool("signedIn") -> Ui.done(activity, activity.getString(R.string.cn_ts_yes_done))
+                out != null -> Ui.done(activity, activity.getString(R.string.cn_ts_no_done))
+                // didn't get through: say why, in a dialog that stays until it's read
+                else -> Ui.problem(activity, activity.getString(R.string.cn_ts_title), problem?.text ?: activity.getString(R.string.cn_err_unknown))
             }
-            Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
         }
     }
 
