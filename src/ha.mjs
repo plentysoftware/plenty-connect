@@ -176,6 +176,8 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
       connected: true, url: ha.url, auto: ha.auto, lists: Object.entries(ha.lists).map(([entity, l]) => ({ entity, name: l.name, on: l.on })),
       calendarSync: !!ha.calendarSync, calendars: Object.entries(ha.calendars ?? {}).map(([entity, c]) => ({ entity, name: c.name, on: c.on, count: c.count ?? 0 })),
       lastOk: ha.lastOk, error: ha.error,
+      // 0.20.0: what apps (Plenty Clock) may switch
+      control: Object.keys(controlOf(ha)).sort(),
     };
   }
 
@@ -501,6 +503,103 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
     log('plenty-connect: sharing Home Assistant things failed', e);
   }
 
+  // ---------------------------------------------------------------- Home Assistant for apps (Plenty Clock, 0.20.0)
+  // A phone may only switch what an admin ticked on the Home Assistant tab: lights, scenes and scripts (and switches,
+  // only those ticked one by one: a switch can run a pump or a siren), and only turn them on or off. Events it fires
+  // are plenty_* only, flat and small, and the server says whose they are. Nothing else in the house can be run.
+  const CONTROL_DOMAINS = ['light', 'scene', 'script', 'switch'];
+  const ENTITY = /^(light|scene|script|switch)\.[a-z0-9_]{1,100}$/;
+  const controlOf = (ha) => (ha?.control?.entities && typeof ha.control.entities === 'object' ? ha.control.entities : {});
+  /** Everything the admin could tick: Home Assistant's lights, scenes, scripts and switches, and which are ticked. */
+  async function controllable() {
+    const ha = cfg();
+    if (!ha) throw new HttpError(409, 'ha-off', 'Connect Home Assistant first.');
+    const ticked = controlOf(ha);
+    const all = ((await call(ha, 'GET', '/api/states')) ?? []).filter((x) => ENTITY.test(String(x?.entity_id ?? '')));
+    return {
+      entities: all.map((x) => ({ entity: x.entity_id, name: String(x.attributes?.friendly_name ?? x.entity_id).slice(0, 100), domain: x.entity_id.split('.')[0], on: !!ticked[x.entity_id] }))
+        .sort((a, b) => CONTROL_DOMAINS.indexOf(a.domain) - CONTROL_DOMAINS.indexOf(b.domain) || a.name.localeCompare(b.name)),
+    };
+  }
+  /** Tick or untick entities for apps: { 'scene.wake_up': true, ... }. */
+  function setControl(entities) {
+    const ha = cfg();
+    if (!ha) throw new HttpError(409, 'ha-off', 'Connect Home Assistant first.');
+    const next = { ...controlOf(ha) };
+    for (const [entity, on] of Object.entries(entities ?? {})) {
+      if (!ENTITY.test(entity)) throw new HttpError(400, 'entity', 'Only lights, scenes, scripts and switches can be used by apps.');
+      if (on) next[entity] = true;
+      else delete next[entity];
+    }
+    ha.control = { entities: next };
+    saveCfg(ha);
+    return status();
+  }
+  /** For a phone: refused unless Home Assistant is connected and this person may use it. */
+  const forPhone = (person) => {
+    const ha = cfg();
+    if (!ha) throw new HttpError(409, 'ha-off', 'Home Assistant isn\'t connected to Plenty Connect. An admin connects it on the server\'s Home Assistant tab.');
+    if (!canUse(person)) throw new HttpError(403, 'ha-access', 'An admin hasn\'t given you Home Assistant on this server.');
+    return ha;
+  };
+  /** GET /api/v1/ha/entities: the ticked entities of the domains asked for, with their names. */
+  async function appEntities(person, domains) {
+    const ha = forPhone(person);
+    const want = domains == null || domains === '' ? CONTROL_DOMAINS : String(domains).split(',').map((d) => d.trim()).filter(Boolean);
+    for (const d of want) if (!CONTROL_DOMAINS.includes(d)) throw new HttpError(400, 'domains', 'Ask for light, scene, script or switch.');
+    const ticked = controlOf(ha);
+    const all = (await call(ha, 'GET', '/api/states')) ?? [];
+    return {
+      entities: all.filter((x) => ENTITY.test(String(x?.entity_id ?? '')) && ticked[x.entity_id] && want.includes(x.entity_id.split('.')[0]))
+        .map((x) => ({ entity: x.entity_id, name: String(x.attributes?.friendly_name ?? x.entity_id).slice(0, 100), domain: x.entity_id.split('.')[0] })),
+    };
+  }
+  /** POST /api/v1/ha/service: turn a ticked light, scene, script or switch on (or off). */
+  async function appService(person, body) {
+    const ha = forPhone(person);
+    const domain = String(body?.domain ?? '');
+    const service = String(body?.service ?? '');
+    if (!CONTROL_DOMAINS.includes(domain)) throw new HttpError(400, 'domain', 'Only light, scene, script or switch.');
+    if (!(service === 'turn_on' || (service === 'turn_off' && domain !== 'scene'))) throw new HttpError(400, 'service', domain === 'scene' ? 'A scene can only be turned on.' : 'Only turn_on or turn_off.');
+    const data = body?.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'data', 'Send data: { entity_id }.');
+    const entity = data.entity_id;
+    if (typeof entity !== 'string' || !entity.startsWith(`${domain}.`) || !ENTITY.test(entity)) throw new HttpError(400, 'entity_id', `entity_id must be one ${domain}.`);
+    if (!controlOf(ha)[entity]) throw new HttpError(403, 'not-allowed', 'An admin hasn\'t let apps use that. They can tick it on the server\'s Home Assistant tab.');
+    const out = { entity_id: entity };
+    for (const [k, v] of Object.entries(data)) {
+      if (k === 'entity_id') continue;
+      if (domain !== 'light' || service !== 'turn_on' || !['brightness_pct', 'transition'].includes(k)) throw new HttpError(400, 'data', `${k} can't be sent here.`);
+      const n = Number(v);
+      if (typeof v !== 'number' || !Number.isFinite(n)) throw new HttpError(400, k, `${k} must be a number.`);
+      if (k === 'brightness_pct' && (!Number.isInteger(n) || n < 0 || n > 100)) throw new HttpError(400, k, 'brightness_pct is a whole number from 0 to 100.');
+      if (k === 'transition' && (n < 0 || n > 7200)) throw new HttpError(400, k, 'transition is 0 to 7200 seconds.');
+      out[k] = n;
+    }
+    await call(ha, 'POST', `/api/services/${domain}/${service}`, out);
+    S.note('ha-control', { person, entity, service });
+    return { ok: true };
+  }
+  /** POST /api/v1/ha/event: fire a plenty_* event with flat data; the server says whose it is (person). */
+  async function appEvent(person, body) {
+    const ha = forPhone(person);
+    const type = String(body?.type ?? '');
+    if (!/^plenty_[a-z_]{1,40}$/.test(type)) throw new HttpError(400, 'type', 'The event type must start with plenty_ (lower-case letters and _).');
+    const data = body?.data ?? {};
+    if (typeof data !== 'object' || Array.isArray(data) || data === null) throw new HttpError(400, 'data', 'Event data is a flat object.');
+    const out = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) throw new HttpError(400, 'data', 'Event data names are letters, digits and _ (up to 40).');
+      if (!(typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)))) throw new HttpError(400, 'data', 'Event data values are words, numbers or true/false (nothing inside them).');
+      if (k !== 'person') out[k] = v;
+    }
+    if (Buffer.byteLength(JSON.stringify(data)) >= 2048) throw new HttpError(413, 'too-big', 'Event data must be under 2 KB.');
+    out.person = S.person(person)?.name ?? 'Someone';
+    await call(ha, 'POST', `/api/events/${type}`, out);
+    S.note('ha-event', { person, type });
+    return { ok: true };
+  }
+
   /** Every entity's state (for Plenty Plants' soil sensors). Null when Home Assistant isn't connected. */
   async function states() {
     const ha = cfg();
@@ -509,5 +608,5 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
     return Array.isArray(all) ? all : [];
   }
 
-  return { connect, disconnect, setLists, status, cycle, editCalendarEvent, setAccess, canUse, personAdded, personRemoved, states };
+  return { connect, disconnect, setLists, status, cycle, editCalendarEvent, setAccess, canUse, personAdded, personRemoved, states, controllable, setControl, appEntities, appService, appEvent };
 }

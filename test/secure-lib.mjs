@@ -23,10 +23,10 @@ export function makeBox(serverPub) {
   return { header: `v1 ${mine.toString('base64url')}`, seal: (b) => seal(reqKey, b), open: (b) => open(resKey, b) };
 }
 
-export async function startServer({ env = {}, now, fetchFn, setup = true, host = '192.168.1.20:8787' } = {}) {
+export async function startServer({ env = {}, now, fetchFn, setup = true, host = '192.168.1.20:8787', serverOpts = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pc-sec2-'));
   const logs = [];
-  const app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...env }, log: (...a) => logs.push(a.map(String).join(' ')), timers: false, ...(now ? { now } : {}), ...(fetchFn ? { fetchFn } : {}) });
+  const app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...env }, log: (...a) => logs.push(a.map(String).join(' ')), timers: false, ...(now ? { now } : {}), ...(fetchFn ? { fetchFn } : {}), ...serverOpts });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const T = { dir, app, base, logs, S: app.store };

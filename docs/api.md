@@ -23,7 +23,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | PUT | `/api/v1/web/signin-away` | The web page (signed in) | Allow signing in with a phone from away from home (`{ on }`). |
 | POST | `/api/v1/join` | Anyone | Join with a code from a QR code. |
 | POST | `/api/v1/join/preview` | Anyone | Before joining: the household and who the code is for (the name is filled in and locked), without using the code. |
-| GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. |
+| GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). |
 | GET | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
 | POST | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
 | PUT | `/api/v1/files` | A joined phone (signed, raw bytes) | Upload a picture or attachment (stored encrypted, by sha256). |
@@ -40,13 +40,13 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | POST | `/api/v1/join-codes` | A joined phone (signed) | Join once: a code for each other Plenty app on the phone, joining as the same person. |
 | POST | `/api/v1/leave` | A joined phone (signed) | This app leaves the server; with all: true, every Plenty app on this phone. |
 | POST | `/api/v1/web/logout` | The web page (signed in) | Web page: logout |
-| GET | `/api/v1/web/overview` | The web page (signed in) | Web page: overview |
+| GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. |
 | POST | `/api/v1/web/invite` | The web page (signed in) | Web page: invite |
 | PUT | `/api/v1/web/addresses` | The web page (signed in) | Web page: addresses |
 | PATCH | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the Users tab works on whole devices). |
 | DELETE | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the Users tab works on whole devices). |
 | POST | `/api/v1/web/people` | The web page (signed in) | Add a person (they get Home Assistant if new people do). |
-| GET | `/api/v1/web/users` | The web page (signed in) | Everyone, each of their devices once, and the Plenty apps on each (version, last sync), and whether they have Home Assistant. |
+| GET | `/api/v1/web/users` | The web page (signed in) | Everyone, each of their devices once, and the Plenty apps on each (version, last sync), and whether they have Home Assistant. 0.20.0: `shareLinks`, `mailBackups: [{ id, phone, at, accounts }]`, `music: { links, requests }`, `parcels: { waiting, waitingBytes, sent, sentBytes }`. |
 | PATCH | `/api/v1/web/devices/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename (PATCH) or remove (DELETE) a whole device: every Plenty app on it. |
 | DELETE | `/api/v1/web/devices/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename (PATCH) or remove (DELETE) a whole device: every Plenty app on it. |
 | POST | `/api/v1/web/items/([a-z]+)` | The web page (signed in) | Make one of the household's things: a calendar, note, to-do list or family contact, owned by the household. |
@@ -54,10 +54,10 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | PATCH | `/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | The web page (signed in) | Read, change (and re-share) or delete one of the household's things. A calendar takes its events with it; a list its to-dos. |
 | DELETE | `/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | The web page (signed in) | Read, change (and re-share) or delete one of the household's things. A calendar takes its events with it; a list its to-dos. |
 | GET | `/api/v1/web/shares` | The web page (signed in) | The share choices, in the same words everywhere, and the people who can be picked. |
-| PATCH | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Rename someone, make them an admin or not (never the last one), set their passphrase. |
+| PATCH | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Rename someone, make them an admin or not (never the last one), set their passphrase. 0.20.0: `shareLinks: false` stops them making view-only calendar links (and turns theirs off). |
 | DELETE | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Take someone off the server, with their phones and everything they own (download it first if wanted). |
 | POST | `/api/v1/web/passphrase` | The web page (signed in) | Change your own passphrase (needs the current one in a browser). |
-| GET | `/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | A joined phone (signed) | Old versions of a record it can see (notes, and anything a later change replaced). |
+| GET | `/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | A joined phone (signed) | Old versions of a record it can see (notes, and anything a later change replaced). 0.20.0: each version also has `byName` (the person, or "the web page", "Home Assistant", "a calendar link"), `deviceName` and `app`; `by` is as before. |
 | PUT | `/api/v1/backups` | A joined phone (signed, raw bytes) | This phone's own backup files. |
 | GET | `/api/v1/backups` | A joined phone (signed) | This phone's own backup files. |
 | GET | `/api/v1/backups/(bak_[A-Za-z0-9_-]{12})` | A joined phone (signed) | This phone's own backup files. |
@@ -101,9 +101,39 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | PUT | `/api/v1/web/maps` | The web page (signed in) | Web page: maps |
 | PUT | `/api/v1/web/maps/([^/]+)` | The web page (signed in, streamed up) | Add a map region from the web page or the app (a .mwm file from Plenty Maps or CoMaps). |
 | DELETE | `/api/v1/web/maps/([^/]+)` | The web page (signed in) | Web page: maps |
-| GET | `/api/v1/web/list/([a-z]+)` | The web page (signed in) | Web page: list |
-| GET | `/api/v1/web/download/([a-z]+)` | The web page (signed in) | Web page: download |
+| GET | `/api/v1/web/list/([a-z]+)` | The web page (signed in) | One kind of data, by name and who has it (never its contents). 0.20.0: notes by name (no folder or ".md", shortened at a word) with `files: [{ name, hash, size, type }]` (`hash` null for a locked note's) and `templates` (how many, never listed); recordings with `format`, `seconds`, `hasTranscript`, `markers` (never `place`); Clock's things with `sub` (settings records left out); settings with their app; to-dos with `shopping`, `done`, `listId`; recipes with `nutrition`; calendars with `feed`. |
+| GET | `/api/v1/web/download/([a-z]+)` | The web page (signed in) | One kind of data as a file (`?person=`); 0.20.0: `all` is every kind in one .zip. `mailsettings` is never downloaded (404). |
 | POST | `/api/v1/web/download/([a-z]+)` | The web page (signed in) | The same with `{ person, password }`: an AES-256 encrypted .zip. |
+| GET | `/api/v1/people` | A joined phone (signed) | 0.20.0, Plenty Files: `{ people: [{ id, name, devices: [{ id, key, app }] }] }`: everyone on the server; `devices` only those with an inbox key. |
+| PUT | `/api/v1/inbox-key` | A joined phone (signed) | 0.20.0: `{ key, app }` this device's inbox key (P-256 SPKI, base64url), replacing any earlier one; gone when the device is removed or leaves. |
+| POST | `/api/v1/parcels` | A joined phone (signed) | 0.20.0: `{ to, keys: { deviceId: wrappedKey }, name, size, sha256 }` → `{ id, expires }`. `keys` only for `to`'s devices with an inbox key (else 400). Over the biggest parcel, or what may wait for them or from you: 413 with words to show; past your space: 507. 60 an hour. |
+| PUT | `/api/v1/parcels/(pcl_…)/body` | The sending device (streamed up, signed by `X-Content-SHA256`) | 0.20.0: the sealed bytes, once. Must be exactly `size` bytes with that SHA-256, else 400 and nothing is kept; again: 409. |
+| GET | `/api/v1/parcels` | A joined phone (signed) | 0.20.0: `{ parcels: [{ id, from, fromName, size, sent, expires, key, name }] }`: uploaded ones for this person that have a key for this device. |
+| GET | `/api/v1/parcels/(pcl_…)/body` | The recipient's devices (signed, streamed down, not boxed) | 0.20.0: the sealed bytes (`X-Content-SHA256` says their hash). The same 404 for anyone else. |
+| DELETE | `/api/v1/parcels/(pcl_…)` | The recipient, or the sender (signed) | 0.20.0: picked up, turned down or cancelled. Parcels also go 7 days after they're sent (unfinished uploads after a day). |
+| GET | `/api/v1/web/parcels` | The web page (signed in) | 0.20.0: `{ limits: { maxBytes, perPersonBytes } }` (2 GB, 10 GB to start). |
+| PUT | `/api/v1/web/parcels` | The web page (signed in) | 0.20.0: change them (1 MB to 1024 GB; the biggest no more than what may wait). |
+| GET | `/api/v1/ha/entities?domains=light,scene,script,switch` | A joined phone (signed), people with Home Assistant | 0.20.0, Plenty Clock: `{ entities: [{ entity, name, domain }] }`: only what an admin ticked, of the domains asked for (any other domain: 400). 409 `ha-off` without Home Assistant, 403 `ha-access` without access. |
+| POST | `/api/v1/ha/service` | The same | 0.20.0: `{ domain, service, data: { entity_id, brightness_pct?, transition? } }`. `turn_on` (or `turn_off`, not for scenes) on one ticked light, scene, script or switch; lights may add `brightness_pct` (whole number 0–100) and `transition` (0–7200 s). Anything else: 400; not ticked: 403 `not-allowed`. 30 a minute per person. |
+| POST | `/api/v1/ha/event` | The same | 0.20.0: `{ type: "plenty_…", data: { flat strings, numbers, booleans } }`, under 2 KB (413). The server sets `person` to the person's name. 30 a minute per person (with service). |
+| GET | `/api/v1/web/ha/entities` | The web page (signed in) | 0.20.0: Home Assistant's lights, scenes, scripts and switches, each with `on` (ticked for apps). Tick with `PATCH /api/v1/web/ha { control: { "<entity>": true \| false } }`; `GET /api/v1/web/ha` says `control: [ticked entities]`. |
+| GET | `/api/v1/music/accounts` | A joined phone (signed) | 0.20.0, Plenty Music: `{ accounts: [{ id, kind, name, url, awayUrl, me: { id, name } \| null, users: [{ id, name }], selfPick, quickConnect }] }`. `users`: only users nobody has, only while `selfPick` is on and `me` is null. Empty list when none is set up. Never the key. |
+| POST | `/api/v1/music/accounts/link` | A joined phone (signed) | 0.20.0: `{ account, code, userId? }` → `{ ok, user }`. Uses `me`; otherwise claims `userId` (with `selfPick` on and nobody else having it), then approves the Quick Connect code for that user with the admin key. 403 `not-linked` / `taken` / `quick-connect-off`; 409 `no-quick-connect` (Emby) or `quick-connect-failed` (Jellyfin wouldn't approve it with the key): fall back to the password form. 10 a minute per person. |
+| PUT | `/api/v1/music/nowplaying` | A joined phone (signed) | 0.20.0: `{ deviceId (8–64 of A–Z a–z 0–9 _ -), device, items: [{ server, id, title, artist, album, durationMs }] (≤ 400), index, positionMs, at, from }`, replacing that device's last. Not a sync. 60 a minute per person. |
+| GET | `/api/v1/music/nowplaying` | A joined phone (signed) | 0.20.0: `{ sessions: [...] }` this person's, newest first; older than 7 days go. |
+| PUT | `/api/v1/web/music/servers` | The web page (signed in) | 0.20.0: `{ id?, kind: jellyfin\|emby, name, url, awayUrl, key }` add or change a music server (key checked with `/System/Info` and `/Users`, sealed; empty keeps it for the same address). Answers the Music tab. |
+| PATCH | `/api/v1/web/music/servers/(jf_…)` | The web page (signed in) | 0.20.0: `{ selfPick, name, awayUrl, links: { personId: userId \| null } }` (one person to a user). |
+| DELETE | `/api/v1/web/music/servers/(jf_…)` | The web page (signed in) | 0.20.0: remove one. `GET /api/v1/web/music` has `servers: [{ id, kind, name, url, awayUrl, version, selfPick, users, quickConnect, links, error }]`. |
+| POST | `/api/v1/links` | A joined phone (signed) | 0.20.0, Plenty Calendar: `{ name, url, color?, refresh?: hourly\|daily\|weekly, share? (household:view), owner?: "household" (admins) }` → `{ id, share, owner, ok, count }`. The server checks and fetches it; shared view only. Not an admin: internet addresses only (400 `link-address` / `link-url`, plain words). 20 per person (409), 10 new an hour. Also "Share with family" for a phone's own link. |
+| PATCH | `/api/v1/links/(cal_…)` | Its owner (signed) | 0.20.0: `{ name, color, refresh, share }`. Others it's shared with: 403. |
+| DELETE | `/api/v1/links/(cal_…)` | Its owner (signed) | 0.20.0: the calendar and its events go. |
+| GET/POST/DELETE | `/api/v1/web/feeds/calendars/<id>` | The web page (signed in) | 0.20.0: a household calendar's view-only link, as the phones' `/api/v1/feeds/calendars/<id>`. POST `{ renew?, expiresDays?: 1\|7\|30\|90\|365 }` (null: never); answers `expires`. `GET /api/v1/web/list/calendars` has each calendar's `feed: { made, used, expires } \| null`. |
+| GET | `/api/v1/web/files/<hash>?name=` | The web page (signed in) | 0.20.0: a photo or file a note (not locked) uses, always as a download (`Content-Disposition: attachment`, `application/octet-stream`); up to 48 MiB. |
+| GET | `/api/v1/web/recordings/<id>/transcript?as=txt\|srt` | The web page (signed in) | 0.20.0: a recording's transcript as text or subtitles. 404 `no-transcript`. |
+| GET | `/api/v1/web/recordings/search?q=` | The web page (signed in) | 0.20.0: `{ items: [{ id, label, owner, matches: [{ at, text }] }] }`, words in names, notes and transcripts (2–100 characters). |
+| DELETE | `/api/v1/web/records/mailsettings/<id>` | The web page (signed in) | 0.20.0: delete one Mail settings backup (to Recently deleted). Only Mail backups. |
+| GET | `/api/v1/web/sessions` | The web page (signed in) | 0.20.0: `{ sessions: [{ id, person, browser, made, seen, expires, current }] }`. |
+| DELETE | `/api/v1/web/sessions/<id>` | The web page (signed in) | 0.20.0: sign one out. |
 
 "The web page (signed in)" means an admin: signed in in a browser, or an admin's phone (the Plenty Connect app)
 sending a signed request to the same route. Anyone who isn't an admin gets 401 (browser) or 403 (phone).

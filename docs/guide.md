@@ -288,13 +288,33 @@ Your data is untouched by updates. It's in `./data`, not in the image.
 4. **Who gets Home Assistant**: everyone in the household, or only the people you pick. Taking it away takes the lists
    and calendars off that person's phones.
 
+5. **For apps** (0.20.0): Plenty Clock can turn lights on, or run a scene or script, when an alarm rings. It can only
+   use what you tick here: lights, scenes and scripts, and switches only one by one (a switch can run a pool pump or a
+   siren). Apps can only turn things on or off: nothing else in the house. A good start: make a few scenes in Home
+   Assistant, like **Wake up** (bedroom lights on slowly, blinds open) and **Bedtime** (everything off), and tick them.
+   Only people who have Home Assistant can use them. Apps can also tell Home Assistant things happened (an alarm rang,
+   was snoozed or stopped) as `plenty_*` events, with the person's name added by the server, for your own automations.
+
 Notes don't sync with Home Assistant: it has no notes.
 
 ## 12. Music, maps and calendar links
 
 - **Music** (web page **Music**): set up **Requests (Lidarr)**, so people can ask for songs in Plenty Music, with your
-  approval if you like. Add **Speakers (Music Assistant)**, and **Open in other apps (Odesli)**. Song finds from
+  approval if you like. Add **Speakers (Music Assistant)** (and choose who gets it: give Plenty Music a Music Assistant
+  user that isn't an admin there, because a phone keeps the token), and **Open in other apps (Odesli)**. Song finds from
   Plenty Music's Listen are kept per person.
+- **Music servers** (0.20.0, the same tab): connect the household's **Jellyfin** (or Emby) once, with an admin API key
+  (Jellyfin: Dashboard › API Keys). The key stays on the server. Under **Who's who**, pick each person's user there (people
+  whose names match are picked to start with), or leave **Let people pick who they are** on and each person picks
+  themselves the first time. Then in Plenty Music, **Add from Plenty Connect** signs them in with no password, using
+  Jellyfin's **Quick Connect** (turn it on in Jellyfin › Dashboard › General). With Emby, or Quick Connect off, the app
+  fills in the address and their name and they type their password once. **Carry on elsewhere**: what each person is
+  playing is kept (sealed, 7 days) so their other devices can pick up where they left off. Nobody else sees it.
+- **Sending files** (0.20.0, **Settings › Sending files**): Plenty Files can send a file to someone in the household
+  through the server, at full quality, even when they're away. It's sealed on the sender's phone, so the server can't
+  read it or its name. It waits up to 7 days until they pick it up, and counts toward the sender's space. Set the
+  biggest file (2 GB to start) and how much may wait for one person (10 GB). The **Users** tab shows how many are
+  waiting for each person, and how big; never their names.
 - **Plants** (**Plants**): the plants and plant homes people keep in Plenty Plants. Add a **Pl@ntNet API key**
   (free from my.plantnet.org) so everyone can identify plants through the server without a key of their own, and
   your own **Household AI** (an Ollama server on your network) so Plenty Plants can ask it about a plant. Soil
@@ -303,13 +323,45 @@ Notes don't sync with Home Assistant: it has no notes.
   **Get maps from the server first** so phones download them from home. Only an admin can replace a region that's
   already there.
 - **Calendar links** (**Calendars › Add a calendar link**): school terms, sport or public holidays from a web address.
-  The server fetches them and shares them with everyone or picked people, always view only.
+  The server fetches them and shares them with everyone or picked people, always view only. From 0.20.0 **anyone** can
+  add one in Plenty Calendar (shared with everyone to start with), and **Share with family** moves a link that was only
+  on their phone to the server. People who aren't admins can only add links on the internet (never your home network).
+  Each person can have 20. The **Calendar links** card shows who added each one; admins can manage them all.
+- **Share links** (0.20.0, **Calendars › Share link** on the household's calendars): a view-only link anyone can add to
+  any calendar app (grandparents, a babysitter), with an end date if you like (a day to a year). **New link** stops the
+  old one working; **Turn off** stops it altogether. People can make links to their own calendars in Plenty Calendar;
+  turn **Share calendar links** off for someone on the **Users** tab and theirs stop working.
+- **Recordings, Clock, shopping lists** (0.20.0): **Recordings** lists Plenty Voice Recorder's recordings with their
+  transcripts (download as text, or as subtitles) and searches what was said; where a recording was made is never shown.
+  **Clock** shows alarms, timers, world clocks, alarm groups and saved times (not Clock's settings). **To-do lists ›
+  Shopping lists** shows each shopping list with what's still to get; **New list › It's a shopping list** makes one.
+- **Notes** (0.20.0): a note's photos and files are listed under it, and download as files. Locked notes are never shown
+  or changed here (only Plenty Notes opens them). Templates are private to whoever made them and aren't listed.
+- **Each data tab** says which devices sync it.
 
 ## 13. Downloading your data
 
 **Download data** gives you everything as files other apps open: contacts (.vcf), calls and lists (.csv), calendars
-(.ics) and notes (.md). Choose everyone's, or one person's. A password on the file is recommended, because it may be
-copied to a phone, emailed or left in Downloads.
+(.ics) and notes (.md). Choose everyone's, or one person's. A password on the file is recommended (12 characters or
+more, like a few words), because it may be copied to a phone, emailed or left in Downloads.
+
+0.20.0: **Everything** puts every kind in one .zip. Notes come with their photos and files (in `.attachments/` beside each
+note, so the pictures still show) and templates (in `.templates/`); locked notes stay locked, as Plenty Notes keeps them.
+Calls have each call's note. Weather is each person's places and settings. Where a recording was made is only in that
+person's own download. **Mail settings backups** are never downloaded: they're locked with the person's passphrase and
+only Plenty Mail opens them. The **Users** tab lists each person's (phone, when, how many accounts), and you can delete
+one (it goes to Recently deleted). A download too big for the server to make (`PLENTY_DOWNLOAD_MAX_GB`) says so.
+
+### Deleting a calendar, list or folder (0.20.0)
+
+Deleting a calendar, a to-do list, a notes folder or a list of places (on a phone or here) takes what's still in it to
+**Recently deleted** with it, and putting it back brings them back together.
+
+### Older phones and newer fields (0.20.0)
+
+If one phone still has an older app, a change it makes doesn't wipe what newer apps added that it doesn't know about: a
+recording's transcript, markers and place, a call's note, a note's files, a recipe's nutrition and shared books. Update
+every phone anyway.
 
 ## 14. Leaving, and removing people
 
@@ -349,6 +401,11 @@ another admin.
 - **Run the image as it comes:** an ordinary user (uid 1000), `read_only: true`, `cap_drop: [ALL]` and
   `no-new-privileges` all work. See the hardened compose in [configuration.md](configuration.md).
 - **Keep the data key off the data disk** if you like, with `PLENTY_DATA_KEY_FILE` (see [configuration.md](configuration.md)).
+- **See where the web page is signed in** (0.20.0, **Settings › Where this page is signed in**): every browser, newest
+  first, with **Sign out** for any you don't know.
+- **Private by design** (0.20.0): Weather's places and Mail's settings backups are only ever their owner's; files sent
+  through Plenty Files, Jellyfin's API key and what people are playing are sealed; where a recording was made is only
+  ever its owner's.
 - Found a security problem? Please follow [SECURITY.md](../SECURITY.md) rather than opening a public issue.
 
 ## 17. When something's wrong

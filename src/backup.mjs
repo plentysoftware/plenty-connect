@@ -28,13 +28,16 @@ export function makeBackups(S, { now = () => Date.now(), log = () => {} } = {}) 
   const list = () => readdirSync(dir).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().map((d) => {
     const db = join(dir, d, 'plenty.db');
     let size = 0;
+    let made = null;
     try {
       size = statSync(db).size;
+      // when it was made (0.20.0), so the web page shows it in its own time: a backup is named by its UTC day
+      made = Math.round(statSync(db).mtimeMs);
       for (const f of readdirSync(join(dir, d, 'files'))) size += statSync(join(dir, d, 'files', f)).size;
     } catch {
       /* a half-made one is cleaned up on the next run */
     }
-    return { date: d, size, ok: existsSync(db) };
+    return { date: d, size, ok: existsSync(db), made };
   });
 
   function backUp() {

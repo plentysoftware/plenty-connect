@@ -39,10 +39,10 @@ export function cleanAddress(typed, where, isHomeAddress) {
   if (u.search || u.hash) return { error: 'Leave out anything after a "?" or "#".' };
   const home = homeName(u.hostname, isHomeAddress);
   if (where === 'away' && u.protocol === 'http:') {
-    return { error: home ? "That's an address at home: put it in At home. Away from home needs an https:// address." : 'Away from home needs an https:// address (phones only use http:// at home).' };
+    return { error: home ? "That's an address at home: put it in Local (at home). Public (away from home) needs an https:// address." : 'Public (away from home) needs an https:// address (phones only use http:// at home).' };
   }
   if (where === 'home' && u.protocol === 'http:' && !home) {
-    return { error: "Phones only use http:// for an address at home (like 192.168.1.20, a .local name or Tailscale). Put this one in Away from home, with https://." };
+    return { error: "Phones only use http:// for an address at home (like 192.168.1.20, a .local name or Tailscale). Put this one in Public (away from home), with https://." };
   }
   const path = u.pathname.replace(/\/+$/, '');
   return { value: `${u.protocol}//${u.host}${path}` };
