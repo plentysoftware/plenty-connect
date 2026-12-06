@@ -2,7 +2,7 @@
 
 ## Problems
 
-- Nothing happened after tapping **Settings > About > Version, 0.20.0 (22)**
+- Nothing happened after tapping **Settings > About > Version, 0.20.1 (23)**
 - Nothing happened after tapping **Settings > About > What's new**
 Screen: sideways, 2400x1080
 
@@ -379,7 +379,7 @@ Settings > About
 
 - Settings > About: opened a new screen or dialog
 
-- Settings > About > Version, 0.20.0 (22): **nothing happened**
+- Settings > About > Version, 0.20.1 (23): **nothing happened**
 
 ![Settings > About > About Version](shots/076-settings-about-about-version.png)  
 Settings > About > About Version
@@ -404,62 +404,50 @@ Settings > About > About Fossify
 ![dark (true black): first open 1](shots/078-dark-true-black-first-open-1.png)  
 dark (true black): first open 1
 
-![dark (true black): first open 2](shots/079-dark-true-black-first-open-2.png)  
-dark (true black): first open 2
-
-![dark (true black): first open 3](shots/080-dark-true-black-first-open-3.png)  
-dark (true black): first open 3
-
-![dark (true black): first open 4](shots/081-dark-true-black-first-open-4.png)  
-dark (true black): first open 4
-
-![dark (true black): first open 5](shots/082-dark-true-black-first-open-5.png)  
-dark (true black): first open 5
-
-![dark (true black): main screen](shots/083-dark-true-black-main-screen.png)  
+![dark (true black): main screen](shots/079-dark-true-black-main-screen.png)  
 dark (true black): main screen
 
-![dark (true black): settings](shots/084-dark-true-black-settings.png)  
+![dark (true black): settings](shots/080-dark-true-black-settings.png)  
 dark (true black): settings
 
-![Settings > Plenty Connect](shots/085-settings-plenty-connect.png)  
+![Settings > Plenty Connect](shots/081-settings-plenty-connect.png)  
 Settings > Plenty Connect
 
 - Settings > Plenty Connect: opened a new screen or dialog
 
-![Settings > Permissions](shots/086-settings-permissions.png)  
+![Settings > Permissions](shots/082-settings-permissions.png)  
 Settings > Permissions
 
 - Settings > Permissions: opened a new screen or dialog
 
-![Settings > Make it yours](shots/087-settings-make-it-yours.png)  
+![Settings > Make it yours](shots/083-settings-make-it-yours.png)  
 Settings > Make it yours
 
 - Settings > Make it yours: opened a new screen or dialog
 
-![Settings > Accessibility](shots/088-settings-accessibility.png)  
+![Settings > Accessibility](shots/084-settings-accessibility.png)  
 Settings > Accessibility
 
 - Settings > Accessibility: opened a new screen or dialog
 
-![Settings > Language and region](shots/089-settings-language-and-region.png)  
+![Settings > Language and region](shots/085-settings-language-and-region.png)  
 Settings > Language and region
 
 - Settings > Language and region: opened a new screen or dialog
 
-![Settings > Format](shots/090-settings-format.png)  
+![Settings > Format](shots/086-settings-format.png)  
 Settings > Format
 
 - Settings > Format: opened a new screen or dialog
 
-![Settings > Privacy and security](shots/091-settings-privacy-and-security.png)  
+![Settings > Privacy and security](shots/087-settings-privacy-and-security.png)  
 Settings > Privacy and security
 
 - Settings > Privacy and security: opened a new screen or dialog
 
 - Settings > Help: opened another app (com.android.chrome)
 
-![Settings > About](shots/092-settings-about.png)  
+![Settings > About](shots/088-settings-about.png)  
 Settings > About
 
 - Settings > About: opened a new screen or dialog
@@ -468,5 +456,5 @@ Settings > About
 ## The icon on the home screen
 
 
-![app drawer](shots/093-app-drawer.png)  
+![app drawer](shots/089-app-drawer.png)  
 app drawer
