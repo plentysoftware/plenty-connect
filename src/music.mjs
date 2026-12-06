@@ -8,6 +8,10 @@
 //   Finds: songs people found with Listen, kept per person so they're on all their phones.
 
 import { seal, open, b64u } from './store.mjs';
+// 0.20.0 also: the household's Jellyfin (or Emby), set up once with an admin API key that never leaves the server: each
+// person is linked to their user there (an admin picks, or people pick who they are), and the server approves a phone's
+// Quick Connect code for that user, so nobody types a password. And "Carry on elsewhere": what each device is playing,
+// kept per person (sealed) for their other devices, for 7 days.
 import { HttpError } from './auth.mjs';
 import { randomBytes } from 'node:crypto';
 
@@ -308,11 +312,18 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     return { ok: true, removed: mine.length - left.length };
   }
 
-  /** Everything Music keeps for a person (or everyone, '*'): their finds and their requests. For downloads. */
+  /**
+   * Everything Music keeps for a person (or everyone, '*'): their finds, their requests, (0.20.0) what they were
+   * playing on each device and who they are on the household's music servers. For downloads ("download first").
+   */
   function personData(person) {
     const m = cfg();
-    if (person === '*') return { finds: m.finds ?? {}, requests: requests().map(out) };
-    return { finds: m.finds?.[person] ?? [], requests: requests().filter((r) => r.person === person).map(out) };
+    const linksOf = (p) => servers().filter((x) => x.links?.[p]).map((x) => ({ server: x.name, kind: x.kind, user: x.links[p] }));
+    if (person === '*') {
+      const everyone = S.people().map((p) => p.id);
+      return { finds: m.finds ?? {}, requests: requests().map(out), nowPlaying: Object.fromEntries(everyone.map((p) => [p, nowPlaying(p).sessions]).filter(([, v]) => v.length)), serverLinks: Object.fromEntries(everyone.map((p) => [p, linksOf(p)]).filter(([, v]) => v.length)) };
+    }
+    return { finds: m.finds?.[person] ?? [], requests: requests().filter((r) => r.person === person).map(out), nowPlaying: nowPlaying(person).sessions, serverLinks: linksOf(person) };
   }
 
   /** A person's finds and requests go with them (they were deleted from the server). */
@@ -332,7 +343,236 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
       m.requests = left;
       changed = true;
     }
+    // 0.20.0: their music-server user is free to be picked again, and what they were playing goes
+    for (const x of m.servers ?? []) {
+      if (x.links && Object.hasOwn(x.links, person)) {
+        delete x.links[person];
+        changed = true;
+      }
+    }
     if (changed) save(m);
+    S.db.prepare('DELETE FROM nowplaying WHERE person = ?').run(person);
+  }
+
+  // ------------------------------------------------------------ the household's Jellyfin or Emby (0.20.0)
+  const servers = () => (Array.isArray(cfg().servers) ? cfg().servers : []);
+  const serverOf = (id) => servers().find((x) => x.id === id) ?? null;
+  const jfKey = (x) => secret(x.key, `jf-key/${x.id}`);
+  /** Jellyfin and Emby both take the key in X-Emby-Token. */
+  const jf = (x, method, path, key = jfKey(x)) => get(x.url + path, { method, headers: { 'X-Emby-Token': key } });
+  const usersOf = async (x, key) => {
+    const r = await jf(x, 'GET', '/Users', key);
+    if (r.status === 401 || r.status === 403) throw new HttpError(400, 'key', `${x.kind === 'emby' ? 'Emby' : 'Jellyfin'} didn't accept that API key.`);
+    if (!r.ok || !Array.isArray(r.json)) throw new HttpError(502, 'music-server', `${x.kind === 'emby' ? 'Emby' : 'Jellyfin'} answered ${r.status} when asked for its users.`);
+    return r.json.filter((u) => u && typeof u.Id === 'string').map((u) => ({ id: String(u.Id).slice(0, 64), name: String(u.Name ?? '').slice(0, 100) }));
+  };
+  /** Is Quick Connect on? Emby has none. */
+  const quickConnectOn = async (x) => {
+    if (x.kind !== 'jellyfin') return false;
+    const r = await jf(x, 'GET', '/QuickConnect/Enabled');
+    return r.ok && (r.json === true || r.text?.trim() === 'true');
+  };
+  const cleanServer = (body, old) => {
+    const kind = body.kind != null ? String(body.kind) : old?.kind ?? 'jellyfin';
+    if (!['jellyfin', 'emby'].includes(kind)) throw new HttpError(400, 'kind', 'Pick Jellyfin or Emby.');
+    const name = String(body.name ?? old?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || (kind === 'emby' ? 'Emby' : 'Jellyfin');
+    const url = body.url != null ? cleanUrl(body.url, kind === 'emby' ? 'Emby' : 'Jellyfin') : old?.url;
+    if (!url) throw new HttpError(400, 'url', `Use ${kind === 'emby' ? 'Emby' : 'Jellyfin'}'s address at home, like http://192.168.1.10:8096.`);
+    let awayUrl = old?.awayUrl ?? null;
+    if (body.awayUrl != null) {
+      const a = String(body.awayUrl).trim();
+      awayUrl = a ? cleanUrl(a, 'the server away from home') : null;
+      if (awayUrl && !awayUrl.startsWith('https://')) throw new HttpError(400, 'awayUrl', 'Away from home needs an https:// address.');
+    }
+    return { kind, name, url, awayUrl };
+  };
+  /**
+   * Add or change a music server: its key is checked (GET /System/Info, then /Users) before it's kept. The key is
+   * sealed, and never goes to a phone or into any answer.
+   */
+  async function putServer(body) {
+    const m = cfg();
+    const list = servers();
+    const old = body.id ? list.find((x) => x.id === body.id) : null;
+    if (body.id && !old) throw new HttpError(404, 'not-found', "That music server isn't set up here.");
+    if (!old && list.length >= 5) throw new HttpError(409, 'too-many', 'Five music servers is the most.');
+    const c = cleanServer(body, old);
+    // the key saved for one address is never sent to another
+    const key = String(body.key ?? '').trim() || (old && old.url === c.url ? jfKey(old) : null);
+    if (!key) throw new HttpError(400, 'key', `Paste an API key (${c.kind === 'emby' ? 'Emby: Settings › API Keys' : 'Jellyfin: Dashboard › API Keys'}).`);
+    const probe = { ...c, id: old?.id ?? `jf_${randomBytes(6).toString('base64url')}` };
+    const info = await get(c.url + '/System/Info', { headers: { 'X-Emby-Token': key } });
+    if (info.status === 401 || info.status === 403) throw new HttpError(400, 'key', `${c.kind === 'emby' ? 'Emby' : 'Jellyfin'} didn't accept that API key.`);
+    if (!info.ok) throw new HttpError(502, 'music-server', `That address answered ${info.status}. Is it ${c.kind === 'emby' ? 'Emby' : 'Jellyfin'}'s address?`);
+    const users = await usersOf(probe, key);
+    const next = {
+      ...probe, key: sealIt(key, `jf-key/${probe.id}`), version: String(info.json?.Version ?? '').slice(0, 30),
+      selfPick: old?.selfPick ?? true,
+      links: old?.links ?? {},
+    };
+    // nobody linked yet: people whose names match a user there are linked to start with (the admin can change it)
+    if (!old) {
+      const taken = new Set();
+      for (const p of S.people().filter((x) => !x.gone)) {
+        const u = users.find((x) => x.name.trim().toLowerCase() === p.name.trim().toLowerCase() && !taken.has(x.id));
+        if (u) {
+          next.links[p.id] = u;
+          taken.add(u.id);
+        }
+      }
+    }
+    m.servers = old ? list.map((x) => (x.id === old.id ? next : x)) : [...list, next];
+    save(m);
+    return { id: next.id };
+  }
+  /** Change who's who, whether people may pick themselves, the name or the address away. */
+  async function patchServer(id, body) {
+    const m = cfg();
+    const x = (m.servers ?? []).find((y) => y.id === id);
+    if (!x) throw new HttpError(404, 'not-found', "That music server isn't set up here.");
+    if (body.selfPick != null) x.selfPick = !!body.selfPick;
+    if (body.name != null || body.awayUrl != null) Object.assign(x, cleanServer({ name: body.name, awayUrl: body.awayUrl }, x));
+    if (body.links && typeof body.links === 'object') {
+      const users = await usersOf(x);
+      x.links ??= {};
+      for (const [person, uid] of Object.entries(body.links)) {
+        if (!S.person(person)) throw new HttpError(400, 'person', "One of those people isn't on this server any more.");
+        if (uid == null || uid === '') {
+          delete x.links[person];
+          continue;
+        }
+        const u = users.find((y) => y.id === String(uid));
+        if (!u) throw new HttpError(400, 'user', "That user isn't on the music server any more.");
+        // one person to a user: whoever had it before isn't linked any more
+        for (const [p, l] of Object.entries(x.links)) if (l.id === u.id && p !== person) delete x.links[p];
+        x.links[person] = u;
+      }
+    }
+    save(m);
+  }
+  function removeServer(id) {
+    const m = cfg();
+    if (!(m.servers ?? []).some((x) => x.id === id)) throw new HttpError(404, 'not-found', "That music server isn't set up here.");
+    m.servers = m.servers.filter((x) => x.id !== id);
+    save(m);
+  }
+  /** For the Music tab: each server with its users, whether Quick Connect is on, and who's who. Never the key. */
+  async function serversStatus() {
+    const out = [];
+    for (const x of servers()) {
+      let users = [];
+      let quickConnect = false;
+      let error = null;
+      try {
+        users = await usersOf(x);
+        quickConnect = await quickConnectOn(x);
+      } catch (e) {
+        error = e.message;
+      }
+      out.push({ id: x.id, kind: x.kind, name: x.name, url: x.url, awayUrl: x.awayUrl ?? null, version: x.version ?? '', selfPick: !!x.selfPick, users, quickConnect, links: x.links ?? {}, error });
+    }
+    return out;
+  }
+  /** A phone's view: every server, who this person is there, and (only when picking is allowed) who's still free. */
+  async function accounts(person) {
+    const out = [];
+    for (const x of servers()) {
+      const me = x.links?.[person] ?? null;
+      let users = [];
+      let quickConnect = false;
+      try {
+        if (!me && x.selfPick) {
+          const claimed = new Set(Object.values(x.links ?? {}).map((l) => l.id));
+          users = (await usersOf(x)).filter((u) => !claimed.has(u.id));
+        }
+        quickConnect = await quickConnectOn(x);
+      } catch {
+        // unreachable just now: the phone can still use the address and fill in the name
+      }
+      out.push({ id: x.id, kind: x.kind, name: x.name, url: x.url, awayUrl: x.awayUrl ?? null, me, users, selfPick: !!x.selfPick, quickConnect });
+    }
+    return { accounts: out };
+  }
+  /**
+   * Sign a phone in with Quick Connect: the phone started it on Jellyfin and sends the code; the server approves it for
+   * this person's user there (picking that user first if they may and it's free), with the admin key.
+   */
+  async function link(person, body) {
+    const x = serverOf(String(body.account ?? ''));
+    if (!x) throw new HttpError(404, 'not-found', "That music server isn't set up on Plenty Connect.");
+    const code = String(body.code ?? '').trim();
+    if (!/^[A-Za-z0-9]{4,20}$/.test(code)) throw new HttpError(400, 'code', "That Quick Connect code doesn't look right.");
+    if (x.kind !== 'jellyfin') throw new HttpError(409, 'no-quick-connect', 'Emby has no Quick Connect: sign in with your password once.');
+    const m = cfg();
+    const live = m.servers.find((y) => y.id === x.id);
+    let me = live.links?.[person] ?? null;
+    if (!me) {
+      if (!live.selfPick) throw new HttpError(403, 'not-linked', "An admin hasn't said who you are on this music server yet. Ask them to, on the server's Music tab.");
+      const want = String(body.userId ?? '');
+      if (!want) throw new HttpError(400, 'userId', 'Pick who you are first.');
+      const users = await usersOf(live);
+      const u = users.find((y) => y.id === want);
+      if (!u) throw new HttpError(404, 'userId', "That user isn't on the music server.");
+      if (Object.values(live.links ?? {}).some((l) => l.id === u.id)) throw new HttpError(403, 'taken', 'Someone else here is already that user. Ask an admin if that\'s wrong.');
+      live.links = { ...(live.links ?? {}), [person]: u };
+      save(m);
+      me = u;
+      S.note('music-user-picked', { person, server: x.id });
+    }
+    if (!(await quickConnectOn(live).catch(() => false))) throw new HttpError(403, 'quick-connect-off', 'Quick Connect is off on Jellyfin. An admin can turn it on (Dashboard › General), or sign in with your password.');
+    const r = await jf(live, 'POST', `/QuickConnect/Authorize?code=${encodeURIComponent(code)}&userId=${encodeURIComponent(me.id)}`).catch(() => ({ ok: false, status: 0 }));
+    if (!r.ok) {
+      log(`plenty-connect: Jellyfin didn't approve a Quick Connect code (${r.status})`);
+      throw new HttpError(409, 'quick-connect-failed', "Jellyfin didn't let Plenty Connect approve that code for you. Sign in with your password instead (it's filled in for you).");
+    }
+    return { ok: true, user: me };
+  }
+
+  // ------------------------------------------------------------ carry on elsewhere (now playing)
+  const NP_DAYS = 7;
+  const str = (v, max) => String(v ?? '').slice(0, max);
+  /** One device's now playing, kept sealed per person and device (replacing that device's last one). */
+  function putNowPlaying(person, body) {
+    const deviceId = String(body.deviceId ?? '');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) throw new HttpError(400, 'deviceId', 'Send the deviceId this install made (8 to 64 letters, digits, - or _).');
+    const items = Array.isArray(body.items) ? body.items : null;
+    if (!items) throw new HttpError(400, 'items', 'Send the queue as items: [...].');
+    if (items.length > 400) throw new HttpError(413, 'too-many', 'Send at most 400 songs.');
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+    const data = {
+      deviceId, device: str(body.device, 100),
+      items: items.map((it) => ({ server: str(it?.server, 300), id: str(it?.id, 200), title: str(it?.title, 300), artist: str(it?.artist, 300), album: str(it?.album, 300), durationMs: num(it?.durationMs) })),
+      index: Math.max(0, Math.min(items.length, Number.parseInt(body.index, 10) || 0)), positionMs: Math.max(0, num(body.positionMs) ?? 0),
+      at: num(body.at) ?? now(), from: str(body.from, 100),
+    };
+    const blob = seal(S.key, Buffer.from(JSON.stringify(data)), `nowplaying/${person}/${deviceId}`);
+    if (blob.length > 300 * 1024) throw new HttpError(413, 'too-big', 'That queue is too big to keep.');
+    S.db.prepare('INSERT INTO nowplaying (person, device, at, data) VALUES (?, ?, ?, ?) ON CONFLICT(person, device) DO UPDATE SET at = excluded.at, data = excluded.data').run(person, deviceId, now(), blob);
+    return { ok: true };
+  }
+  /** This person's sessions on every device, newest first; anything older than 7 days goes. */
+  function nowPlaying(person) {
+    S.db.prepare('DELETE FROM nowplaying WHERE person = ? AND at < ?').run(person, now() - NP_DAYS * 86_400_000);
+    const rows = S.db.prepare('SELECT device, at, data FROM nowplaying WHERE person = ? ORDER BY at DESC').all(person);
+    const sessions = [];
+    for (const r of rows) {
+      try {
+        sessions.push(JSON.parse(open(S.key, r.data, `nowplaying/${person}/${r.device}`).toString('utf8')));
+      } catch {
+        // one that can't be opened isn't offered
+      }
+    }
+    return { sessions };
+  }
+  function tidyNowPlaying() {
+    return S.db.prepare('DELETE FROM nowplaying WHERE at < ?').run(now() - NP_DAYS * 86_400_000).changes;
+  }
+  /** Who each person is on the music servers, and how many requests they've made (the Users tab). */
+  function personSummary(person) {
+    return {
+      links: servers().filter((x) => x.links?.[person]).map((x) => ({ server: x.name, user: x.links[person].name })),
+      requests: requests().filter((r) => r.person === person).slice(-20).reverse().map(out),
+    };
   }
 
   // ------------------------------------------------------------ what phones and the web page see
@@ -380,6 +620,7 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
       musicAssistant: m.ma ? { url: m.ma.url, access: maAccessOf(m) } : null,
       odesli: !!m.odesli?.key,
       requests: requests().slice().reverse().slice(0, 200).map((r) => ({ ...out(r), ...(r.detail ? { detail: r.detail } : {}) })),
+      servers: await serversStatus(),
     };
   }
 
@@ -417,5 +658,5 @@ export function makeMusic(S, { now = () => Date.now(), log = () => {}, fetchFn =
     save(m);
   }
 
-  return { phoneConfig, setMaAccess, mayUseMa, request, myRequests, links, addFind, myFinds, removeFinds, personData, forgetPerson, status, connectLidarr, setMusicAssistant, setOptions, disconnect, decide, findRelease };
+  return { putServer, patchServer, removeServer, accounts, link, putNowPlaying, nowPlaying, tidyNowPlaying, personSummary, phoneConfig, setMaAccess, mayUseMa, request, myRequests, links, addFind, myFinds, removeFinds, personData, forgetPerson, status, connectLidarr, setMusicAssistant, setOptions, disconnect, decide, findRelease };
 }
