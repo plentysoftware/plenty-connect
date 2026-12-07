@@ -32,5 +32,5 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## Lists from app chats
 
 - Maps (7 Dec): household check, Maps debug build (a place doubled after leave and rejoin). Held until Maps follows up.
-- Camera: taking Plenty Connect out of Camera (Declan's go): drop Camera from plenty-apps' list once its update is out.
+- Camera 0.3.1 has no Plenty Connect (no sync, no INTERNET). Still to do: drop Camera from plenty-apps' app list and the Camera listing text in plenty-fdroid; Camera must pass `connect = false` to the shared main settings page.
 - plenty-apps and plenty-fdroid lists from the 7 Dec handovers: with Declan for his OK.
