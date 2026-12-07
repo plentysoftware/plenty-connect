@@ -2,7 +2,7 @@
 
 ## Version
 
-0.20.3 (beta, not released yet: waiting on the Maps check), December 2026 (server and app). Shared code: plenty-apps 807f0c0.
+0.20.3 (beta, not released yet: waiting on the Maps check), December 2026 (server and app). Shared code: plenty-apps c516082.
 
 ## What it does now
 
