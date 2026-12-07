@@ -105,10 +105,10 @@ const APP_NAMES = {
   notes: 'Plenty Notes', todo: 'Plenty To Do', connect: 'Plenty Connect', clock: 'Plenty Clock', recorder: 'Plenty Voice Recorder',
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
-  calculator: 'Plenty Calculator',
+  calculator: 'Plenty Calculator', budget: 'Plenty Budget',
 };
 const appName = (k) => APP_NAMES[k] ?? k ?? 'An app';
-const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file' };
+const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file', budget: '.json file' };
 
 // ------------------------------------------------------------------ accessibility and look (this browser only)
 const PREF_KEY = 'plenty-connect-look';
@@ -984,7 +984,7 @@ async function overviewTab() {
       stat('Devices', String(devices.length), devices.length ? `${devices.length - waiting} up to date, ${waiting} waiting` : 'None yet: use Add a device'),
       stat('Last sync', ago(o.lastSync), last ? `From ${last.name} (${last.who})` : 'Nothing yet'),
       stat('Items', total.toLocaleString(), 'Contacts, calls, texts, notes and more'),
-      stat('Storage', size(synced + backupsSize + mapsSize + parcelsSize), [`Synced ${size(synced)}`, backupsSize ? `phone backups ${size(backupsSize)}` : null, mapsSize ? `maps ${size(mapsSize)}` : null, parcelsSize ? `files waiting ${size(parcelsSize)}` : null].filter(Boolean).join(' · '))),
+      stat('Storage', size(synced + backupsSize + mapsSize + parcelsSize), [`Synced ${size(synced)}`, backupsSize ? `phone backups ${size(backupsSize)}` : null, mapsSize ? `maps ${size(mapsSize)}` : null, parcelsSize ? `files and photos waiting ${size(parcelsSize)}` : null].filter(Boolean).join(' · '))),
     card('People and devices', devices.length || o.users.length ? h('div', {}, people) : h('p', { class: 'empty' }, 'No devices yet. Use Add a device and scan the code with a Plenty app.'), { right: h('a', { href: '#users' }, 'Manage') }),
   ];
 }
@@ -1059,7 +1059,7 @@ function personExtras(p) {
   }
   const f = p.parcels;
   if (f && (f.waiting || f.sent)) {
-    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Files waiting'),
+    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Files and photos waiting'),
       h('span', { class: 'muted' }, [f.waiting ? `${f.waiting} for ${p.name} (${size(f.waitingBytes)})` : null, f.sent ? `${f.sent} sent, not picked up yet (${size(f.sentBytes)})` : null].filter(Boolean).join(' · ')))));
   }
   return h('div', { class: 'person-extra' }, rows);
@@ -1456,13 +1456,13 @@ function settingsTab() {
     card('Server address', addrForm, { sub: 'Phones try the local address first, then the public one. Same as Restock.' }),
     card('Accessibility', access, { sub: 'These are saved in this browser only.' }),
     card('Privacy and security', security, { sub: 'How admins sign in to this page.' }),
-    card('Sending files', parcelLimits(), { sub: 'Plenty Files can send a file to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space.' }),
+    card('Sending files', parcelLimits(), { sub: 'Plenty Files can send a file, and Plenty Gallery photos and videos, to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space. Phones can read these limits, so they say no before they start a big send.' }),
     card('About and updates', upd, { sub: 'Updating pulls the newest Plenty Connect and restarts it. Your data stays as it is.' }),
     card('Where this page is signed in', sessionsList(o), { sub: 'Every browser signed in to this page, newest first. Sign out any you don\'t know or don\'t use any more.' }),
   ];
 }
 
-/** The biggest file Plenty Files may send, and how much may wait for (and from) one person. */
+/** The biggest file (or video) Plenty Files and Plenty Gallery may send, and how much may wait for (and from) one person. */
 function parcelLimits() {
   const body = h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Loading…'));
   const GB = 1024 ** 3;
@@ -1478,9 +1478,9 @@ function parcelLimits() {
     one.addEventListener('change', save);
     all.addEventListener('change', save);
     body.replaceChildren(
-      h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-max' }, 'Biggest file'), one),
+      h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-max' }, 'Biggest file or video'), one),
       h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: 'pl-person' }, 'Waiting for one person (and from one person)'), all),
-      err, h('p', { class: 'muted' }, 'The People tab shows how many files are waiting for each person, and how big. Never their names: the server can\'t read them.'));
+      err, h('p', { class: 'muted' }, 'The People tab shows how many files and photos are waiting for each person, and how big. Never their names: the server can\'t read them.'));
   }).catch((e) => body.replaceChildren(message('error', e.message)));
   return body;
 }

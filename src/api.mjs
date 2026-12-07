@@ -8,6 +8,7 @@ import { fingerprint } from './box.mjs';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { HttpError, makePhoneAuth, checkPublicKey, hashPassphrase, checkPassphrase, passphraseProblem } from './auth.mjs';
+import { budgetKey, budgetAppId, budgetProblem, budgetLabel, BUDGET_ID } from './budget.mjs';
 import { COLLECTIONS, isCollection, parseShare, formatShare, rightOf, parentRef, viewOnlyShare, b64u, sha256, HOUSEHOLD, prefixOf, PIECE, nameKey, fileHashesIn, PRIVATE_ONLY, KEEP_IF_LEFT_OUT, CASCADE } from './store.mjs';
 import { PLAIN_LINK_ERROR } from './links.mjs';
 import { cleanAddress, placeOf } from './addr.mjs';
@@ -17,7 +18,7 @@ import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
 
-export const VERSION = '0.20.2';
+export const VERSION = '0.20.3';
 const INVITE_TTL = 15 * 60 * 1000;
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const COOKIE = 'plenty_session';
@@ -61,7 +62,7 @@ export const APP_NAMES = {
   notes: 'Plenty Notes', todo: 'Plenty To Do', connect: 'Plenty Connect', clock: 'Plenty Clock', recorder: 'Plenty Voice Recorder',
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
-  calculator: 'Plenty Calculator',
+  calculator: 'Plenty Calculator', budget: 'Plenty Budget',
 };
 /** An app's name from its key or its whole id (org.plentysoftware.gallery). */
 export const appNameOf = (k) => {
@@ -72,7 +73,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -607,6 +608,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       signing: { versions: allowV1 ? [1, 2] : [2], yours: dev.sig >= 2 ? 2 : 1 },
       // 0.20.0: what this server can do, so apps check for a feature instead of a version number
       features: FEATURES,
+      // 0.20.3: what an app may send, so it can say no before it seals a big send (older apps ignore it)
+      limits: { parcels: parcels?.limits?.() ?? null },
     };
   });
 
@@ -630,13 +633,17 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   };
   on('GET', '/api/v1/sync', 'phone', ({ dev, query }) => {
     const colls = String(query.get('c') ?? '').split(',').filter(Boolean);
-    if (!colls.length || !colls.every(isCollection)) throw new HttpError(400, 'collections', 'Ask for at least one known collection.');
+    if (!colls.length) throw new HttpError(400, 'collections', 'Ask for at least one known collection.');
+    // 0.20.3: a collection this server doesn't have (an app newer than the server) is said so, so the app can wait quietly
+    if (!colls.every(isCollection)) throw new HttpError(400, 'unknown-collection', "This server doesn't have one of those collections. Update it, and the app tries again later.");
     const since = Number(query.get('since') ?? 0);
     if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'since', 'since must be a whole number.');
     const limit = Math.min(Math.max(Number(query.get('limit') ?? 500) || 500, 1), 2000);
     const out = S.changes(dev.person, colls, since, limit);
     const admin = S.isAdmin(dev.person);
     for (const ch of out.changes) if (ch.data) ch.data = dataFor(dev.person, ch.c, ch.owner, ch.data, admin);
+    // 0.20.3: Budget's ids are kept with the person's id in front (so two people's starter accounts don't clash)
+    for (const ch of out.changes) if (ch.c === 'budget') ch.id = budgetAppId(ch.id);
     S.touchDevice(dev.id, { synced: now() });
     // which collections this device syncs (the web page's "Devices using this")
     S.noteColls(dev.id, colls);
@@ -697,10 +704,15 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const results = S.tx(() => list.map((change) => {
       let ch = change;
       const c = String(ch.c ?? '');
-      const id = String(ch.id ?? '');
+      // 0.20.3: Budget's records are kept under "<person id>.<id>" (ids are unique per person), and answered with the id sent
+      const appId = String(ch.id ?? '');
+      if (c === 'budget' && (!BUDGET_ID.test(appId) || RESERVED_IDS.has(appId))) return { c, id: appId, error: 'bad' };
+      const id = c === 'budget' ? budgetKey(dev.person, appId) : appId;
+      if (!isCollection(c) && /^[a-z][a-z0-9]{0,30}$/.test(c)) return { c, id: appId, error: 'unknown-collection', message: "This server doesn't have that collection yet. Update it, and the app tries again later." };
       if (!isCollection(c) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id) || RESERVED_IDS.has(id)) return { c, id, error: 'bad' };
       // a Mail settings backup never goes to anyone else, even by mistake (0.20.0): asking to share it is refused
       if (c === 'mailsettings' && !ch.deleted && ch.share != null && ch.share !== 'private') return { c, id, error: 'private-only', message: 'Mail settings backups are only ever yours: they can\'t be shared.' };
+      if (c === 'budget' && !ch.deleted && ch.share != null && ch.share !== 'private') return { c, id, error: 'private-only', message: 'Budget is only ever yours: it can\'t be shared.' };
       const cur = S.getRecord(c, id);
       // deleting something that's already deleted (a calendar's events went with it): nothing to do (0.20.0)
       if (ch.deleted && cur?.deleted) {
@@ -756,6 +768,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         if (!holder || holder.deleted || !S.canEdit(dev.person, holder.owner, holder.share)) return { c, id, error: 'not-owner' };
       }
       if (!ch.deleted && (ch.data == null || typeof ch.data !== 'object')) return { c, id, error: 'no-data' };
+      // Budget (0.20.3): what it is, money as whole cents, no receipt pictures, nothing over its sizes
+      if (c === 'budget' && !ch.deleted) {
+        const problem = budgetProblem(appId, ch.data);
+        if (problem) return { c, id, ...problem };
+      }
       // ID cards (a licence, a Medicare card) are only ever their owner's, whatever the phone asks for; so are (0.20.0)
       // Weather's places and settings, Mail's settings backups, and Notes' templates
       if ((c === 'wallet' && ch.data?.kind === 'id') || PRIVATE_ONLY.has(c) || (c === 'notes' && ch.data?.kind === 'template')) share = 'private';
@@ -798,7 +815,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     }));
     S.touchDevice(dev.id, { synced: now() });
     S.noteColls(dev.id, [...new Set(list.map((x) => String(x?.c ?? '')))]);
-    return { results, rev: S.rev() };
+    // Budget's answers carry the id it sent, not the one it's kept under
+    return { results: results.map((r, i) => (r?.c === 'budget' ? { ...r, id: String(list[i]?.id ?? '') } : r)), rev: S.rev() };
   });
 
   /** Each person's room on the server (PLENTY_STORAGE_PER_PERSON_GB, 0 for no limit), so one phone can't fill the disk. */
@@ -1463,6 +1481,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return parcelsOn().receive(req, m[1], dev, sha);
   });
   on('GET', '/api/v1/parcels', 'phone', ({ dev }) => parcelsOn().list(dev));
+  // 0.20.3: the biggest parcel and what may wait for one person (the web page's, for phones)
+  on('GET', '/api/v1/parcels/limits', 'phone', () => parcelsOn().limits());
   on('GET', '/api/v1/parcels/(pcl_[A-Za-z0-9_-]{16})/body', 'phone-out', ({ m, res, dev }) => parcelsOn().send(res, m[1], dev).then(() => ({ $handled: true })));
   on('DELETE', '/api/v1/parcels/(pcl_[A-Za-z0-9_-]{16})', 'phone', ({ m, dev }) => parcelsOn().remove(m[1], dev));
   on('GET', '/api/v1/web/parcels', 'web', () => ({ limits: parcelsOn().limits() }));
@@ -1807,6 +1827,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   const recordLabel = (coll, d) => {
     if (!d || typeof d !== 'object') return '';
     if (coll === 'mailsettings') return `Mail settings backup${typeof d.device === 'string' && d.device ? ` (${d.device.slice(0, 60)})` : ''}`;
+    if (coll === 'budget') return budgetLabel(d);
     if (coll === 'weather') return d.kind === 'places' ? `Weather places (${Array.isArray(d.places) ? d.places.length : 0})` : 'Weather settings';
     if (coll === 'notes' && d.kind !== 'folder') return noteLabel(d.title || d.path || d.name || '');
     if (coll === 'alarms') return String(d.label || d.name || d.zone || '').slice(0, 120) || clockLine(d);
@@ -1873,7 +1894,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const phoneOf = (id) => (id[12] === '.' ? phones.get(id.slice(0, 13)) : null);
     // Notes' templates are their owner's own tools, not notes: left out (counted); Clock's settings records too (0.20.0)
     const all = S.allVisible('*', coll);
-    const hidden = (r) => (coll === 'notes' && r.data.kind === 'template') || (coll === 'alarms' && r.data.kind === 'settings');
+    // Budget's entries, plans, receipts and categories are money details: counted, never listed (0.20.3)
+    const hidden = (r) => (coll === 'notes' && r.data.kind === 'template') || (coll === 'alarms' && r.data.kind === 'settings') || (coll === 'budget' && ['txn', 'plan', 'receipt', 'category'].includes(r.data._kind));
     const feeds = coll === 'calendars' ? new Map(S.db.prepare("SELECT id, made, used, expires FROM feeds WHERE coll = 'calendars'").all().filter((f) => !f.expires || f.expires > now()).map((f) => [f.id, f])) : null;
     const items = all.filter((r) => !hidden(r)).map((r) => {
       const s = parseShare(r.share);
@@ -1928,7 +1950,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         } : {}),
       };
     });
-    return { items, ...(coll === 'notes' ? { templates: all.filter((r) => r.data.kind === 'template').length } : {}) };
+    return { items, ...(coll === 'notes' ? { templates: all.filter((r) => r.data.kind === 'template').length } : {}), ...(coll === 'budget' ? { entries: all.filter(hidden).length } : {}) };
   });
 
   // ---------------------------------------------------------------- view-only calendar links
@@ -2069,6 +2091,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   /** The rows of one kind of data in a download: everyone's, or one person's own. */
   const rowsFor = (coll, person) => {
     const rows = coll === 'music' ? [] : S.allVisible(person === '*' ? '*' : person, coll).filter((r) => person === '*' || r.owner === person);
+    // Budget's ids are kept with the person's id in front: a download has the ids Budget uses (0.20.3)
+    if (coll === 'budget') return rows.map((r) => ({ ...r, id: budgetAppId(r.id) }));
     // where a recording was made stays out of everything but a person's own download (0.20.0)
     if (coll === 'recordings') return rows.map((r) => (person !== '*' && r.owner === person ? r : { ...r, data: dataFor('*', coll, r.owner, r.data, true) }));
     return rows;

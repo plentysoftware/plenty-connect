@@ -6,9 +6,12 @@
 //
 //   PUT  /api/v1/inbox-key          { key, app }   a device's inbox public key (P-256 SPKI, base64url)
 //   GET  /api/v1/people                            who can be sent to, and their devices' inbox keys
-//   POST /api/v1/parcels            { to, keys, name, size, sha256 } -> { id }
+//   POST /api/v1/parcels            { to, keys, name, size, sha256, sameBodyAs? } -> { id, expires, uploaded? }
+//                                   (0.20.3: sameBodyAs is one of your own waiting parcels with the same sealed bytes:
+//                                   the body is kept once for all of them, so it's sent once, not for each person)
 //   PUT  /api/v1/parcels/<id>/body  the sealed bytes, streamed (signed by their sha256, X-Content-SHA256)
 //   GET  /api/v1/parcels            what's waiting for this device
+//   GET  /api/v1/parcels/limits     { maxBytes, perPersonBytes }: so an app can say no before it seals a big send (0.20.3)
 //   GET  /api/v1/parcels/<id>/body  the sealed bytes, streamed down
 //   DELETE /api/v1/parcels/<id>     picked up, turned down, or cancelled
 //
@@ -72,7 +75,13 @@ export function makeParcels(S, { now = () => Date.now() } = {}) {
   // ---------------------------------------------------------------- parcels
   const rowOf = (id) => (PARCEL.test(String(id)) ? S.db.prepare('SELECT * FROM parcels WHERE id = ?').get(id) ?? null : null);
   const waitingFor = (person) => S.db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM parcels WHERE to_person = ?').get(person).n;
-  const waitingFrom = (person) => S.db.prepare('SELECT COALESCE(SUM(size), 0) AS n, COUNT(*) AS c FROM parcels WHERE from_person = ?').get(person);
+  // what someone has waiting: the bytes (a body shared by several parcels counts once) and how many parcels
+  const waitingFrom = (person) => ({
+    n: S.parcelBytesFrom(person),
+    c: S.db.prepare('SELECT COUNT(*) AS c FROM parcels WHERE from_person = ?').get(person).c,
+  });
+  /** The id the bytes of a parcel are kept under: its own, or the one it shares with (0.20.3). */
+  const bodyIdOf = (p) => p.body ?? p.id;
 
   /**
    * A new parcel, before its body comes. [room]: the API's check that the sender's space and the disk have room.
@@ -96,19 +105,30 @@ export function makeParcels(S, { now = () => Date.now() } = {}) {
       if (!DEVICE.test(d) || !theirs.has(d)) throw new HttpError(400, 'keys', `That isn't one of ${them.name}'s devices that can take files.`);
       if (typeof k !== 'string' || !k || k.length > 1024) throw new HttpError(400, 'keys', 'Each wrapped key is a string (up to 1 KB).');
     }
+    // 0.20.3: the same sealed bytes as one of the sender's other waiting parcels (kept once, however many people)
+    let sameBody = null;
+    if (body.sameBodyAs != null) {
+      const other = rowOf(body.sameBodyAs);
+      if (!other || other.from_person !== dev.person || other.expires <= now() || other.sha !== sha || other.size !== size) {
+        throw new HttpError(409, 'body-gone', "That earlier file isn't waiting any more, or isn't these bytes. Send this one with its own body.");
+      }
+      sameBody = bodyIdOf(other);
+    }
     const lim = limits();
     if (size > lim.maxBytes) throw new HttpError(413, 'too-big', `That file is too big to send through Plenty Connect (the most is ${gbOf(lim.maxBytes)}).`);
     if (waitingFor(to) + size > lim.perPersonBytes) throw new HttpError(413, 'too-much-waiting', `${them.name} has too many files waiting already (up to ${gbOf(lim.perPersonBytes)}). Try again once they've picked some up.`);
     const mine = waitingFrom(dev.person);
-    if (mine.n + size > lim.perPersonBytes || mine.c >= WAITING_MAX) throw new HttpError(413, 'too-much-sent', `You have too many files waiting to be picked up already (up to ${gbOf(lim.perPersonBytes)}). Cancel some, or wait until they're picked up.`);
+    if (mine.n + (sameBody ? 0 : size) > lim.perPersonBytes || mine.c >= WAITING_MAX) throw new HttpError(413, 'too-much-sent', `You have too many files waiting to be picked up already (up to ${gbOf(lim.perPersonBytes)}). Cancel some, or wait until they're picked up.`);
     // the sender's space on the server, and the disk
-    room(size);
+    room(sameBody ? 0 : size);
     const id = `pcl_${randomBytes(12).toString('base64url')}`;
-    S.db.prepare('INSERT INTO parcels (id, from_person, from_device, to_person, keys, name, size, sha, sent, expires, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)')
-      .run(id, dev.person, dev.id, to, sealText(S.key, JSON.stringify(keys), `parcel-keys/${id}`), sealText(S.key, name, `parcel-name/${id}`), size, sha, now(), now() + PARCEL_DAYS * 86_400_000);
+    // sharing a body that's already on the server: nothing more to send, and it's waiting for them now
+    const there = !!sameBody && existsSync(join(dir, sameBody));
+    S.db.prepare('INSERT INTO parcels (id, from_person, from_device, to_person, keys, name, size, sha, sent, expires, uploaded, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, dev.person, dev.id, to, sealText(S.key, JSON.stringify(keys), `parcel-keys/${id}`), sealText(S.key, name, `parcel-name/${id}`), size, sha, now(), now() + PARCEL_DAYS * 86_400_000, there ? now() : null, sameBody);
     // (never the name, nor who it's for: only that one was sent)
-    S.note('parcel-sent', { device: dev.id, size });
-    return { id, expires: now() + PARCEL_DAYS * 86_400_000 };
+    S.note('parcel-sent', { device: dev.id, size, shared: !!sameBody });
+    return { id, expires: now() + PARCEL_DAYS * 86_400_000, ...(there ? { uploaded: true } : {}) };
   }
 
   /** The sealed bytes from the sending device, once: checked against the size and SHA-256 it said. */
@@ -119,6 +139,7 @@ export function makeParcels(S, { now = () => Date.now() } = {}) {
     if (sha !== p.sha) throw new HttpError(400, 'checksum', "That isn't the file this was for (its SHA-256 is different).");
     const len = Number(req.headers['content-length'] ?? NaN);
     if (Number.isFinite(len) && len !== p.size) throw new HttpError(400, 'size', `Send exactly ${p.size} bytes for this file.`);
+    const bodyId = bodyIdOf(p);
     const part = join(dir, `${id}.part`);
     const hash = createHash('sha256');
     let size = 0;
@@ -134,12 +155,13 @@ export function makeParcels(S, { now = () => Date.now() } = {}) {
       await pipeline(req, count, createWriteStream(part, { mode: 0o600 }));
       if (size !== p.size) throw new HttpError(400, 'size', `That was ${size} bytes; this file is ${p.size}. Send it again.`);
       if (hash.digest('base64url') !== p.sha) throw new HttpError(400, 'checksum', 'The file arrived damaged (its SHA-256 doesn\'t match). Send it again.');
-      renameSync(part, join(dir, id));
+      renameSync(part, join(dir, bodyId));
     } catch (e) {
       rmSync(part, { force: true });
       throw e;
     }
-    S.db.prepare('UPDATE parcels SET uploaded = ? WHERE id = ?').run(now(), id);
+    // every parcel sharing these bytes is ready now (0.20.3)
+    S.db.prepare('UPDATE parcels SET uploaded = ? WHERE id = ? OR body = ?').run(now(), bodyId, bodyId);
     return { ok: true };
   }
 
@@ -165,7 +187,7 @@ export function makeParcels(S, { now = () => Date.now() } = {}) {
   /** The sealed bytes, streamed to the recipient (and only them). */
   function send(res, id, dev) {
     const p = rowOf(id);
-    const path = join(dir, String(id));
+    const path = join(dir, p ? bodyIdOf(p) : String(id));
     if (!p || p.to_person !== dev.person || !p.uploaded || p.expires <= now() || !existsSync(path)) throw notFound();
     const st = statSync(path);
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Content-SHA256': p.sha });

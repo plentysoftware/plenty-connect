@@ -2,7 +2,7 @@
 
 ## Version
 
-0.20.2 (beta), December 2026 (server and app). Shared code: plenty-apps 807f0c0.
+0.20.3 (beta, not released yet: waiting on the Maps check), December 2026 (server and app). Shared code: plenty-apps 807f0c0.
 
 ## What it does now
 
@@ -10,6 +10,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent
 
+- 0.20.3: Plenty Budget's `budget` collection (private, ids per person, whole cents, no receipt pictures); wording for Gallery's photos and videos; phone-readable parcel limits (`hello.limits`, `GET /api/v1/parcels/limits`); one stored body for several parcels (`sameBodyAs`); `unknown-collection`.
 - 0.20.2: the web page's Users tab is now People; the app is on shared code 807f0c0.
 - 0.20.1: phones fetch sent files without the encrypted link (the body is sealed already).
 - 0.20.0: security review, signing v2, encryption required, sealed data at rest, 90-day audit log, every handover feature.
@@ -30,4 +31,6 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Lists from app chats
 
-- Nothing open.
+- Maps (7 Dec): household check, Maps debug build (a place doubled after leave and rejoin). Held until Maps follows up.
+- Camera: taking Plenty Connect out of Camera (Declan's go): drop Camera from plenty-apps' list once its update is out.
+- plenty-apps and plenty-fdroid lists from the 7 Dec handovers: with Declan for his OK.

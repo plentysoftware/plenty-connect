@@ -1,6 +1,9 @@
-**A small tidy-up of 0.20.1.**
+**Plenty Budget, and sending photos and videos.**
 
-- **People, not Users.** The web page's Users tab is now called **People**, the same word the apps and the help use. The help for a forgotten passphrase now says "People, then your name" too.
-- **The Plenty Connect app** has the newest shared code: long setting names and values wrap instead of being cut off, hints in text boxes are easier to read, the last settings row stays clear of a tablet's taskbar, and tapping the version in About says "Version copied".
+- **Plenty Budget works with Plenty Connect.** Its accounts, entries, plans, bills, goals and the items read off receipts sync between your phones, and only ever for the person they belong to. Nobody else sees them, not even an admin: the web page names accounts, goals and bills and counts the rest, and never shows an amount or a note. A receipt's picture is never kept. It's in the server's backups and in a person's download, and it's deleted with the rest of their data when they leave.
+- **Plenty Gallery sends photos and videos to family**, the way Plenty Files sends files. The web page and the app now say so: Settings › Sending files covers both, and a person's page says "files and photos waiting".
+- **Phones can read the sending limits**, so an app can say no before it spends a long time getting a big send ready, instead of after.
+- **A big video sent to several people is kept once**, not once for each, when the app tells the server it's the same one. It goes when the last person has picked it up.
+- A server now says plainly when an app asks for something it doesn't have yet (`unknown-collection`), so the app can wait quietly.
 
-Nothing changes on your server or your phones. Phones on 0.20.0 or 0.20.1 keep working as they are. The Plenty Connect app's version always matches the server's.
+Phones on older versions keep working as they are. The Plenty Connect app's version always matches the server's.
