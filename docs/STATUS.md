@@ -32,5 +32,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## Lists from app chats
 
 - Maps (7 Dec): household check, Maps debug build (a place doubled after leave and rejoin). Held until Maps follows up.
-- Camera 0.3.1 has no Plenty Connect (no sync, no INTERNET). Still to do: drop Camera from plenty-apps' app list and the Camera listing text in plenty-fdroid; Camera must pass `connect = false` to the shared main settings page.
-- plenty-apps and plenty-fdroid lists from the 7 Dec handovers: with Declan for his OK.
+- Camera 0.3.1 has no Plenty Connect (no sync, no INTERNET). Camera is out of plenty-apps' app list and its listing says so; Camera must still pass `connect = false` to the shared main settings page.
+- Work branches, all `p3-*-0203`, none on main yet: plenty-apps (CI would not start: startup_failure on GitHub, nothing to do with the code), plenty-fdroid (Budget listing and icon, Camera, Gallery, Talk, Maps, Connect wording), plentysoftware.org (Budget on the apps page), .github (profile). Merge them with 0.20.3.
+- Budget's README mentions "Sync receipt images"; the server refuses receipt pictures by design. Budget chat to drop it.
+- Maps' 28 settings keys were checked against the shared secret and this-phone-only rules: none are caught. The server has no settings-file allow-list.
