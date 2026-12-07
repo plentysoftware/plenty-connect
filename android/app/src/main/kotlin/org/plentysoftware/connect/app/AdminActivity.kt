@@ -387,7 +387,7 @@ class AdminActivity : ConnectBaseActivity() {
         return SettingsSection(null, rows)
     }
 
-    // ---- sending files (Plenty Files): how big, and how much may wait
+    // ---- sending files (Plenty Files and Plenty Gallery): how big, and how much may wait
     private fun parcels(): SettingsPage {
         val p = get(PARCELS_PATH)
         val l = p.obj("limits")
@@ -1263,6 +1263,7 @@ class AdminActivity : ConnectBaseActivity() {
         "weather" -> "Plenty Weather"
         "mail" -> "Plenty Mail"
         "connect" -> "Plenty Connect"
+        "budget" -> "Plenty Budget"
         else -> app
     }
 

@@ -135,8 +135,11 @@ server no longer takes it.
 `hello` (0.20.0) says `features`: what this server can do, so an app checks for a feature rather than comparing
 version numbers (compare versions number by number if you must: 0.20.0 is newer than 0.17.0). Today:
 `weather`, `mailsettings`, `parcels`, `ha-control`, `music-accounts`, `nowplaying`, `links`, `history-names`, `call-notes`,
-`keep-left-out`, `feed-expiry`, `container-delete`. Older servers have no `features` (and answer 404 for routes they
-don't have). `collections` lists `weather` and `mailsettings` too.
+`keep-left-out`, `feed-expiry`, `container-delete`; 0.20.3: `budget`, `parcel-limits`, `parcel-share-body`. Older servers have
+no `features` (and answer 404 for routes they don't have). `collections` lists `weather`, `mailsettings` and `budget` too.
+0.20.3: `hello` also says `limits: { parcels: { maxBytes, perPersonBytes } }`. A server answers `unknown-collection` for a collection it doesn't have (0.20.3 on: reads
+are a 400, sends a per-change `error`); 0.20.2 and older answered 400 `collections` for reads and `bad` for sends, so an
+app that is newer than its server checks `hello.features` first.
 
 `hello` also says which Plenty apps on this phone are joined (`you.apps`) and its name (`you.deviceName`), and whether Home Assistant is connected (and which to-do lists), so Plenty To Do can show the
 Home Assistant badge and leave Home Assistant to the server.
@@ -242,10 +245,12 @@ A calendar's owner can make a view-only link anyone can subscribe to in any cale
   the household's). Deleting takes its events.
 - `GET /api/v1/sync` gives the link's `url` to its owner and admins only, as before.
 
-### Sending files to someone (0.20.0, Plenty Files)
+### Sending files, photos and videos to someone (0.20.0, Plenty Files; 0.20.2, Plenty Gallery)
 
 A mailbox for handing over, not storage. Each device that can take files publishes an inbox key
-(`PUT /api/v1/inbox-key { key, app }`, P-256 SPKI base64url). The sender picks a person from `GET /api/v1/people`,
+(`PUT /api/v1/inbox-key { key, app }`, P-256 SPKI base64url). The server accepts any app name for an inbox key (cut to 40
+characters, then only lower-case letters, digits and dots kept), and each app lists only the devices with its own name
+(`files`, `gallery`), so one app's parcels never show in another. The sender picks a person from `GET /api/v1/people`,
 seals the file and its name on the phone (a fresh file key, wrapped for each of their devices), and sends:
 
 1. `POST /api/v1/parcels { to, keys: { deviceId: wrappedKey }, name, size, sha256 }` → `{ id, expires }`
@@ -258,6 +263,32 @@ The server keeps the bytes as they came and never sees the file or its name. A p
 an upload that never finished goes after a day. Limits (admin): the biggest parcel (2 GB), and what may wait for one
 person and from one person (10 GB each): 413 with words to show. What you sent counts toward your space until it's
 picked up (507 `full`). Removing a device removes its inbox key; deleting a person deletes their parcels both ways.
+
+0.20.3:
+
+- **Limits phones can read.** `GET /api/v1/parcels/limits` → `{ maxBytes, perPersonBytes }`, and the same in `hello` as
+  `limits.parcels`, so an app can say no before it spends a long time sealing a big send. Check `hello.features` for
+  `parcel-limits`.
+- **One body for several people.** A big video sent to three people is sealed once and sent once: the first
+  `POST /api/v1/parcels` goes as before; each later one adds `sameBodyAs: <that parcel's id>` (same `size` and `sha256`, same
+  sender) and gets its own `keys` and `name`. The bytes are kept once, ready for all as soon as they're in (the answer
+  has `uploaded: true` when they already are, so there's nothing to upload), and removed when the last parcel using them
+  goes. A body someone shares counts once toward what the sender has waiting; each person's own waiting still counts in
+  full for them. 409 `body-gone` when the earlier parcel has gone, or isn't the sender's or these bytes: send it whole.
+  Check `hello.features` for `parcel-share-body`.
+
+### Budget (0.20.3, Plenty Budget)
+
+The `budget` collection (`hello.features` has `budget`): accounts, categories, entries (`txn`), plans, bills, goals and
+the items read off receipts, always private to the person (asking to share is refused: `private-only`; admins don't
+see amounts or notes on the web page, only the names of accounts, goals and bills and a count of the rest). Records say
+what they are in `data._kind`, and their ids are `<kind>.<local id>` (up to 115 characters). Budget's starter accounts
+and categories have the same id for everyone, so the server keeps each record under `<person id>.<id>` and takes the
+person's id off again on the way out: ids are unique per person, and phones always send and get the id Budget uses.
+Money is a whole number of cents (0 to 9,999,999,999,999). A record over 16 KB, text over 200 letters or a receipt with
+more than 200 items is `too-big`; `image`, `hash` and `text` on a receipt are refused (`bad`): Budget never keeps a
+receipt picture. It's in server backups, in a person's download (`budget`, as `.json`), and goes 30 days after the
+person is removed with their data, like the rest.
 
 ### Home Assistant for apps (0.20.0, Plenty Clock)
 

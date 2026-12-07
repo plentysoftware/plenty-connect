@@ -31,7 +31,7 @@ want the short version, the [README](../README.md) has it.
 Plenty Connect is a small server you run at home. Every Plenty app on every phone in the house can sync and back up
 through it: contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards
 and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your
-family (only until they have them), music finds and requests, and Plenty Files' settings and saved clouds (never your files or passwords). Each person has their own space, and shares only what they choose.
+family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals (never a receipt picture, and only ever theirs), and Plenty Files' settings and saved clouds (never your files or passwords). Each person has their own space, and shares only what they choose.
 
 It's optional: every Plenty app works fully without it.
 
@@ -91,7 +91,7 @@ and scan it. Then tap **Join all my apps**. Every Plenty app on the phone joins 
 
 ## 3. Adding people and phones
 
-**A new person:** on the web page, open **Users › Add a person** and type their name. Then tap **Add a device** for
+**A new person:** on the web page, open **People › Add a person** and type their name. Then tap **Add a device** for
 them and let them scan the QR code with their phone. The code works once and runs out after 15 minutes. It's
 safest to show it to them in person.
 
@@ -111,10 +111,10 @@ who aren't admins never need the web page or a passphrase: their phones sync wit
 Assistant, backups, maps, addresses and updates. They can do all of it from the Plenty Connect app too (**Run the server**). Someone always
 has to be an admin.
 
-**Make someone an admin:** open **Users ›** the person, turn on **Admin**, and confirm. To stop someone being an admin,
+**Make someone an admin:** open **People ›** the person, turn on **Admin**, and confirm. To stop someone being an admin,
 turn it off. You can't take away the last admin: make someone else an admin first.
 
-**Give someone a passphrase for the web page:** open **Users ›** the person **› Passphrase**. At least 12
+**Give someone a passphrase for the web page:** open **People ›** the person **› Passphrase**. At least 12
 characters. Tell them in person. They can change it themselves afterwards. Setting it signs them out of every
 browser.
 
@@ -175,7 +175,7 @@ tries from anywhere, sign-ins from away are slowed for a few minutes. Sign-ins f
 
 ## 5. Phones and tablets
 
-**See every device:** **Users** lists each person with each of their phones and tablets, the Plenty apps on each, their
+**See every device:** **People** lists each person with each of their phones and tablets, the Plenty apps on each, their
 versions, and when each last synced.
 
 **Rename one:** open it and change its name (like "Sam's tablet").
@@ -310,11 +310,12 @@ Notes don't sync with Home Assistant: it has no notes.
   Jellyfin's **Quick Connect** (turn it on in Jellyfin › Dashboard › General). With Emby, or Quick Connect off, the app
   fills in the address and their name and they type their password once. **Carry on elsewhere**: what each person is
   playing is kept (sealed, 7 days) so their other devices can pick up where they left off. Nobody else sees it.
-- **Sending files** (0.20.0, **Settings › Sending files**): Plenty Files can send a file to someone in the household
-  through the server, at full quality, even when they're away. It's sealed on the sender's phone, so the server can't
-  read it or its name. It waits up to 7 days until they pick it up, and counts toward the sender's space. Set the
-  biggest file (2 GB to start) and how much may wait for one person (10 GB). The **Users** tab shows how many are
-  waiting for each person, and how big; never their names.
+- **Sending files** (0.20.0, **Settings › Sending files**): Plenty Files can send a file, and Plenty Gallery photos and
+  videos, to someone in the household through the server, at full quality, even when they're away. It's sealed on the
+  sender's phone, so the server can't read it or its name. A video sent to several people is kept once, not once for each. It waits up to 7 days until they pick it up, and counts toward the sender's space. Set the
+  biggest file or video (2 GB to start) and how much may wait for one person (10 GB); phones read these, so they say no
+  before they start a big send. The **People** tab shows how many files and photos are waiting for each person, and how
+  big; never their names.
 - **Plants** (**Plants**): the plants and plant homes people keep in Plenty Plants. Add a **Pl@ntNet API key**
   (free from my.plantnet.org) so everyone can identify plants through the server without a key of their own, and
   your own **Household AI** (an Ollama server on your network) so Plenty Plants can ask it about a plant. Soil
@@ -330,7 +331,7 @@ Notes don't sync with Home Assistant: it has no notes.
 - **Share links** (0.20.0, **Calendars › Share link** on the household's calendars): a view-only link anyone can add to
   any calendar app (grandparents, a babysitter), with an end date if you like (a day to a year). **New link** stops the
   old one working; **Turn off** stops it altogether. People can make links to their own calendars in Plenty Calendar;
-  turn **Share calendar links** off for someone on the **Users** tab and theirs stop working.
+  turn **Share calendar links** off for someone on the **People** tab and theirs stop working.
 - **Recordings, Clock, shopping lists** (0.20.0): **Recordings** lists Plenty Voice Recorder's recordings with their
   transcripts (download as text, or as subtitles) and searches what was said; where a recording was made is never shown.
   **Clock** shows alarms, timers, world clocks, alarm groups and saved times (not Clock's settings). **To-do lists ›
@@ -349,7 +350,7 @@ more, like a few words), because it may be copied to a phone, emailed or left in
 note, so the pictures still show) and templates (in `.templates/`); locked notes stay locked, as Plenty Notes keeps them.
 Calls have each call's note. Weather is each person's places and settings. Where a recording was made is only in that
 person's own download. **Mail settings backups** are never downloaded: they're locked with the person's passphrase and
-only Plenty Mail opens them. The **Users** tab lists each person's (phone, when, how many accounts), and you can delete
+only Plenty Mail opens them. The **People** tab lists each person's (phone, when, how many accounts), and you can delete
 one (it goes to Recently deleted). A download too big for the server to make (`PLENTY_DOWNLOAD_MAX_GB`) says so.
 
 ### Deleting a calendar, list or folder (0.20.0)
@@ -373,7 +374,7 @@ every phone anyway.
   from the server and from everyone's phones in 30 days, unless you join again first). Your own phones keep their copy
   either way.
 
-**Removing someone** (admins, **Users ›** the person **› Remove**): **Remove, keep their data**, or **Remove and delete
+**Removing someone** (admins, **People ›** the person **› Remove**): **Remove, keep their data**, or **Remove and delete
 their data** (in 30 days). They go to the **Recycle bin**, where you can download their data, bring them back (with a
 new QR code for their phone), keep their data after all, or delete them for good. You can't remove yourself. Ask
 another admin.
@@ -403,8 +404,8 @@ another admin.
 - **Keep the data key off the data disk** if you like, with `PLENTY_DATA_KEY_FILE` (see [configuration.md](configuration.md)).
 - **See where the web page is signed in** (0.20.0, **Settings › Where this page is signed in**): every browser, newest
   first, with **Sign out** for any you don't know.
-- **Private by design** (0.20.0): Weather's places and Mail's settings backups are only ever their owner's; files sent
-  through Plenty Files, Jellyfin's API key and what people are playing are sealed; where a recording was made is only
+- **Private by design** (0.20.0): Weather's places, Plenty Budget's money (0.20.3) and Mail's settings backups are only ever their owner's; files sent
+  through Plenty Files and photos and videos through Plenty Gallery, Jellyfin's API key and what people are playing are sealed; where a recording was made is only
   ever its owner's.
 - Found a security problem? Please follow [SECURITY.md](../SECURITY.md) rather than opening a public issue.
 
