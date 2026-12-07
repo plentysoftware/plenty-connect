@@ -552,18 +552,18 @@
         <item quantity="other">%d accounts</item>
     </plurals>
     <plurals name="cn_parcels_waiting">
-        <item quantity="one">%1$d file waiting for them (%2$s)</item>
-        <item quantity="other">%1$d files waiting for them (%2$s)</item>
+        <item quantity="one">%1$d file or photo waiting for them (%2$s)</item>
+        <item quantity="other">%1$d files or photos waiting for them (%2$s)</item>
     </plurals>
 
     <!-- 0.20.0: sending files -->
     <string name="cn_parcels">Sending files</string>
-    <string name="cn_parcels_desc">How big a file Plenty Files can send through the server, and how much may wait for one person.</string>
-    <string name="cn_parcels_intro">Plenty Files can send a file to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space.</string>
-    <string name="cn_parcels_max">Biggest file</string>
+    <string name="cn_parcels_desc">How big a file or video Plenty Files and Plenty Gallery can send through the server, and how much may wait for one person.</string>
+    <string name="cn_parcels_intro">Plenty Files can send a file, and Plenty Gallery photos and videos, to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space. Phones can read these limits, so they say no before they start a big send.</string>
+    <string name="cn_parcels_max">Biggest file or video</string>
     <string name="cn_parcels_person">Waiting for one person</string>
     <string name="cn_parcels_person_info">And waiting from one person. The biggest file can\'t be more than this.</string>
-    <string name="cn_parcels_note">Each person\'s page shows how many files are waiting for them, and how big. Never their names: the server can\'t read them.</string>
+    <string name="cn_parcels_note">Each person\'s page shows how many files and photos are waiting for them, and how big. Never their names: the server can\'t read them.</string>
 
     <!-- 0.20.0: where the web page is signed in -->
     <string name="cn_sessions">Where the web page is signed in</string>

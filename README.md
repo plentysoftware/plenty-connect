@@ -35,7 +35,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 
 ## What it does
 
-- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, and Plenty Files' settings and saved clouds (never your files or passwords).
+- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals (never a receipt picture, and only ever theirs), and Plenty Files' settings and saved clouds (never your files or passwords).
 - **Join once for the whole phone**: Scan the QR code in any Plenty app and tick the other Plenty apps on the phone: they all join. An app installed later says Welcome back and joins with a tap. Each app signs every request with its own key.
 - **People and devices**: Each person with each of their phones and tablets once, the Plenty apps on it, their versions and when each last synced.
 - **The household's things**: Calendars (with a colour each person can change), notes, to-do lists and family contacts made on the server: every admin can change them, and everyone else gets what the share says.
@@ -185,21 +185,21 @@ Start the container, open `http://<server>:8787`, and enter the **setup code** f
 <details>
 <summary><b>How do I add people and phones?</b></summary>
 
-On the web page (or in the Plenty Connect app as an admin): **Users › Add a person**, then **Add a device** for them. The new phone scans the QR code in the Plenty Connect app (or any Plenty app) within 15 minutes.
+On the web page (or in the Plenty Connect app as an admin): **People › Add a person**, then **Add a device** for them. The new phone scans the QR code in the Plenty Connect app (or any Plenty app) within 15 minutes.
 
 </details>
 
 <details>
 <summary><b>How do I make someone an admin?</b></summary>
 
-Open them under **Users** and turn on **Admin**. Admins can open the web page and change everything; someone always has to be an admin. Give them a passphrase there too, or they can sign in by scanning the web page's code with the Plenty Connect app.
+Open them under **People** and turn on **Admin**. Admins can open the web page and change everything; someone always has to be an admin. Give them a passphrase there too, or they can sign in by scanning the web page's code with the Plenty Connect app.
 
 </details>
 
 <details>
 <summary><b>Someone forgot their passphrase, or nobody can sign in</b></summary>
 
-Any admin can set a new one: **Users ›** the person **› Passphrase** (it signs them out of every browser). An admin who forgot their own can set a new one in the Plenty Connect app (**Run the server › Your passphrase**): the phone proves it's them. **Nobody can sign in?** On the server, run `docker exec plenty-connect touch /data/reset-passphrase`. Within a minute the log shows a one-time **RECOVERY CODE**: on the sign-in page, tap **Forgot your passphrase?** and use it to set a new passphrase (and turn two-step sign-in off, if you've lost your phone).
+Any admin can set a new one: **People ›** the person **› Passphrase** (it signs them out of every browser). An admin who forgot their own can set a new one in the Plenty Connect app (**Run the server › Your passphrase**): the phone proves it's them. **Nobody can sign in?** On the server, run `docker exec plenty-connect touch /data/reset-passphrase`. Within a minute the log shows a one-time **RECOVERY CODE**: on the sign-in page, tap **Forgot your passphrase?** and use it to set a new passphrase (and turn two-step sign-in off, if you've lost your phone).
 
 </details>
 
@@ -213,7 +213,7 @@ A yes on your phone when you sign in to the web page, like GitHub: the page show
 <details>
 <summary><b>I lost a phone</b></summary>
 
-On the web page, **Users ›** the person **›** that phone **› Remove from the server**. Every Plenty app on it stops syncing straight away. What it already synced stays on the server, ready for the new phone.
+On the web page, **People ›** the person **›** that phone **› Remove from the server**. Every Plenty app on it stops syncing straight away. What it already synced stays on the server, ready for the new phone.
 
 </details>
 

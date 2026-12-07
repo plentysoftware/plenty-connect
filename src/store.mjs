@@ -44,12 +44,14 @@ export const COLLECTIONS = {
   // 0.20.0: Plenty Weather's places and settings (always private), Plenty Mail's locked settings backups (private only)
   weather: 'Weather places and settings',
   mailsettings: 'Mail settings backups (locked)',
+  // 0.20.3: Plenty Budget's accounts, entries, categories, plans, bills, goals and receipt items (always private, never a receipt picture)
+  budget: 'Budget: accounts, entries, plans, bills, goals and receipt items',
 };
 /**
  * Collections whose records are only ever their owner's (0.20.0): weather places and settings are forced private;
- * a Mail settings backup that asks to be shared is refused (see POST /api/v1/sync).
+ * a Mail settings backup (and, since 0.20.3, Budget's money) that asks to be shared is refused (see POST /api/v1/sync).
  */
-export const PRIVATE_ONLY = new Set(['weather', 'mailsettings']);
+export const PRIVATE_ONLY = new Set(['weather', 'mailsettings', 'budget']);
 /**
  * Keys newer apps added to records that older apps leave out (0.20.0). When a change to a record leaves one of these
  * out altogether, the server keeps the one it has, so an older phone can't wipe them (an explicit null still clears
@@ -403,6 +405,9 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     CREATE INDEX IF NOT EXISTS parcels_to ON parcels (to_person);
     CREATE INDEX IF NOT EXISTS parcels_from ON parcels (from_person);
     CREATE TABLE IF NOT EXISTS nowplaying (person TEXT NOT NULL, device TEXT NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (person, device));`);
+  // 0.20.3: one stored body for several parcels (a big video sent to several people is uploaded and kept once): a
+  // parcel's `body` is the id of the parcel whose bytes it shares (empty: its own)
+  if (!hasColumn('parcels', 'body')) db.exec('ALTER TABLE parcels ADD COLUMN body TEXT');
   mkdirSync(join(dataDir, 'parcels'), { recursive: true });
 
   // The household's settings and the rest of meta are sealed (0.20.0), but for the change counter.
@@ -767,9 +772,12 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
     },
     /** A parcel and its body go (picked up, cancelled, out of time, or its sender or recipient deleted). */
     dropParcel(id) {
+      const was = db.prepare('SELECT body FROM parcels WHERE id = ?').get(id);
       db.prepare('DELETE FROM parcels WHERE id = ?').run(id);
-      rmSync(join(dataDir, 'parcels', id), { force: true });
       rmSync(join(dataDir, 'parcels', `${id}.part`), { force: true });
+      // 0.20.3: the bytes stay until the last parcel using them goes
+      const body = was?.body ?? id;
+      if (!db.prepare('SELECT 1 FROM parcels WHERE id = ? OR body = ?').get(body, body)) rmSync(join(dataDir, 'parcels', body), { force: true });
     },
     /** Which install a device is, learnt from a 0.11 app on a device that joined before it said. */
     setInstall(id, install) {
@@ -1334,12 +1342,13 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       const r = db.prepare('SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM records').get().n;
       // 0.20.0: phones' backup files and files waiting to be picked up too (maps are added by the API, which knows them)
       const b = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM phone_backups').get().n;
-      const p = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM parcels').get().n;
+      const p = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM (SELECT size FROM parcels GROUP BY COALESCE(body, id))').get().n;
       return { files: f, records: r, phoneBackups: b, parcels: p };
     },
     /** Bytes in files someone has sent through Plenty Files that are waiting to be picked up (they count as theirs). */
     parcelBytesFrom(person) {
-      return db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM parcels WHERE from_person = ?').get(person).n;
+      // (0.20.3: a body shared by several parcels counts once)
+      return db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM (SELECT size FROM parcels WHERE from_person = ? GROUP BY COALESCE(body, id))').get(person).n;
     },
 
     // ---- web sessions (hashes of the cookie only) ----

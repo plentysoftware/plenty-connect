@@ -264,3 +264,140 @@ test('0.20.1: a phone picks up a parcel without the encrypted link (the body is 
   // anything else still needs the encrypted link
   assert.equal((await b.call('GET', '/api/v1/parcels', null, { box: false })).status, 400);
 });
+
+// ---------------------------------------------------------------- 0.20.3: Plenty Gallery, limits phones can read, one body for several people
+async function gallery(name) {
+  const p = await joinAs(T, name, { app: 'gallery' });
+  assert.equal((await p.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: 'gallery' })).status, 200);
+  return p;
+}
+
+test('0.20.3: an inbox key with app "gallery" is stored and listed; each app lists only its own devices (any app name is taken: lower-case letters, digits and dots, 40 characters)', async () => {
+  const g = await gallery('Gina');
+  const f = await files('Fenn');
+  const list = (await g.call('GET', '/api/v1/people')).json.people;
+  const gina = list.find((p) => p.id === g.person);
+  assert.deepEqual(gina.devices.map((d) => [d.id, d.app]), [[g.id, 'gallery']]);
+  assert.deepEqual(list.find((p) => p.id === f.person).devices.map((d) => d.app), ['files']);
+  // any name is taken, tidied to a-z, 0-9 and dots, 40 characters
+  const k = await joinAs(T, 'Kit', { app: 'plenty-thing' });
+  await k.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: `Weird-App_${'x'.repeat(60)}` });
+  const kit = (await g.call('GET', '/api/v1/people')).json.people.find((p) => p.id === k.person).devices[0];
+  assert.match(kit.app, /^[a-z0-9.]{1,40}$/);
+  assert.equal(kit.app, `eirdpp${'x'.repeat(30)}`, 'cut to 40 characters first, then only a-z, 0-9 and dots kept');
+});
+
+test('0.20.3: Gallery and Files can\'t see each other\'s parcels (a parcel only has keys for its own app\'s devices)', async () => {
+  const sender = await gallery('Gus');
+  const gal = await gallery('Gwen');
+  const fil = await files('Finn');
+  const body = randomBytes(2000);
+  // a Gallery send can only wrap keys for the recipient's devices that have an inbox key; Finn's is a Files one, so the
+  // sender picks Gwen's. Finn's Files phone has no key in it, so it lists nothing.
+  const id = (await send(sender, gal, body)).json.id;
+  await putBody(sender, id, body);
+  assert.equal((await gal.call('GET', '/api/v1/parcels')).json.parcels.length, 1);
+  assert.equal((await fil.call('GET', '/api/v1/parcels')).json.parcels.length, 0);
+});
+
+test('0.20.3: phones can read the limits (hello.limits and GET /api/v1/parcels/limits), and they follow what an admin sets', async () => {
+  const p = await files('Lim');
+  const h = (await p.call('GET', '/api/v1/hello?app=files&version=0.20.1')).json;
+  assert.deepEqual(h.limits.parcels, { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
+  assert.deepEqual((await p.call('GET', '/api/v1/parcels/limits')).json, { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
+  assert.ok(h.features.includes('parcel-limits'));
+  await web('PUT', '/api/v1/web/parcels', { maxBytes: 1024 ** 3, perPersonBytes: 4 * 1024 ** 3 });
+  assert.deepEqual((await p.call('GET', '/api/v1/parcels/limits')).json, { maxBytes: 1024 ** 3, perPersonBytes: 4 * 1024 ** 3 });
+  assert.equal((await p.call('GET', '/api/v1/hello?app=files&version=0.20.1')).json.limits.parcels.maxBytes, 1024 ** 3);
+  await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
+});
+
+test('0.20.3: one body for several people: sent once, kept once, gone when the last parcel goes', async () => {
+  const s = await gallery('Sam');
+  const x = await gallery('Xena');
+  const y = await gallery('Yara');
+  const z = await gallery('Zed');
+  const body = randomBytes(40_000);
+  const first = await send(s, x, body);
+  const id1 = first.json.id;
+  assert.equal(first.json.uploaded, undefined);
+  // the others can share it before the body is in: they wait until it arrives, together
+  const second = await s.call('POST', '/api/v1/parcels', { to: y.person, keys: { [y.id]: 'd3JhcHBlZA' }, name: 'c2VhbGVkLW5hbWU', size: body.length, sha256: sha(body), sameBodyAs: id1 });
+  assert.equal(second.status, 200, JSON.stringify(second.json));
+  const id2 = second.json.id;
+  assert.equal((await y.call('GET', '/api/v1/parcels')).json.parcels.length, 0);
+  assert.equal((await putBody(s, id1, body)).status, 200);
+  assert.equal((await y.call('GET', '/api/v1/parcels')).json.parcels.length, 1, 'ready as soon as the one body is in');
+  // one that comes after the body is there needs no upload at all
+  const third = await s.call('POST', '/api/v1/parcels', { to: z.person, keys: { [z.id]: 'd3JhcHBlZA' }, name: 'c2VhbGVkLW5hbWU', size: body.length, sha256: sha(body), sameBodyAs: id2 });
+  assert.equal(third.status, 200);
+  assert.equal(third.json.uploaded, true);
+  const id3 = third.json.id;
+  assert.equal((await putBody(s, id3, body)).status, 409);
+  // only one file on disk, and the sender is charged for it once
+  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => [id1, id2, id3].includes(f)).length, 1);
+  assert.equal(T.S.parcelBytesFrom(s.person), body.length);
+  // each person gets the same bytes, and picks it up on their own
+  for (const [who, id] of [[x, id1], [y, id2], [z, id3]]) {
+    const got = await who.call('GET', `/api/v1/parcels/${id}/body`, null, { box: false });
+    assert.equal(got.status, 200);
+    assert.equal(sha(got.buf ?? Buffer.from(got.raw ?? got.text ?? '')), sha(body));
+  }
+  // the first person picks theirs up (it was the one the body came in with): the others still have theirs
+  assert.equal((await x.call('DELETE', `/api/v1/parcels/${id1}`)).status, 200);
+  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 1, 'kept for the others');
+  assert.equal((await y.call('GET', `/api/v1/parcels/${id2}/body`, null, { box: false })).status, 200);
+  // turn one down, then the sender cancels the last: now the bytes go
+  assert.equal((await y.call('DELETE', `/api/v1/parcels/${id2}`)).status, 200);
+  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 1);
+  assert.equal((await s.call('DELETE', `/api/v1/parcels/${id3}`)).status, 200);
+  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 0);
+  assert.equal(T.S.parcelBytesFrom(s.person), 0);
+});
+
+test('0.20.3: a shared body is only for the same sender\'s same bytes; one that\'s gone says so (body-gone) so the app sends it whole', async () => {
+  const s = await gallery('Sid');
+  const other = await gallery('Olly');
+  const r = await gallery('Rex');
+  const body = randomBytes(3000);
+  const id = (await send(s, r, body)).json.id;
+  const share = (from, over = {}) => from.call('POST', '/api/v1/parcels', { to: r.person, keys: { [r.id]: 'k' }, name: 'n', size: body.length, sha256: sha(body), sameBodyAs: id, ...over });
+  // someone else's, other bytes, other size, not a parcel id, or gone: all body-gone, nothing made
+  assert.equal((await share(other)).status, 409);
+  assert.equal((await share(s, { sha256: sha(randomBytes(3000)) })).status, 409);
+  assert.equal((await share(s, { size: 3001 })).status, 409);
+  assert.equal((await share(s, { sameBodyAs: 'pcl_' + 'A'.repeat(16) })).status, 409);
+  assert.equal((await share(s, { sameBodyAs: 'nonsense' })).status, 409);
+  assert.equal((await share(s)).json.id.startsWith('pcl_'), true);
+  await s.call('DELETE', `/api/v1/parcels/${id}`);
+  const gone = await share(s);
+  assert.equal(gone.status, 409);
+  assert.equal(gone.json.error, 'body-gone');
+  assert.match(gone.json.message, /with its own body/);
+});
+
+test('0.20.3: sharing a body doesn\'t add to what the sender has waiting or to the disk the server checks, but each person\'s own waiting still counts', async () => {
+  const a = await gallery('Anneka');
+  const b = await gallery('Bodhi');
+  const c = await gallery('Cyrus');
+  const mb = 1024 * 1024;
+  const before = T.S.storage().parcels;
+  await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * mb, perPersonBytes: 3 * mb });
+  try {
+    const sh = 'A'.repeat(43);
+    const one = await a.call('POST', '/api/v1/parcels', { to: b.person, keys: { [b.id]: 'k' }, name: 'n', size: 2 * mb, sha256: sh });
+    assert.equal(one.status, 200);
+    // a second parcel with its own body would be over what Ann may have waiting (3 MB); sharing it is not
+    const alone = await a.call('POST', '/api/v1/parcels', { to: c.person, keys: { [c.id]: 'k' }, name: 'n', size: 2 * mb, sha256: sh });
+    assert.equal(alone.status, 413);
+    const shared = await a.call('POST', '/api/v1/parcels', { to: c.person, keys: { [c.id]: 'k' }, name: 'n', size: 2 * mb, sha256: sh, sameBodyAs: one.json.id });
+    assert.equal(shared.status, 200, JSON.stringify(shared.json));
+    // but what waits for one person is still counted for that person
+    const again = await a.call('POST', '/api/v1/parcels', { to: c.person, keys: { [c.id]: 'k' }, name: 'n', size: 2 * mb, sha256: sh, sameBodyAs: one.json.id });
+    assert.equal(again.status, 413);
+    assert.match(again.json.message, /Cyrus has too many files waiting/);
+    assert.equal(T.S.storage().parcels - before, 2 * mb, 'two parcels, one body: counted once on the server');
+  } finally {
+    await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
+  }
+});
