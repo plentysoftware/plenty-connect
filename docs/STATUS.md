@@ -10,7 +10,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent
 
-- 0.20.3: Plenty Budget's `budget` collection (private, ids per person, whole cents, no receipt pictures); wording for Gallery's photos and videos; phone-readable parcel limits (`hello.limits`, `GET /api/v1/parcels/limits`); one stored body for several parcels (`sameBodyAs`); `unknown-collection`.
+- 0.20.3: Plenty Budget's `budget` collection (private, ids per person, whole cents, no receipt pictures); wording for Gallery's photos and videos; phone-readable parcel limits (`hello.limits`, `GET /api/v1/parcels/limits`); one stored body for several parcels (`sameBodyAs`); `unknown-collection`; plain words for refusals that had none (`bad`, `taken`, `view-only`, `not-owner`, `no-data`).
 - 0.20.2: the web page's Users tab is now People; the app is on shared code 807f0c0.
 - 0.20.1: phones fetch sent files without the encrypted link (the body is sealed already).
 - 0.20.0: security review, signing v2, encryption required, sealed data at rest, 90-day audit log, every handover feature.
