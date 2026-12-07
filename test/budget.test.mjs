@@ -182,3 +182,19 @@ test('a collection this server doesn\'t have is said so (unknown-collection), fo
   assert.equal(s.error, 'unknown-collection');
   assert.equal(s.id, 'x.1');
 });
+
+test('refusals that had no words now have some (a phone can show why), and ones that already had keep theirs', async () => {
+  const a = await joinAs(T, 'Wilma', { app: 'notes' });
+  const b = await joinAs(T, 'Winton', { app: 'notes' });
+  const mine = await sync(a, { c: 'todo', id: `${a.person}.thing`, data: { title: 'x', kind: 'item' } });
+  assert.equal(mine.ok, true);
+  const odd = await sync(b, { c: 'notes', id: '__proto__', data: { title: 'x' } });
+  assert.equal(odd.error, 'bad');
+  assert.match(odd.message, /couldn't take that one/);
+  const none = await sync(b, { c: 'todo', id: 'plain.one', base: 0 });
+  assert.equal(none.error, 'no-data');
+  assert.match(none.message, /nothing in it/);
+  const long = await sync(b, { c: 'calls', id: `${b.id.slice(0, 12)}.1`, data: { note: 'x'.repeat(1001) } });
+  assert.equal(long.error, 'note-too-long');
+  assert.match(long.message, /1000 characters/);
+});

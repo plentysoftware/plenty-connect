@@ -690,6 +690,15 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return null;
   };
 
+  /** Plain words for the refusals that had none (0.20.3), so an app can show why with no change of its own. */
+  const REFUSED_WORDS = {
+    bad: "The server couldn't take that one: its name or kind isn't one it knows.",
+    taken: "That belongs to someone else on this server, so it can't be used.",
+    'view-only': "That's only shared with you to look at, so it can't be changed.",
+    'not-owner': 'Only whoever made that can change who it is shared with or delete it.',
+    'no-data': 'That arrived with nothing in it.',
+  };
+  const withWords = (r) => (r && r.error && !r.message && REFUSED_WORDS[r.error] ? { ...r, message: REFUSED_WORDS[r.error] } : r);
   on('POST', '/api/v1/sync', 'phone', ({ dev, body }) => {
     const list = Array.isArray(body.changes) ? body.changes : null;
     if (!list) throw new HttpError(400, 'changes', 'Send { changes: [...] }.');
@@ -816,7 +825,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     S.touchDevice(dev.id, { synced: now() });
     S.noteColls(dev.id, [...new Set(list.map((x) => String(x?.c ?? '')))]);
     // Budget's answers carry the id it sent, not the one it's kept under
-    return { results: results.map((r, i) => (r?.c === 'budget' ? { ...r, id: String(list[i]?.id ?? '') } : r)), rev: S.rev() };
+    return { results: results.map((r, i) => withWords(r?.c === 'budget' ? { ...r, id: String(list[i]?.id ?? '') } : r)), rev: S.rev() };
   });
 
   /** Each person's room on the server (PLENTY_STORAGE_PER_PERSON_GB, 0 for no limit), so one phone can't fill the disk. */
