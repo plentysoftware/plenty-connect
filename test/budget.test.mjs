@@ -22,7 +22,7 @@ test('hello lists budget and its features', async () => {
   const p = await joinAs(T, 'Hettie', { app: 'budget' });
   const h = (await p.call('GET', '/api/v1/hello?app=budget&version=0.1.0')).json;
   assert.ok(h.collections.includes('budget'));
-  for (const f of ['budget', 'parcel-limits', 'parcel-share-body']) assert.ok(h.features.includes(f), f);
+  for (const f of ['budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos']) assert.ok(h.features.includes(f), f);
   assert.equal((await web('GET', '/api/v1/web/overview')).json.collections.budget, 'Budget: accounts, entries, plans, bills, goals and receipt items');
 });
 
@@ -106,19 +106,59 @@ test('too big: a record over 16 KB, text over 200 letters, a receipt with more t
   assert.equal((await put(p, 'txn.t_bloat', bloated)).error, 'too-big');
 });
 
-test('never a receipt picture: image, hash and text are refused on a receipt, and items carry no pictures', async () => {
+test('a receipt keeps its photos in `files` (0.20.3); the picture inline, what was read off it, and a bare hash are still refused', async () => {
   const p = await joinAs(T, 'Bella', { app: 'budget' });
   const base = { _kind: 'receipt', shop: 'Aldi', date: '2026-12-07', totalCents: 1000, items: [{ name: 'Bread', cents: 1000, category: 'c_groceries', account: 'a_spending' }], updated: 1 };
   assert.equal((await put(p, 'receipt.x_1', base)).ok, true);
   for (const k of ['image', 'hash', 'text']) {
     const r = await put(p, `receipt.x_${k}`, { ...base, [k]: 'aGVsbG8' });
     assert.equal(r.error, 'bad', k);
-    assert.match(r.message, /doesn't keep receipt pictures/);
+    assert.match(r.message, /photos go in its files list/);
   }
   assert.equal((await put(p, 'receipt.x_item', { ...base, items: [{ name: 'Bread', cents: 1000, image: 'aGk' }] })).error, 'bad');
+  assert.equal((await put(p, 'receipt.x_itemfiles', { ...base, items: [{ name: 'Bread', cents: 1000, files: [] }] })).error, 'bad');
   assert.equal((await put(p, 'receipt.x_cents', { ...base, items: [{ name: 'Bread', cents: 1.5 }] })).error, 'bad');
-  const saved = (await pull(p)).changes.map((c) => c.id);
-  assert.deepEqual(saved, ['receipt.x_1']);
+  assert.deepEqual((await pull(p)).changes.map((c) => c.id), ['receipt.x_1']);
+});
+
+test('receipt photos: stored by hash, up to 4 pictures of up to 8 MB, only the owner can fetch them, they come down on a second phone', async () => {
+  const p = await joinAs(T, 'Bonnie', { app: 'budget' });
+  const q = await joinAs(T, 'Bede', { app: 'budget' });
+  const up = await p.call('PUT', '/api/v1/files', null, { raw: Buffer.from('jpeg bytes of a receipt'), headers: { 'X-Plenty-Type': 'image/jpeg' } });
+  assert.equal(up.status, 200, JSON.stringify(up.json));
+  const file = (over = {}) => ({ id: 'f1', name: 'receipt.jpg', mime: 'image/jpeg', size: 23, hash: up.json.hash, ...over });
+  const rec = (files) => ({ _kind: 'receipt', shop: 'Coles', date: '2026-12-08', totalCents: 500, items: [], updated: 1, files });
+  const ok = await put(p, 'receipt.r_1', rec([file()]));
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  // the owner gets it back with its photo; the file is theirs to fetch
+  assert.equal((await pull(p)).changes[0].data.files[0].hash, up.json.hash);
+  assert.equal((await p.call('GET', `/api/v1/files/${up.json.hash}`)).status, 200);
+  // nobody else can, and a person asking to share it is still refused
+  assert.notEqual((await q.call('GET', `/api/v1/files/${up.json.hash}`)).status, 200);
+  assert.equal((await put(p, 'receipt.r_share', rec([file()]), { share: 'household' })).error, 'private-only');
+  // what a photo has to be
+  assert.equal((await put(p, 'receipt.r_pdf', rec([file({ mime: 'application/pdf' })]))).error, 'bad');
+  assert.equal((await put(p, 'receipt.r_nohash', rec([file({ hash: 'short' })]))).error, 'bad');
+  assert.equal((await put(p, 'receipt.r_big', rec([file({ size: 8 * 1024 * 1024 + 1 })]))).error, 'too-big');
+  assert.equal((await put(p, 'receipt.r_five', rec(Array.from({ length: 5 }, (_, i) => file({ id: `f${i}` }))))).error, 'too-big');
+  assert.equal((await put(p, 'receipt.r_four', rec(Array.from({ length: 4 }, (_, i) => file({ id: `f${i}` }))))).ok, true);
+  assert.equal((await put(p, 'receipt.r_str', rec('x'))).error, 'too-big');
+});
+
+test('hello says budget-receipt-photos, so Budget knows when it can send photos', async () => {
+  const p = await joinAs(T, 'Bev', { app: 'budget' });
+  assert.ok((await p.call('GET', '/api/v1/hello?app=budget&version=0.2.0')).json.features.includes('budget-receipt-photos'));
+});
+
+test('downloads: a receipt with a photo makes a .zip with budget.json and the photo; without photos it stays .json', async () => {
+  const p = await joinAs(T, 'Bessie', { app: 'budget' });
+  const up = await p.call('PUT', '/api/v1/files', null, { raw: Buffer.from('photo of a till receipt'), headers: { 'X-Plenty-Type': 'image/jpeg' } });
+  await put(p, 'receipt.r_dl', { _kind: 'receipt', shop: 'IGA', date: '2026-12-08', totalCents: 700, items: [], updated: 1, files: [{ id: 'f1', name: 'r.jpg', mime: 'image/jpeg', size: 23, hash: up.json.hash }] });
+  const r = await web('GET', `/api/v1/web/download/budget?person=${p.person}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.buf.subarray(0, 2).toString(), 'PK');
+  for (const name of ['budget.json', 'receipt-photos/receipt.r_dl-1.jpg']) assert.ok(r.buf.includes(Buffer.from(name)), name);
+  assert.ok(!r.buf.includes(Buffer.from(up.json.hash)), 'the hash stays on the server');
 });
 
 test('ids: only ones Budget could send (up to 115 characters), and nothing that could be another person\'s', async () => {
