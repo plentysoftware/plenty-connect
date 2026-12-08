@@ -45,76 +45,76 @@ Settings > Plenty Connect > About Scan the QR code
 
 - Settings > Plenty Connect > About Scan the QR code: opened a dialog
 
-![Settings > Plenty Connect > Paste a join link](shots/011-settings-plenty-connect-paste-a-join-link.png)  
-Settings > Plenty Connect > Paste a join link
+- Settings > Plenty Connect > Paste a join link: opened another app (com.google.android.apps.nexuslauncher)
 
-- Settings > Plenty Connect > Paste a join link: opened a dialog
-
-![Settings > Permissions](shots/012-settings-permissions.png)  
+![Settings > Permissions](shots/011-settings-permissions.png)  
 Settings > Permissions
 
 - Settings > Permissions: opened a new screen
 
 - Settings > Permissions > Camera, Allowed: opened another app (com.android.settings)
 
-![Settings > Permissions > About Camera](shots/013-settings-permissions-about-camera.png)  
+![Settings > Permissions > About Camera](shots/012-settings-permissions-about-camera.png)  
 Settings > Permissions > About Camera
 
 - Settings > Permissions > About Camera: opened a dialog
 
 - Settings > Permissions > App permissions: opened another app (com.android.settings)
 
-![Settings > Permissions > About App permissions](shots/014-settings-permissions-about-app-permissions.png)  
+![Settings > Permissions > About App permissions](shots/013-settings-permissions-about-app-permissions.png)  
 Settings > Permissions > About App permissions
 
 - Settings > Permissions > About App permissions: opened a dialog
 
-![Settings > Make it yours](shots/015-settings-make-it-yours.png)  
+![Settings > Make it yours](shots/014-settings-make-it-yours.png)  
 Settings > Make it yours
 
 - Settings > Make it yours: opened a new screen
 
-![Settings > Make it yours > Light or dark, Follow phone](shots/016-settings-make-it-yours-light-or-dark-follow-phone.png)  
+![Settings > Make it yours > Light or dark, Follow phone](shots/015-settings-make-it-yours-light-or-dark-follow-phone.png)  
 Settings > Make it yours > Light or dark, Follow phone
 
 - Settings > Make it yours > Light or dark, Follow phone: opened a dialog
 
-![Settings > Make it yours > About Light or dark](shots/017-settings-make-it-yours-about-light-or-dark.png)  
+![Settings > Make it yours > About Light or dark](shots/016-settings-make-it-yours-about-light-or-dark.png)  
 Settings > Make it yours > About Light or dark
 
 - Settings > Make it yours > About Light or dark: opened a dialog
 
-![Settings > Make it yours > Style, Plenty](shots/018-settings-make-it-yours-style-plenty.png)  
+![Settings > Make it yours > Style, Plenty](shots/017-settings-make-it-yours-style-plenty.png)  
 Settings > Make it yours > Style, Plenty
 
 - Settings > Make it yours > Style, Plenty: opened a dialog
 
-![Settings > Make it yours > About Style](shots/019-settings-make-it-yours-about-style.png)  
+![Settings > Make it yours > About Style](shots/018-settings-make-it-yours-about-style.png)  
 Settings > Make it yours > About Style
 
 - Settings > Make it yours > About Style: opened a dialog
 
 - Settings > Make it yours > True black in dark mode: changed something on the page
 
-![Settings > Make it yours > True black in dark mode (changed)](shots/020-settings-make-it-yours-true-black-in-dark-mode-changed.png)  
+![Settings > Make it yours > True black in dark mode (changed)](shots/019-settings-make-it-yours-true-black-in-dark-mode-changed.png)  
 Settings > Make it yours > True black in dark mode (changed)
 
-![Settings > Make it yours > About True black in dark mode](shots/021-settings-make-it-yours-about-true-black-in-dark-mode.png)  
+![Settings > Make it yours > About True black in dark mode](shots/020-settings-make-it-yours-about-true-black-in-dark-mode.png)  
 Settings > Make it yours > About True black in dark mode
 
 - Settings > Make it yours > About True black in dark mode: opened a dialog
 
 - Settings > Make it yours > Use the Plenty Apps colours: changed something on the page
 
-![Settings > Make it yours > Use the Plenty Apps colours (changed)](shots/022-settings-make-it-yours-use-the-plenty-apps-colours-changed.png)  
+![Settings > Make it yours > Use the Plenty Apps colours (changed)](shots/021-settings-make-it-yours-use-the-plenty-apps-colours-changed.png)  
 Settings > Make it yours > Use the Plenty Apps colours (changed)
 
-![Settings > Make it yours > About Use the Plenty Apps colours](shots/023-settings-make-it-yours-about-use-the-plenty-apps-colours.png)  
+![Settings > Make it yours > About Use the Plenty Apps colours](shots/022-settings-make-it-yours-about-use-the-plenty-apps-colours.png)  
 Settings > Make it yours > About Use the Plenty Apps colours
 
 - Settings > Make it yours > About Use the Plenty Apps colours: opened a dialog
 
-- Settings > Make it yours > Accent colour, Green #2FBF71: opened another app (com.google.android.apps.nexuslauncher)
+![Settings > Make it yours > Accent colour, Green #2FBF71](shots/023-settings-make-it-yours-accent-colour-green-2fbf71.png)  
+Settings > Make it yours > Accent colour, Green #2FBF71
+
+- Settings > Make it yours > Accent colour, Green #2FBF71: opened a dialog
 
 ![Settings > Make it yours > About Accent colour](shots/024-settings-make-it-yours-about-accent-colour.png)  
 Settings > Make it yours > About Accent colour
@@ -313,10 +313,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/06/2026](shots/063-settings-format-date-format-region-default-12-06-2026.png)  
-Settings > Format > Date format, Region default: 12/06/2026
+![Settings > Format > Date format, Region default: 12/08/2026](shots/063-settings-format-date-format-region-default-12-08-2026.png)  
+Settings > Format > Date format, Region default: 12/08/2026
 
-- Settings > Format > Date format, Region default: 12/06/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/08/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/064-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -375,10 +375,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.20.2 (24): changed something on the page
+- Settings > About > Version, 0.20.3 (25): changed something on the page
 
-![Settings > About > Version, 0.20.2 (24) (changed)](shots/075-settings-about-version-0-20-2-24-changed.png)  
-Settings > About > Version, 0.20.2 (24) (changed)
+![Settings > About > Version, 0.20.3 (25) (changed)](shots/075-settings-about-version-0-20-3-25-changed.png)  
+Settings > About > Version, 0.20.3 (25) (changed)
 
 ![Settings > About > About Version](shots/076-settings-about-about-version.png)  
 Settings > About > About Version
