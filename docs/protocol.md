@@ -135,7 +135,7 @@ server no longer takes it.
 `hello` (0.20.0) says `features`: what this server can do, so an app checks for a feature rather than comparing
 version numbers (compare versions number by number if you must: 0.20.0 is newer than 0.17.0). Today:
 `weather`, `mailsettings`, `parcels`, `ha-control`, `music-accounts`, `nowplaying`, `links`, `history-names`, `call-notes`,
-`keep-left-out`, `feed-expiry`, `container-delete`; 0.20.3: `budget`, `parcel-limits`, `parcel-share-body`. Older servers have
+`keep-left-out`, `feed-expiry`, `container-delete`; 0.20.3: `budget`, `parcel-limits`, `parcel-share-body`, `budget-receipt-photos`. Older servers have
 no `features` (and answer 404 for routes they don't have). `collections` lists `weather`, `mailsettings` and `budget` too.
 0.20.3: `hello` also says `limits: { parcels: { maxBytes, perPersonBytes } }`. A server answers `unknown-collection` for a collection it doesn't have (0.20.3 on: reads
 are a 400, sends a per-change `error`); 0.20.2 and older answered 400 `collections` for reads and `bad` for sends, so an
@@ -286,9 +286,12 @@ what they are in `data._kind`, and their ids are `<kind>.<local id>` (up to 115 
 and categories have the same id for everyone, so the server keeps each record under `<person id>.<id>` and takes the
 person's id off again on the way out: ids are unique per person, and phones always send and get the id Budget uses.
 Money is a whole number of cents (0 to 9,999,999,999,999). A record over 16 KB, text over 200 letters or a receipt with
-more than 200 items is `too-big`; `image`, `hash` and `text` on a receipt are refused (`bad`): Budget never keeps a
-receipt picture. It's in server backups, in a person's download (`budget`, as `.json`), and goes 30 days after the
-person is removed with their data, like the rest.
+more than 200 items is `too-big`. A receipt can carry its photos (`hello.features` has `budget-receipt-photos`): a
+`files` list of up to 4 `{ id, name, mime, size, hash }`, each a JPEG, PNG or WebP of up to 8 MB (`too-big` over that),
+uploaded first with `PUT /api/v1/files` and kept by hash like Warranty's, only ever its owner's. `image`, `text` and a
+bare `hash` on a receipt, and any picture field on an item, are refused (`bad`). It's in server backups (photos
+included), in a person's download (`budget`, as `.json`, or a `.zip` with `budget.json` and `receipt-photos/` when
+receipts have photos), and goes 30 days after the person is removed with their data, like the rest.
 
 ### Home Assistant for apps (0.20.0, Plenty Clock)
 

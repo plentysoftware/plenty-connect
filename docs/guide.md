@@ -31,7 +31,7 @@ want the short version, the [README](../README.md) has it.
 Plenty Connect is a small server you run at home. Every Plenty app on every phone in the house can sync and back up
 through it: contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards
 and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your
-family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals (never a receipt picture, and only ever theirs), and Plenty Files' settings and saved clouds (never your files or passwords). Each person has their own space, and shares only what they choose.
+family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals, with the photos of receipts if you keep them (only ever yours), and Plenty Files' settings and saved clouds (never your files or passwords). Each person has their own space, and shares only what they choose.
 
 It's optional: every Plenty app works fully without it.
 

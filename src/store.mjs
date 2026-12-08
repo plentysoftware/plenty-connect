@@ -44,7 +44,7 @@ export const COLLECTIONS = {
   // 0.20.0: Plenty Weather's places and settings (always private), Plenty Mail's locked settings backups (private only)
   weather: 'Weather places and settings',
   mailsettings: 'Mail settings backups (locked)',
-  // 0.20.3: Plenty Budget's accounts, entries, categories, plans, bills, goals and receipt items (always private, never a receipt picture)
+  // 0.20.3: Plenty Budget's accounts, entries, categories, plans, bills, goals and receipt items (always private; a receipt can keep its photos)
   budget: 'Budget: accounts, entries, plans, bills, goals and receipt items',
 };
 /**

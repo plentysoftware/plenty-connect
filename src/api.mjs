@@ -51,7 +51,7 @@ const RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
 /** JSON keys refused everywhere (a key like "__proto__" could change how the server's own objects behave). */
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 /** Downloads that carry files (pictures, recordings): their size is checked before they're made. */
-const FILE_COLLS = new Set(['recordings', 'wallet', 'recipes', 'plants', 'warranties', 'contacts', 'photoshares', 'notes']);
+const FILE_COLLS = new Set(['recordings', 'wallet', 'recipes', 'plants', 'warranties', 'contacts', 'photoshares', 'notes', 'budget']);
 /** Recordings carry transcripts (up to about 400,000 characters), so they may be as big as a note (0.20.0). */
 const BIG_RECORDS = new Set(['notes', 'recordings']);
 /** Collections the web page never offers to download: Mail's backups are locked with the person's passphrase. */
@@ -73,7 +73,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -777,7 +777,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         if (!holder || holder.deleted || !S.canEdit(dev.person, holder.owner, holder.share)) return { c, id, error: 'not-owner' };
       }
       if (!ch.deleted && (ch.data == null || typeof ch.data !== 'object')) return { c, id, error: 'no-data' };
-      // Budget (0.20.3): what it is, money as whole cents, no receipt pictures, nothing over its sizes
+      // Budget (0.20.3): what it is, money as whole cents, receipt photos only in `files`, nothing over its sizes
       if (c === 'budget' && !ch.deleted) {
         const problem = budgetProblem(appId, ch.data);
         if (problem) return { c, id, ...problem };

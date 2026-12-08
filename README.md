@@ -35,7 +35,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 
 ## What it does
 
-- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals (never a receipt picture, and only ever theirs), and Plenty Files' settings and saved clouds (never your files or passwords).
+- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals, with the photos of receipts if you keep them (only ever yours), and Plenty Files' settings and saved clouds (never your files or passwords).
 - **Join once for the whole phone**: Scan the QR code in any Plenty app and tick the other Plenty apps on the phone: they all join. An app installed later says Welcome back and joins with a tap. Each app signs every request with its own key.
 - **People and devices**: Each person with each of their phones and tablets once, the Plenty apps on it, their versions and when each last synced.
 - **The household's things**: Calendars (with a colour each person can change), notes, to-do lists and family contacts made on the server: every admin can change them, and everyone else gets what the share says.

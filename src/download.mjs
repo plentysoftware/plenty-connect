@@ -391,6 +391,28 @@ export function toDownload(coll, rows, getFile = () => null, ownerOf = (o) => o,
       files.push({ name: 'warranties.csv', bytes: Buffer.from(csv(head, sheet)) });
       return { bytes: zip(files), type: 'application/zip', ext: 'zip' };
     }
+    case 'budget': {
+      // 0.20.3: Budget's records as .json; when receipts have photos, a .zip with budget.json and receipt-photos/ (each photo
+      // named for its receipt, with the path in its `files` entry)
+      const ext = (m) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[m] ?? 'bin');
+      const photos = [];
+      const out = rows.map((r) => {
+        const d = { id: r.id, ...r.data };
+        if (r.data?._kind === 'receipt' && Array.isArray(r.data.files)) {
+          d.files = r.data.files.map((f, i) => {
+            const bytes = typeof f?.hash === 'string' ? getFile(f.hash)?.bytes : null;
+            if (!bytes) return { ...f, hash: undefined };
+            const path = `receipt-photos/${String(r.id).replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 100)}-${i + 1}.${ext(f.mime)}`;
+            photos.push({ name: path, bytes });
+            return { ...f, hash: undefined, path };
+          });
+        }
+        return d;
+      });
+      const json = Buffer.from(JSON.stringify(out, null, 2));
+      if (!photos.length) return { bytes: json, type: 'application/json', ext: 'json' };
+      return { bytes: zip([{ name: 'budget.json', bytes: json }, ...photos]), type: 'application/zip', ext: 'zip' };
+    }
     default:
       return { bytes: Buffer.from(JSON.stringify(rows.map((r) => ({ id: r.id, ...r.data })), null, 2)), type: 'application/json', ext: 'json' };
   }
