@@ -2,7 +2,7 @@
 
 ## Problems
 
-- The screen size 2400x1080 (density 420) didn't take, so this run checks the normal screen
+None found.
 Screen: sideways, 2400x1080, text 1x
 
 
@@ -313,10 +313,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/06/2026](shots/063-settings-format-date-format-region-default-12-06-2026.png)  
-Settings > Format > Date format, Region default: 12/06/2026
+![Settings > Format > Date format, Region default: 12/08/2026](shots/063-settings-format-date-format-region-default-12-08-2026.png)  
+Settings > Format > Date format, Region default: 12/08/2026
 
-- Settings > Format > Date format, Region default: 12/06/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/08/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/064-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -375,10 +375,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.20.2 (24): changed something on the page
+- Settings > About > Version, 0.20.3 (25): changed something on the page
 
-![Settings > About > Version, 0.20.2 (24) (changed)](shots/075-settings-about-version-0-20-2-24-changed.png)  
-Settings > About > Version, 0.20.2 (24) (changed)
+![Settings > About > Version, 0.20.3 (25) (changed)](shots/075-settings-about-version-0-20-3-25-changed.png)  
+Settings > About > Version, 0.20.3 (25) (changed)
 
 ![Settings > About > About Version](shots/076-settings-about-about-version.png)  
 Settings > About > About Version
@@ -387,7 +387,7 @@ Settings > About > About Version
 
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 
-- Settings > About > What's new: opened another app (com.android.chrome)
+- Settings > About > What's new: opened a web page in the browser
 
 - Settings > About > Fossify: opened another app (com.android.chrome)
 
