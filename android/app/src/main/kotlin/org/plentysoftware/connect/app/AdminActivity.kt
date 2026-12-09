@@ -169,6 +169,10 @@ class AdminActivity : ConnectBaseActivity() {
         id.startsWith(LINK) -> link(id.removePrefix(LINK))
         id == BACKUPS -> backups()
         id == DELETED -> deleted()
+        id == APPS -> apps()
+        id == RESTOCK -> restock()
+        id.startsWith(RESTOCK_PHONE) -> restockPhone(id.removePrefix(RESTOCK_PHONE))
+        id.startsWith(PUBLIC) -> publicLink(id.removePrefix(PUBLIC))
         id == MAPS -> maps()
         id == ADDRESSES -> addresses()
         id == DOWNLOAD -> download(id)
@@ -182,7 +186,7 @@ class AdminActivity : ConnectBaseActivity() {
 
     private fun main(): SettingsPage {
         val o = get(OVERVIEW)
-        val sections = if (o == null) waiting(OVERVIEW) else listOf(
+        val sections = if (o == null) waiting(OVERVIEW) else listOfNotNull(
             SettingsSection(
                 s(R.string.cn_people_label), listOf(
                     SettingsRow.Page(s(R.string.cn_people), org.fossify.commons.R.drawable.plenty_ic_person, PEOPLE, summary = { o.list("people").size.toString() }),
@@ -191,22 +195,28 @@ class AdminActivity : ConnectBaseActivity() {
                 )
             ),
             SettingsSection(
+                s(R.string.cn_apps_label), listOf(
+                    SettingsRow.Page(s(R.string.cn_apps_page), R.drawable.cn_ic_apps, APPS, summary = { resources.getQuantityString(R.plurals.cn_apps_on, o.list("apps").count { it.bool("on") }, o.list("apps").count { it.bool("on") }) }),
+                    SettingsRow.Page(s(R.string.cn_restock), org.fossify.commons.R.drawable.plenty_ic_checklist, RESTOCK, visible = { o["apps"] != null && appOn(o, "restock") }),
+                ).filter { o["apps"] != null }
+            ).takeIf { o["apps"] != null },
+            SettingsSection(
                 s(R.string.cn_household_label), listOf(
-                    SettingsRow.Page(s(R.string.cn_house_calendars), R.drawable.cn_ic_calendar, HOUSE + "calendars"),
-                    SettingsRow.Page(s(R.string.cn_links), R.drawable.cn_ic_link, LINKS),
-                    SettingsRow.Page(s(R.string.cn_house_notes), R.drawable.cn_ic_note, HOUSE + "notes"),
-                    SettingsRow.Page(s(R.string.cn_house_lists), org.fossify.commons.R.drawable.plenty_ic_checklist, HOUSE + "todo"),
-                    SettingsRow.Page(s(R.string.cn_house_contacts), R.drawable.cn_ic_people, HOUSE + "contacts"),
+                    SettingsRow.Page(s(R.string.cn_house_calendars), R.drawable.cn_ic_calendar, HOUSE + "calendars", visible = { appOn(o, "calendar") }),
+                    SettingsRow.Page(s(R.string.cn_links), R.drawable.cn_ic_link, LINKS, visible = { appOn(o, "calendar") }),
+                    SettingsRow.Page(s(R.string.cn_house_notes), R.drawable.cn_ic_note, HOUSE + "notes", visible = { appOn(o, "notes") }),
+                    SettingsRow.Page(s(R.string.cn_house_lists), org.fossify.commons.R.drawable.plenty_ic_checklist, HOUSE + "todo", visible = { appOn(o, "todo") }),
+                    SettingsRow.Page(s(R.string.cn_house_contacts), R.drawable.cn_ic_people, HOUSE + "contacts", visible = { appOn(o, "talk") }),
                 )
-            ),
+            ).takeIf { listOf("calendar", "notes", "todo", "talk").any { appOn(o, it) } },
             SettingsSection(
                 s(R.string.cn_for_apps_label), listOf(
                     SettingsRow.Page(s(R.string.cn_ha), org.fossify.commons.R.drawable.plenty_ic_home, HA),
-                    SettingsRow.Page(s(R.string.cn_music), R.drawable.cn_ic_music, MUSIC),
-                    SettingsRow.Page(s(R.string.cn_plants), R.drawable.cn_ic_plant, PLANTS),
-                    SettingsRow.Page(s(R.string.cn_warranties), R.drawable.cn_ic_receipt, WARRANTIES),
-                    SettingsRow.Page(s(R.string.cn_maps), R.drawable.cn_ic_map, MAPS),
-                    SettingsRow.Page(s(R.string.cn_parcels), org.fossify.commons.R.drawable.plenty_ic_send, PARCELS),
+                    SettingsRow.Page(s(R.string.cn_music), R.drawable.cn_ic_music, MUSIC, visible = { appOn(o, "music") }),
+                    SettingsRow.Page(s(R.string.cn_plants), R.drawable.cn_ic_plant, PLANTS, visible = { appOn(o, "plants") }),
+                    SettingsRow.Page(s(R.string.cn_warranties), R.drawable.cn_ic_receipt, WARRANTIES, visible = { appOn(o, "warranty") }),
+                    SettingsRow.Page(s(R.string.cn_maps), R.drawable.cn_ic_map, MAPS, visible = { appOn(o, "maps") }),
+                    SettingsRow.Page(s(R.string.cn_parcels), org.fossify.commons.R.drawable.plenty_ic_send, PARCELS, visible = { appOn(o, "files") || appOn(o, "gallery") }),
                 )
             ),
             SettingsSection(
@@ -1140,7 +1150,8 @@ class AdminActivity : ConnectBaseActivity() {
         val sections = if (l == null) waiting(key) else listOf(
             note(s(R.string.cn_deleted_info)),
             SettingsSection(null, l.list("items").map { it2 ->
-                val name = it2.str("name") ?: "?"
+                // private things are never named, here or on the web page (0.21.0)
+                val name = if (it2.bool("hidden")) s(R.string.cn_private_thing) else it2.str("name") ?: "?"
                 val by = it2.str("by")?.let { s(R.string.cn_deleted_by, it) } ?: ""
                 val old = if (it2.bool("oldInstall")) " · " + s(R.string.cn_deleted_old) else ""
                 SettingsRow.Action(name, "${it2.str("kind") ?: ""} · ${it2.str("owner") ?: ""} · ${s(R.string.cn_deleted_when, ago(it2.long("deleted")))}$by$old") { a ->
@@ -1155,6 +1166,141 @@ class AdminActivity : ConnectBaseActivity() {
         return SettingsPage(DELETED, s(R.string.cn_deleted), org.fossify.commons.R.drawable.plenty_ic_bin, s(R.string.cn_deleted_desc), sections)
     }
 
+    /** Is the app called [key] turned on? (Servers before 0.21.0 have no switches: everything's on.) */
+    private fun appOn(o: JsonObject?, key: String) = o?.get("apps") == null || o.list("apps").any { it.str("key") == key && it.bool("on") }
+
+    /** Which apps the server syncs, each with a switch (0.21.0). */
+    private fun apps(): SettingsPage {
+        val o = get(OVERVIEW)
+        fun row(a: JsonObject): SettingsRow {
+            val key = a.str("key") ?: ""
+            val name = a.str("name") ?: key
+            val syncs = a.str("syncs")
+            val info = if (syncs.isNullOrBlank()) null else s(R.string.cn_app_syncs, syncs)
+            return SettingsRow.Toggle(name, info, get = { a.bool("on") }, set = { on ->
+                fun go() = change("PUT", "/api/v1/web/apps/$key", Api.obj("on" to on), reload = listOf(OVERVIEW))
+                if (on) go() else PlentyDialogs.show(this, s(R.string.cn_app_off_title, name), s(R.string.cn_app_off_sure), s(R.string.cn_app_off), { go() }, cancel, { screen.draw() })
+            }, summary = {
+                a.obj("wanted")?.str("name")?.let { s(R.string.cn_app_wanted, it) } ?: a.long("synced")?.takeIf { a.bool("on") }?.let { s(R.string.cn_app_last, ago(it)) }
+            })
+        }
+        val sections = if (o == null) waiting(OVERVIEW) else {
+            val on = o.list("apps").filter { it.bool("on") }
+            val off = o.list("apps").filterNot { it.bool("on") }
+            listOfNotNull(
+                if (on.isEmpty()) null else SettingsSection(s(R.string.cn_apps_yours), on.map { row(it) }),
+                if (off.isEmpty()) null else SettingsSection(s(R.string.cn_apps_more), off.map { row(it) }),
+            )
+        }
+        return SettingsPage(APPS, s(R.string.cn_apps_page), R.drawable.cn_ic_apps, s(R.string.cn_apps_desc), sections)
+    }
+
+    /** A calendar's, note's or list's public link (0.21.0): on or off, read only or read and write, and when it stops. [ref]: "notes:<id>". */
+    private fun publicLink(ref: String): SettingsPage {
+        val path = "/api/v1/web/public/" + ref.substringBefore(':') + "/" + ref.substringAfter(':')
+        val f = get(path)
+        val l = f.obj("link")
+        fun put(vararg x: Pair<String, Any?>) = change("PUT", path, Api.obj(*x), reload = listOf(path))
+        val sections = when {
+            f == null -> waiting(path)
+            l == null -> listOf(note(s(R.string.cn_public_desc)), SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_feed_make), icon = R.drawable.cn_ic_link) { _ -> put("mode" to "read") })))
+            else -> {
+                val on = l.bool("on")
+                val url = l.str("url")
+                val sub = l.str("subscribe")
+                val line = listOfNotNull(
+                    l.long("used")?.let { s(R.string.cn_feed_used, ago(it)) } ?: s(R.string.cn_feed_not_used),
+                    l.long("expires")?.let { s(R.string.cn_feed_stops, date(it)) } ?: s(R.string.cn_feed_forever),
+                    if (l.bool("outside")) null else s(R.string.cn_feed_home_only),
+                ).joinToString(" · ")
+                fun copy(title: Int, link: String) = SettingsRow.Action(s(title), icon = R.drawable.cn_ic_link) { a ->
+                    if (JoinQr.copyLink(a, link)) Ui.done(a, s(R.string.cn_copied)) else Ui.problem(a, s(R.string.cn_public), s(R.string.cn_copy_failed))
+                }
+                listOfNotNull(
+                    SettingsSection(null, listOf(SettingsRow.Toggle(s(R.string.cn_public_on), get = { on }, set = { want -> put("on" to want) }))),
+                    if (!on) null else SettingsSection(null, listOfNotNull(
+                        SettingsRow.Choice(s(R.string.cn_public_mode), options = { listOf("read" to s(R.string.cn_public_read), "write" to s(R.string.cn_public_write)) }, get = { l.str("mode") ?: "read" }, set = { v -> put("mode" to v) }),
+                        SettingsRow.Choice(s(R.string.cn_feed_until), options = {
+                            listOf(KEEP_UNTIL to (l.long("expires")?.let { date(it) } ?: s(R.string.cn_never)), 1 to s(R.string.cn_feed_1_day), 7 to s(R.string.cn_feed_1_week), 30 to s(R.string.cn_feed_1_month), 90 to s(R.string.cn_feed_3_months), 365 to s(R.string.cn_feed_1_year)) +
+                                (if (l.long("expires") != null) listOf(0 to s(R.string.cn_never)) else emptyList())
+                        }, get = { KEEP_UNTIL }, set = { v -> if (v != KEEP_UNTIL) put("expiresDays" to v.takeIf { it > 0 }) }),
+                        if (l.str("mode") == "write") SettingsRow.Note(s(R.string.cn_public_write_note)) else null,
+                        SettingsRow.Note((url ?: s(R.string.cn_feed_no_public)) + "\n" + line),
+                        url?.let { copy(R.string.cn_copy_link, it) },
+                        sub?.let { copy(R.string.cn_public_copy_calendar, it) },
+                    )),
+                    if (!on) null else SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_feed_new), danger = true) { a ->
+                        sure(a, s(R.string.cn_feed_new), s(R.string.cn_feed_new_sure), s(R.string.cn_feed_new)) { put("renew" to true) }
+                    })),
+                )
+            }
+        }
+        return SettingsPage(PUBLIC + ref, s(R.string.cn_public), R.drawable.cn_ic_link, s(R.string.cn_public_desc), sections)
+    }
+
+    // ---- Restock (0.21.0): its phones. The rest (shop data, settings, moving) is on the web page.
+    private fun restockName(p: JsonObject?) = p.str("label")?.ifBlank { null } ?: p.str("name") ?: "?"
+
+    private fun restockPhones(l: JsonObject?) = l.list("phones").filter { (it.str("status") ?: "active") == "active" }
+
+    /** "2026-12-09T01:02:03.000Z" as "5 minutes ago". */
+    private fun agoIso(iso: String?): String = ago(iso?.let {
+        try {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(it.take(19))?.time
+        } catch (_: java.text.ParseException) {
+            null
+        }
+    })
+
+    private fun restock(): SettingsPage {
+        val l = get(RESTOCK_PATH)
+        val sections = if (l == null) waiting(RESTOCK_PATH) else listOf(
+            SettingsSection(s(R.string.cn_restock_phones), restockPhones(l).map { p ->
+                SettingsRow.Page(restockName(p), R.drawable.cn_ic_device, RESTOCK_PHONE + (p.str("device") ?: ""),
+                    summary = { listOfNotNull(if (p.str("role") == "admin") s(R.string.cn_admin_yes) else null, agoIso(p.str("lastSeen"))).joinToString(" · ") })
+            }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_house_none))) }),
+            SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_restock_add), icon = R.drawable.cn_ic_qr) { _ ->
+                var code: String? = null
+                Form.show(this, s(R.string.cn_restock_add), null, listOf(Field("label", s(R.string.cn_name_hint), help = s(R.string.cn_restock_add_help), maxLength = 60)), s(R.string.cn_restock_code)) { v, back ->
+                    Api.call(this, "POST", RESTOCK_PATH, Api.obj("label" to v["label"])) { out, p ->
+                        code = out.str("code")
+                        back(p)
+                        code?.let { JoinQr.showText(this, s(R.string.cn_restock_scan, v["label"].orEmpty()), it, s(R.string.cn_restock_steps)) { forget(listOf(RESTOCK_PATH)); screen.draw() } }
+                    }
+                }
+            })),
+            note(s(R.string.cn_restock_note)),
+        )
+        return SettingsPage(RESTOCK, s(R.string.cn_restock), org.fossify.commons.R.drawable.plenty_ic_checklist, s(R.string.cn_restock_desc), sections)
+    }
+
+    private fun restockPhone(id: String): SettingsPage {
+        val l = get(RESTOCK_PATH)
+        val all = restockPhones(l)
+        val p = all.firstOrNull { it.str("device") == id }
+        val name = restockName(p)
+        val path = "$RESTOCK_PATH/$id"
+        val admin = p.str("role") == "admin"
+        val only = admin && all.count { it.str("role") == "admin" } == 1
+        val sections = if (l == null) waiting(RESTOCK_PATH) else if (p == null) listOf(note(s(R.string.cn_gone))) else listOfNotNull(
+            SettingsSection(null, listOfNotNull(
+                SettingsRow.Action(s(R.string.cn_rename), value = { name }) { _ ->
+                    form(s(R.string.cn_rename), null, listOf(Field("label", s(R.string.cn_name_hint), initial = name, maxLength = 60)), s(R.string.cn_save), "PATCH", path, reload = listOf(RESTOCK_PATH), body = { v -> Api.obj("label" to v["label"]) })
+                },
+                if (only) SettingsRow.Note(s(R.string.cn_restock_only_admin)) else SettingsRow.Toggle(s(R.string.cn_restock_admin), s(R.string.cn_restock_admin_info), get = { admin }, set = { on ->
+                    change("PATCH", path, Api.obj("role" to if (on) "admin" else "user"), reload = listOf(RESTOCK_PATH))
+                }),
+                SettingsRow.Note(listOfNotNull(p.str("version")?.let { "Restock $it" }, s(R.string.cn_app_last, agoIso(p.str("lastSeen")))).joinToString(" · ")),
+            )),
+            if (only) null else SettingsSection(null, listOf(SettingsRow.Action(s(R.string.cn_restock_remove), danger = true) { a ->
+                sure(a, s(R.string.cn_restock_remove), s(R.string.cn_restock_remove_sure, name), s(R.string.cn_restock_remove)) {
+                    change("DELETE", path, Api.obj(), reload = listOf(RESTOCK_PATH)) { finishPage() }
+                }
+            })),
+        )
+        return SettingsPage(RESTOCK_PHONE + id, name, R.drawable.cn_ic_device, s(R.string.cn_restock), sections)
+    }
+
     private fun house(coll: String): SettingsPage {
         val key = "/api/v1/web/list/$coll"
         val l = get(key)
@@ -1162,6 +1308,7 @@ class AdminActivity : ConnectBaseActivity() {
             SettingsSection(null, l.list("items").filter { it.bool("household") && (coll != "todo" || it.str("kind") == "list") && it.str("kind") != "link" }.map { it2 ->
                 SettingsRow.Page(it2.str("label") ?: "?", houseIcon(coll), ITEM + coll + ":" + (it2.str("id") ?: ""), summary = { it2.str("share") })
             }.ifEmpty { listOf(SettingsRow.Note(s(R.string.cn_house_none))) }),
+            SettingsSection(null, listOf(SettingsRow.Note(s(R.string.cn_hidden_note)))),
             SettingsSection(null, listOf(
                 SettingsRow.Action(s(R.string.cn_house_new), icon = houseIcon(coll)) { _ ->
                     val notes = coll == "notes"
@@ -1207,7 +1354,11 @@ class AdminActivity : ConnectBaseActivity() {
                 get = { ColourDialog.parse(d.str("color")) ?: colours().first() },
                 set = { c -> patch("color" to ColourDialog.code(c)) },
             ))
-            if (coll == "calendars") rows.add(SettingsRow.Page(s(R.string.cn_feed), R.drawable.cn_ic_link, FEED + id,
+            // 0.21.0 servers: a public link, to read, or to read and change. Older ones: a calendar's view-only link.
+            val linkable = coll == "calendars" || coll == "todo" || (notes && !d.bool("locked"))
+            if (data[OVERVIEW]?.get("apps") != null || get(OVERVIEW)?.get("apps") != null) {
+                if (linkable) rows.add(SettingsRow.Page(s(R.string.cn_public), R.drawable.cn_ic_link, "$PUBLIC$coll:$id"))
+            } else if (coll == "calendars") rows.add(SettingsRow.Page(s(R.string.cn_feed), R.drawable.cn_ic_link, FEED + id,
                 summary = { s(if (data["/api/v1/web/list/calendars"].list("items").firstOrNull { c -> c.str("id") == id }.obj("feed") != null) R.string.cn_feed_on else R.string.cn_feed_none) }))
             if (notes) rows.add(SettingsRow.Action(s(R.string.cn_house_text), value = { d.str("text")?.take(40) }) { _ ->
                 edit(s(R.string.cn_house_text), Field("text", s(R.string.cn_house_text), initial = d.str("text") ?: "", kind = Field.Kind.LONG, optional = true)) { v -> Api.obj("text" to v) }
@@ -1264,6 +1415,8 @@ class AdminActivity : ConnectBaseActivity() {
         "mail" -> "Plenty Mail"
         "connect" -> "Plenty Connect"
         "budget" -> "Plenty Budget"
+        "pricetracker" -> "Plenty Price Tracker"
+        "restock" -> "Restock"
         else -> app
     }
 
@@ -1545,6 +1698,13 @@ class AdminActivity : ConnectBaseActivity() {
         const val PERSON = "person:"
         const val BIN = "bin"
         const val DELETED = "deleted"
+        const val APPS = "apps"
+        const val RESTOCK = "restock"
+        const val RESTOCK_PHONE = "restockphone:"
+        const val RESTOCK_PATH = "/api/v1/web/restock/api/phones"
+        const val PUBLIC = "public:"
+        /** "Stops working": as it is now. */
+        const val KEEP_UNTIL = -1
         const val BIN_PERSON = "binperson:"
         const val PHONES = "phones"
         const val PHONE = "phone:"

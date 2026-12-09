@@ -80,7 +80,8 @@ and [configuration.md](configuration.md).
    server first from claiming it. To pick your own code, set `PLENTY_SETUP_CODE` in `environment:`.
 3. Name your household (like "The Smiths") and yourself, and choose a **passphrase**: at least 12 characters. A few
    random words work well, like `bin night kettle reef`. You're the first **admin**.
-4. Under **Settings › Server address**, set the **home address**, the one phones use at home, like
+4. Pick **what you want to sync**. Nothing is on to start with, and you can change it later under **More apps**.
+5. Under **Settings › Server address**, set the **home address**, the one phones use at home, like
    `http://192.168.1.20:8787`. Phones need this before they can join. Add an **away address** later if you want
    phones to sync away from home.
 
@@ -206,11 +207,48 @@ phones. People who join later get everything shared with everyone in the househo
 
 ## 7. The household's own things
 
+### Which apps sync
+
+The web page's side menu lists the apps that are on. **More apps** has the rest: open one and select **Turn on**. An app
+that's off can't sync, and its phones are told so in plain words. Turning one off deletes nothing: phones keep what they
+have, and the server keeps its copy for when you turn it back on. The **Talk** switch covers Phone, Messages and Contacts.
+After updating from a version before 0.21.0, the apps your household already uses stay on.
+
+### What the web page shows
+
+Only what's for everyone: things shared with the whole household, the household's own things, and things with a public
+link. Anything private, or shared with just some people, is never named or shown, to admins either. **Download data** is
+the only way to get it outside its own app.
+
+### Making things
+
 Admins can make things the **household** owns on the web page: calendars (each person can pick their own colour on
-their phone), notes, to-do lists and **family contacts** (the plumber, the school, the grandparents). Use the tabs
-**Calendars**, **Notes**, **To-do lists** and **Contacts**, then **New**. Every admin can change, rename, delete or
+their phone), notes, to-do lists and **family contacts** (the plumber, the school, the grandparents). Use **Home › Make
+something new**, or the app's own page, and choose who sees it. Every admin can change, rename, delete or
 re-share them, and they stay if an admin leaves. Everyone else gets what the share says. Family contacts show in a
 **Family** group in Plenty Talk, Phone and Contacts.
+
+### Public links
+
+A household calendar, note or to-do list can have a **public link**: anyone with it opens it in a browser, with no app and
+no sign-in. Select **Public link** beside it, then **Read only** or **Read and write**, and when it stops working. The
+switch turns it off (and on again with the same link); **Make a new link** stops the old one for good. With Read and write,
+anyone who gets the link can change it; what they change or remove can be put back for 30 days. A calendar's link also
+comes as a subscription for calendar apps, always read only. Links use the server's public address, so set that first.
+
+### Restock
+
+Turn on **Restock** under More apps, and this server does everything a Restock server does: its page has the phones,
+activity, phone backups, shop data (export, import, delete), settings, the recovery key and Home Assistant. You don't need
+a separate Restock server, though one still works by itself.
+
+**Moving from a Restock server:** on the old one's page, **Shop data › Download a backup**. Here, **Restock › Moving**, and
+choose that file. Then point the old server's web address at this server, and stop the old one. Phones carry on without
+joining again. Phones that reach the old server by a home address (like `http://192.168.1.20:8787`) need this server at that
+same address, or to join again.
+
+Restock's own data is copied every night with the server's backups (`restock.rsb`, locked with the server's key), and put
+back by itself from **Restock › Moving**.
 
 ## 8. Getting to it away from home
 
