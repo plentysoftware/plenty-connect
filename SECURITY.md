@@ -37,6 +37,13 @@ How much a copied disk gives away also depends on where the data key is: see "En
   (`PLENTY_TRUSTED_PROXIES`); a request through any other proxy counts as away from home. Sessions end after 30 days,
   or 14 days unused; turning two-step on signs out sign-ins made without it, and a recovery signs everyone out.
   Strict security headers: a Content Security Policy with no inline scripts, no framing, no referrer, HSTS over https.
+- **The web page shows only what's for everyone** (0.21.0): private things, and things shared with some people, are never
+  named or shown, to admins either. An admin can still download a person's data, and that's in the audit log.
+- **Public links** (0.21.0) reach one calendar, note or list and nothing else: not who's in the household, whose it is, or
+  files. The token is 192 random bits, in the part of the address browsers never send, so it isn't in any log. Reading,
+  changing and wrong tokens are limited per address. Anyone who has the link can use it, so give it only to people you
+  trust, and prefer Read only. Changes can be put back for 30 days.
+- **Restock** (0.21.0) runs inside this server only while it's on. Its own sign-in page isn't served: admins use this one.
 - **Encrypted at rest**: sealed with AES-256-GCM under the data key: every record, file and phone backup, every old
   version of a record, the household's settings (with Home Assistant's lists, Music's song finds and requests, and
   every key and token for Home Assistant, Lidarr, Music Assistant, Odesli, Pl@ntNet and the AI), people's names,
@@ -57,6 +64,9 @@ How much a copied disk gives away also depends on where the data key is: see "En
   with a read-only filesystem and no capabilities.
 
 ## What it can't protect against
+
+- **Restock's data at rest**: what's in `restock/` (its lists, prices and receipts) isn't sealed on the disk, the same as on a
+  Restock server, because the server merges what phones share. Phone backups in it are locked.
 
 - It isn't end-to-end encrypted: the server can read the household's data, so its web page can show it and let
   you download it. **An admin can see everything**: every person's private messages, notes and wallet (ID cards

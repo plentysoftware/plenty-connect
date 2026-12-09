@@ -6,7 +6,7 @@ are safe for a server at home.
 | Variable | Default | What it does |
 |---|---|---|
 | `PORT` | `8787` | The port the web page and the apps use. |
-| `DATA_DIR` | `/data` | Where everything is kept: `plenty.db`, `keys.json`, `files/`, `backups/`, `maps/`. |
+| `DATA_DIR` | `/data` | Where everything is kept: `plenty.db`, `keys.json`, `files/`, `backups/`, `maps/`, `restock/`. |
 | `TZ` | (none) | Your time zone, for the nightly backup and calendar links, e.g. `Australia/Brisbane`. |
 | `PLENTY_SETUP_CODE` | a random code | The code needed to set the server up the first time. Without it a random one is made and written to the log (`docker logs plenty-connect`, or the container's log in Dockge). It stops anyone who reaches a new server first from claiming it. |
 | `PLENTY_DATA_KEY_FILE` | (none) | A file holding the data key (32 bytes, base64url). Keeps the key off the data disk, so a copy of `/data` alone can't be read. **New server:** make one with `openssl rand 32 \| basenc --base64url` (or `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). **Server already running:** copy the `dataKey` value from `data/keys.json` into the file; on the next start the server checks it matches and takes it out of `keys.json`. Mount the file read-only from somewhere other than the data folder (a Docker secret, or another disk), and back it up separately. |
@@ -17,6 +17,7 @@ are safe for a server at home.
 | `PLENTY_STORAGE_PER_PERSON_GB` | `20` | How much each person's phones can put on the server: pictures, recordings, phone backups and (0.20.0) their records and the map regions they add. `0` for no limit. Past it, a phone is told its space is full. |
 | `PLENTY_MIN_FREE_MB` | `512` | 0.20.0: with less free space than this on the data disk, the server takes nothing new (deleting still works), so a full disk can't break its database or backups. `0`: off. |
 | `PLENTY_DOWNLOAD_MAX_GB` | `2` | 0.20.0: downloads on the web page are made in memory; one bigger than this (recordings, say) is refused with a note to download one person's at a time. |
+| `PLENTY_RESTOCK_MAX_MB` | `2048` | 0.21.0: how much Restock's phones can put on the server, in all. |
 | `PLENTY_UPDATE_TOKEN` | none | The updater's token, the same as `WATCHTOWER_HTTP_API_TOKEN` on the updater container. Turns on the Update button on the web page and in the Plenty Connect app. 0.20.0: 24 characters or more, random (`openssl rand -hex 24`); the compose file's example (`change-me…`) and other weak ones are refused, with a line in the log. The updater can replace containers (it holds Docker's socket), so treat the token like a root password. |
 | `PLENTY_UPDATE_URL` | `http://plenty-updater:8080` | Where the updater is, on the stack's own network. |
 | `PLENTY_CONTAINER_NAME` | `plenty-connect` | This container's name, so the updater only updates it. |

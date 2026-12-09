@@ -129,7 +129,7 @@ export async function restockPage(ui) {
       const stale = x.lastSeen && Date.now() - Date.parse(x.lastSeen) > 7 * 86_400_000;
       const small = (label, fn, kind = '', off = false) => h('button', { class: `btn btn-small ${kind}`, type: 'button', disabled: off ? true : null, title: off ? "It's the only admin phone" : null, onclick: fn }, label, h('span', { class: 'sr' }, ` ${name}`));
       return h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.phone)),
-        h('div', { class: 'grow' }, h('span', { class: 'name' }, name, h('span', { class: `badge ${x.role === 'admin' ? '' : 'off'}` }, x.role === 'admin' ? 'ADMIN' : 'MEMBER'), older(x.version) ? h('span', { class: 'badge warn' }, 'NEEDS UPDATING') : stale ? h('span', { class: 'badge warn' }, 'NOT SYNCING') : null),
+        h('div', { class: 'grow' }, h('span', { class: 'name' }, name, h('span', { class: `badge ${x.role === 'admin' ? '' : 'off'}` }, x.role === 'admin' ? 'ADMIN' : 'MEMBER'), x.tooOld || older(x.version) ? h('span', { class: 'badge warn' }, 'NEEDS UPDATING') : stale ? h('span', { class: 'badge warn' }, 'NOT SYNCING') : null),
           h('span', { class: 'muted' }, [x.version ? `Restock ${x.version}` : null, `synced ${ago(x.lastSeen)}`, x.backup?.at ? `backup ${ago(x.backup.at)}, ${size(x.backup.size)}` : null].filter(Boolean).join(' · ')),
           h('span', { class: 'muted' }, T.sharesText(x))),
         h('div', { class: 'actions' },

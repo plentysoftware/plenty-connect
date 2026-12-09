@@ -192,6 +192,37 @@ class JoinQr(
     }
 
     companion object {
+        /** A dialog with [code] as a QR code, what to do with it, and the code as text. */
+        fun showText(activity: Activity, title: String, code: String, steps: String, closed: () -> Unit) {
+            val dp = { v: Int -> PlentyUi.dp(activity, v) }
+            val size = dp(260)
+            val box = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(4), dp(24), dp(8))
+            }
+            SendOnce.qr(code, size)?.let { qr ->
+                box.addView(ImageView(activity).apply {
+                    setImageBitmap(qr)
+                    contentDescription = title
+                    adjustViewBounds = true
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                }, LinearLayout.LayoutParams(size, size).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            }
+            box.addView(PlentyUi.text(activity, steps, 0.92f, activity.getProperTextColor()).apply { setPadding(0, dp(12), 0, dp(4)) })
+            box.addView(TextView(activity).apply {
+                text = code
+                textSize = 12f
+                setTextColor(Ui.secondary(activity))
+                setTextIsSelectable(true)
+                setPadding(0, dp(10), 0, 0)
+            })
+            AlertDialog.Builder(activity).setTitle(title).setView(ScrollView(activity).apply { addView(box) })
+                .setPositiveButton(R.string.cn_done) { _, _ -> }
+                .setOnDismissListener { closed() }
+                .showPlenty(activity)
+        }
+
         fun copyLink(context: Context, link: String): Boolean = try {
             val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clip.setPrimaryClip(ClipData.newPlainText("Plenty Connect", link))

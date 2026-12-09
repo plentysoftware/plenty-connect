@@ -136,6 +136,19 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/web/sessions` | The web page (signed in) | 0.20.0: `{ sessions: [{ id, person, browser, made, seen, expires, current }] }`. |
 | DELETE | `/api/v1/web/sessions/<id>` | The web page (signed in) | 0.20.0: sign one out. |
 
+| GET | `/api/v1/apps` | Anyone | 0.21.0: `{ apps: [{ key, name }] }`, what the setup page offers. |
+| POST | `/api/v1/setup` | Anyone with the setup code | 0.21.0: takes `apps: [keys]`, the apps to turn on (left out: every app but Restock). |
+| GET | `/api/v1/web/apps` | The web page (signed in) | 0.21.0: `{ apps: [{ key, name, syncs, on, colls, synced, devices, wanted }] }` (also in `/web/overview`). |
+| PUT | `/api/v1/web/apps/<key>` | The web page (signed in) | 0.21.0: `{ on }`. While off, that app's phones get 403 `app-off` for everything but hello, leaving and joining. |
+| GET/PUT/DELETE | `/api/v1/web/public/(calendars\|notes\|todo)/<id>` | The web page (signed in) | 0.21.0: a public link. PUT `{ on?, mode?: read\|write, expiresDays?: 1\|7\|30\|90\|365\|null, renew? }` → `{ link: { url, subscribe, mode, on, made, used, expires, outside } \| null }`. |
+| GET/PUT/DELETE | `/api/v1/public-links/(calendars\|notes\|todo)/<id>` | Its owner's phone (signed) | 0.21.0: the same, for a person's own things. |
+| GET, POST | `/api/v1/public` | Anyone with a link (`X-Plenty-Link: <token>`) | 0.21.0: what the link opens (`?from=&to=` for a calendar, up to 100 days), and changes to it when it's read and write: `{ op: save\|add\|set\|remove, … }`. |
+| GET | `/api/v1/web/calendar?from=&to=` | The web page (signed in) | 0.21.0: shared calendars' events, for the month view. |
+| POST | `/api/v1/web/inside/(calendars\|todo)/<id>` | The web page (signed in) | 0.21.0: add, change or remove an event or to-do in one of the household's own. |
+| GET | `/api/v1/web/list/<collection>` | The web page (signed in) | 0.21.0: only what's for everyone or has a public link; `private` is how many aren't shown. `/web/deleted` names hidden things "Private" (`hidden: true`). |
+| various | `/api/v1/web/restock…` | The web page (signed in) | 0.21.0: Restock's page. `/web/restock/api/<path>` passes an allow-listed part of the Restock server's own API on; risky ones need `connectPass` (the admin's passphrase). |
+| various | `/api/v3/…`, `/api/v2/…` | Restock's phones | 0.21.0: the Restock server's protocol, while Restock is on (503 `off` otherwise). |
+
 "The web page (signed in)" means an admin: signed in in a browser, or an admin's phone (the Plenty Connect app)
 sending a signed request to the same route. Anyone who isn't an admin gets 401 (browser) or 403 (phone).
 
