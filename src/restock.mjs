@@ -164,7 +164,7 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
    * (Restock's way: PBKDF2, 600,000 rounds), with the phone backups' key sealed again under it if there is one.
    */
   const deriveAuth = (pass, salt) => new Promise((ok, no) => pbkdf2(Buffer.from(String(pass).normalize('NFKC')), Buffer.from(salt, 'base64url'), 600_000, 64, 'sha256', (e, k) => (e ? no(e) : ok(k.subarray(0, 32)))));
-  async function passphrase({ check, pass, salt, auth, current, backupSealed }) {
+  async function passphrase({ check, pass, salt, auth, current, backupSealed, reset }) {
     const s = need();
     const a = s.state.account;
     const right = async (p) => {
@@ -178,7 +178,8 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
       return { ok: true, salt: a.salt, sealed: s.state.backupKey?.sealed ?? null };
     }
     // one that people know (set here, or on the Restock server this came from) has to be said to change it
-    if (known() && !await right(current)) throw wrong();
+    // (forgotten: the admin's own Plenty Connect passphrase instead, checked by the caller; phone backups start again)
+    if (reset !== true && known() && !await right(current)) throw wrong();
     const { checkPassphrase } = await import('../vendor/restock/public/setup/strength.js');
     const c = checkPassphrase(pass, 'admin');
     if (!c.ok) throw new HttpError(400, 'passphrase', c.reason);
@@ -186,6 +187,7 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
     if (saltB.length < 16 || saltB.length > 32) throw new HttpError(400, 'passphrase', 'Try that again.');
     const own = await deriveAuth(pass, b64u(saltB));
     if (auth != null && b64u(own) !== String(auth)) throw new HttpError(400, 'passphrase', 'Try that again.');
+    if (reset === true) s.state.backupKey = null;
     if (s.state.backupKey) {
       if (typeof backupSealed !== 'string' || !/^[A-Za-z0-9_-]{80,300}$/.test(backupSealed)) throw new HttpError(400, 'backup-key', "The phone backups' key has to come too. Reload the page and try again.");
       s.state.backupKey = { ...s.state.backupKey, sealed: backupSealed, at: new Date(now()).toISOString() };

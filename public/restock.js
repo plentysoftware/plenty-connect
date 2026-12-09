@@ -245,25 +245,25 @@ export async function restockPage(ui) {
     });
   }
   /** Sets or changes Restock's passphrase; the phone backups' key is locked again with the new one. */
-  async function setPassphrase(text = '') {
+  async function setPassphrase(text = '', reset = false) {
     const next = ui.newPassField('New passphrase', 'passphrase');
-    await check(st.passphrase ? "Change Restock's passphrase" : "Choose Restock's passphrase", text || 'It locks the phone backups. Write it down: nobody can look it up.', {
-      fields: [st.passphrase ? passField('Current passphrase', 'current') : null, next, passField('Type it again', 'again', { autocomplete: 'new-password' })],
-      ok: st.passphrase ? 'Change it' : 'Save',
-      go: async (f) => {
+    await check(reset ? "Reset Restock's passphrase" : st.passphrase ? "Change Restock's passphrase" : "Choose Restock's passphrase", text || 'It locks the phone backups. Write it down: nobody can look it up.', {
+      fields: [st.passphrase && !reset ? passField('Current passphrase', 'current') : null, next, passField('Type it again', 'again', { autocomplete: 'new-password' })],
+      ok: reset ? 'Reset it' : st.passphrase ? 'Change it' : 'Save',
+      go: async (f, connectPass) => {
         const pass = f.passphrase.value;
         const bad = next.check();
         if (bad) throw Object.assign(new Error(bad), { code: 'passphrase' });
         if (pass !== f.again.value) throw Object.assign(new Error("These don't match."), { code: 'again' });
         const T = await tools();
         let priv = null;
-        if (st.backupsOn && st.passphrase) {
+        if (st.backupsOn && st.passphrase && !reset) {
           const old = await openWith(f.current.value);
           if (old.sealed) priv = T.openBackupKey(old.vault, old.sealed);
         }
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const k = await T.derivePassphrase(pass, salt);
-        await api('POST', '/api/v1/web/restock/passphrase', { pass, salt: T.b64u(salt), auth: T.b64u(k.auth), current: f.current?.value, ...(priv ? { backupSealed: T.sealBackupKey(k.vault, priv) } : {}) });
+        await api('POST', '/api/v1/web/restock/passphrase', { pass, salt: T.b64u(salt), auth: T.b64u(k.auth), current: f.current?.value, ...(reset ? { reset: true, connectPass } : {}), ...(priv ? { backupSealed: T.sealBackupKey(k.vault, priv) } : {}) });
       },
     });
   }
@@ -485,7 +485,7 @@ export async function restockPage(ui) {
           } catch (e) { tested.replaceChildren(message('error', e.message)); }
         }, '', { disabled: !d.home && !d.away ? true : null }), h('a', { class: 'btn', href: '#settings' }, 'Change in Settings')))), { sub: "Plenty Connect's own, shared with Restock." }),
       card('Security', h('div', {},
-        row("Restock's passphrase", st.passphrase ? 'Locks the phone backups' : 'Not chosen yet. It locks the phone backups', btn(st.passphrase ? 'Change' : 'Choose', () => setPassphrase(), 'btn-small')),
+        row("Restock's passphrase", st.passphrase ? 'Locks the phone backups' : 'Not chosen yet. It locks the phone backups', h('div', { class: 'actions' }, st.passphrase ? btn('Forgot it?', () => setPassphrase("Phone backups already here were locked with the old one, so they can't be opened any more. Turn phone backups on again afterwards, and phones make new ones.", true), 'btn-small') : null, btn(st.passphrase ? 'Change' : 'Choose', () => setPassphrase(), 'btn-small'))),
         row('Recovery key', `Brings the household back if this server is lost.${d.recoverySaved ? '' : ' Not saved yet.'}`, btn('Show', showRecovery, 'btn-small'))), { sub: 'Signing in to this page, and who can, are in Plenty Connect\'s own People and Settings.' }),
       card('About', h('div', {}, row('Restock server', `Version ${st.version}, part of Plenty Connect. It updates with Plenty Connect.`), row('Server log', 'For a bug report. No household data in it.', btn('Download', () => act(async () => save(`restock-server-log-${today()}.txt`, (await ra('GET', 'server/log')).text, 'text/plain')), 'btn-small')))),
     ];
