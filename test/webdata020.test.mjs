@@ -136,7 +136,7 @@ test('Recordings: listed with format, length and whether there\'s a transcript; 
 });
 
 // ---------------------------------------------------------------- Clock, settings, shopping, recipes
-test('Clock: groups and saved times are listed by name, settings records are not; settings records say their app', async () => {
+test('Clock: groups and saved times are listed by name, settings records are not; app settings stay private', async () => {
   const c = await joinAs(T, 'Clocky', { app: 'clock' });
   await sync(c, [
     { c: 'alarms', id: `${pre(c)}a1`, share: 'household', data: { kind: 'alarm', hour: 6, minute: 30, label: 'Work', on: true } },
@@ -147,8 +147,9 @@ test('Clock: groups and saved times are listed by name, settings records are not
   ]);
   const items = (await web('GET', '/api/v1/web/list/alarms')).json.items;
   assert.deepEqual(items.filter((x) => x.id.startsWith(pre(c))).map((x) => [x.label, x.sub]), [['Work', 'Alarm · 6:30'], ['Weekdays', 'Alarm group'], ['Run', 'Saved times · 3 laps']]);
+  // 0.21.3: an app's settings are always private, and private things never show on the web page
   const s = (await web('GET', '/api/v1/web/list/settings')).json.items.find((x) => x.id === `gallery-${c.person}`);
-  assert.equal(s.sub, 'Plenty Gallery');
+  assert.ok(!s || s.hidden, 'settings records stay private');
 });
 
 test('shopping lists: the web page can make one, and Plenty Recipes\' shopping items count as one', async () => {
