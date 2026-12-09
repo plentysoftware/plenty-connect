@@ -1,5 +1,4 @@
-**Restock's passphrase can be reset.**
+**Plenty Connect 0.21.2 (beta)**
 
-- Forgot the passphrase Restock uses inside Plenty Connect? Restock › Settings › **Forgot it?** sets a new one with your own Plenty Connect passphrase. Phone backups made with the old one can't be opened any more, so turn phone backups on again afterwards.
-
-Everything from 0.21.0 (the side menu, public links, Restock inside, Price Tracker) is unchanged.
+- Joining once now joins every Plenty app on the phone. Before, only the first 12 apps got a code, so apps like Gallery, Plants, Mail, Weather and Price Tracker said "no code". Up to 40 apps now join together.
+- Server and Plenty Connect app: 0.21.2. Already joined? Open the Plenty Connect app and join the apps that said "no code" again, or open each of them: they offer "Use Plenty Connect?".
