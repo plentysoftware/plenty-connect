@@ -16,6 +16,8 @@ import { makeLinks } from './links.mjs';
 import { makeBackups } from './backup.mjs';
 import { makeMaps } from './maps.mjs';
 import { makeParcels } from './parcels.mjs';
+import { makeApps } from './apps.mjs';
+import { makeRestock } from './restock.mjs';
 import { BOX_HEADER, parseBoxHeader, boxKeys, sealBox, openBox } from './box.mjs';
 import { parseProxies, DEFAULT_PROXIES } from './net.mjs';
 
@@ -35,6 +37,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
   'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -58,6 +61,11 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   const backups = makeBackups(S, { now, log });
   const maps = makeMaps(S, { now });
   const parcels = makeParcels(S, { now });
+  // 0.21.0: which apps sync, and Restock's own server inside this one (only while it's turned on)
+  const apps = makeApps(S);
+  apps.migrate();
+  const restock = makeRestock(S, { dataDir, env, now, log, isOn: () => apps.isOn('restock'), addresses: () => ({ home: S.house()?.home || null, away: S.house()?.away || null }) });
+  void restock.apply();
   const restoreLater = (date) => {
     askRestore(dataDir, date);
     setTimeout(restart, 300);
@@ -90,7 +98,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   // PLENTY_MIN_FREE_MB: below this much free space on the data disk, nothing new is taken (deleting still works). 0: off.
   const minFreeMb = Number(env.PLENTY_MIN_FREE_MB ?? 512);
   const handle = makeApi(S, {
-    now, log, ha, music, plants, links, backups, maps, parcels, restoreLater, updater, storageLimit,
+    now, log, ha, music, plants, links, backups, maps, parcels, apps, restock, restoreLater, updater, storageLimit,
     trustProxy: /^cloudflare$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) ? 'cloudflare' : /^(1|true|yes)$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()),
     trustedProxy: proxies.check,
     // PLENTY_ALLOW_OLD_SIGNATURES=0: phones must sign the 0.20.0 way (auth.mjs); on until every app is 0.20.0 or newer
@@ -124,7 +132,8 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
       checkReset();
       await ha.cycle();
       await links.tick();
-      backups.tick();
+      const made = backups.tick();
+      if (made) await restock.backUp(made).catch((e) => log('plenty-connect: Restock\'s backup failed', e));
       // big files' uploads nobody carried on with for a week
       S.dropStaleUploads(now() - 7 * 86_400_000);
       // 0.20.0: files sent through Plenty Files after their 7 days (and ones whose upload never finished, after a day),
@@ -199,6 +208,8 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
       req.on('error', reject);
     });
 
+    // Restock's phones (their own protocol, at this same address)
+    if (restock.isPath(url.pathname)) return restock.serve(req, res, url);
     if (url.pathname.startsWith('/api/')) {
       // An encrypted request: open the body, and encrypt the answer.
       let box = null;
@@ -252,18 +263,21 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
       return send(res, 400, { error: 'bad-url', message: "That address isn't valid." });
     }
     let path = normalize(decoded).replace(/^(\.\.[/\\])+/, '');
-    let file = join(PUBLIC, path);
+    let file = join(PUBLIC, path === '/link' || path === '/link/' ? '/link.html' : path);
     if (!file.startsWith(PUBLIC + '/') || !existsSync(file) || statSync(file).isDirectory()) file = join(PUBLIC, 'index.html');
     if (!existsSync(file)) return send(res, 404, { error: 'not-found', message: 'Nothing here.' });
     let body = readFileSync(file);
     // the page's script and styles carry the server's version, so a browser never keeps last version's for an hour
-    if (file.endsWith('index.html')) body = Buffer.from(body.toString('utf8').replace(/(\/app\.(?:js|css))"/g, `$1?v=${VERSION}"`));
+    if (file.endsWith('.html')) body = Buffer.from(body.toString('utf8').replace(/(\/(?:app|link)\.(?:js|css))"/g, `$1?v=${VERSION}"`));
     res.writeHead(200, { ...SECURITY, ...hsts(req), 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });
   server.requestTimeout = 120_000;
-  server.on('close', () => timer && clearInterval(timer));
-  return { server, store: S, ha, links, backups, maps, parcels, music, work, handle, checkReset };
+  server.on('close', () => {
+    if (timer) clearInterval(timer);
+    void restock.close();
+  });
+  return { server, store: S, ha, links, backups, maps, parcels, music, apps, restock, work, handle, checkReset };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
@@ -273,12 +287,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv
   let stop = () => process.exit(0);
   // everything the server writes is its own user's alone (0.20.0)
   process.umask(0o077);
-  const { server, store } = makeServer({ dataDir, restart: () => stop(75) });
+  const { server, store, restock } = makeServer({ dataDir, restart: () => stop(75) });
   server.listen(port, () => console.error(`Plenty Connect ${VERSION} on port ${port}, data in ${dataDir}`));
   stop = (code = 0) => {
     server.close(() => {
-      store.close();
-      process.exit(code);
+      restock.close().finally(() => {
+        store.close();
+        process.exit(code);
+      });
     });
     server.closeAllConnections?.();
     setTimeout(() => process.exit(code), 5000).unref();
