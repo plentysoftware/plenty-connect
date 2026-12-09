@@ -354,6 +354,11 @@ test('Restock: its passphrase, set here, is the one its admin phones use', async
   assert.equal((await post({ check: true, pass: 'not it at all really' })).status, 403);
   assert.equal((await post({ check: true, pass })).json.salt, salt);
   assert.equal((await post({ pass: 'another good pass phrase', salt, current: 'wrong wrong wrong' })).status, 403);
+  // forgotten: the admin's own Plenty Connect passphrase resets it
+  assert.equal((await post({ pass: 'brand new pass phrase', salt, reset: true })).status, 403);
+  assert.equal((await post({ pass: 'brand new pass phrase', salt, reset: true, connectPass: PASS })).status, 200);
+  assert.equal((await post({ check: true, pass })).status, 403);
+  assert.equal((await post({ pass, salt, current: 'brand new pass phrase' })).status, 200);
   // an admin phone is given the same salt to prove it with
   const ch = await T.rphone.get('/api/v3/confirm/challenge');
   assert.ok(ch.status === 200 || ch.status === 400, JSON.stringify(ch.body));
