@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { AUTO_KINDS, FOREVER } from './merge.mjs';
 import { autoDeleteOk } from './house.mjs';
 import { dayIn, monthIn, serverZone, wallTime } from '../zone.mjs';
+import { freshRow } from './stale.mjs';
 import { makeImport, NEVER_SHOP } from './import.mjs';
 
 const DAY = 24 * 3600 * 1000;
@@ -80,9 +81,17 @@ export function makeData(R) {
   // ---------- prices and the usual price ----------
 
   /** The newest price of a product on or before `at` (ms), else its newest at all. */
-  function priceAt(pid, at) {
-    const q = 'SELECT date, price, was_price, is_special, member_only FROM prices WHERE product_id = ?';
-    return db().prepare(q + ' AND date <= ? ORDER BY date DESC LIMIT 1').get(pid, iso(at)) ?? db().prepare(q + ' ORDER BY date DESC LIMIT 1').get(pid) ?? null;
+  function priceAt(pid, at, chain = null) {
+    const q = 'SELECT date, price, was_price, is_special, member_only, promo FROM prices WHERE product_id = ?';
+    const row = db().prepare(q + ' AND date <= ? ORDER BY date DESC LIMIT 1').get(pid, iso(at)) ?? db().prepare(q + ' ORDER BY date DESC LIMIT 1').get(pid) ?? null;
+    if (!row || !chain) return row;
+    // 1.3.0: a special from an earlier sale week counts at its full price (stale.mjs)
+    return freshRow(row, chain, at, zoneNow(), () => {
+      const b = db()
+        .prepare("SELECT price FROM prices WHERE product_id = ? AND date < ? AND is_special = 0 AND member_only = 0 AND (promo IS NULL OR promo = '') AND (was_price IS NULL OR was_price <= price) ORDER BY date DESC LIMIT 1")
+        .get(pid, row.date);
+      return b ? Number(b.price) : null;
+    });
   }
 
   /**
@@ -167,7 +176,7 @@ export function makeData(R) {
       const cands = productsOf(l.item_id);
       if (shop) {
         for (const c of cands.filter((x) => x.chain === shop)) {
-          const p = priceAt(c.id, at);
+          const p = priceAt(c.id, at, c.chain);
           if (p) {
             pick = { c, p };
             break;
@@ -176,14 +185,14 @@ export function makeData(R) {
       } else {
         const mains = cands.filter((x) => x.role === 'main');
         for (const c of mains.length ? mains : cands) {
-          const p = priceAt(c.id, at);
+          const p = priceAt(c.id, at, c.chain);
           if (p && (!pick || Number(p.price) < Number(pick.p.price))) pick = { c, p };
         }
         if (pick) chain = pick.c.chain;
       }
     } else {
       const pid = lineProduct(lp, shop);
-      const p = pid ? priceAt(pid, at) : null;
+      const p = pid ? priceAt(pid, at, shop) : null;
       if (p) pick = { c: { id: pid, chain: shop }, p };
     }
     if (pick) {
@@ -484,7 +493,7 @@ export function makeData(R) {
   function cheapestOf(itemId) {
     let best = null;
     for (const c of productsOf(itemId)) {
-      const p = priceAt(c.id, now());
+      const p = priceAt(c.id, now(), c.chain); // 1.3.0: last week's special at its full price
       if (p && (!best || Number(p.price) < best.price)) best = { chain: c.chain, price: round2(Number(p.price)), productId: c.id, date: p.date };
     }
     return best;
