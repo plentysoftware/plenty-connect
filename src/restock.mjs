@@ -143,6 +143,29 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
     return got.body.length ? JSON.parse(got.body.toString('utf8')) : {};
   }
 
+  /**
+   * 0.22.0: Restock on a phone that's joining Plenty Connect (or is on it already): a one-time Add a phone code for the
+   * Restock inside, labelled with the phone's name and tied to its Plenty Connect device, so it shows as that phone
+   * and goes when that phone leaves. Answers the restock-server:3 code the Restock app joins with.
+   */
+  async function phoneCode(label, connectDevice) {
+    const r = await call('POST', '/api/v3/phones', { label: String(label || 'Phone').slice(0, 60), connect: connectDevice });
+    if (!r?.code) throw new HttpError(503, 'restock', "Restock couldn't make a code just now. Try again in a moment.");
+    return r.code;
+  }
+  /** 0.22.0: the Restock phones tied to a Plenty Connect device that's gone. Everything they shared stays. */
+  async function dropPhonesOf(connectDevice) {
+    if (!rs) return 0;
+    const { phones = [] } = await call('GET', '/api/v3/phones');
+    let n = 0;
+    for (const p of phones) {
+      if (p.connect !== connectDevice || !p.device || (p.status ?? 'active') !== 'active') continue;
+      await call('DELETE', `/api/v3/phones/${p.device}`, {});
+      n++;
+    }
+    return n;
+  }
+
   /** What the Restock page shows: phones and settings, never a list, a pantry or a price. */
   async function view() {
     if (!rs) return { on: isOn(), running: false, problem };
@@ -297,5 +320,5 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
     return moveIn(join(backupsDir, date, 'restock.rsb'), copyPass());
   };
 
-  return { apply, close: () => inTurn(close), serve, isPath, call, view, passphrase, phoneBackup, backupFile, backUp, receive, finishMove, putBack, syncAddresses: () => inTurn(syncAddresses), running: () => !!rs, dir, idle: () => chain };
+  return { apply, close: () => inTurn(close), serve, isPath, call, phoneCode, dropPhonesOf, view, passphrase, phoneBackup, backupFile, backUp, receive, finishMove, putBack, syncAddresses: () => inTurn(syncAddresses), running: () => !!rs, dir, idle: () => chain };
 }
