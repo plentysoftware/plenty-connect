@@ -1836,7 +1836,12 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   on('DELETE', '/api/v1/web/music/(lidarr|assistant)', 'web', ({ m }) => { music.disconnect(m[1] === 'assistant' ? 'ma' : 'lidarr'); return music.status(); });
   on('POST', '/api/v1/web/music/requests/(req_[A-Za-z0-9_-]{8})/(approve|refuse)', 'web', ({ m }) => music.decide(m[1], m[2] === 'approve'));
   on('GET', '/api/v1/web/ha', 'web', () => ha.status());
-  on('PUT', '/api/v1/web/ha', 'web', ({ body }) => ha.connect({ url: body.url, token: body.token, auto: body.auto ?? true }));
+  on('PUT', '/api/v1/web/ha', 'web', async ({ body }) => {
+    const out = await ha.connect({ url: body.url, token: body.token, auto: body.auto ?? true });
+    // 0.22.0: Restock (inside) uses the household's Home Assistant too, unless it has its own
+    void restock?.shareHa?.();
+    return out;
+  });
   on('PATCH', '/api/v1/web/ha', 'web', ({ body }) => {
     if (body.access) ha.setAccess(body.access);
     // 0.20.0: which lights, scenes, scripts and switches apps (Plenty Clock) may use: { entity: true | false }

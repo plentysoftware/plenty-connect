@@ -20,7 +20,7 @@ const b64u = (b) => Buffer.from(b).toString('base64url');
  */
 const CLOSED = /^\/api\/v3\/(account|login|logout|setup|session|browsers|qrlogin|server|backup$|phone-backup)(\/|$)/;
 
-export function makeRestock(S, { dataDir, env = process.env, now = () => Date.now(), log = () => {}, isOn = () => false, addresses = () => ({}) } = {}) {
+export function makeRestock(S, { dataDir, env = process.env, now = () => Date.now(), log = () => {}, isOn = () => false, addresses = () => ({}), haLink = () => null } = {}) {
   const dir = join(dataDir, 'restock');
   let rs = null;
   let problem = null;
@@ -77,6 +77,25 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
       }
     }
   }
+  /**
+   * 0.22.0: Restock uses the household's Home Assistant: when Plenty Connect has one connected and Restock has no
+   * address of its own yet, Restock gets Plenty Connect's address and token (in-process: the token never leaves the
+   * server). An admin still picks Restock's list on its page. A Restock that has its own address keeps it.
+   */
+  async function shareHa() {
+    if (!rs || rs.state.mode !== 'v3') return false;
+    const link = haLink();
+    if (!link) return false;
+    try {
+      const v = await call('GET', '/api/v3/homeassistant');
+      if (v.address && v.hasToken) return false;
+      await call('PUT', '/api/v3/homeassistant', { address: link.url, token: link.token });
+      return true;
+    } catch (e) {
+      log(`plenty-connect: Restock couldn't use the household's Home Assistant (${e.message})`);
+      return false;
+    }
+  }
   /** A passphrase nobody knows, until an admin sets one: so nothing can be signed in to with one. */
   async function ensureAccount() {
     if (rs.state.account?.loginKey) return;
@@ -91,6 +110,7 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
       await ensureAccount();
       if (rs.state.mode === 'new') await rs.v3.house.create(S.house()?.name ?? 'Home', 'http://localhost', null);
       await syncAddresses();
+      await shareHa();
       problem = null;
     } catch (e) {
       problem = String(e?.message ?? e);
@@ -320,5 +340,5 @@ export function makeRestock(S, { dataDir, env = process.env, now = () => Date.no
     return moveIn(join(backupsDir, date, 'restock.rsb'), copyPass());
   };
 
-  return { apply, close: () => inTurn(close), serve, isPath, call, phoneCode, dropPhonesOf, view, passphrase, phoneBackup, backupFile, backUp, receive, finishMove, putBack, syncAddresses: () => inTurn(syncAddresses), running: () => !!rs, dir, idle: () => chain };
+  return { apply, close: () => inTurn(close), serve, isPath, call, phoneCode, dropPhonesOf, shareHa: () => inTurn(shareHa), view, passphrase, phoneBackup, backupFile, backUp, receive, finishMove, putBack, syncAddresses: () => inTurn(syncAddresses), running: () => !!rs, dir, idle: () => chain };
 }
