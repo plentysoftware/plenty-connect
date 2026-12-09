@@ -602,4 +602,45 @@
     <string name="cn_feed_new_sure">The old link stops working, and anyone using it needs the new one.</string>
     <string name="cn_feed_off">Turn off the link</string>
     <string name="cn_feed_off_sure">The link stops working for everyone who has it.</string>
+
+    <!-- 0.21.0: apps that sync, public links, Restock -->
+    <string name="cn_apps_label">Apps</string>
+    <string name="cn_apps_page">Apps that sync</string>
+    <string name="cn_apps_desc">Which apps keep their things on this server.</string>
+    <string name="cn_apps_yours">Your apps</string>
+    <string name="cn_apps_more">More apps</string>
+    <string name="cn_app_syncs">It keeps %1$s on this server.</string>
+    <string name="cn_app_wanted">%1$s tried to sync it</string>
+    <string name="cn_app_last">Synced %1$s</string>
+    <string name="cn_app_off_title">Turn off %1$s?</string>
+    <string name="cn_app_off_sure">It stops syncing on everyone\'s phones. Phones keep what they have, and what\'s on the server stays there for when you turn it back on.</string>
+    <string name="cn_app_off">Turn off</string>
+    <string name="cn_private_thing">Private</string>
+    <string name="cn_hidden_note">Only what\'s for the whole household, or has a public link, is listed. Anything private stays in its own app.</string>
+    <string name="cn_public">Public link</string>
+    <string name="cn_public_desc">Anyone with the link can open it in a browser, with no app and no sign-in.</string>
+    <string name="cn_public_on">Link is on</string>
+    <string name="cn_public_mode">People with the link can</string>
+    <string name="cn_public_read">Read only</string>
+    <string name="cn_public_write">Read and write</string>
+    <string name="cn_public_write_note">Anyone who gets this link can change it. Changes can be put back for 30 days.</string>
+    <string name="cn_public_copy_calendar">Copy calendar subscription</string>
+    <string name="cn_restock">Restock</string>
+    <string name="cn_restock_desc">The phones sharing Restock.</string>
+    <string name="cn_restock_phones">Phones and tablets</string>
+    <string name="cn_restock_add">Add a phone or tablet</string>
+    <string name="cn_restock_add_help">What to call it, like Sarah\'s iPhone.</string>
+    <string name="cn_restock_code">Make the code</string>
+    <string name="cn_restock_scan">Scan this on %1$s</string>
+    <string name="cn_restock_steps">Open Restock. On a new phone, choose Join a home server on the first screen. On one already set up, go to Settings, Your data, Household sync, Join your server. Then scan this code. It works once, for 10 minutes.</string>
+    <string name="cn_restock_note">Shop data, settings, Home Assistant and moving from a Restock server are on the server\'s web page.</string>
+    <string name="cn_restock_admin">Admin phone</string>
+    <string name="cn_restock_admin_info">In Restock, an admin phone adds and removes phones and changes the server settings.</string>
+    <string name="cn_restock_only_admin">This is the only admin phone, so it stays an admin and can\'t be removed.</string>
+    <string name="cn_restock_remove">Remove this phone</string>
+    <string name="cn_restock_remove_sure">%1$s stops syncing Restock. It keeps its own lists and prices.</string>
+    <plurals name="cn_apps_on">
+        <item quantity="one">%d on</item>
+        <item quantity="other">%d on</item>
+    </plurals>
 </resources>

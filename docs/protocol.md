@@ -314,6 +314,22 @@ Only for people an admin gave Home Assistant (403 `ha-access`), and only when it
 with the admin key, the answer is 409 `quick-connect-failed`: show the password form (filled in from `me`). Emby is 409
 `no-quick-connect`. What's playing is kept sealed per person and `deviceId`, 7 days, at most 400 songs; it isn't a sync.
 
+### Price Tracker (0.21.0, Plenty Price Tracker)
+
+Collection `pricetracker` (feature `pricetracker`), always private, ids per person: `<person>.t-<thing id>`
+(`{ kind: "thing", … }`) and `<person>.settings` (`{ kind: "settings", changed, settings }`). The server keeps them as they
+come. It never looks up a product or a price, and never fetches a thing's `url` or `image`.
+
+### Apps turned off (0.21.0)
+
+`hello.apps` is the apps that are on (feature `app-switches`). An app that's off gets 403 `app-off` with words to show, from
+everything but hello, leaving and joining. Keep what's waiting to be sent: it goes when an admin turns the app on.
+
+### Public links (0.21.0)
+
+Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.
+What someone changes through a link arrives as an ordinary change (new things have ids starting `pub_`).
+
 ### Who changed a note (0.20.0)
 
 `GET /api/v1/history/<collection>/<id>`: each version has `byName` (the person's name, even if that phone was removed;
