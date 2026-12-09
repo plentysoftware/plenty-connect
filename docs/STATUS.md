@@ -16,6 +16,12 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
+- Join once skips apps past 12: `/api/v1/join-codes` keeps only the first 12 (`.slice(0, 12)`), so Gallery, Plants, Mail, Weather and Price Tracker said "no code". Raise the cap, test with 20 apps.
+- Restock joins with the rest: the Plenty Connect app's join list offers Restock too (a family door in Restock, its id in `PlentyApps`). Restock's own server option stays as it is.
+- Restock showed "Couldn't find the household's other phones" (9 Dec): check with the Restock join.
+- Shared sealing holds exports under `PlentyFiles.BIG` (64 MB) in memory: Voice Recorder's 43 MB locked export runs out of memory. Stream anything over about 8 MB.
+- Family audit and unifying plan (9 Dec): code, screens, encryption, websites, F-Droid, READMEs.
+
 - Talk's Plenty-to-Plenty messaging and duplicate-contacts tidy-up (later rounds).
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
 
