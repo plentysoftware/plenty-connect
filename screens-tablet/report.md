@@ -373,10 +373,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.21.0 (26): changed something on the page
+- Settings > About > Version, 0.21.1 (27): changed something on the page
 
-![Settings > About > Version, 0.21.0 (26) (changed)](shots/074-settings-about-version-0-21-0-26-changed.png)  
-Settings > About > Version, 0.21.0 (26) (changed)
+![Settings > About > Version, 0.21.1 (27) (changed)](shots/074-settings-about-version-0-21-1-27-changed.png)  
+Settings > About > Version, 0.21.1 (27) (changed)
 
 ![Settings > About > About Version](shots/075-settings-about-about-version.png)  
 Settings > About > About Version
