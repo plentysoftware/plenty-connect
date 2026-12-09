@@ -1,9 +1,9 @@
 # screens-small-phone: success
 
-- commit: dabf1b2e98f7c733e19388e65d830d87a925469e
+- commit: 640921f5b8deaecaa5ffda7d8262c5f0137019ba
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48277157399
-- time: 2026-12-09T10:34:05Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48338534910
+- time: 2026-12-09T19:06:31Z
 
 ## Errors
 ```
@@ -17,7 +17,7 @@
 > Task :app:packageFossDebug
 > Task :app:createFossDebugApkListingFileRedirect
 > Task :app:assembleFossDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796810640143.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796837281786.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -27,7 +27,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m 56s
+BUILD SUCCESSFUL in 1m 49s
 62 actionable tasks: 62 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: small-phone, 720x1280, text 1x
@@ -37,7 +37,7 @@ Screen: small-phone, 720x1280, text 1x
 - Settings > Plenty Connect: opened a new screen
 - Settings > Plenty Connect > Scan the QR code: opened a dialog
 - Settings > Plenty Connect > About Scan the QR code: opened a dialog
-- Settings > Plenty Connect > Paste a join link: opened a dialog
+- Settings > Plenty Connect > Paste a join link: opened another app (com.google.android.apps.nexuslauncher)
 - Settings > Permissions: opened a new screen
 - Settings > Permissions > Camera, Allowed: opened another app (com.android.settings)
 - Settings > Permissions > About Camera: opened a dialog
@@ -106,7 +106,7 @@ Screen: small-phone, 720x1280, text 1x
 - Settings > Privacy and security > About Hide from screenshots: opened a dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen
-- Settings > About > Version, 0.21.3 (29): changed something on the page
+- Settings > About > Version, 0.22.0 (30): changed something on the page
 - Settings > About > About Version: opened a dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 - Settings > About > Privacy: opened another app (com.android.chrome)
