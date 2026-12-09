@@ -13,6 +13,8 @@ COPY package.json LICENSE ./
 COPY src ./src
 COPY public ./public
 COPY scripts ./scripts
+# Restock's own server code (plentysoftware/restock-server), run inside this one when Restock is turned on
+COPY vendor ./vendor
 RUN apk add --no-cache tzdata && mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data

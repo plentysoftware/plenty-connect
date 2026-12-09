@@ -13,7 +13,7 @@ import { newBoxKey } from './box.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync, mkdirSync, rmSync, readdirSync, renameSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createCipheriv, createDecipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { atomicWriteSync } from './files.mjs';
 
 export const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -46,12 +46,14 @@ export const COLLECTIONS = {
   mailsettings: 'Mail settings backups (locked)',
   // 0.20.3: Plenty Budget's accounts, entries, categories, plans, bills, goals and receipt items (always private; a receipt can keep its photos)
   budget: 'Budget: accounts, entries, plans, bills, goals and receipt items',
+  // 0.21.0: Plenty Price Tracker (always private). The server only keeps it: it never looks up a product or a price
+  pricetracker: 'Prices being watched, price history and Price Tracker settings',
 };
 /**
  * Collections whose records are only ever their owner's (0.20.0): weather places and settings are forced private;
  * a Mail settings backup (and, since 0.20.3, Budget's money) that asks to be shared is refused (see POST /api/v1/sync).
  */
-export const PRIVATE_ONLY = new Set(['weather', 'mailsettings', 'budget']);
+export const PRIVATE_ONLY = new Set(['weather', 'mailsettings', 'budget', 'pricetracker']);
 /**
  * Keys newer apps added to records that older apps leave out (0.20.0). When a change to a record leaves one of these
  * out altogether, the server keeps the one it has, so an older phone can't wipe them (an explicit null still clears
@@ -396,6 +398,9 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
   // link stops working by itself, and whether someone may make view-only calendar links (on unless an admin turns it off)
   if (!hasColumn('devices', 'colls')) db.exec('ALTER TABLE devices ADD COLUMN colls TEXT');
   if (!hasColumn('feeds', 'expires')) db.exec('ALTER TABLE feeds ADD COLUMN expires INTEGER');
+  // 0.21.0: public links: 'write' lets people change it (null: read only); off: turned off, kept to turn on again
+  if (!hasColumn('feeds', 'mode')) db.exec('ALTER TABLE feeds ADD COLUMN mode TEXT');
+  if (!hasColumn('feeds', 'off')) db.exec('ALTER TABLE feeds ADD COLUMN off INTEGER');
   if (!hasColumn('people', 'feeds_off')) db.exec('ALTER TABLE people ADD COLUMN feeds_off INTEGER');
   // 0.20.0, Plenty Files: each device's inbox key (P-256, for files sent to it), and files waiting to be picked up.
   // A parcel's body is sealed on the sending phone (the server can't read it or its name) and kept in DATA_DIR/parcels.
@@ -975,19 +980,33 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       return token;
     },
     feedOf(coll, id) {
-      const f = db.prepare('SELECT sealed, made, used, expires FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
+      const f = db.prepare('SELECT sealed, made, used, expires, mode, off FROM feeds WHERE coll = ? AND id = ?').get(coll, id);
       if (f?.expires && f.expires <= now()) {
         db.prepare('DELETE FROM feeds WHERE coll = ? AND id = ?').run(coll, id);
         return null;
       }
-      return f ? { token: openText(key, f.sealed, 'feed-token'), made: f.made, used: f.used, expires: f.expires ?? null } : null;
+      return f ? { token: openText(key, f.sealed, 'feed-token'), made: f.made, used: f.used, expires: f.expires ?? null, mode: f.mode === 'write' ? 'write' : 'read', off: !!f.off } : null;
     },
     feed(token) {
       const h = b64u(sha256(String(token)));
-      const f = db.prepare('SELECT coll, id, owner, made, used, expires FROM feeds WHERE token = ?').get(h);
-      if (!f || (f.expires && f.expires <= now())) return null;
+      const f = db.prepare('SELECT coll, id, owner, made, used, expires, mode, off FROM feeds WHERE token = ?').get(h);
+      if (!f || f.off || (f.expires && f.expires <= now())) return null;
       db.prepare('UPDATE feeds SET used = ? WHERE token = ?').run(now(), h);
       return { ...f, token: String(token) };
+    },
+    /** 0.21.0: changes a link: { mode: 'read' | 'write', off, expires }. */
+    setFeed(coll, id, { mode, off, expires }) {
+      if (mode !== undefined) db.prepare('UPDATE feeds SET mode = ? WHERE coll = ? AND id = ?').run(mode === 'write' ? 'write' : null, coll, id);
+      if (off !== undefined) db.prepare('UPDATE feeds SET off = ? WHERE coll = ? AND id = ?').run(off ? 1 : null, coll, id);
+      if (expires !== undefined) db.prepare('UPDATE feeds SET expires = ? WHERE coll = ? AND id = ?').run(expires, coll, id);
+    },
+    /** 0.21.0: the ids of one kind that have a link that works. */
+    linkedIds(coll) {
+      return new Set(db.prepare('SELECT id FROM feeds WHERE coll = ? AND off IS NULL AND (expires IS NULL OR expires > ?)').all(coll, now()).map((f) => f.id));
+    },
+    /** 0.21.0: a secret of this server's own for one use, made from its data key (so it's never stored). */
+    secretFor(what) {
+      return createHmac('sha256', key).update(`plenty-connect ${what}`).digest('base64url');
     },
     dropFeed(coll, id) {
       return db.prepare('DELETE FROM feeds WHERE coll = ? AND id = ?').run(coll, id).changes > 0;

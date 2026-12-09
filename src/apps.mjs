@@ -1,0 +1,60 @@
+// Which Plenty apps this household syncs (0.21.0). An admin turns each one on; a new server starts with none on, and
+// Plenty Connect itself is always on. An app that's off can't send or fetch anything; what it sent before stays here.
+
+/** key, its name, the app keys phones use for it, and the kinds of data it keeps. In the order the menu shows them. */
+export const APPS = [
+  { key: 'calendar', name: 'Calendar', apps: ['calendar'], colls: ['calendars', 'events'], syncs: 'calendars and events' },
+  { key: 'notes', name: 'Notes', apps: ['notes'], colls: ['notes'], syncs: 'notes and their files' },
+  { key: 'todo', name: 'To Do', apps: ['todo'], colls: ['todo'], syncs: 'to-do and shopping lists' },
+  { key: 'talk', name: 'Talk', apps: ['talk', 'phone', 'messages', 'contacts'], colls: ['contacts', 'calls', 'messages'], syncs: 'contacts, calls and messages' },
+  { key: 'restock', name: 'Restock', apps: ['restock'], colls: [], syncs: 'the shopping list, pantry and prices your household finds' },
+  { key: 'recipes', name: 'Recipes', apps: ['recipes'], colls: ['recipes', 'mealplan'], syncs: 'recipes and the meal plan' },
+  { key: 'wallet', name: 'Wallet', apps: ['wallet'], colls: ['wallet'], syncs: 'cards, passes and tickets' },
+  { key: 'budget', name: 'Budget', apps: ['budget'], colls: ['budget'], syncs: 'accounts, entries, plans, bills and goals' },
+  { key: 'pricetracker', name: 'Price Tracker', apps: ['pricetracker'], colls: ['pricetracker'], syncs: 'what you watch, its price history and settings' },
+  { key: 'music', name: 'Music', apps: ['music'], colls: [], syncs: 'song finds, requests and speakers' },
+  { key: 'maps', name: 'Maps', apps: ['maps'], colls: ['places', 'tracks'], syncs: 'saved places, tracks and map files' },
+  { key: 'plants', name: 'Plants', apps: ['plants'], colls: ['planthomes', 'plants'], syncs: 'plants, homes and care journals' },
+  { key: 'clock', name: 'Clock', apps: ['clock'], colls: ['alarms'], syncs: 'alarms, timers and world clocks' },
+  { key: 'recorder', name: 'Voice Recorder', apps: ['recorder'], colls: ['recordings'], syncs: 'recordings and transcripts' },
+  { key: 'warranty', name: 'Warranty', apps: ['warranty'], colls: ['warranties'], syncs: 'warranties, receipts and claims' },
+  { key: 'weather', name: 'Weather', apps: ['weather'], colls: ['weather'], syncs: 'your places and settings' },
+  { key: 'mail', name: 'Mail', apps: ['mail'], colls: ['mailsettings'], syncs: 'a locked backup of mail settings, never mail' },
+  { key: 'files', name: 'Files', apps: ['files'], colls: [], syncs: 'settings, and files people send each other' },
+  { key: 'gallery', name: 'Gallery', apps: ['gallery'], colls: ['photoshares'], syncs: 'settings, and photos people send each other' },
+];
+const BY_APP = new Map(APPS.flatMap((a) => a.apps.map((k) => [k, a])));
+export const appOf = (key) => APPS.find((a) => a.key === key) ?? null;
+/** The entry for a phone's app key or whole id (org.plentysoftware.notes.debug), or null for one the list doesn't have. */
+export const entryFor = (app) => BY_APP.get(String(app ?? '').replace(/^org\.plentysoftware\./, '').replace(/\.debug$/, '')) ?? null;
+
+export function makeApps(S) {
+  const map = () => S.house()?.apps ?? null;
+  const isOn = (key) => map()?.[key] === true;
+  /** A server from before 0.21.0: what phones already sync (or have sent) stays on, so an update stops nothing. */
+  const migrate = () => {
+    const h = S.house();
+    if (!h || h.apps) return;
+    const used = new Set(S.devices().map((d) => entryFor(d.app)?.key).filter(Boolean));
+    const kept = new Set(S.counts().filter((r) => r.n > 0).map((r) => r.coll));
+    h.apps = {};
+    for (const a of APPS) if (used.has(a.key) || a.colls.some((c) => kept.has(c))) h.apps[a.key] = true;
+    S.setHouse(h);
+  };
+  const set = (key, on) => {
+    const h = S.house();
+    h.apps = { ...(h.apps ?? {}), [key]: !!on };
+    S.setHouse(h);
+  };
+  /** Whether a phone's app may sync. Plenty Connect and apps this list doesn't have always may. */
+  const allowed = (app) => {
+    const e = entryFor(app);
+    return !e || map() == null || isOn(e.key);
+  };
+  const wanted = new Map(); // app key -> { name, at }: the last phone told that its app is off (until the next start)
+  const ask = (app, name, at) => {
+    const e = entryFor(app);
+    if (e) wanted.set(e.key, { name, at });
+  };
+  return { isOn, set, migrate, allowed, ask, wanted: (key) => wanted.get(key) ?? null, forget: (key) => wanted.delete(key) };
+}

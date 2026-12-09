@@ -115,9 +115,9 @@ test('a calendar shared with some people, each with their own rights', async () 
   assert.equal((await sync(s, [{ c: 'calendars', id: 'cal_work', deleted: true }])).json.results[0].error, 'not-owner');
   // Mum can't touch it
   assert.ok((await sync(mu, [{ c: 'events', id: 'ev_shift', data: { calendar: 'cal_work', title: 'x' } }])).json.results[0].error);
-  // the web page says who in words
+  // 0.21.0: shared with only some people, so the web page doesn't show it
   const l = await declan('GET', '/api/v1/web/list/calendars');
-  assert.equal(l.json.items.find((x) => x.id === 'cal_work').share, 'Sarah (can edit), Dad (view only)');
+  assert.equal(l.json.items.find((x) => x.id === 'cal_work'), undefined);
 });
 
 test('re-sharing a calendar re-shares its events: everyone can see, Sarah can still edit', async () => {
