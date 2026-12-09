@@ -97,3 +97,28 @@ test('a Restock phone made on the web page (by QR code) is never tied to a devic
   const old = (await restockPhones()).find((x) => x.label === 'Old phone');
   assert.ok(old && !old.connect, 'only a code Plenty Connect made itself carries a device');
 });
+
+test('your own: anyone sees what they deleted, puts it back, and downloads only their own things', async () => {
+  const { sync } = await import('./secure-lib.mjs');
+  const a = await joinAs(T, 'Mina', { app: 'notes' });
+  const b = await joinAs(T, 'Bodhi', { app: 'notes' });
+  const pre = (await a.call('GET', '/api/v1/hello?app=notes')).json.you.prefix;
+  const nid = `${pre}.note1`;
+  assert.equal((await sync(a, { c: 'notes', id: nid, base: 0, data: { title: 'Shed list', text: 'hinges' } })).ok, true);
+  const bid = `${(await b.call('GET', '/api/v1/hello?app=notes')).json.you.prefix}.note2`;
+  assert.equal((await sync(b, { c: 'notes', id: bid, base: 0, data: { title: 'Bodhi note', text: 'x' } })).ok, true);
+  await sync(a, { c: 'notes', id: nid, base: 1, deleted: true }, { lastWins: true });
+  await sync(b, { c: 'notes', id: bid, base: 1, deleted: true }, { lastWins: true });
+  const mine = (await a.call('GET', '/api/v1/mine/deleted')).json.items;
+  assert.deepEqual(mine.map((x) => x.id), [nid], 'only their own');
+  assert.equal(mine[0].name, 'Shed list');
+  assert.equal((await b.call('POST', '/api/v1/mine/deleted/restore', { c: 'notes', id: nid })).status, 404, "never someone else's");
+  const back = await a.call('POST', '/api/v1/mine/deleted/restore', { c: 'notes', id: nid });
+  assert.equal(back.status, 200, JSON.stringify(back.json));
+  assert.deepEqual((await a.call('GET', '/api/v1/mine/deleted')).json.items, []);
+  const dl = await a.call('POST', '/api/v1/mine/download/notes', {});
+  assert.equal(dl.status, 200);
+  const text = (dl.buf ?? Buffer.from(dl.text ?? '')).toString('utf8');
+  assert.ok(text.includes('hinges') && text.includes('note1') && !text.includes('note2'), 'only their own things');
+  assert.ok((await a.call('GET', '/api/v1/hello?app=notes')).json.features.includes('mine'));
+});

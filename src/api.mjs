@@ -75,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join', 'mine'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -2459,8 +2459,38 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return download(m[1], String(body.person ?? '*') || '*', password, me);
   });
 
+  // ---------------------------------------------------------------- 0.22.0: your own, from the Plenty Connect app
+  // Anyone on the server (not only admins) sees what they deleted in the last 30 days and puts it back, and downloads
+  // their own things. Only what they own: never the household's or anyone else's.
+  on('GET', '/api/v1/mine/deleted', 'phone', ({ dev }) => {
+    const items = S.recentlyDeleted(now() - 30 * 86_400_000).filter((r) => r.owner === dev.person).map((r) => {
+      // their own things, on their own phone: named, but never a locked note's or a settings backup's name
+      const open = !['mailsettings', 'settings'].includes(r.coll) && r.data?.locked !== true;
+      return { c: r.coll, id: r.id, name: open ? recordLabel(r.coll, r.data) || '(no name)' : 'Private', hidden: !open, kind: COLLECTIONS[r.coll] ?? r.coll, deleted: r.deleted };
+    });
+    return { items, days: 30 };
+  });
+  on('POST', '/api/v1/mine/deleted/restore', 'phone', ({ dev, body }) => {
+    const c = String(body.c ?? '');
+    const id = String(body.id ?? '');
+    if (!isCollection(c) || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) throw new HttpError(400, 'bad', "That isn't something that was deleted.");
+    const r = S.getRecord(c, id);
+    if (!r || r.owner !== dev.person) throw new HttpError(404, 'not-kept', "There's no copy of that to put back (copies are kept for 30 days).");
+    const back = S.tx(() => S.putBack(c, id, dev.id));
+    if (back === null) throw new HttpError(404, 'not-kept', "There's no copy of that to put back (copies are kept for 30 days).");
+    if (back.length) S.note('put-back', { c, id, with: back.length - 1, by: dev.id });
+    return { ok: true, back };
+  });
+  /** Your own things, everything in one .zip or one kind, with an optional password (in the body). */
+  on('POST', '/api/v1/mine/download/([a-z]+)', 'phone', ({ m, dev, body }) => {
+    const password = body.password == null || body.password === '' ? null : String(body.password);
+    if (password != null && password.length < 8) throw new HttpError(400, 'password', 'Use at least 8 characters for the password.');
+    if (password != null && password.length > 200) throw new HttpError(400, 'password', 'Keep the password under 200 characters.');
+    return download(m[1], dev.person, password, { id: dev.person });
+  });
+
   /** What a phone may use even when its app is turned off. */
-  const ALWAYS_OPEN = /^\/api\/v1\/(hello|leave|join-codes|two-step|qr|people|move)(\/|$)/;
+  const ALWAYS_OPEN = /^\/api\/v1\/(hello|leave|join-codes|two-step|qr|people|move|mine)(\/|$)/;
 
   // ---------------------------------------------------------------- dispatch
   handle.startRecovery = () => two.startRecovery();
