@@ -236,7 +236,7 @@ class MainActivity : ConnectBaseActivity() {
                 val key = PlentyApps.id(pkg).substringAfterLast('.')
                 val st = status[pkg]
                 val (words, state) = appState[pkg] ?: when {
-                    st?.joined == true || key in joinedHere -> (if ((st?.lastSync ?: 0) > 0) getString(R.string.cn_app_synced, PlentyUi.ago(this, st!!.lastSync)) else getString(R.string.cn_app_already)) to AppState.JOINED
+                    st?.joined == true || key in joinedHere -> (if ((st?.lastSync ?: 0) > 0) getString(R.string.cn_app_synced_when, PlentyUi.ago(this, st!!.lastSync)) else getString(R.string.cn_app_already)) to AppState.JOINED
                     else -> getString(R.string.cn_app_waiting) to AppState.WAITING
                 }
                 c.addView(appRow(pkg, name, words, state) { AppPageActivity.open(this, pkg = pkg) })
