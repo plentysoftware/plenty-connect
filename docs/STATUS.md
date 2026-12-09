@@ -2,7 +2,7 @@
 
 ## Version
 
-0.21.2 (beta), December 2026 (server and app). Restock inside it is 1.1.0 (`vendor/restock/README.md` says how to move it on).
+0.21.3 (beta), December 2026 (server and app). Restock inside it is 1.1.0 (`vendor/restock/README.md` says how to move it on).
 
 ## What it does now
 
@@ -10,6 +10,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent
 
+- 0.21.3: every app's settings as a private record (`settings`, feature `settings-copy`); shared code 5f724da.
 - 0.21.2: joining once gives codes to up to 40 apps (was 12).
 - 0.21.1: Restock's passphrase can be reset from its Settings.
 - 0.21.0: the web page's side menu with only the apps that are on; app switches (`src/apps.mjs`); private things never shown; public links (`src/publiclinks.mjs`, `public/link.js`); Restock inside (`src/restock.mjs`, `public/restock.js`); Price Tracker's `pricetracker` collection; the phone app has Apps, Public link and Restock pages.

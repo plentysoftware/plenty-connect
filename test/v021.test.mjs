@@ -21,6 +21,23 @@ after(async () => {
 });
 const pull = async (p, c) => (await p.call('GET', `/api/v1/sync?c=${c}&since=0&limit=500`)).json.changes;
 
+// ---------------------------------------------------------------- every app's settings (0.21.3)
+test('settings copy: each app keeps its settings as one private record of its person; nobody else reads or writes it', async () => {
+  const a = await joinAs(T, 'Setta', { app: 'todo' });
+  const b = await joinAs(T, 'Setbo', { app: 'todo' });
+  const h = (await a.call('GET', '/api/v1/hello?app=todo')).json;
+  assert.ok(h.features.includes('settings-copy') && h.collections.includes('settings'));
+  const id = `todo-${a.person}`;
+  const data = { kind: 'settings', app: 'todo', changed: 7, settings: { plenty_settings: 1, Prefs: { accent: -1 } } };
+  const r = await sync(a, { c: 'settings', id, base: 0, share: 'household', data }, { lastWins: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.share, 'private', 'forced private whatever the phone asks');
+  assert.deepEqual((await pull(a, 'settings')).find((c) => c.id === id).data, data);
+  assert.deepEqual(await pull(b, 'settings'), []);
+  assert.equal((await sync(b, { c: 'settings', id, base: 0, data }, { lastWins: true })).error, 'taken');
+  assert.ok(!(await sync(b, { c: 'settings', id: `notes-${a.person}`, base: 0, data }, { lastWins: true })).ok, 'not someone else\'s id');
+});
+
 // ---------------------------------------------------------------- Price Tracker
 const thing = { kind: 'thing', id: 'u1', name: 'Laptop', links: [{ id: 'l1', url: 'https://www.example.com/x', shop: 'Shop', price: 1299, was: 1449, inStock: true, currency: 'AUD', manual: false, history: [[1765200000000, 1449], [1765300000000, 1299]] }], alerts: { below: 1250, sale: true }, archived: '', archivedAt: 0, paid: null, paidShop: '', image: 'https://example.com/p.jpg', created: 1, updated: 2 };
 test('Price Tracker: a thing and its settings save and come back; always private; nobody else sees or writes them', async () => {

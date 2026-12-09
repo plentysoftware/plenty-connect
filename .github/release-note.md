@@ -1,4 +1,5 @@
-**Plenty Connect 0.21.2 (beta)**
+**Plenty Connect 0.21.3 (beta)**
 
-- Joining once now joins every Plenty app on the phone. Before, only the first 12 apps got a code, so apps like Gallery, Plants, Mail, Weather and Price Tracker said "no code". Up to 40 apps now join together.
-- Server and Plenty Connect app: 0.21.2. Already joined? Open the Plenty Connect app and join the apps that said "no code" again, or open each of them: they offer "Use Plenty Connect?".
+- Every app's settings can now be kept on your server, privately: a new phone gets them back, and a change on one phone reaches your others. Only you can see them, and secrets and this phone's own settings never go. Apps start doing this as they update.
+- Plenty Connect app: "Sync now" says when it's done, About has a Privacy row, and big backups and exports no longer run the phone out of memory.
+- Server and app: 0.21.3.
