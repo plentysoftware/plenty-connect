@@ -53,7 +53,8 @@ export const COLLECTIONS = {
  * Collections whose records are only ever their owner's (0.20.0): weather places and settings are forced private;
  * a Mail settings backup (and, since 0.20.3, Budget's money) that asks to be shared is refused (see POST /api/v1/sync).
  */
-export const PRIVATE_ONLY = new Set(['weather', 'mailsettings', 'budget', 'pricetracker']);
+// 0.21.3: every app's settings ("<app>-<person id>" in settings) are only ever their owner's too
+export const PRIVATE_ONLY = new Set(['weather', 'mailsettings', 'budget', 'pricetracker', 'settings']);
 /**
  * Keys newer apps added to records that older apps leave out (0.20.0). When a change to a record leaves one of these
  * out altogether, the server keeps the one it has, so an older phone can't wipe them (an explicit null still clears

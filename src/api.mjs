@@ -20,7 +20,7 @@ import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
 
-export const VERSION = '0.21.2';
+export const VERSION = '0.21.3';
 const INVITE_TTL = 15 * 60 * 1000;
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const COOKIE = 'plenty_session';
@@ -75,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -1904,6 +1904,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (coll === 'mailsettings') return `Mail settings backup${typeof d.device === 'string' && d.device ? ` (${d.device.slice(0, 60)})` : ''}`;
     if (coll === 'budget') return budgetLabel(d);
     if (coll === 'pricetracker') return d.kind === 'settings' ? 'Price Tracker settings' : String(d.name ?? '').slice(0, 120);
+    if (coll === 'settings') return `${d.app ? appNameOf(String(d.app)) : 'App'} settings`;
     if (coll === 'weather') return d.kind === 'places' ? `Weather places (${Array.isArray(d.places) ? d.places.length : 0})` : 'Weather settings';
     if (coll === 'notes' && d.kind !== 'folder') return noteLabel(d.title || d.path || d.name || '');
     if (coll === 'alarms') return String(d.label || d.name || d.zone || '').slice(0, 120) || clockLine(d);
