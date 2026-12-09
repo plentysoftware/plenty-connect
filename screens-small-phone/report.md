@@ -378,10 +378,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.21.2 (28): changed something on the page
+- Settings > About > Version, 0.21.3 (29): changed something on the page
 
-![Settings > About > Version, 0.21.2 (28) (changed)](shots/076-settings-about-version-0-21-2-28-changed.png)  
-Settings > About > Version, 0.21.2 (28) (changed)
+![Settings > About > Version, 0.21.3 (29) (changed)](shots/076-settings-about-version-0-21-3-29-changed.png)  
+Settings > About > Version, 0.21.3 (29) (changed)
 
 ![Settings > About > About Version](shots/077-settings-about-about-version.png)  
 Settings > About > About Version
@@ -390,11 +390,18 @@ Settings > About > About Version
 
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 
+- Settings > About > Privacy: opened another app (com.android.chrome)
+
+![Settings > About > About Privacy](shots/078-settings-about-about-privacy.png)  
+Settings > About > About Privacy
+
+- Settings > About > About Privacy: opened a dialog
+
 - Settings > About > What's new: opened another app (com.android.chrome)
 
 - Settings > About > Fossify: opened another app (com.android.chrome)
 
-![Settings > About > About Fossify](shots/078-settings-about-about-fossify.png)  
+![Settings > About > About Fossify](shots/079-settings-about-about-fossify.png)  
 Settings > About > About Fossify
 
 - Settings > About > About Fossify: opened a dialog
@@ -403,65 +410,65 @@ Settings > About > About Fossify
 ## dark (true black)
 
 
-![dark (true black): first open 1](shots/079-dark-true-black-first-open-1.png)  
+![dark (true black): first open 1](shots/080-dark-true-black-first-open-1.png)  
 dark (true black): first open 1
 
-![dark (true black): first open 2](shots/080-dark-true-black-first-open-2.png)  
+![dark (true black): first open 2](shots/081-dark-true-black-first-open-2.png)  
 dark (true black): first open 2
 
-![dark (true black): first open 3](shots/081-dark-true-black-first-open-3.png)  
+![dark (true black): first open 3](shots/082-dark-true-black-first-open-3.png)  
 dark (true black): first open 3
 
-![dark (true black): first open 4](shots/082-dark-true-black-first-open-4.png)  
+![dark (true black): first open 4](shots/083-dark-true-black-first-open-4.png)  
 dark (true black): first open 4
 
-![dark (true black): first open 5](shots/083-dark-true-black-first-open-5.png)  
+![dark (true black): first open 5](shots/084-dark-true-black-first-open-5.png)  
 dark (true black): first open 5
 
-![dark (true black): main screen](shots/084-dark-true-black-main-screen.png)  
+![dark (true black): main screen](shots/085-dark-true-black-main-screen.png)  
 dark (true black): main screen
 
-![dark (true black): settings](shots/085-dark-true-black-settings.png)  
+![dark (true black): settings](shots/086-dark-true-black-settings.png)  
 dark (true black): settings
 
-![Settings > Plenty Connect](shots/086-settings-plenty-connect.png)  
+![Settings > Plenty Connect](shots/087-settings-plenty-connect.png)  
 Settings > Plenty Connect
 
 - Settings > Plenty Connect: opened a new screen
 
-![Settings > Permissions](shots/087-settings-permissions.png)  
+![Settings > Permissions](shots/088-settings-permissions.png)  
 Settings > Permissions
 
 - Settings > Permissions: opened a new screen
 
-![Settings > Make it yours](shots/088-settings-make-it-yours.png)  
+![Settings > Make it yours](shots/089-settings-make-it-yours.png)  
 Settings > Make it yours
 
 - Settings > Make it yours: opened a new screen
 
-![Settings > Accessibility](shots/089-settings-accessibility.png)  
+![Settings > Accessibility](shots/090-settings-accessibility.png)  
 Settings > Accessibility
 
 - Settings > Accessibility: opened a new screen
 
-![Settings > Language and region](shots/090-settings-language-and-region.png)  
+![Settings > Language and region](shots/091-settings-language-and-region.png)  
 Settings > Language and region
 
 - Settings > Language and region: opened a new screen
 
-![Settings > Format](shots/091-settings-format.png)  
+![Settings > Format](shots/092-settings-format.png)  
 Settings > Format
 
 - Settings > Format: opened a new screen
 
-![Settings > Privacy and security](shots/092-settings-privacy-and-security.png)  
+![Settings > Privacy and security](shots/093-settings-privacy-and-security.png)  
 Settings > Privacy and security
 
 - Settings > Privacy and security: opened a new screen
 
 - Settings > Help: opened another app (com.android.chrome)
 
-![Settings > About](shots/093-settings-about.png)  
+![Settings > About](shots/094-settings-about.png)  
 Settings > About
 
 - Settings > About: opened a new screen
@@ -470,5 +477,5 @@ Settings > About
 ## The icon on the home screen
 
 
-![app drawer](shots/094-app-drawer.png)  
+![app drawer](shots/095-app-drawer.png)  
 app drawer
