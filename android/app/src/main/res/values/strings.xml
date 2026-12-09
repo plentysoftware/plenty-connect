@@ -643,4 +643,75 @@
         <item quantity="one">%d on</item>
         <item quantity="other">%d on</item>
     </plurals>
+
+    <!-- 0.22.0: in the web page's shape (Home, Apps, People, Server) -->
+    <string name="cn_tab_home">Home</string>
+    <string name="cn_tab_apps">Apps</string>
+    <string name="cn_tab_people">People</string>
+    <string name="cn_tab_server">Server</string>
+    <string name="cn_top_admin">%1$s · you\'re %2$s, an admin</string>
+    <string name="cn_top_you">%1$s · you\'re %2$s</string>
+    <string name="cn_home_connected">Connected</string>
+    <string name="cn_home_problem">Can\'t reach the server</string>
+    <string name="cn_home_apps">Apps on this phone</string>
+    <string name="cn_app_synced">Synced %1$s</string>
+    <string name="cn_apps_join_one">Join %1$s</string>
+    <string name="cn_apps_tab_info">An app syncs only while it\'s on. Tap one to see what it keeps, its phones and its settings.</string>
+    <string name="cn_apps_on_count">On · %1$d of %2$d</string>
+    <string name="cn_app_on">On</string>
+    <string name="cn_app_off_short">Off</string>
+    <string name="cn_person_not_admin">On the server</string>
+    <string name="cn_people_manage">Add or remove people</string>
+    <string name="cn_people_not_admin">Only an admin can add, change or remove people.</string>
+    <string name="cn_ha_linked">Linked</string>
+    <string name="cn_ha_not_linked">Not linked</string>
+    <string name="cn_server_settings">Settings</string>
+    <string name="cn_server_settings_desc">The server\'s addresses, updates, and privacy and security.</string>
+    <string name="cn_web_short">Scan the code on the web page</string>
+    <string name="cn_server_yours">Yours</string>
+    <string name="cn_download_yours">Your own things</string>
+    <string name="cn_deleted_yours">What you deleted</string>
+    <string name="cn_server_not_admin">An admin looks after the server. You can see what\'s yours here.</string>
+    <string name="cn_server_encrypted">Encrypted connection and storage</string>
+    <string name="cn_server_storage">Encrypted storage</string>
+    <string name="cn_deleted_yours_desc">What you deleted in the last 30 days. Tap one to put it back.</string>
+    <string name="cn_deleted_yours_info">Only your own things show here. After 30 days they\'re gone for good.</string>
+    <plurals name="cn_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="cn_download_yours_desc">A copy of everything that\'s yours on the server, to keep or take to another app.</string>
+    <string name="cn_download_everything">Everything of yours</string>
+    <string name="cn_download_yours_info">One .zip with a file for each kind of thing (contacts, calendars, notes…). Only yours: nothing of the household\'s or anyone else\'s.</string>
+
+    <!-- 0.22.0: an app's page -->
+    <string name="cn_page_desc">What this app keeps on the server, and how it\'s doing.</string>
+    <string name="cn_page_status">On this phone</string>
+    <string name="cn_page_old">Update this app to see how it\'s doing</string>
+    <string name="cn_page_joined_as">Joined as %1$s, on %2$s</string>
+    <string name="cn_page_last">Last synced</string>
+    <string name="cn_page_problem">Last time: %1$s</string>
+    <string name="cn_page_syncs">Keeps</string>
+    <string name="cn_page_household">For the household</string>
+    <string name="cn_page_off_note">An admin has turned this app off on the server. What it\'s waiting to send stays on the phone until it\'s on again.</string>
+    <string name="cn_page_sync">Sync now</string>
+    <string name="cn_page_syncing">Syncing…</string>
+    <string name="cn_page_sync_done">%1$s is syncing</string>
+    <string name="cn_page_resync">Resync</string>
+    <string name="cn_page_resync_title">Resync %1$s?</string>
+    <string name="cn_page_resync_info">Fetches everything for this app from the server again, and sends everything this phone has. Each thing is matched, so nothing doubles. Nothing is deleted, here or on the server.</string>
+    <string name="cn_page_resync_done">%1$s is resyncing</string>
+    <string name="cn_page_join">Join %1$s</string>
+    <string name="cn_page_open">Open %1$s</string>
+    <string name="cn_page_not_here">%1$s isn\'t on this phone.</string>
+    <string name="cn_page_on">On for the household</string>
+    <string name="cn_page_on_info">While it\'s off, this app\'s phones can\'t send or fetch anything. What it sent before stays on the server.</string>
+    <string name="cn_page_for_household">For the household</string>
+    <string name="cn_page_devices">Its phones</string>
+    <string name="cn_page_no_devices">No phones use it yet.</string>
+    <string name="cn_page_admin">Its settings on the server</string>
+    <string name="cn_page_leave">Leave Plenty Connect for %1$s only</string>
+    <string name="cn_page_leave_sure">%1$s stops syncing. Everything stays on this phone, and what it sent stays on the server for your other phones. The other Plenty apps stay joined.</string>
+    <string name="cn_page_leave_yes">Leave</string>
+    <string name="cn_page_left">%1$s left Plenty Connect</string>
 </resources>

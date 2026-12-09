@@ -38,6 +38,16 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <!-- 0.22.0: an app's page (Home and Apps), and your own things for people who aren't admins (Server) -->
+        <activity
+            android:name=".AppPageActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".MineActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
         <!-- Signing in to the server's web page: its code holds a plentyconnect://signin link. Only this app's own
              scanner opens it (not exported, not BROWSABLE): a link tapped in a message or on a web page can't, so
              nobody can send an admin a sign-in link to say yes to. -->
