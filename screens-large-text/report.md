@@ -378,10 +378,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.21.0 (26): changed something on the page
+- Settings > About > Version, 0.21.1 (27): changed something on the page
 
-![Settings > About > Version, 0.21.0 (26) (changed)](shots/076-settings-about-version-0-21-0-26-changed.png)  
-Settings > About > Version, 0.21.0 (26) (changed)
+![Settings > About > Version, 0.21.1 (27) (changed)](shots/076-settings-about-version-0-21-1-27-changed.png)  
+Settings > About > Version, 0.21.1 (27) (changed)
 
 ![Settings > About > About Version](shots/077-settings-about-about-version.png)  
 Settings > About > About Version
@@ -392,7 +392,7 @@ Settings > About > About Version
 
 - Settings > About > What's new: opened another app (com.android.chrome)
 
-- Settings > About > Fossify: opened another app (com.android.chrome)
+- Settings > About > Fossify: opened a web page in the browser
 
 ![Settings > About > About Fossify](shots/078-settings-about-about-fossify.png)  
 Settings > About > About Fossify
