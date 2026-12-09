@@ -2286,13 +2286,14 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     });
   }
   /** Restock's own passphrase (its admin phones and phone backups use it): made and changed here, sealed in the browser. */
-  on('POST', '/api/v1/web/restock/passphrase', 'web', async ({ body, me, ip, home }) => {
+  on('POST', '/api/v1/web/restock/passphrase', 'web', async ({ body, me, dev, ip, home }) => {
     slowDown(ip, { home });
+    if (body.reset === true && body.check !== true) passAgain(me, dev, body, ip, home);
     const out = await restockOn().passphrase(body).catch((e) => {
       if (e.code === 'current') failed(ip, { home });
       throw e;
     });
-    if (body.salt) S.note('restock-passphrase', { by: me.id });
+    if (body.salt) S.note('restock-passphrase', { by: me.id, ...(body.reset === true ? { reset: true } : {}) });
     return out;
   });
   /** A phone's locked backup (opened in the browser with Restock's passphrase: the server can't read it). */
