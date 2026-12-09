@@ -1,0 +1,7 @@
+/* The page a public link opens (link.js). */
+#link { max-width: 820px; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-box { min-height: 50vh; width: 100%; line-height: 1.6; }
+.block { display: block; }
+.ev-row { border-inline-start: 5px solid var(--deep); }
+.link-foot { text-align: center; }

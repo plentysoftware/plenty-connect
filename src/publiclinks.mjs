@@ -83,8 +83,17 @@ export function makePublicLinks(S, { now = () => Date.now(), rruleOf = () => nul
   function change(token, body) {
     const { f, r, d, write } = openLink(token);
     if (!write) throw new HttpError(403, 'read-only', 'This link is for reading only.');
-    const put = (coll, id, data, deleted = false, owner = r.owner) => S.putRecord({ coll, id, owner, share: r.share, deleted, data, by: 'public', keep: true });
-    const noted = () => S.note('public-change', { coll: f.coll, id: r.id, op: String(body.op ?? '') });
+    return apply(f, r, d, body, 'public');
+  }
+  /** The same changes made by an admin on the web page, in one of the household's own calendars or lists. */
+  function adminChange(coll, r, body) {
+    const d = S.readData(r);
+    if (fixed(coll, d)) throw new HttpError(409, 'mode', 'That calendar comes from somewhere else, so it can only be changed there.');
+    return apply({ coll }, r, d, body, 'web');
+  }
+  function apply(f, r, d, body, by) {
+    const put = (coll, id, data, deleted = false, owner = r.owner) => S.putRecord({ coll, id, owner, share: r.share, deleted, data, by, keep: true });
+    const noted = () => by === 'public' && S.note('public-change', { coll: f.coll, id: r.id, op: String(body.op ?? '') });
     if (f.coll === 'notes') {
       if (body.op !== 'save') throw new HttpError(400, 'op', "That can't be done here.");
       if (Number(body.rev) !== r.rev) throw new HttpError(409, 'changed', 'Someone else changed this note while you were writing. Copy what you wrote, then load theirs.');
@@ -130,5 +139,5 @@ export function makePublicLinks(S, { now = () => Date.now(), rruleOf = () => nul
     return { ok: true, id };
   }
 
-  return { read, change, openLink, problemOf, fixed, eventsOf, windowOf };
+  return { read, change, adminChange, openLink, problemOf, fixed, eventsOf, windowOf };
 }

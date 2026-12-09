@@ -1,7 +1,8 @@
+import { APPS } from '../src/apps.mjs';
 // The web page (public/): rules it keeps, checked from its files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 
 const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
@@ -61,11 +62,16 @@ test('names and titles stop at the server\'s 60 characters, and keys and tokens 
   }
 });
 
-test('0.20.0: the page has Recordings and Clock tabs, never offers Mail backups to download, and fetches downloads so a 413 shows', () => {
-  assert.match(js, /\['recordings', 'Recordings'\]/);
-  assert.match(js, /\['clock', 'Clock'\]/);
+test('0.20.0: the page never offers Mail backups to download, and fetches downloads so a 413 shows', () => {
   assert.match(js, /filter\(\(\[coll\]\) => coll !== 'mailsettings'\)/);
   assert.doesNotMatch(js, /location\.href = `\/api\/v1\/web\/download/);
   // a note's files download as files, never shown on the page
   assert.match(js, /href: `\/api\/v1\/web\/files\/\$\{f\.hash\}\?name=\$\{encodeURIComponent\(f\.name\)\}`, download: f\.name/);
+});
+
+test('0.21.0: the side menu, every app\'s icon, the Restock page and the public link page', () => {
+  assert.match(js, /class: 'side'/);
+  for (const a of APPS) assert.ok(existsSync(new URL(`../public/icons/${a.key}.svg`, import.meta.url)), `${a.key} has an icon`);
+  for (const f of ['restock.js', 'link.js', 'link.css', 'link.html', 'restock-tools.js']) assert.ok(existsSync(new URL(`../public/${f}`, import.meta.url)), f);
+  for (const f of ['restock.js', 'link.js']) assert.doesNotMatch(readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8'), /innerHTML|\balert\(|\bconfirm\(/);
 });
