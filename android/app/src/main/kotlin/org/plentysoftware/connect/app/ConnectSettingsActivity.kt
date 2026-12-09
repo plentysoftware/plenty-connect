@@ -1,6 +1,5 @@
 package org.plentysoftware.connect.app
 
-import android.content.Intent
 import android.os.Bundle
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.plentysoftware.settings.ConnectPage
@@ -55,16 +54,8 @@ class ConnectSettingsActivity : ConnectBaseActivity() {
             context = this,
             icon = org.fossify.commons.R.drawable.plenty_ic_sync,
             description = s(R.string.cn_settings_desc),
-            appSections = listOf(
-                SettingsSection(
-                    null, listOf(
-                        // no words under main-menu rows: what it is for is on its own page
-                        SettingsRow.Action(s(R.string.cn_admin), icon = R.drawable.cn_ic_server, visible = { Api.client(this).isJoined }) {
-                            startActivity(Intent(it, AdminActivity::class.java))
-                        },
-                    )
-                ),
-            ),
+            // 0.22.0: running the server has its own tabs now (Apps, People, Server), as on the web page
+            appSections = emptyList(),
             // nothing of its own to export, back up or put in a recycle bin (the server's are under Run the server)
             bin = false,
             moveData = false,

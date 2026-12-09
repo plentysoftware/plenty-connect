@@ -120,5 +120,6 @@ test('your own: anyone sees what they deleted, puts it back, and downloads only 
   assert.equal(dl.status, 200);
   const text = (dl.buf ?? Buffer.from(dl.text ?? '')).toString('utf8');
   assert.ok(text.includes('hinges') && text.includes('note1') && !text.includes('note2'), 'only their own things');
+  assert.equal((await a.call('GET', '/api/v1/mine/download/all')).status, 200);
   assert.ok((await a.call('GET', '/api/v1/hello?app=notes')).json.features.includes('mine'));
 });
