@@ -1,5 +1,4 @@
 # Plenty Connect: status
-
 ## Version
 
 0.21.3 (beta), December 2026 (server and app). Restock inside it is 1.1.0 (`vendor/restock/README.md` says how to move it on).
@@ -21,7 +20,6 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - **0.22.0 (handover written 9 Dec, for a new chat):** Restock joins with the rest. Restock 1.3.x already sends app `org.plentysoftware.restock` and expects `restock: { code }` from `/api/v1/join`; the server, `PlentyApps` and the app's lists still need it. Restock sits in Apps that sync like the others. Each app in Your Plenty apps gets a page with Sync now and Resync (new door methods `sync` and `resync`).
 - Restock showed "Couldn't find the household's other phones" (9 Dec): check with the Restock join.
 
-- Talk's Plenty-to-Plenty messaging and duplicate-contacts tidy-up (later rounds).
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
 
 ## Known issues
