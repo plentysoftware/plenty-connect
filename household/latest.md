@@ -1,40 +1,15 @@
 # household: success
 
-- commit: 3e37daa8c70fb6d95a03669108ef6072c72f0ba6
+- commit: 640921f5b8deaecaa5ffda7d8262c5f0137019ba
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48305109781
-- time: 2026-12-09T13:38:44Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48338534824
+- time: 2026-12-09T18:54:36Z
 
 ## Errors
 ```
 ```
 ## End of the log
 ```
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/settings/ConnectPage.kt:221:37 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/settings/PlentySettingsFile.kt:247:25 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/settings/PlentySettingsScreen.kt:489:30 'var isChecked: Boolean' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/settings/PlentySettingsScreen.kt:574:13 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/share/PlentyEverything.kt:590:26 'var isChecked: Boolean' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/share/PlentyTransferActivity.kt:333:52 Condition is always 'true'.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/sync/SyncCore.kt:284:33 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Pair<String, FileRef>'.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/theme/PlentyRegion.kt:84:45 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/ui/PlentyUi.kt:436:30 'var isChecked: Boolean' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/welcome/PlentyWelcome.kt:155:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/welcome/PlentyWelcome.kt:156:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/welcome/PlentyWelcome.kt:344:20 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/welcome/PlentyWelcome.kt:366:32 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/commons/src/main/kotlin/org/plentysoftware/welcome/PlentyWelcome.kt:426:32 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-
-> Task :plenty-apps:commons:compileDebugJavaWithJavac
-> Task :plenty-apps:commons:compressDebugJavaRes
-> Task :plenty-apps:commons:bundleLibCompileToJarDebug
-> Task :plenty-apps:commons:bundleLibRuntimeToDirDebug
-
-> Task :app:compileFossDebugKotlin
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/app/src/main/kotlin/org/plentysoftware/connect/app/JoinQr.kt:167:18 'fun announceForAccessibility(p0: CharSequence!): Unit' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/plenty-connect/plenty-connect/android/app/src/main/kotlin/org/plentysoftware/connect/app/SignInActivity.kt:35:50 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
-
-> Task :app:compileFossDebugJavaWithJavac
 > Task :app:compressFossDebugJavaRes
 > Task :app:mergeFossDebugJavaResource
 > Task :app:dexBuilderFossDebug
@@ -43,7 +18,7 @@ w: file:///home/runner/work/plenty-connect/plenty-connect/android/app/src/main/k
 > Task :app:packageFossDebug
 > Task :app:createFossDebugApkListingFileRedirect
 > Task :app:assembleFossDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796822055292.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796840786250.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -53,7 +28,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 48s
+BUILD SUCCESSFUL in 1m 57s
 62 actionable tasks: 62 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
@@ -66,68 +41,93 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > Plenty Connect > Sync in the background, Every 15 minutes: opened a dialog
 - Settings > Plenty Connect > About Sync in the background: opened a dialog
 - Settings > Plenty Connect > About Encrypted link: opened a dialog
-- Settings > Run the server: opened a new screen
-- Settings > Run the server > People, 2: opened a new screen
-- Settings > Run the server > People, 2 > Declan (you), Admin · 2 devices: opened a new screen
-- Settings > Run the server > People, 2 > Sam, 1 device: opened a new screen
-- Settings > Run the server > People, 2 > Add someone: opened a dialog
-- Settings > Run the server > People, 2 > About Add someone: opened a dialog
-- Settings > Run the server > People, 2 > Recycle bin: opened a new screen
-- Settings > Run the server > Devices, 3: opened a new screen
-- Settings > Run the server > Devices, 3 > Work phone: opened a new screen
-- Settings > Run the server > Devices, 3 > Google sdk_gphone64_x86_64, Declan · Plenty Connect: opened a new screen
-- Settings > Run the server > Devices, 3 > Sam's phone, Sam · Plenty Talk: opened a new screen
-- Settings > Run the server > Devices, 3 > Add a device: opened a dialog
-- Settings > Run the server > Devices, 3 > About Add a device: opened a dialog
-- Settings > Run the server > Add a device: opened a dialog
-- Settings > Run the server > About Add a device: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Calendar: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Calendar: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Notes: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Notes: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > To Do: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About To Do: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Talk: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Talk: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Recipes: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Recipes: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Wallet: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Wallet: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Budget: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Budget: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Price Tracker: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Price Tracker: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Music: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Music: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Maps: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Maps: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Plants: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Plants: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Clock: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Clock: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Voice Recorder: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Voice Recorder: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Warranty: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Warranty: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Weather: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Weather: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Mail: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Mail: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Files: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Files: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Gallery: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > About Gallery: opened a dialog
-- Settings > Run the server > Apps that sync, 18 on > Restock: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Plenty Connect: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Run the server: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Permissions: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Make it yours: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Accessibility: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Language and region: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Format: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Privacy and security: opened a new screen
-- Settings > Run the server > Apps that sync, 18 on > Help: opened another app (com.android.chrome)
-- Settings > Run the server > Apps that sync, 18 on > About: opened a new screen
+- Settings > Permissions: opened a new screen
+- Settings > Permissions > Camera, Allowed: opened another app (com.android.settings)
+- Settings > Permissions > About Camera: opened a dialog
+- Settings > Permissions > App permissions: opened another app (com.android.settings)
+- Settings > Permissions > About App permissions: opened a dialog
+- Settings > Make it yours: opened a new screen
+- Settings > Make it yours > Light or dark, Follow phone: opened a dialog
+- Settings > Make it yours > About Light or dark: opened a dialog
+- Settings > Make it yours > Style, Plenty: opened a dialog
+- Settings > Make it yours > About Style: opened a dialog
+- Settings > Make it yours > True black in dark mode: changed something on the page
+- Settings > Make it yours > About True black in dark mode: opened a dialog
+- Settings > Make it yours > Use the Plenty Apps colours: changed something on the page
+- Settings > Make it yours > About Use the Plenty Apps colours: opened a dialog
+- Settings > Make it yours > Accent colour, Green #2FBF71: opened a dialog
+- Settings > Make it yours > About Accent colour: opened a dialog
+- Settings > Make it yours > Theme colour, Dark blue #13233F: opened a dialog
+- Settings > Make it yours > About Theme colour: opened a dialog
+- Settings > Make it yours > Corners, Round: opened a dialog
+- Settings > Make it yours > About Corners: opened a dialog
+- Settings > Make it yours > Spacing, Normal: opened a dialog
+- Settings > Make it yours > About Spacing: opened a dialog
+- Settings > Make it yours > Names under the tabs, Always: opened a dialog
+- Settings > Make it yours > About Names under the tabs: opened a dialog
+- Settings > Accessibility: opened a new screen
+- Settings > Accessibility > Bold text: changed something on the page
+- Settings > Accessibility > About Bold text: opened a dialog
+- Settings > Accessibility > High contrast: changed something on the page
+- Settings > Accessibility > About High contrast: opened a dialog
+- Settings > Accessibility > Easier reading spacing: changed something on the page
+- Settings > Accessibility > About Easier reading spacing: opened a dialog
+- Settings > Accessibility > Show ticks on switches: changed something on the page
+- Settings > Accessibility > About Show ticks on switches: opened a dialog
+- Settings > Accessibility > Bigger buttons: changed something on the page
+- Settings > Accessibility > About Bigger buttons: opened a dialog
+- Settings > Accessibility > No swiping: changed something on the page
+- Settings > Accessibility > About No swiping: opened a dialog
+- Settings > Accessibility > Less motion: changed something on the page
+- Settings > Accessibility > About Less motion: opened a dialog
+- Settings > Accessibility > Messages stay longer: changed something on the page
+- Settings > Accessibility > About Messages stay longer: opened a dialog
+- Settings > Accessibility > Phone's accessibility settings: opened another app (com.android.settings)
+- Settings > Language and region: opened a new screen
+- Settings > Language and region > Language, English: opened a dialog
+- Settings > Language and region > About Language: opened a dialog
+- Settings > Language and region > Region, As the phone: United States: opened a dialog
+- Settings > Language and region > About Region: opened a dialog
+- Settings > Language and region > Format: opened a new screen
+- Settings > Language and region > Format > Units, Region default: Imperial: opened a dialog
+- Settings > Language and region > Format > About Units: opened a dialog
+- Settings > Language and region > Format > Temperature, Region default: Fahrenheit (°F): opened a dialog
+- Settings > Language and region > Format > About Temperature: opened a dialog
+- Settings > Language and region > Format > Currency, Region default: US Dollar (USD): opened a dialog
+- Settings > Language and region > Format > About Currency: opened a dialog
+- Settings > Language and region > Format > Date format, Region default: 12/09/2026: opened a dialog
+- Settings > Language and region > Format > About Date format: opened a dialog
+- Settings > Language and region > Format > Time format, Region default: 12-hour: opened a dialog
+- Settings > Language and region > Format > About Time format: opened a dialog
+- Settings > Language and region > Format > First day of the week, Region default: Sunday: opened a dialog
+- Settings > Language and region > Format > About First day of the week: opened a dialog
+- Settings > Format: opened a new screen
+- Settings > Format > Units, Region default: Imperial: opened a dialog
+- Settings > Format > About Units: opened a dialog
+- Settings > Format > Temperature, Region default: Fahrenheit (°F): opened a dialog
+- Settings > Format > About Temperature: opened a dialog
+- Settings > Format > Currency, Region default: US Dollar (USD): opened a dialog
+- Settings > Format > About Currency: opened a dialog
+- Settings > Format > Date format, Region default: 12/09/2026: opened a dialog
+- Settings > Format > About Date format: opened a dialog
+- Settings > Format > Time format, Region default: 12-hour: opened a dialog
+- Settings > Format > About Time format: opened a dialog
+- Settings > Format > First day of the week, Region default: Sunday: opened a dialog
+- Settings > Format > About First day of the week: opened a dialog
+- Settings > Privacy and security: opened a new screen
+- Settings > Privacy and security > App lock, Off: opened a dialog
+- Settings > Privacy and security > About App lock: opened a dialog
+- Settings > Privacy and security > Hide from screenshots: changed something on the page
+- Settings > Privacy and security > About Hide from screenshots: opened a dialog
+- Settings > Help: opened another app (com.android.chrome)
+- Settings > About: opened a new screen
+- Settings > About > Version, 0.22.0 (30): changed something on the page
+- Settings > About > About Version: opened a dialog
+- Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
+- Settings > About > Privacy: opened another app (com.android.chrome)
+- Settings > About > About Privacy: opened a dialog
+- Settings > About > What's new: opened another app (com.android.chrome)
+- Settings > About > Fossify: opened a web page in the browser
+- Settings > About > About Fossify: opened a dialog
 0 problems
 ```
