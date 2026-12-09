@@ -138,486 +138,242 @@ Settings > Run the server > About Add a device
 
 - Settings > Run the server > About Add a device: opened a dialog
 
-![Settings > Run the server > Calendars](shots/030-settings-run-the-server-calendars.png)  
-Settings > Run the server > Calendars
+![Settings > Run the server > Apps that sync, 18 on](shots/030-settings-run-the-server-apps-that-sync-18-on.png)  
+Settings > Run the server > Apps that sync, 18 on
 
-- Settings > Run the server > Calendars: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on: opened a new screen
 
-![Settings > Run the server > Calendars > Family](shots/031-settings-run-the-server-calendars-family.png)  
-Settings > Run the server > Calendars > Family
+![Settings > Run the server > Apps that sync, 18 on > Calendar](shots/031-settings-run-the-server-apps-that-sync-18-on-calendar.png)  
+Settings > Run the server > Apps that sync, 18 on > Calendar
 
-- Settings > Run the server > Calendars > Family: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Calendar: opened a dialog
 
-![Settings > Run the server > Calendars > New](shots/032-settings-run-the-server-calendars-new.png)  
-Settings > Run the server > Calendars > New
+![Settings > Run the server > Apps that sync, 18 on > About Calendar](shots/032-settings-run-the-server-apps-that-sync-18-on-about-calendar.png)  
+Settings > Run the server > Apps that sync, 18 on > About Calendar
 
-- Settings > Run the server > Calendars > New: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Calendar: opened a dialog
 
-![Settings > Run the server > Calendar links](shots/033-settings-run-the-server-calendar-links.png)  
-Settings > Run the server > Calendar links
+![Settings > Run the server > Apps that sync, 18 on > Notes](shots/033-settings-run-the-server-apps-that-sync-18-on-notes.png)  
+Settings > Run the server > Apps that sync, 18 on > Notes
 
-- Settings > Run the server > Calendar links: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Notes: opened a dialog
 
-![Settings > Run the server > Calendar links > School terms, 3 events · checked 9 minutes ago](shots/034-settings-run-the-server-calendar-links-school-terms-3-events.png)  
-Settings > Run the server > Calendar links > School terms, 3 events · checked 9 minutes ago
+![Settings > Run the server > Apps that sync, 18 on > About Notes](shots/034-settings-run-the-server-apps-that-sync-18-on-about-notes.png)  
+Settings > Run the server > Apps that sync, 18 on > About Notes
 
-- Settings > Run the server > Calendar links > School terms, 3 events · checked 9 minutes ago: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > About Notes: opened a dialog
 
-![Settings > Run the server > Calendar links > Add a calendar link](shots/035-settings-run-the-server-calendar-links-add-a-calendar-link.png)  
-Settings > Run the server > Calendar links > Add a calendar link
+![Settings > Run the server > Apps that sync, 18 on > To Do](shots/035-settings-run-the-server-apps-that-sync-18-on-to-do.png)  
+Settings > Run the server > Apps that sync, 18 on > To Do
 
-- Settings > Run the server > Calendar links > Add a calendar link: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > To Do: opened a dialog
 
-![Settings > Run the server > Notes](shots/036-settings-run-the-server-notes.png)  
-Settings > Run the server > Notes
+![Settings > Run the server > Apps that sync, 18 on > About To Do](shots/036-settings-run-the-server-apps-that-sync-18-on-about-to-do.png)  
+Settings > Run the server > Apps that sync, 18 on > About To Do
 
-- Settings > Run the server > Notes: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > About To Do: opened a dialog
 
-![Settings > Run the server > Notes > Wi-Fi and alarm codes](shots/037-settings-run-the-server-notes-wi-fi-and-alarm-codes.png)  
-Settings > Run the server > Notes > Wi-Fi and alarm codes
+![Settings > Run the server > Apps that sync, 18 on > Talk](shots/037-settings-run-the-server-apps-that-sync-18-on-talk.png)  
+Settings > Run the server > Apps that sync, 18 on > Talk
 
-- Settings > Run the server > Notes > Wi-Fi and alarm codes: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Talk: opened a dialog
 
-![Settings > Run the server > Notes > New](shots/038-settings-run-the-server-notes-new.png)  
-Settings > Run the server > Notes > New
+![Settings > Run the server > Apps that sync, 18 on > About Talk](shots/038-settings-run-the-server-apps-that-sync-18-on-about-talk.png)  
+Settings > Run the server > Apps that sync, 18 on > About Talk
 
-- Settings > Run the server > Notes > New: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Talk: opened a dialog
 
-![Settings > Run the server > To-do lists](shots/039-settings-run-the-server-to-do-lists.png)  
-Settings > Run the server > To-do lists
+![Settings > Run the server > Apps that sync, 18 on > Recipes](shots/039-settings-run-the-server-apps-that-sync-18-on-recipes.png)  
+Settings > Run the server > Apps that sync, 18 on > Recipes
 
-- Settings > Run the server > To-do lists: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Recipes: opened a dialog
 
-![Settings > Run the server > To-do lists > Groceries](shots/040-settings-run-the-server-to-do-lists-groceries.png)  
-Settings > Run the server > To-do lists > Groceries
+![Settings > Run the server > Apps that sync, 18 on > About Recipes](shots/040-settings-run-the-server-apps-that-sync-18-on-about-recipes.png)  
+Settings > Run the server > Apps that sync, 18 on > About Recipes
 
-- Settings > Run the server > To-do lists > Groceries: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > About Recipes: opened a dialog
 
-![Settings > Run the server > To-do lists > New](shots/041-settings-run-the-server-to-do-lists-new.png)  
-Settings > Run the server > To-do lists > New
+![Settings > Run the server > Apps that sync, 18 on > Wallet](shots/041-settings-run-the-server-apps-that-sync-18-on-wallet.png)  
+Settings > Run the server > Apps that sync, 18 on > Wallet
 
-- Settings > Run the server > To-do lists > New: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > Wallet: opened a dialog
 
-![Settings > Run the server > Family contacts](shots/042-settings-run-the-server-family-contacts.png)  
-Settings > Run the server > Family contacts
+![Settings > Run the server > Apps that sync, 18 on > About Wallet](shots/042-settings-run-the-server-apps-that-sync-18-on-about-wallet.png)  
+Settings > Run the server > Apps that sync, 18 on > About Wallet
 
-- Settings > Run the server > Family contacts: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > About Wallet: opened a dialog
 
-![Settings > Run the server > Family contacts > Aunty May](shots/043-settings-run-the-server-family-contacts-aunty-may.png)  
-Settings > Run the server > Family contacts > Aunty May
+![Settings > Run the server > Apps that sync, 18 on > Budget](shots/043-settings-run-the-server-apps-that-sync-18-on-budget.png)  
+Settings > Run the server > Apps that sync, 18 on > Budget
 
-- Settings > Run the server > Family contacts > Aunty May: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Budget: opened a dialog
 
-![Settings > Run the server > Family contacts > New](shots/044-settings-run-the-server-family-contacts-new.png)  
-Settings > Run the server > Family contacts > New
+![Settings > Run the server > Apps that sync, 18 on > About Budget](shots/044-settings-run-the-server-apps-that-sync-18-on-about-budget.png)  
+Settings > Run the server > Apps that sync, 18 on > About Budget
 
-- Settings > Run the server > Family contacts > New: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Budget: opened a dialog
 
-![Settings > Run the server > Home Assistant](shots/045-settings-run-the-server-home-assistant.png)  
-Settings > Run the server > Home Assistant
+![Settings > Run the server > Apps that sync, 18 on > Price Tracker](shots/045-settings-run-the-server-apps-that-sync-18-on-price-tracker.png)  
+Settings > Run the server > Apps that sync, 18 on > Price Tracker
 
-- Settings > Run the server > Home Assistant: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Price Tracker: opened a dialog
 
-![Settings > Run the server > Home Assistant > Connect Home Assistant](shots/046-settings-run-the-server-home-assistant-connect-home-assistan.png)  
-Settings > Run the server > Home Assistant > Connect Home Assistant
+![Settings > Run the server > Apps that sync, 18 on > About Price Tracker](shots/046-settings-run-the-server-apps-that-sync-18-on-about-price-tra.png)  
+Settings > Run the server > Apps that sync, 18 on > About Price Tracker
 
-- Settings > Run the server > Home Assistant > Connect Home Assistant: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Price Tracker: opened a dialog
 
-![Settings > Run the server > Music](shots/047-settings-run-the-server-music.png)  
-Settings > Run the server > Music
+![Settings > Run the server > Apps that sync, 18 on > Music](shots/047-settings-run-the-server-apps-that-sync-18-on-music.png)  
+Settings > Run the server > Apps that sync, 18 on > Music
 
-- Settings > Run the server > Music: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > Music: opened a dialog
 
-![Settings > Run the server > Music > Connect Lidarr](shots/048-settings-run-the-server-music-connect-lidarr.png)  
-Settings > Run the server > Music > Connect Lidarr
+![Settings > Run the server > Apps that sync, 18 on > About Music](shots/048-settings-run-the-server-apps-that-sync-18-on-about-music.png)  
+Settings > Run the server > Apps that sync, 18 on > About Music
 
-- Settings > Run the server > Music > Connect Lidarr: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Music: opened a dialog
 
-![Settings > Run the server > Music > Connect Music Assistant](shots/049-settings-run-the-server-music-connect-music-assistant.png)  
-Settings > Run the server > Music > Connect Music Assistant
+![Settings > Run the server > Apps that sync, 18 on > Maps](shots/049-settings-run-the-server-apps-that-sync-18-on-maps.png)  
+Settings > Run the server > Apps that sync, 18 on > Maps
 
-- Settings > Run the server > Music > Connect Music Assistant: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > Maps: opened a dialog
 
-![Settings > Run the server > Music > Add a music server](shots/050-settings-run-the-server-music-add-a-music-server.png)  
-Settings > Run the server > Music > Add a music server
+![Settings > Run the server > Apps that sync, 18 on > About Maps](shots/050-settings-run-the-server-apps-that-sync-18-on-about-maps.png)  
+Settings > Run the server > Apps that sync, 18 on > About Maps
 
-- Settings > Run the server > Music > Add a music server: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Maps: opened a dialog
 
-![Settings > Run the server > Music > Odesli API key, Not set](shots/051-settings-run-the-server-music-odesli-api-key-not-set.png)  
-Settings > Run the server > Music > Odesli API key, Not set
+![Settings > Run the server > Apps that sync, 18 on > Plants](shots/051-settings-run-the-server-apps-that-sync-18-on-plants.png)  
+Settings > Run the server > Apps that sync, 18 on > Plants
 
-- Settings > Run the server > Music > Odesli API key, Not set: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > Plants: opened a dialog
 
-![Settings > Run the server > Plenty Connect](shots/052-settings-run-the-server-plenty-connect.png)  
-Settings > Run the server > Plenty Connect
+![Settings > Run the server > Apps that sync, 18 on > About Plants](shots/052-settings-run-the-server-apps-that-sync-18-on-about-plants.png)  
+Settings > Run the server > Apps that sync, 18 on > About Plants
 
-- Settings > Run the server > Plenty Connect: opened a new screen
+- Settings > Run the server > Apps that sync, 18 on > About Plants: opened a dialog
 
-- Settings > Run the server > Plenty Connect > Sync now: synced (the row may already read Synced)
+![Settings > Run the server > Apps that sync, 18 on > Clock](shots/053-settings-run-the-server-apps-that-sync-18-on-clock.png)  
+Settings > Run the server > Apps that sync, 18 on > Clock
 
-![Settings > Run the server > Plenty Connect > Sync in the background, Every 15 minutes](shots/053-settings-run-the-server-plenty-connect-sync-in-the-backgroun.png)  
-Settings > Run the server > Plenty Connect > Sync in the background, Every 15 minutes
+- Settings > Run the server > Apps that sync, 18 on > Clock: opened a dialog
 
-- Settings > Run the server > Plenty Connect > Sync in the background, Every 15 minutes: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > About Clock](shots/054-settings-run-the-server-apps-that-sync-18-on-about-clock.png)  
+Settings > Run the server > Apps that sync, 18 on > About Clock
 
-![Settings > Run the server > Plenty Connect > About Sync in the background](shots/054-settings-run-the-server-plenty-connect-about-sync-in-the-bac.png)  
-Settings > Run the server > Plenty Connect > About Sync in the background
+- Settings > Run the server > Apps that sync, 18 on > About Clock: opened a dialog
 
-- Settings > Run the server > Plenty Connect > About Sync in the background: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Voice Recorder](shots/055-settings-run-the-server-apps-that-sync-18-on-voice-recorder.png)  
+Settings > Run the server > Apps that sync, 18 on > Voice Recorder
 
-![Settings > Run the server > Plenty Connect > About Encrypted link](shots/055-settings-run-the-server-plenty-connect-about-encrypted-link.png)  
-Settings > Run the server > Plenty Connect > About Encrypted link
+- Settings > Run the server > Apps that sync, 18 on > Voice Recorder: opened a dialog
 
-- Settings > Run the server > Plenty Connect > About Encrypted link: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > About Voice Recorder](shots/056-settings-run-the-server-apps-that-sync-18-on-about-voice-rec.png)  
+Settings > Run the server > Apps that sync, 18 on > About Voice Recorder
 
-![Settings > Run the server > Permissions](shots/056-settings-run-the-server-permissions.png)  
-Settings > Run the server > Permissions
+- Settings > Run the server > Apps that sync, 18 on > About Voice Recorder: opened a dialog
 
-- Settings > Run the server > Permissions: opened a new screen
+![Settings > Run the server > Apps that sync, 18 on > Warranty](shots/057-settings-run-the-server-apps-that-sync-18-on-warranty.png)  
+Settings > Run the server > Apps that sync, 18 on > Warranty
 
-- Settings > Run the server > Permissions > Camera, Allowed: opened another app (com.android.settings)
+- Settings > Run the server > Apps that sync, 18 on > Warranty: opened a dialog
 
-![Settings > Run the server > Permissions > About Camera](shots/057-settings-run-the-server-permissions-about-camera.png)  
-Settings > Run the server > Permissions > About Camera
+![Settings > Run the server > Apps that sync, 18 on > About Warranty](shots/058-settings-run-the-server-apps-that-sync-18-on-about-warranty.png)  
+Settings > Run the server > Apps that sync, 18 on > About Warranty
 
-- Settings > Run the server > Permissions > About Camera: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About Warranty: opened a dialog
 
-- Settings > Run the server > Permissions > App permissions: opened another app (com.android.settings)
+![Settings > Run the server > Apps that sync, 18 on > Weather](shots/059-settings-run-the-server-apps-that-sync-18-on-weather.png)  
+Settings > Run the server > Apps that sync, 18 on > Weather
 
-![Settings > Run the server > Permissions > About App permissions](shots/058-settings-run-the-server-permissions-about-app-permissions.png)  
-Settings > Run the server > Permissions > About App permissions
+- Settings > Run the server > Apps that sync, 18 on > Weather: opened a dialog
 
-- Settings > Run the server > Permissions > About App permissions: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > About Weather](shots/060-settings-run-the-server-apps-that-sync-18-on-about-weather.png)  
+Settings > Run the server > Apps that sync, 18 on > About Weather
 
-![Settings > Run the server > Make it yours](shots/059-settings-run-the-server-make-it-yours.png)  
-Settings > Run the server > Make it yours
+- Settings > Run the server > Apps that sync, 18 on > About Weather: opened a dialog
 
-- Settings > Run the server > Make it yours: opened a new screen
+![Settings > Run the server > Apps that sync, 18 on > Mail](shots/061-settings-run-the-server-apps-that-sync-18-on-mail.png)  
+Settings > Run the server > Apps that sync, 18 on > Mail
 
-![Settings > Run the server > Make it yours > Light or dark, Follow phone](shots/060-settings-run-the-server-make-it-yours-light-or-dark-follow-p.png)  
-Settings > Run the server > Make it yours > Light or dark, Follow phone
+- Settings > Run the server > Apps that sync, 18 on > Mail: opened a dialog
 
-- Settings > Run the server > Make it yours > Light or dark, Follow phone: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > About Mail](shots/062-settings-run-the-server-apps-that-sync-18-on-about-mail.png)  
+Settings > Run the server > Apps that sync, 18 on > About Mail
 
-![Settings > Run the server > Make it yours > About Light or dark](shots/061-settings-run-the-server-make-it-yours-about-light-or-dark.png)  
-Settings > Run the server > Make it yours > About Light or dark
+- Settings > Run the server > Apps that sync, 18 on > About Mail: opened a dialog
 
-- Settings > Run the server > Make it yours > About Light or dark: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Files](shots/063-settings-run-the-server-apps-that-sync-18-on-files.png)  
+Settings > Run the server > Apps that sync, 18 on > Files
 
-![Settings > Run the server > Make it yours > Style, Plenty](shots/062-settings-run-the-server-make-it-yours-style-plenty.png)  
-Settings > Run the server > Make it yours > Style, Plenty
+- Settings > Run the server > Apps that sync, 18 on > Files: opened a dialog
 
-- Settings > Run the server > Make it yours > Style, Plenty: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > About Files](shots/064-settings-run-the-server-apps-that-sync-18-on-about-files.png)  
+Settings > Run the server > Apps that sync, 18 on > About Files
 
-![Settings > Run the server > Make it yours > About Style](shots/063-settings-run-the-server-make-it-yours-about-style.png)  
-Settings > Run the server > Make it yours > About Style
+- Settings > Run the server > Apps that sync, 18 on > About Files: opened a dialog
 
-- Settings > Run the server > Make it yours > About Style: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Gallery](shots/065-settings-run-the-server-apps-that-sync-18-on-gallery.png)  
+Settings > Run the server > Apps that sync, 18 on > Gallery
 
-- Settings > Run the server > Make it yours > True black in dark mode: changed something on the page
+- Settings > Run the server > Apps that sync, 18 on > Gallery: opened a dialog
 
-![Settings > Run the server > Make it yours > True black in dark mode (changed)](shots/064-settings-run-the-server-make-it-yours-true-black-in-dark-mod.png)  
-Settings > Run the server > Make it yours > True black in dark mode (changed)
+![Settings > Run the server > Apps that sync, 18 on > About Gallery](shots/066-settings-run-the-server-apps-that-sync-18-on-about-gallery.png)  
+Settings > Run the server > Apps that sync, 18 on > About Gallery
 
-![Settings > Run the server > Make it yours > About True black in dark mode](shots/065-settings-run-the-server-make-it-yours-about-true-black-in-da.png)  
-Settings > Run the server > Make it yours > About True black in dark mode
+- Settings > Run the server > Apps that sync, 18 on > About Gallery: opened a dialog
 
-- Settings > Run the server > Make it yours > About True black in dark mode: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Restock](shots/067-settings-run-the-server-apps-that-sync-18-on-restock.png)  
+Settings > Run the server > Apps that sync, 18 on > Restock
 
-- Settings > Run the server > Make it yours > Use the Plenty Apps colours: changed something on the page
+- Settings > Run the server > Apps that sync, 18 on > Restock: opened a new screen
 
-![Settings > Run the server > Make it yours > Use the Plenty Apps colours (changed)](shots/066-settings-run-the-server-make-it-yours-use-the-plenty-apps-co.png)  
-Settings > Run the server > Make it yours > Use the Plenty Apps colours (changed)
+![Settings > Run the server > Apps that sync, 18 on > Plenty Connect](shots/068-settings-run-the-server-apps-that-sync-18-on-plenty-connect.png)  
+Settings > Run the server > Apps that sync, 18 on > Plenty Connect
 
-![Settings > Run the server > Make it yours > About Use the Plenty Apps colours](shots/067-settings-run-the-server-make-it-yours-about-use-the-plenty-a.png)  
-Settings > Run the server > Make it yours > About Use the Plenty Apps colours
+- Settings > Run the server > Apps that sync, 18 on > Plenty Connect: opened a new screen
 
-- Settings > Run the server > Make it yours > About Use the Plenty Apps colours: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Run the server](shots/069-settings-run-the-server-apps-that-sync-18-on-run-the-server.png)  
+Settings > Run the server > Apps that sync, 18 on > Run the server
 
-![Settings > Run the server > Make it yours > Accent colour, Green #2FBF71](shots/068-settings-run-the-server-make-it-yours-accent-colour-green-2f.png)  
-Settings > Run the server > Make it yours > Accent colour, Green #2FBF71
+- Settings > Run the server > Apps that sync, 18 on > Run the server: opened a new screen
 
-- Settings > Run the server > Make it yours > Accent colour, Green #2FBF71: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Permissions](shots/070-settings-run-the-server-apps-that-sync-18-on-permissions.png)  
+Settings > Run the server > Apps that sync, 18 on > Permissions
 
-![Settings > Run the server > Make it yours > About Accent colour](shots/069-settings-run-the-server-make-it-yours-about-accent-colour.png)  
-Settings > Run the server > Make it yours > About Accent colour
+- Settings > Run the server > Apps that sync, 18 on > Permissions: opened a new screen
 
-- Settings > Run the server > Make it yours > About Accent colour: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Make it yours](shots/071-settings-run-the-server-apps-that-sync-18-on-make-it-yours.png)  
+Settings > Run the server > Apps that sync, 18 on > Make it yours
 
-![Settings > Run the server > Make it yours > Theme colour, Dark blue #13233F](shots/070-settings-run-the-server-make-it-yours-theme-colour-dark-blue.png)  
-Settings > Run the server > Make it yours > Theme colour, Dark blue #13233F
+- Settings > Run the server > Apps that sync, 18 on > Make it yours: opened a new screen
 
-- Settings > Run the server > Make it yours > Theme colour, Dark blue #13233F: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Accessibility](shots/072-settings-run-the-server-apps-that-sync-18-on-accessibility.png)  
+Settings > Run the server > Apps that sync, 18 on > Accessibility
 
-![Settings > Run the server > Make it yours > About Theme colour](shots/071-settings-run-the-server-make-it-yours-about-theme-colour.png)  
-Settings > Run the server > Make it yours > About Theme colour
+- Settings > Run the server > Apps that sync, 18 on > Accessibility: opened a new screen
 
-- Settings > Run the server > Make it yours > About Theme colour: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Language and region](shots/073-settings-run-the-server-apps-that-sync-18-on-language-and-re.png)  
+Settings > Run the server > Apps that sync, 18 on > Language and region
 
-![Settings > Run the server > Make it yours > Corners, Round](shots/072-settings-run-the-server-make-it-yours-corners-round.png)  
-Settings > Run the server > Make it yours > Corners, Round
+- Settings > Run the server > Apps that sync, 18 on > Language and region: opened a new screen
 
-- Settings > Run the server > Make it yours > Corners, Round: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Format](shots/074-settings-run-the-server-apps-that-sync-18-on-format.png)  
+Settings > Run the server > Apps that sync, 18 on > Format
 
-![Settings > Run the server > Make it yours > About Corners](shots/073-settings-run-the-server-make-it-yours-about-corners.png)  
-Settings > Run the server > Make it yours > About Corners
+- Settings > Run the server > Apps that sync, 18 on > Format: opened a new screen
 
-- Settings > Run the server > Make it yours > About Corners: opened a dialog
+![Settings > Run the server > Apps that sync, 18 on > Privacy and security](shots/075-settings-run-the-server-apps-that-sync-18-on-privacy-and-sec.png)  
+Settings > Run the server > Apps that sync, 18 on > Privacy and security
 
-![Settings > Run the server > Make it yours > Spacing, Normal](shots/074-settings-run-the-server-make-it-yours-spacing-normal.png)  
-Settings > Run the server > Make it yours > Spacing, Normal
+- Settings > Run the server > Apps that sync, 18 on > Privacy and security: opened a new screen
 
-- Settings > Run the server > Make it yours > Spacing, Normal: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > Help: opened another app (com.android.chrome)
 
-![Settings > Run the server > Make it yours > About Spacing](shots/075-settings-run-the-server-make-it-yours-about-spacing.png)  
-Settings > Run the server > Make it yours > About Spacing
+![Settings > Run the server > Apps that sync, 18 on > About](shots/076-settings-run-the-server-apps-that-sync-18-on-about.png)  
+Settings > Run the server > Apps that sync, 18 on > About
 
-- Settings > Run the server > Make it yours > About Spacing: opened a dialog
-
-![Settings > Run the server > Make it yours > Names under the tabs, Always](shots/076-settings-run-the-server-make-it-yours-names-under-the-tabs-a.png)  
-Settings > Run the server > Make it yours > Names under the tabs, Always
-
-- Settings > Run the server > Make it yours > Names under the tabs, Always: opened a dialog
-
-![Settings > Run the server > Make it yours > About Names under the tabs](shots/077-settings-run-the-server-make-it-yours-about-names-under-the-.png)  
-Settings > Run the server > Make it yours > About Names under the tabs
-
-- Settings > Run the server > Make it yours > About Names under the tabs: opened a dialog
-
-![Settings > Run the server > Accessibility](shots/078-settings-run-the-server-accessibility.png)  
-Settings > Run the server > Accessibility
-
-- Settings > Run the server > Accessibility: opened a new screen
-
-- Settings > Run the server > Accessibility > Bold text: changed something on the page
-
-![Settings > Run the server > Accessibility > Bold text (changed)](shots/079-settings-run-the-server-accessibility-bold-text-changed.png)  
-Settings > Run the server > Accessibility > Bold text (changed)
-
-![Settings > Run the server > Accessibility > About Bold text](shots/080-settings-run-the-server-accessibility-about-bold-text.png)  
-Settings > Run the server > Accessibility > About Bold text
-
-- Settings > Run the server > Accessibility > About Bold text: opened a dialog
-
-- Settings > Run the server > Accessibility > High contrast: changed something on the page
-
-![Settings > Run the server > Accessibility > High contrast (changed)](shots/081-settings-run-the-server-accessibility-high-contrast-changed.png)  
-Settings > Run the server > Accessibility > High contrast (changed)
-
-![Settings > Run the server > Accessibility > About High contrast](shots/082-settings-run-the-server-accessibility-about-high-contrast.png)  
-Settings > Run the server > Accessibility > About High contrast
-
-- Settings > Run the server > Accessibility > About High contrast: opened a dialog
-
-- Settings > Run the server > Accessibility > Easier reading spacing: changed something on the page
-
-![Settings > Run the server > Accessibility > Easier reading spacing (changed)](shots/083-settings-run-the-server-accessibility-easier-reading-spacing.png)  
-Settings > Run the server > Accessibility > Easier reading spacing (changed)
-
-![Settings > Run the server > Accessibility > About Easier reading spacing](shots/084-settings-run-the-server-accessibility-about-easier-reading-s.png)  
-Settings > Run the server > Accessibility > About Easier reading spacing
-
-- Settings > Run the server > Accessibility > About Easier reading spacing: opened a dialog
-
-- Settings > Run the server > Accessibility > Show ticks on switches: changed something on the page
-
-![Settings > Run the server > Accessibility > Show ticks on switches (changed)](shots/085-settings-run-the-server-accessibility-show-ticks-on-switches.png)  
-Settings > Run the server > Accessibility > Show ticks on switches (changed)
-
-![Settings > Run the server > Accessibility > About Show ticks on switches](shots/086-settings-run-the-server-accessibility-about-show-ticks-on-sw.png)  
-Settings > Run the server > Accessibility > About Show ticks on switches
-
-- Settings > Run the server > Accessibility > About Show ticks on switches: opened a dialog
-
-- Settings > Run the server > Accessibility > Bigger buttons: changed something on the page
-
-![Settings > Run the server > Accessibility > Bigger buttons (changed)](shots/087-settings-run-the-server-accessibility-bigger-buttons-changed.png)  
-Settings > Run the server > Accessibility > Bigger buttons (changed)
-
-![Settings > Run the server > Accessibility > About Bigger buttons](shots/088-settings-run-the-server-accessibility-about-bigger-buttons.png)  
-Settings > Run the server > Accessibility > About Bigger buttons
-
-- Settings > Run the server > Accessibility > About Bigger buttons: opened a dialog
-
-- Settings > Run the server > Accessibility > No swiping: changed something on the page
-
-![Settings > Run the server > Accessibility > No swiping (changed)](shots/089-settings-run-the-server-accessibility-no-swiping-changed.png)  
-Settings > Run the server > Accessibility > No swiping (changed)
-
-![Settings > Run the server > Accessibility > About No swiping](shots/090-settings-run-the-server-accessibility-about-no-swiping.png)  
-Settings > Run the server > Accessibility > About No swiping
-
-- Settings > Run the server > Accessibility > About No swiping: opened a dialog
-
-- Settings > Run the server > Accessibility > Less motion: changed something on the page
-
-![Settings > Run the server > Accessibility > Less motion (changed)](shots/091-settings-run-the-server-accessibility-less-motion-changed.png)  
-Settings > Run the server > Accessibility > Less motion (changed)
-
-![Settings > Run the server > Accessibility > About Less motion](shots/092-settings-run-the-server-accessibility-about-less-motion.png)  
-Settings > Run the server > Accessibility > About Less motion
-
-- Settings > Run the server > Accessibility > About Less motion: opened a dialog
-
-- Settings > Run the server > Accessibility > Messages stay longer: changed something on the page
-
-![Settings > Run the server > Accessibility > Messages stay longer (changed)](shots/093-settings-run-the-server-accessibility-messages-stay-longer-c.png)  
-Settings > Run the server > Accessibility > Messages stay longer (changed)
-
-![Settings > Run the server > Accessibility > About Messages stay longer](shots/094-settings-run-the-server-accessibility-about-messages-stay-lo.png)  
-Settings > Run the server > Accessibility > About Messages stay longer
-
-- Settings > Run the server > Accessibility > About Messages stay longer: opened a dialog
-
-- Settings > Run the server > Accessibility > Phone's accessibility settings: opened another app (com.android.settings)
-
-![Settings > Run the server > Language and region](shots/095-settings-run-the-server-language-and-region.png)  
-Settings > Run the server > Language and region
-
-- Settings > Run the server > Language and region: opened a new screen
-
-![Settings > Run the server > Language and region > Language, English](shots/096-settings-run-the-server-language-and-region-language-english.png)  
-Settings > Run the server > Language and region > Language, English
-
-- Settings > Run the server > Language and region > Language, English: opened a dialog
-
-![Settings > Run the server > Language and region > About Language](shots/097-settings-run-the-server-language-and-region-about-language.png)  
-Settings > Run the server > Language and region > About Language
-
-- Settings > Run the server > Language and region > About Language: opened a dialog
-
-![Settings > Run the server > Language and region > Region, As the phone: United States](shots/098-settings-run-the-server-language-and-region-region-as-the-ph.png)  
-Settings > Run the server > Language and region > Region, As the phone: United States
-
-- Settings > Run the server > Language and region > Region, As the phone: United States: opened a dialog
-
-![Settings > Run the server > Language and region > About Region](shots/099-settings-run-the-server-language-and-region-about-region.png)  
-Settings > Run the server > Language and region > About Region
-
-- Settings > Run the server > Language and region > About Region: opened a dialog
-
-![Settings > Run the server > Language and region > Format](shots/100-settings-run-the-server-language-and-region-format.png)  
-Settings > Run the server > Language and region > Format
-
-- Settings > Run the server > Language and region > Format: opened a new screen
-
-![Settings > Run the server > Format](shots/101-settings-run-the-server-format.png)  
-Settings > Run the server > Format
-
-- Settings > Run the server > Format: opened a new screen
-
-![Settings > Run the server > Format > Units, Region default: Imperial](shots/102-settings-run-the-server-format-units-region-default-imperial.png)  
-Settings > Run the server > Format > Units, Region default: Imperial
-
-- Settings > Run the server > Format > Units, Region default: Imperial: opened a dialog
-
-![Settings > Run the server > Format > About Units](shots/103-settings-run-the-server-format-about-units.png)  
-Settings > Run the server > Format > About Units
-
-- Settings > Run the server > Format > About Units: opened a dialog
-
-![Settings > Run the server > Format > Temperature, Region default: Fahrenheit (°F)](shots/104-settings-run-the-server-format-temperature-region-default-fa.png)  
-Settings > Run the server > Format > Temperature, Region default: Fahrenheit (°F)
-
-- Settings > Run the server > Format > Temperature, Region default: Fahrenheit (°F): opened a dialog
-
-![Settings > Run the server > Format > About Temperature](shots/105-settings-run-the-server-format-about-temperature.png)  
-Settings > Run the server > Format > About Temperature
-
-- Settings > Run the server > Format > About Temperature: opened a dialog
-
-![Settings > Run the server > Format > Currency, Region default: US Dollar (USD)](shots/106-settings-run-the-server-format-currency-region-default-us-do.png)  
-Settings > Run the server > Format > Currency, Region default: US Dollar (USD)
-
-- Settings > Run the server > Format > Currency, Region default: US Dollar (USD): opened a dialog
-
-![Settings > Run the server > Format > About Currency](shots/107-settings-run-the-server-format-about-currency.png)  
-Settings > Run the server > Format > About Currency
-
-- Settings > Run the server > Format > About Currency: opened a dialog
-
-![Settings > Run the server > Format > Date format, Region default: 12/08/2026](shots/108-settings-run-the-server-format-date-format-region-default-12.png)  
-Settings > Run the server > Format > Date format, Region default: 12/08/2026
-
-- Settings > Run the server > Format > Date format, Region default: 12/08/2026: opened a dialog
-
-![Settings > Run the server > Format > About Date format](shots/109-settings-run-the-server-format-about-date-format.png)  
-Settings > Run the server > Format > About Date format
-
-- Settings > Run the server > Format > About Date format: opened a dialog
-
-![Settings > Run the server > Format > Time format, Region default: 12-hour](shots/110-settings-run-the-server-format-time-format-region-default-12.png)  
-Settings > Run the server > Format > Time format, Region default: 12-hour
-
-- Settings > Run the server > Format > Time format, Region default: 12-hour: opened a dialog
-
-![Settings > Run the server > Format > About Time format](shots/111-settings-run-the-server-format-about-time-format.png)  
-Settings > Run the server > Format > About Time format
-
-- Settings > Run the server > Format > About Time format: opened a dialog
-
-![Settings > Run the server > Format > First day of the week, Region default: Sunday](shots/112-settings-run-the-server-format-first-day-of-the-week-region-.png)  
-Settings > Run the server > Format > First day of the week, Region default: Sunday
-
-- Settings > Run the server > Format > First day of the week, Region default: Sunday: opened a dialog
-
-![Settings > Run the server > Format > About First day of the week](shots/113-settings-run-the-server-format-about-first-day-of-the-week.png)  
-Settings > Run the server > Format > About First day of the week
-
-- Settings > Run the server > Format > About First day of the week: opened a dialog
-
-![Settings > Run the server > Privacy and security](shots/114-settings-run-the-server-privacy-and-security.png)  
-Settings > Run the server > Privacy and security
-
-- Settings > Run the server > Privacy and security: opened a new screen
-
-![Settings > Run the server > Privacy and security > App lock, Off](shots/115-settings-run-the-server-privacy-and-security-app-lock-off.png)  
-Settings > Run the server > Privacy and security > App lock, Off
-
-- Settings > Run the server > Privacy and security > App lock, Off: opened a dialog
-
-![Settings > Run the server > Privacy and security > About App lock](shots/116-settings-run-the-server-privacy-and-security-about-app-lock.png)  
-Settings > Run the server > Privacy and security > About App lock
-
-- Settings > Run the server > Privacy and security > About App lock: opened a dialog
-
-- Settings > Run the server > Privacy and security > Hide from screenshots: changed something on the page
-
-![Settings > Run the server > Privacy and security > Hide from screenshots (changed)](shots/117-settings-run-the-server-privacy-and-security-hide-from-scree.png)  
-Settings > Run the server > Privacy and security > Hide from screenshots (changed)
-
-![Settings > Run the server > Privacy and security > About Hide from screenshots](shots/118-settings-run-the-server-privacy-and-security-about-hide-from.png)  
-Settings > Run the server > Privacy and security > About Hide from screenshots
-
-- Settings > Run the server > Privacy and security > About Hide from screenshots: opened a dialog
-
-- Settings > Run the server > Help: opened another app (com.android.chrome)
-
-![Settings > Run the server > About](shots/119-settings-run-the-server-about.png)  
-Settings > Run the server > About
-
-- Settings > Run the server > About: opened a new screen
-
-- Settings > Run the server > About > Version, 0.20.3 (25): changed something on the page
-
-![Settings > Run the server > About > Version, 0.20.3 (25) (changed)](shots/120-settings-run-the-server-about-version-0-20-3-25-changed.png)  
-Settings > Run the server > About > Version, 0.20.3 (25) (changed)
-
-![Settings > Run the server > About > About Version](shots/121-settings-run-the-server-about-about-version.png)  
-Settings > Run the server > About > About Version
-
-- Settings > Run the server > About > About Version: opened a dialog
-
-- Settings > Run the server > About > Made by, Plenty Software: opened another app (com.android.chrome)
-
-- Settings > Run the server > About > What's new: opened another app (com.android.chrome)
-
-- Settings > Run the server > About > Fossify: opened another app (com.android.chrome)
-
-![Settings > Run the server > About > About Fossify](shots/122-settings-run-the-server-about-about-fossify.png)  
-Settings > Run the server > About > About Fossify
-
-- Settings > Run the server > About > About Fossify: opened a dialog
+- Settings > Run the server > Apps that sync, 18 on > About: opened a new screen
 # The test household
 
 - Declan (admin): the app on the emulator joins as him.
@@ -635,5 +391,5 @@ Settings > Run the server > About > About Fossify
 ## Server log
 ```
 plenty-connect: not set up yet. Open the web page and use this setup code: TEST-HOUS-EHLD
-Plenty Connect 0.20.3 on port 8787, data in /tmp/household-matgpd
+Plenty Connect 0.21.0 on port 8787, data in /tmp/household-3B2fL7
 ```
