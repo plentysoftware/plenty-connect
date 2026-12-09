@@ -654,7 +654,7 @@
     <string name="cn_home_connected">Connected</string>
     <string name="cn_home_problem">Can\'t reach the server</string>
     <string name="cn_home_apps">Apps on this phone</string>
-    <string name="cn_app_synced">Synced %1$s</string>
+    <string name="cn_app_synced_when">Synced %1$s</string>
     <string name="cn_apps_join_one">Join %1$s</string>
     <string name="cn_apps_tab_info">An app syncs only while it\'s on. Tap one to see what it keeps, its phones and its settings.</string>
     <string name="cn_apps_on_count">On · %1$d of %2$d</string>
