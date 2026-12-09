@@ -2481,6 +2481,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (back.length) S.note('put-back', { c, id, with: back.length - 1, by: dev.id });
     return { ok: true, back };
   });
+  on('GET', '/api/v1/mine/download/([a-z]+)', 'phone', ({ m, dev }) => download(m[1], dev.person, null, { id: dev.person }));
   /** Your own things, everything in one .zip or one kind, with an optional password (in the body). */
   on('POST', '/api/v1/mine/download/([a-z]+)', 'phone', ({ m, dev, body }) => {
     const password = body.password == null || body.password === '' ? null : String(body.password);

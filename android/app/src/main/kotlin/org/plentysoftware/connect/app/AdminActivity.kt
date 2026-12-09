@@ -170,6 +170,7 @@ class AdminActivity : ConnectBaseActivity() {
         id == BACKUPS -> backups()
         id == DELETED -> deleted()
         id == APPS -> apps()
+        id == SERVER_SETTINGS -> serverSettings()
         id == RESTOCK -> restock()
         id.startsWith(RESTOCK_PHONE) -> restockPhone(id.removePrefix(RESTOCK_PHONE))
         id.startsWith(PUBLIC) -> publicLink(id.removePrefix(PUBLIC))
@@ -235,6 +236,24 @@ class AdminActivity : ConnectBaseActivity() {
             ),
         )
         return SettingsPage(PlentySettingsScreen.MAIN, o.str("house") ?: s(R.string.cn_admin), R.drawable.cn_ic_server, s(R.string.cn_admin_desc), sections)
+    }
+
+    /**
+     * 0.22.0: the Server tab's Settings, as on the web page: the server's addresses and updates, then Privacy and
+     * security. (People, the apps, Home Assistant, backups and the rest have their own tabs and pages.)
+     */
+    private fun serverSettings(): SettingsPage {
+        val o = get(OVERVIEW)
+        val sections = if (o == null) waiting(OVERVIEW) else listOf(
+            SettingsSection(
+                s(R.string.cn_server_label), listOf(
+                    SettingsRow.Page(s(R.string.cn_addresses), org.fossify.commons.R.drawable.plenty_ic_globe, ADDRESSES),
+                    updateRow(),
+                )
+            ),
+            securitySection(o),
+        )
+        return SettingsPage(SERVER_SETTINGS, s(R.string.cn_server_settings), R.drawable.cn_ic_server, s(R.string.cn_server_settings_desc), sections)
     }
 
     /**
@@ -1720,5 +1739,25 @@ class AdminActivity : ConnectBaseActivity() {
         const val DOWNLOAD = "download"
         const val HOUSE = "house:"
         const val ITEM = "item:"
+        /** 0.22.0: the Server tab's Settings page. */
+        const val SERVER_SETTINGS = "serversettings"
+
+        /**
+         * 0.22.0: the admin pages that belong to an app (its own page in Apps shows them), as on the web page, where
+         * each app's page holds them. Title and page id.
+         */
+        fun pagesFor(key: String): List<Pair<Int, String>> = when (key) {
+            "calendar" -> listOf(R.string.cn_house_calendars to HOUSE + "calendars", R.string.cn_links to LINKS)
+            "notes" -> listOf(R.string.cn_house_notes to HOUSE + "notes")
+            "todo" -> listOf(R.string.cn_house_lists to HOUSE + "todo")
+            "talk" -> listOf(R.string.cn_house_contacts to HOUSE + "contacts")
+            "music" -> listOf(R.string.cn_music to MUSIC)
+            "plants" -> listOf(R.string.cn_plants to PLANTS)
+            "warranty" -> listOf(R.string.cn_warranties to WARRANTIES)
+            "maps" -> listOf(R.string.cn_maps to MAPS)
+            "files", "gallery" -> listOf(R.string.cn_parcels to PARCELS)
+            "restock" -> listOf(R.string.cn_restock to RESTOCK)
+            else -> emptyList()
+        }
     }
 }
