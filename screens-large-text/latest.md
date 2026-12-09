@@ -1,9 +1,9 @@
 # screens-large-text: success
 
-- commit: c78835485cc8bad31e64ac20f0bc9dd598dc1f82
+- commit: 35050483f04eb486215cb8f2b8fd4a6905e41e59
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48223531934
-- time: 2026-12-09T04:17:35Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48254043423
+- time: 2026-12-09T08:08:26Z
 
 ## Errors
 ```
@@ -19,7 +19,7 @@
 > Task :app:packageFossDebug
 > Task :app:createFossDebugApkListingFileRedirect
 > Task :app:assembleFossDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796788075032.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796802073485.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -29,7 +29,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 29s
+BUILD SUCCESSFUL in 1m 31s
 62 actionable tasks: 62 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: large-text, 1080x2400, text 1.5x
@@ -60,7 +60,7 @@ Screen: large-text, 1080x2400, text 1.5x
 - Settings > Make it yours > About Theme colour: opened a dialog
 - Settings > Make it yours > Corners, Round: opened a dialog
 - Settings > Make it yours > About Corners: opened a dialog
-- Settings > Make it yours > Spacing, Normal: opened a dialog
+- Settings > Make it yours > Spacing, Normal: opened another app (com.google.android.apps.nexuslauncher)
 - Settings > Make it yours > About Spacing: opened a dialog
 - Settings > Make it yours > Names under the tabs, Always: opened a dialog
 - Settings > Make it yours > About Names under the tabs: opened a dialog
@@ -108,11 +108,11 @@ Screen: large-text, 1080x2400, text 1.5x
 - Settings > Privacy and security > About Hide from screenshots: opened a dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen
-- Settings > About > Version, 0.21.1 (27): changed something on the page
+- Settings > About > Version, 0.21.2 (28): changed something on the page
 - Settings > About > About Version: opened a dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 - Settings > About > What's new: opened another app (com.android.chrome)
-- Settings > About > Fossify: opened a web page in the browser
+- Settings > About > Fossify: opened another app (com.android.chrome)
 - Settings > About > About Fossify: opened a dialog
 
 ## dark (true black)
