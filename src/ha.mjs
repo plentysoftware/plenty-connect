@@ -600,6 +600,16 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
     return { ok: true };
   }
 
+  /**
+   * 0.22.0: the address and token, for the Restock inside this server (restock.mjs), so Restock uses the household's
+   * Home Assistant without its own token. Never sent anywhere else. Null when Home Assistant isn't connected.
+   */
+  function linkForRestock() {
+    const ha = cfg();
+    const t = token(ha);
+    return ha?.url && t ? { url: ha.url, token: t } : null;
+  }
+
   /** Every entity's state (for Plenty Plants' soil sensors). Null when Home Assistant isn't connected. */
   async function states() {
     const ha = cfg();
@@ -608,5 +618,5 @@ export function makeHA(S, { now = () => Date.now(), log = () => {}, fetchFn = fe
     return Array.isArray(all) ? all : [];
   }
 
-  return { connect, disconnect, setLists, status, cycle, editCalendarEvent, setAccess, canUse, personAdded, personRemoved, states, controllable, setControl, appEntities, appService, appEvent };
+  return { connect, disconnect, setLists, status, cycle, editCalendarEvent, linkForRestock, setAccess, canUse, personAdded, personRemoved, states, controllable, setControl, appEntities, appService, appEvent };
 }

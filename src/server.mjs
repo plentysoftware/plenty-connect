@@ -64,7 +64,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   // 0.21.0: which apps sync, and Restock's own server inside this one (only while it's turned on)
   const apps = makeApps(S);
   apps.migrate();
-  const restock = makeRestock(S, { dataDir, env, now, log, isOn: () => apps.isOn('restock'), addresses: () => ({ home: S.house()?.home || null, away: S.house()?.away || null }) });
+  const restock = makeRestock(S, { dataDir, env, now, log, isOn: () => apps.isOn('restock'), addresses: () => ({ home: S.house()?.home || null, away: S.house()?.away || null }), haLink: () => ha.linkForRestock() });
   void restock.apply();
   const restoreLater = (date) => {
     askRestore(dataDir, date);
