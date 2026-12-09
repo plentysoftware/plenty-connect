@@ -20,7 +20,7 @@ import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
 
-export const VERSION = '0.21.1';
+export const VERSION = '0.21.2';
 const INVITE_TTL = 15 * 60 * 1000;
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const COOKIE = 'plenty_session';
@@ -983,7 +983,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
    * its own key, as the same person. Codes last 5 minutes and only make phones for this person.
    */
   on('POST', '/api/v1/join-codes', 'phone', ({ dev, body }) => {
-    const apps = Array.isArray(body.apps) ? body.apps.map((a) => String(a)).filter((a) => /^[a-z][a-z0-9.]{2,80}$/.test(a)).slice(0, 12) : [];
+    const apps = Array.isArray(body.apps) ? body.apps.map((a) => String(a)).filter((a) => /^[a-z][a-z0-9.]{2,80}$/.test(a)).slice(0, 40) : [];
     if (!apps.length) throw new HttpError(400, 'apps', 'Say which apps to make codes for.');
     const codes = {};
     for (const a of apps) {

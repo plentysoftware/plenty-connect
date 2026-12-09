@@ -153,6 +153,16 @@ test('join once: codes for the phone\'s other apps join them as the same person'
   assert.equal(j.json.person.id, sarah, 'joins as Sarah, whatever name it sends');
 });
 
+test('join once: every app on a full phone gets a code (up to 40), not just the first 12', async () => {
+  const ids = ['talk', 'phone', 'messages', 'contacts', 'calendar', 'notes', 'todo', 'budget', 'maps', 'clock', 'recorder', 'wallet', 'music', 'recipes', 'files', 'warranty', 'gallery', 'plants', 'mail', 'weather', 'pricetracker', 'restock']
+    .map((k) => `org.plentysoftware.${k}`);
+  const r = await sarahPhone.call('POST', '/api/v1/join-codes', { apps: ids });
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.json.codes).sort(), [...ids].sort(), 'Gallery, Plants, Mail, Weather, Price Tracker and Restock too');
+  const many = Array.from({ length: 45 }, (_, i) => `org.plentysoftware.app${i}`);
+  assert.equal(Object.keys((await sarahPhone.call('POST', '/api/v1/join-codes', { apps: many })).json.codes).length, 40);
+});
+
 test('an old household passphrase becomes the first admin\'s', () => {
   const d = mkdtempSync(join(tmpdir(), 'pc-old-'));
   try {
