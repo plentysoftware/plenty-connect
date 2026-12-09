@@ -269,6 +269,7 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
     let body = readFileSync(file);
     // the page's script and styles carry the server's version, so a browser never keeps last version's for an hour
     if (file.endsWith('.html')) body = Buffer.from(body.toString('utf8').replace(/(\/(?:app|link)\.(?:js|css))"/g, `$1?v=${VERSION}"`));
+    if (file === join(PUBLIC, 'app.js')) body = Buffer.from(body.toString('utf8').replace(/'(\.\/(?:qr|restock)\.js)'/g, `'$1?v=${VERSION}'`));
     res.writeHead(200, { ...SECURITY, ...hsts(req), 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });

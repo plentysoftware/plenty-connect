@@ -340,6 +340,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return { name: 'Plenty Connect', version: VERSION, serverId: S.serverId, setUp: !!h, house: h ? h.name : null, recovering: two.recovering() };
   });
 
+  /** 0.21.0: the apps the setup page offers (names only: the same on every server). */
+  on('GET', '/api/v1/apps', 'open', () => ({ apps: APPS.map(({ key, name }) => ({ key, name })) }));
   on('POST', '/api/v1/setup', 'open', ({ body, req, res, ip, home }) => {
     if (S.house()) throw new HttpError(409, 'set-up', 'This server is already set up. Sign in with your name and passphrase.');
     // Whoever reaches a new server first could claim it, so setting up needs the code from the server's log.
@@ -2229,6 +2231,13 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const [from, to] = pub.windowOf(query.get('from'), query.get('to'));
     const may = shownBy();
     return { events: S.allVisible('*', 'calendars').filter((c) => may('calendars', c)).flatMap((c) => pub.eventsOf(S.getRecord('calendars', c.id), from, to, { calendar: String(c.data.name ?? '').slice(0, 120), color: /^#[0-9a-f]{6}$/i.test(c.data.color ?? '') ? c.data.color : '#16804A' })).sort((a, b) => a.start - b.start) };
+  });
+
+  /** 0.21.0: an admin adds, changes or removes an event or to-do in one of the household's own calendars or lists. */
+  on('POST', '/api/v1/web/inside/(calendars|todo)/([A-Za-z0-9_.:-]{1,128})', 'web', ({ m, body }) => {
+    const r = itemOf(m[1], m[2]);
+    if (pub.problemOf(m[1], S.readData(r))) throw new HttpError(404, 'not-found', "That isn't a calendar or a list.");
+    return pub.adminChange(m[1], r, body);
   });
 
   // ---------------------------------------------------------------- 0.21.0: Restock (restock.mjs)
