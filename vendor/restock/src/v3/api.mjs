@@ -885,6 +885,8 @@ export async function makeV3(R) {
             shares: R.engine.sharesOf(device),
             api: d.api ?? 2,
             role: d.role === 'admin' ? 'admin' : 'user',
+            // 1.4.0: on Plenty Connect, the device it joined as there
+            ...(d.connect ? { connect: d.connect } : {}),
             // 0.18.4: its latest backup on the server (backups/<device>.bin), if it keeps one.
             backup: backups.get(device) ?? null,
             ...(actor.type === 'phone' && device === actor.device ? { me: true } : {}),
@@ -917,7 +919,10 @@ export async function makeV3(R) {
       // 0.18.3: a code that goes in a locked export file (Export data → Connections, from an admin
       // phone) lasts a day: the file may be opened on the new phone later. Still once only.
       const life = b.forExport === true ? 24 * 60 * MIN : V3_LIMITS.inviteMs;
-      invites.set(b64u(R.sha256(Buffer.from(invite))), { expires: now() + life, used: false, label, role, ...(b.forExport === true ? { forExport: true } : {}), ...(replaces ? { replaces } : {}) });
+      // 1.4.0: a code made by Plenty Connect (the server this one runs inside) for a phone that joined it: the
+      // phone it makes is tied to that Plenty Connect device, which removes it when that device goes. Never from a request.
+      const connect = actor?.host && typeof b.connect === 'string' && DEVICE.test(b.connect) ? b.connect : null;
+      invites.set(b64u(R.sha256(Buffer.from(invite))), { expires: now() + life, used: false, label, role, ...(b.forExport === true ? { forExport: true } : {}), ...(replaces ? { replaces } : {}), ...(connect ? { connect } : {}) });
       const p = new URLSearchParams();
       if (house.home()) p.set('h', house.home());
       if (house.away()) p.set('a', house.away());
@@ -1368,6 +1373,8 @@ export async function makeV3(R) {
     if (inv.role === 'admin') S.devices[device].role = 'admin';
     // 0.18.4: replacing a lost phone: this one may read its backup (and takes it off once restored).
     if (inv.replaces && S.devices[inv.replaces] && inv.replaces !== device) S.devices[device].restoreFrom = inv.replaces;
+    // 1.4.0: joined through Plenty Connect: which of its devices this phone is
+    if (inv.connect) S.devices[device].connect = inv.connect;
     await R.st.save();
     R.writeOwn();
     R.note('phone-joined', { by: device, label: inv.label, how: b.bring !== undefined ? 'bring' : 'invite' });

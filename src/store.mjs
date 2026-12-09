@@ -550,6 +550,7 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
   /** Can this person change it? Its owners always; others only if it's shared with them "can edit". */
   const canEdit = (person, owner, share) => owns(person, owner) || rightOf(share, person) === 'edit';
 
+  const removedHooks = [];
   const S = {
     db,
     dataDir,
@@ -759,9 +760,21 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
       db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(sealText(key, name, 'device-name'), id);
     },
     removeDevice(id) {
-      db.prepare('UPDATE devices SET removed = ? WHERE id = ? AND removed IS NULL').run(now(), id);
+      const r = db.prepare('UPDATE devices SET removed = ? WHERE id = ? AND removed IS NULL').run(now(), id);
       // its inbox key goes with it: nothing more can be sent to it (keys already wrapped for it are no use to anyone)
       db.prepare('DELETE FROM inbox_keys WHERE device = ?').run(id);
+      // 0.22.0: whatever else goes with a phone (Restock's phone inside, restock.mjs)
+      if (r.changes) for (const f of removedHooks) {
+        try {
+          f(S.device(id));
+        } catch {
+          // a hook never stops a phone being removed
+        }
+      }
+    },
+    /** 0.22.0: [f] runs with each phone's record as it's removed (leaving, or by an admin). */
+    onDeviceRemoved(f) {
+      removedHooks.push(f);
     },
     /** Which collections a device syncs (what it asks for and sends), for the web page's "Devices using this". */
     noteColls(id, colls) {

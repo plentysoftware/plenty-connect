@@ -75,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -518,7 +518,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return { ok: true, person: personOut(who) };
   });
 
-  on('POST', '/api/v1/join', 'open', ({ body, ip, boxed, requireBox }) => {
+  on('POST', '/api/v1/join', 'open', async ({ body, ip, boxed, requireBox }) => {
     const h = S.house();
     if (!h) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');
     // the join code and the phone's key travel encrypted too (every app since 0.2.0 does)
@@ -532,6 +532,13 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const dev = body.device ?? {};
     checkPublicKey(dev.pub);
     const devName = cleanName(dev.name, 'phone name');
+    // 0.22.0: Restock joins like every Plenty app, then joins the Restock inside with a code made here. It's checked
+    // first, so a Restock that can't join leaves nothing half-joined (the code isn't used up).
+    const forRestock = entryFor(dev.app)?.key === 'restock';
+    if (forRestock) {
+      if (apps && !apps.isOn('restock')) throw new HttpError(403, 'app-off', 'Restock is turned off on your Plenty Connect server. An admin can turn it on.');
+      if (!restock?.running()) throw new HttpError(409, 'no-restock', "Restock isn't running on your Plenty Connect server. An admin can check its page.");
+    }
     // All or nothing: a code someone else used a moment ago leaves no half-made person or phone behind.
     const { person, d, back, isNew, replaced } = S.tx(() => {
       // A code made for someone joins as them; any other code always makes a new person. (A phone can't pick
@@ -560,7 +567,19 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     });
     if (isNew) ha?.personAdded?.(person.id);
     S.note(back ? 'phone-rejoined' : 'phone-joined', { device: d.id, person: person.id, ip, ...(replaced.length ? { replaced } : {}) });
-    return { ok: true, serverId: S.serverId, deviceId: d.id, deviceName: d.name, person: personOut(S.person(person.id)), house: h.name, addresses: addresses(), box: S.boxKey.pub, restore: restoreOut(d.id) };
+    let restockOut;
+    if (forRestock) {
+      try {
+        // a phone back again (reinstalled) gets a fresh Restock phone: the old one went with the old install
+        if (back) await restock.dropPhonesOf(d.id).catch(() => 0);
+        restockOut = { code: await restock.phoneCode(d.name, d.id) };
+      } catch (e) {
+        // nothing half-joined: this phone comes off again, and Restock says what went wrong
+        S.removeDevice(d.id);
+        throw e instanceof HttpError ? e : new HttpError(503, 'restock', "Restock couldn't join just now. Try again in a moment.");
+      }
+    }
+    return { ok: true, serverId: S.serverId, deviceId: d.id, deviceName: d.name, person: personOut(S.person(person.id)), house: h.name, addresses: addresses(), box: S.boxKey.pub, restore: restoreOut(d.id), ...(restockOut ? { restock: restockOut } : {}) };
   });
   /**
    * Before joining: what the code is for, so the join screen can say "Joining Home as Declan" with the name filled
@@ -1059,7 +1078,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   const appsOut = () => {
     const devs = S.devices();
     return APPS.map((a) => {
-      const mine = devs.filter((d) => a.key !== 'restock' && entryFor(d.app)?.key === a.key);
+      // 0.22.0: Restock's phones too (they join like every app, then sync with the Restock inside)
+      const mine = devs.filter((d) => entryFor(d.app)?.key === a.key);
       const n = names();
       return { key: a.key, name: a.name, syncs: a.syncs, on: !!apps?.isOn(a.key), colls: a.colls, synced: mine.reduce((m, d) => Math.max(m, d.synced ?? 0), 0) || null,
         devices: mine.map((d) => ({ name: d.name, person: n[d.person] ?? 'Someone', app: appNameOf(d.app), synced: d.synced })), wanted: apps?.isOn(a.key) ? null : apps?.wanted(a.key) ?? null };
@@ -2242,6 +2262,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   });
 
   // ---------------------------------------------------------------- 0.21.0: Restock (restock.mjs)
+  // 0.22.0: a Restock that joined here goes from the Restock inside when its phone leaves or is removed (what it shared stays)
+  S.onDeviceRemoved?.((d) => {
+    if (!d || entryFor(d.app)?.key !== 'restock' || !restock?.running()) return;
+    restock.dropPhonesOf(d.id).then((n) => n && S.note('restock-phone-gone', { device: d.id }), (e) => log("plenty-connect: Restock's phone didn't go", e));
+  });
   const restockOn = () => {
     if (!restock) throw new HttpError(501, 'restock', "This copy of the server doesn't have Restock in it.");
     return restock;
@@ -2271,7 +2296,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (!RESTOCK_API.test(what)) throw new HttpError(404, 'not-found', 'Nothing here.');
       const risky = (RISKY.test(what) && !(m[1] === 'data/delete' && body.dryRun === true)) || (what === 'POST recovery' && body.confirm !== undefined);
       if (risky) passAgain(me, dev, body, ip, home);
-      const { connectPass, ...rest } = body;
+      // 0.22.0: tying a Restock phone to a device (connect) is only for the codes the join makes, never from the web page
+      const { connectPass, connect: _connect, ...rest } = body;
       if (risky) rest.confirm = {};
       if (what === 'POST phones') {
         const a = addresses();
