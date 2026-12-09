@@ -9,6 +9,8 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { HttpError, makePhoneAuth, checkPublicKey, hashPassphrase, checkPassphrase, passphraseProblem } from './auth.mjs';
 import { budgetKey, budgetAppId, budgetProblem, budgetLabel, BUDGET_ID } from './budget.mjs';
+import { APPS, appOf, entryFor } from './apps.mjs';
+import { makePublicLinks, LINKABLE } from './publiclinks.mjs';
 import { COLLECTIONS, isCollection, parseShare, formatShare, rightOf, parentRef, viewOnlyShare, b64u, sha256, HOUSEHOLD, prefixOf, PIECE, nameKey, fileHashesIn, PRIVATE_ONLY, KEEP_IF_LEFT_OUT, CASCADE } from './store.mjs';
 import { PLAIN_LINK_ERROR } from './links.mjs';
 import { cleanAddress, placeOf } from './addr.mjs';
@@ -18,7 +20,7 @@ import { toDownload, ics, zip, unzipStored } from './download.mjs';
 import { KEEP_CHOICES } from './backup.mjs';
 import { makeTwoStep, twoStepOf } from './twostep.mjs';
 
-export const VERSION = '0.20.3';
+export const VERSION = '0.21.0';
 const INVITE_TTL = 15 * 60 * 1000;
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const COOKIE = 'plenty_session';
@@ -62,7 +64,7 @@ export const APP_NAMES = {
   notes: 'Plenty Notes', todo: 'Plenty To Do', connect: 'Plenty Connect', clock: 'Plenty Clock', recorder: 'Plenty Voice Recorder',
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
-  calculator: 'Plenty Calculator', budget: 'Plenty Budget',
+  calculator: 'Plenty Calculator', budget: 'Plenty Budget', pricetracker: 'Plenty Price Tracker',
 };
 /** An app's name from its key or its whole id (org.plentysoftware.gallery). */
 export const appNameOf = (k) => {
@@ -73,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -87,7 +89,7 @@ const BACKUP_APPS_MAX = 24;
 /** Map regions someone who isn't an admin may add. */
 const MAP_REGIONS_PER_PERSON = 10;
 
-export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, parcels, restoreLater = null, trustProxy = false, trustedProxy = () => false, allowV1 = true, minFree = 0, downloadMax = 2 * 1024 ** 3, updater = null, storageLimit = 0 } = {}) {
+export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, parcels, restoreLater = null, trustProxy = false, trustedProxy = () => false, allowV1 = true, minFree = 0, apps = null, restock = null, downloadMax = 2 * 1024 ** 3, updater = null, storageLimit = 0 } = {}) {
   const phoneAuth = makePhoneAuth(S, { now, allowV1 });
   /** What a phone without the encrypted link is told (an app from before 0.2.0, or a phone that joined before it). */
   const NEED_BOX = 'This server only takes encrypted requests. Update the app, or join the server again with a new QR code.';
@@ -350,10 +352,13 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (problem) throw new HttpError(400, 'passphrase', problem);
     const name = cleanName(body.houseName ?? 'Home', 'household name');
     const you = cleanName(body.yourName, 'name');
-    S.setHouse({ name, home: null, away: null, made: now(), backups: { keepMonths: 3 }, ha: null });
+    // 0.21.0: the apps picked on the setup page (none to start with). Left out altogether (a script, a test): every app but Restock.
+    const on = Array.isArray(body.apps) ? body.apps.filter((k) => typeof k === 'string' && appOf(k)) : APPS.map((a) => a.key).filter((k) => k !== 'restock');
+    S.setHouse({ name, home: null, away: null, made: now(), backups: { keepMonths: 3 }, ha: null, apps: Object.fromEntries(on.map((k) => [k, true])) });
     const p = S.addPerson(you, true);
     S.setPass(p.id, hashPassphrase(body.passphrase));
     learnAddress(req);
+    void restock?.apply();
     S.note('set-up', { by: p.id });
     newSession(res, req, p.id);
     return { ok: true, house: name, person: personOut(p) };
@@ -608,6 +613,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       signing: { versions: allowV1 ? [1, 2] : [2], yours: dev.sig >= 2 ? 2 : 1 },
       // 0.20.0: what this server can do, so apps check for a feature instead of a version number
       features: FEATURES,
+      // 0.21.0: which apps an admin has turned on (Plenty Connect itself always is)
+      apps: apps ? Object.fromEntries(APPS.map((a) => [a.key, apps.isOn(a.key)])) : undefined,
       // 0.20.3: what an app may send, so it can say no before it seals a big send (older apps ignore it)
       limits: { parcels: parcels?.limits?.() ?? null },
     };
@@ -1037,6 +1044,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       storage: { ...S.storage(), maps: (maps?.list?.() ?? []).reduce((n, r) => n + r.size, 0) },
       counts,
       collections: COLLECTIONS,
+      apps: appsOut(),
       // 0.20.0: which devices sync each collection (each data tab lists them)
       using: usingOf(),
       backups: h.backups,
@@ -1044,6 +1052,49 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       twoStep: { ...twoStepOf(h), yours: two.phonesOf(me.id).length > 0, adminsWithout: active().filter((p) => p.admin && !two.phonesOf(p.id).length).map((p) => p.name) },
     };
   });
+
+  // ---------------------------------------------------------------- 0.21.0: which apps sync
+  const appsOut = () => {
+    const devs = S.devices();
+    return APPS.map((a) => {
+      const mine = devs.filter((d) => a.key !== 'restock' && entryFor(d.app)?.key === a.key);
+      const n = names();
+      return { key: a.key, name: a.name, syncs: a.syncs, on: !!apps?.isOn(a.key), colls: a.colls, synced: mine.reduce((m, d) => Math.max(m, d.synced ?? 0), 0) || null,
+        devices: mine.map((d) => ({ name: d.name, person: n[d.person] ?? 'Someone', app: appNameOf(d.app), synced: d.synced })), wanted: apps?.isOn(a.key) ? null : apps?.wanted(a.key) ?? null };
+    });
+  };
+  on('GET', '/api/v1/web/apps', 'web', () => ({ apps: appsOut() }));
+  on('PUT', '/api/v1/web/apps/([a-z]+)', 'web', async ({ m, body, me }) => {
+    if (!appOf(m[1])) throw new HttpError(404, 'not-found', "That isn't an app this server knows.");
+    if (typeof body.on !== 'boolean') throw new HttpError(400, 'on', 'Turn it on or off.');
+    apps.set(m[1], body.on);
+    apps.forget(m[1]);
+    if (m[1] === 'restock') await restock?.apply();
+    S.note(body.on ? 'app-on' : 'app-off', { app: m[1], by: me.id });
+    return { apps: appsOut() };
+  });
+
+  // ---------------------------------------------------------------- 0.21.0: what the web page may show
+  /**
+   * Only what's for everyone: shared with the whole household, the admins' own household things, or given a public link
+   * (and what's in those). Anything private, or shared with just some people, is never named or shown, only counted.
+   */
+  const shownBy = () => {
+    const linked = Object.fromEntries([...LINKABLE].map((c) => [c, S.linkedIds(c)]));
+    return (coll, r, data = r.data) => {
+      if (PRIVATE_ONLY.has(coll)) return false;
+      if (coll === 'wallet' && data?.kind === 'id') return false;
+      const s = parseShare(r.share);
+      if (s.kind === 'household' || (s.kind === 'private' && r.owner === HOUSEHOLD)) return true;
+      if (linked[coll]?.has(r.id)) return true;
+      const p = parentRef(coll, data);
+      return !!p && !!linked[p[0]]?.has(p[1]);
+    };
+  };
+  const needShown = (coll, r) => {
+    if (!shownBy()(coll, r, S.readData(r))) throw new HttpError(403, 'hidden', 'That is only shared with some people, so it isn\'t shown here. Open it in its app.');
+    return r;
+  };
 
   /** Each collection, and the devices (by name, each once, with the person) that sync it. */
   const usingOf = () => {
@@ -1079,6 +1130,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     h.home = home.value;
     h.away = away.value;
     S.setHouse(h);
+    void restock?.syncAddresses();
     return { ok: true, addresses: addresses() };
   });
 
@@ -1163,6 +1215,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       return { id: r.id, phone: ph?.name ?? (typeof d.device === 'string' ? d.device.slice(0, 60) : null), at: Number(d.at) || r.updated, accounts };
     });
   };
+  /** 0.21.0: who they are on the music servers, and how many requests (never what for). */
+  const musicOf = (id) => {
+    const s = music?.personSummary?.(id);
+    return s ? { links: s.links, requests: [], requestCount: s.requests.length } : null;
+  };
   on('GET', '/api/v1/web/users', 'web', ({ dev }) => {
     const st = ha?.status?.() ?? { connected: false };
     return {
@@ -1171,7 +1228,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         ...personOut(p), added: p.added, devices: devicesOf(p.id, dev), homeAssistant: st.connected ? ha.canUse(p.id) : null,
         // 0.20.0: whether they may make view-only calendar links, their Mail backups, who they are on the music
         // servers and their Lidarr requests, and files waiting for them (counts only)
-        shareLinks: !p.feedsOff, mailBackups: mailBackupsOf(p.id), music: music?.personSummary?.(p.id) ?? null, parcels: parcels?.countsFor?.(p.id) ?? null,
+        shareLinks: !p.feedsOff, mailBackups: mailBackupsOf(p.id), music: musicOf(p.id), parcels: parcels?.countsFor?.(p.id) ?? null,
       })),
     };
   });
@@ -1236,7 +1293,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   const itemOf = (coll, id) => {
     const r = S.getRecord(coll, id);
     if (!r || r.deleted || r.owner !== HOUSEHOLD) throw new HttpError(404, 'not-found', "That isn't one of the household's things.");
-    return r;
+    return needShown(coll, r);
   };
   on('GET', '/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})', 'web', ({ m }) => {
     kindOf(m[1]);
@@ -1619,7 +1676,8 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   /** A note's photo or file, for an admin: always as a download (never opened on this page), only one a note uses. */
   on('GET', '/api/v1/web/files/([A-Za-z0-9_-]{43})', 'web', ({ m, query }) => {
     const notes = S.db.prepare("SELECT r.* FROM file_refs f JOIN records r ON r.coll = f.coll AND r.id = f.id WHERE f.hash = ? AND f.coll = 'notes' AND r.deleted = 0").all(m[1]);
-    const usable = notes.map((r) => S.readData(r)).find((d) => d && !d.locked);
+    const may = shownBy();
+    const usable = notes.filter((r) => may('notes', r, S.readData(r))).map((r) => S.readData(r)).find((d) => d && !d.locked);
     const info = usable ? S.fileInfo(m[1]) : null;
     if (!info) throw new HttpError(404, 'not-found', "That file isn't in a note on this server.");
     if (info.size > WHOLE_MAX) throw new HttpError(413, 'too-big', 'That file is too big to download here. Get it in Plenty Notes.');
@@ -1631,7 +1689,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   const transcriptOf = (id) => {
     const r = S.getRecord('recordings', id);
     const d = r && !r.deleted ? S.readData(r) : null;
-    if (!d) throw new HttpError(404, 'not-found', "That recording isn't on this server.");
+    if (!d || !shownBy()('recordings', r, d)) throw new HttpError(404, 'not-found', "That recording isn't on this server, or isn't shared with everyone.");
     const lines = (Array.isArray(d.transcript) ? d.transcript : []).filter((x) => Array.isArray(x) && x.length >= 3).map((x) => ({ from: Number(x[0]) || 0, to: Number(x[1]) || Number(x[0]) || 0, text: String(x[2] ?? '').trim() })).filter((x) => x.text);
     return { d, lines };
   };
@@ -1656,8 +1714,10 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (q.length < 2 || q.length > 100) throw new HttpError(400, 'q', 'Search for 2 to 100 characters.');
     const n = names();
     const out = [];
+    const may = shownBy();
     for (const r of S.allVisible('*', 'recordings')) {
       const d = r.data;
+      if (!may('recordings', r)) continue;
       const lines = (Array.isArray(d.transcript) ? d.transcript : []).filter((x) => Array.isArray(x) && String(x[2] ?? '').toLowerCase().includes(q)).slice(0, 5).map((x) => ({ at: Number(x[0]) || 0, text: String(x[2]).slice(0, 300) }));
       const inName = `${d.name ?? ''} ${d.note ?? ''} ${d.description ?? ''}`.toLowerCase().includes(q);
       if (lines.length || inName) out.push({ id: r.id, label: String(d.name ?? '').slice(0, 120), owner: ownerName(r.owner, n), matches: lines });
@@ -1697,7 +1757,11 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const names = Object.fromEntries(S.devices({ all: true }).map((d) => [d.id, d.name]));
     return { server: backups.list(), keepMonths: S.house().backups?.keepMonths ?? 3, last: S.house().backups?.last ?? null, choices: KEEP_CHOICES, phones: S.phoneBackups().map((b) => ({ ...b, phone: names[b.device] ?? 'A removed phone' })) };
   });
-  on('POST', '/api/v1/web/backups', 'web', () => ({ date: backups.backUp() }));
+  on('POST', '/api/v1/web/backups', 'web', async () => {
+    const date = backups.backUp();
+    await restock?.backUp(date).catch((e) => log('plenty-connect: Restock\'s backup failed', e));
+    return { date };
+  });
   /**
    * Put a server backup back: everything goes back to how it was that night (what's there now is kept aside in
    * before-restore-<time>). The server restarts to do it, so phones and this page reconnect a moment later.
@@ -1837,6 +1901,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     if (!d || typeof d !== 'object') return '';
     if (coll === 'mailsettings') return `Mail settings backup${typeof d.device === 'string' && d.device ? ` (${d.device.slice(0, 60)})` : ''}`;
     if (coll === 'budget') return budgetLabel(d);
+    if (coll === 'pricetracker') return d.kind === 'settings' ? 'Price Tracker settings' : String(d.name ?? '').slice(0, 120);
     if (coll === 'weather') return d.kind === 'places' ? `Weather places (${Array.isArray(d.places) ? d.places.length : 0})` : 'Weather settings';
     if (coll === 'notes' && d.kind !== 'folder') return noteLabel(d.title || d.path || d.name || '');
     if (coll === 'alarms') return String(d.label || d.name || d.zone || '').slice(0, 120) || clockLine(d);
@@ -1868,12 +1933,15 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (d) return `${d.name}${d.app ? ` (${appNameOf(d.app)})` : ''}`;
       return by === 'web' ? 'the web page' : by === 'ha' ? 'Home Assistant' : null;
     };
+    const may = shownBy();
     const items = S.recentlyDeleted(now() - 30 * 86_400_000).map((r) => {
       const d = r.data;
-      const label = recordLabel(r.coll, d);
+      // 0.21.0: something private is put back without being named
+      const open = may(r.coll, r);
+      const label = open ? recordLabel(r.coll, d) : '';
       const ph = r.id[12] === '.' ? phones.get(r.id.slice(0, 13)) : null;
       return {
-        c: r.coll, id: r.id, name: label || '(no name)', kind: COLLECTIONS[r.coll] ?? r.coll,
+        c: r.coll, id: r.id, name: open ? label || '(no name)' : 'Private', hidden: !open, kind: COLLECTIONS[r.coll] ?? r.coll,
         owner: r.owner === HOUSEHOLD ? 'The household' : n[r.owner] ?? 'Someone',
         deleted: r.deleted, by: byWho(r.by), phone: ph?.name ?? null,
         // a copy an old install sent (replaced or off the server): putting it back can make a second one
@@ -1905,8 +1973,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     const all = S.allVisible('*', coll);
     // Budget's entries, plans, receipts and categories are money details: counted, never listed (0.20.3)
     const hidden = (r) => (coll === 'notes' && r.data.kind === 'template') || (coll === 'alarms' && r.data.kind === 'settings') || (coll === 'budget' && ['txn', 'plan', 'receipt', 'category'].includes(r.data._kind));
-    const feeds = coll === 'calendars' ? new Map(S.db.prepare("SELECT id, made, used, expires FROM feeds WHERE coll = 'calendars'").all().filter((f) => !f.expires || f.expires > now()).map((f) => [f.id, f])) : null;
-    const items = all.filter((r) => !hidden(r)).map((r) => {
+    const feeds = LINKABLE.has(coll) ? new Map(S.db.prepare('SELECT id, made, used, expires, mode, off FROM feeds WHERE coll = ?').all(coll).filter((f) => !f.expires || f.expires > now()).map((f) => [f.id, f])) : null;
+    const may = shownBy();
+    const items = all.filter((r) => !hidden(r) && may(coll, r)).map((r) => {
       const s = parseShare(r.share);
       const ph = phoneOf(r.id);
       return {
@@ -1948,7 +2017,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         // a recipe: its nutrition per serve, when Plenty Recipes worked it out
         ...(coll === 'recipes' && r.data.nutrition && typeof r.data.nutrition === 'object' ? { nutrition: Object.fromEntries(Object.entries(r.data.nutrition).filter(([, v]) => typeof v === 'string' || typeof v === 'number').slice(0, 12).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 30)])) } : {}),
         // a calendar: its view-only link, if it has one (when it was made, last used, when it stops)
-        ...(coll === 'calendars' ? { feed: feeds.has(r.id) ? { made: feeds.get(r.id).made, used: feeds.get(r.id).used ?? null, expires: feeds.get(r.id).expires ?? null } : null } : {}),
+        ...(feeds ? { feed: feeds.has(r.id) ? { made: feeds.get(r.id).made, used: feeds.get(r.id).used ?? null, expires: feeds.get(r.id).expires ?? null, mode: feeds.get(r.id).mode === 'write' ? 'write' : 'read', on: !feeds.get(r.id).off } : null } : {}),
+        // 0.21.0: a family contact's numbers and emails (it's for everyone)
+        ...(coll === 'contacts' ? { phones: textsOf(r.data.phones, 'number').slice(0, 10), emails: textsOf(r.data.emails, 'address').slice(0, 10) } : {}),
         // a warranty: where it's from, when it ends, how many files and open claims (never what's in them)
         ...(coll === 'warranties' ? {
           vendor: String(r.data.vendor ?? '').slice(0, 120),
@@ -1959,7 +2030,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         } : {}),
       };
     });
-    return { items, ...(coll === 'notes' ? { templates: all.filter((r) => r.data.kind === 'template').length } : {}), ...(coll === 'budget' ? { entries: all.filter(hidden).length } : {}) };
+    return { items, private: all.filter((r) => !hidden(r) && !may(coll, r)).length, ...(coll === 'notes' ? { templates: all.filter((r) => r.data.kind === 'template').length } : {}), ...(coll === 'budget' ? { entries: all.filter(hidden).length } : {}) };
   });
 
   // ---------------------------------------------------------------- view-only calendar links
@@ -2017,12 +2088,13 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     // a new link (or a new end date): the old one stops working
     if (body?.renew || (body?.expiresDays !== undefined && S.feedOf('calendars', id))) S.dropFeed('calendars', id);
     const token = S.feedFor('calendars', id, r.owner, expires);
+    S.setFeed('calendars', id, { off: false });
     S.note(body?.renew ? 'feed-renewed' : 'feed-made', { calendar: id, by: person, expires });
     return { ...feedOut(token), expires };
   };
   const feedNow = (id) => {
     const f = S.feedOf('calendars', id);
-    return f ? { ...feedOut(f.token), made: f.made, used: f.used ?? null, expires: f.expires ?? null } : { token: null };
+    return f && !f.off ? { ...feedOut(f.token), made: f.made, used: f.used ?? null, expires: f.expires ?? null } : { token: null };
   };
   on('GET', '/api/v1/feeds/calendars/([A-Za-z0-9_.:-]{1,128})', 'phone', ({ dev, m }) => {
     feedOwner(dev.person, m[1]);
@@ -2064,6 +2136,189 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       .filter((e) => e.data.calendar === f.id && (e.owner === cal.owner || S.canEdit(e.owner, cal.owner, cal.share)) && parentRef('events', e.data)?.[1] === f.id)
       .map((e) => ({ id: e.id, data: { ...e.data, rrule: rruleOf(e.data) } }));
     return { $file: ics(rows, name).bytes, type: 'text/calendar; charset=utf-8' };
+  });
+
+  // ---------------------------------------------------------------- 0.21.0: public links
+  const pub = makePublicLinks(S, { now, rruleOf, appOn: (coll) => !apps || !!apps.isOn(coll === 'calendars' ? 'calendar' : coll) });
+  const linkOut = (coll, id) => {
+    const f = S.feedOf(coll, id);
+    if (!f) return { link: null };
+    const b = publicBase();
+    return { link: { url: b ? `${b}/link#${f.token}` : null, subscribe: coll === 'calendars' && b ? `${b}/api/v1/feed/${f.token}.ics` : null, mode: f.mode, on: !f.off, made: f.made, used: f.used ?? null, expires: f.expires, outside: !!addresses().away } };
+  };
+  const linkable = (coll, id, person) => {
+    const r = LINKABLE.has(coll) ? S.getRecord(coll, id) : null;
+    const d = r && !r.deleted ? S.readData(r) : null;
+    const problem = pub.problemOf(coll, d);
+    if (problem === 'locked') throw new HttpError(409, 'locked', 'That note is locked, so it can\'t have a public link.');
+    if (problem) throw new HttpError(404, 'not-found', "That isn't on this server, or can't have a public link.");
+    if (!S.owns(person, r.owner)) throw new HttpError(403, 'not-owner', 'Only whoever owns that can give it a public link.');
+    if (r.owner !== HOUSEHOLD && !S.feedsAllowed(person)) throw new HttpError(403, 'share-links-off', 'An admin has turned off sharing links for you.');
+    return { r, d };
+  };
+  /** Make a link, or change it: { on, mode: read|write, expiresDays, renew }. */
+  const putLink = (coll, id, person, body) => {
+    const { r, d } = linkable(coll, id, person);
+    const mode = body.mode === undefined ? undefined : body.mode === 'write' ? 'write' : body.mode === 'read' ? 'read' : null;
+    if (mode === null) throw new HttpError(400, 'mode', 'Pick read only, or read and write.');
+    if (mode === 'write' && pub.fixed(coll, d)) throw new HttpError(409, 'mode', 'That calendar comes from somewhere else, so its link can only be for reading.');
+    const expires = body.expiresDays === undefined ? undefined : feedExpiry(body.expiresDays);
+    const had = S.feedOf(coll, id);
+    if (body.renew === true && had) S.dropFeed(coll, id);
+    S.feedFor(coll, id, r.owner, expires ?? (body.renew ? had?.expires : null) ?? null);
+    S.setFeed(coll, id, { mode: mode ?? had?.mode ?? 'read', off: body.on === undefined ? (had && !body.renew ? had.off : false) : !body.on, ...(expires !== undefined ? { expires } : {}) });
+    S.note(had && !body.renew ? 'public-link-changed' : 'public-link-made', { coll, id, by: person, mode: S.feedOf(coll, id).mode, on: !S.feedOf(coll, id).off });
+    return linkOut(coll, id);
+  };
+  const LINK_PATH = '/(calendars|notes|todo)/([A-Za-z0-9_.:-]{1,128})';
+  on('GET', `/api/v1/web/public${LINK_PATH}`, 'web', ({ m, me }) => {
+    linkable(m[1], m[2], me.id);
+    return linkOut(m[1], m[2]);
+  });
+  on('PUT', `/api/v1/web/public${LINK_PATH}`, 'web', ({ m, me, body }) => putLink(m[1], m[2], me.id, body));
+  /** Any admin may turn off any link, whoever made it. */
+  on('DELETE', `/api/v1/web/public${LINK_PATH}`, 'web', ({ m, me }) => {
+    S.note('public-link-off', { coll: m[1], id: m[2], by: me.id });
+    return { ok: S.dropFeed(m[1], m[2]) };
+  });
+  on('GET', `/api/v1/public-links${LINK_PATH}`, 'phone', ({ m, dev }) => {
+    linkable(m[1], m[2], dev.person);
+    return linkOut(m[1], m[2]);
+  });
+  on('PUT', `/api/v1/public-links${LINK_PATH}`, 'phone', ({ m, dev, body }) => putLink(m[1], m[2], dev.person, body));
+  on('DELETE', `/api/v1/public-links${LINK_PATH}`, 'phone', ({ m, dev }) => {
+    linkable(m[1], m[2], dev.person);
+    S.note('public-link-off', { coll: m[1], id: m[2], by: dev.person });
+    return { ok: S.dropFeed(m[1], m[2]) };
+  });
+  // ---- what anyone with a link reaches. Wrong tokens, reading and changing are each limited by address; changing by link too.
+  const hits = new Map();
+  const limit = (what, ip, max, ms) => {
+    const k = `${what}\n${ip}`;
+    const t = now();
+    const h = hits.get(k);
+    if (!h || t - h.since > ms) hits.set(k, { n: 1, since: t });
+    else if (++h.n > max) throw new HttpError(429, 'slow', 'Too many requests. Wait a few minutes and try again.');
+    if (hits.size > 20_000) for (const [x, v] of hits) if (t - v.since > 3600_000) hits.delete(x);
+  };
+  const tokenOf = (req, ip) => {
+    limit('public', ip, 240, 600_000);
+    const t = String(req.headers['x-plenty-link'] ?? '');
+    const bad = hits.get(`public-bad\n${ip}`);
+    if (bad && bad.n > 20 && now() - bad.since < 600_000) throw new HttpError(429, 'slow', 'Too many wrong links. Wait a few minutes and try again.');
+    try {
+      pub.openLink(t);
+    } catch (e) {
+      limit('public-bad', ip, 1000, 600_000);
+      throw e;
+    }
+    return t;
+  };
+  on('GET', '/api/v1/public', 'open', ({ req, ip, query }) => pub.read(tokenOf(req, ip), { from: query.get('from'), to: query.get('to') }));
+  on('POST', '/api/v1/public', 'open', ({ req, ip, body }) => {
+    sameOrigin(req);
+    const t = tokenOf(req, ip);
+    limit('public-write', ip, 60, 600_000);
+    limit('public-write-link', b64u(sha256(t)), 200, 3600_000);
+    if (body.op !== 'remove') diskRoom();
+    return pub.change(t, body);
+  });
+
+  /** 0.21.0: the shared calendars' events between two times, for the month view. Never a private calendar's. */
+  on('GET', '/api/v1/web/calendar', 'web', ({ query }) => {
+    const [from, to] = pub.windowOf(query.get('from'), query.get('to'));
+    const may = shownBy();
+    return { events: S.allVisible('*', 'calendars').filter((c) => may('calendars', c)).flatMap((c) => pub.eventsOf(S.getRecord('calendars', c.id), from, to, { calendar: String(c.data.name ?? '').slice(0, 120), color: /^#[0-9a-f]{6}$/i.test(c.data.color ?? '') ? c.data.color : '#16804A' })).sort((a, b) => a.start - b.start) };
+  });
+
+  // ---------------------------------------------------------------- 0.21.0: Restock (restock.mjs)
+  const restockOn = () => {
+    if (!restock) throw new HttpError(501, 'restock', "This copy of the server doesn't have Restock in it.");
+    return restock;
+  };
+  on('GET', '/api/v1/web/restock', 'web', () => restockOn().view());
+  /**
+   * Everything else the Restock server's own web page does, passed on to it for an admin signed in here: only what's on
+   * this list. Deleting data, removing a phone, the recovery key, backups and importing ask for the admin's passphrase
+   * again (connectPass), as the Restock server's page does.
+   */
+  const RESTOCK_API = new RegExp('^(GET (phones|backupkey|settings|activity|logs|recovery|homeassistant|server/log|data/(summary|autodelete|export|export/(prices|ticked)))'
+    + '|POST (phones|addresses/test|recovery|homeassistant/(test|sync)|data/(delete|delete-everything|resend|recount|import/(check|start|chunk|finish)))'
+    + '|PUT (backupkey|settings|homeassistant|data/autodelete)|(PATCH|DELETE) phones/[A-Za-z0-9_-]{1,64})$');
+  const RISKY = /^(DELETE phones|POST (data\/(delete|delete-everything|import\/start))$|PUT (backupkey|data\/autodelete)$)/;
+  const passAgain = (me, dev, body, ip, home) => {
+    // an admin's own phone, signing every request, or an admin with no passphrase (who signed in with their phone)
+    const stored = S.passOf(me.id);
+    if (dev || !stored) return;
+    slowDown(ip, { home, account: me.name });
+    if (checkPassphrase(body.connectPass, stored)) return;
+    if (body.connectPass) failed(ip, { home, account: me.name });
+    throw new HttpError(403, 'connectPass', body.connectPass ? "That isn't your Plenty Connect passphrase." : 'Type your Plenty Connect passphrase to do that.');
+  };
+  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+    on(method, '/api/v1/web/restock/api/([a-z/-]+|phones/[A-Za-z0-9_-]{1,64})', 'web', async ({ m, query, body, me, dev, ip, home }) => {
+      const what = `${method} ${m[1]}`;
+      if (!RESTOCK_API.test(what)) throw new HttpError(404, 'not-found', 'Nothing here.');
+      const risky = (RISKY.test(what) && !(m[1] === 'data/delete' && body.dryRun === true)) || (what === 'POST recovery' && body.confirm !== undefined);
+      if (risky) passAgain(me, dev, body, ip, home);
+      const { connectPass, ...rest } = body;
+      if (risky) rest.confirm = {};
+      if (what === 'POST phones') {
+        const a = addresses();
+        if (!a.home && !a.away) throw new HttpError(409, 'address', "Add the server's address in Settings first, so the phone can find it.");
+        await restockOn().syncAddresses();
+      }
+      const q = query.toString();
+      const out = await restockOn().call(method, `/api/v3/${m[1]}${q ? `?${q}` : ''}`, method === 'GET' ? null : rest, me.id);
+      if (method !== 'GET' && !/^(addresses|homeassistant|data\/import)/.test(m[1])) S.note('restock', { what, by: me.id });
+      // a new, empty household straight away (everything deleted): phones are added again
+      if (what === 'POST data/delete-everything') await restockOn().apply();
+      return out;
+    });
+  }
+  /** Restock's own passphrase (its admin phones and phone backups use it): made and changed here, sealed in the browser. */
+  on('POST', '/api/v1/web/restock/passphrase', 'web', async ({ body, me, ip, home }) => {
+    slowDown(ip, { home });
+    const out = await restockOn().passphrase(body).catch((e) => {
+      if (e.code === 'current') failed(ip, { home });
+      throw e;
+    });
+    if (body.salt) S.note('restock-passphrase', { by: me.id });
+    return out;
+  });
+  /** A phone's locked backup (opened in the browser with Restock's passphrase: the server can't read it). */
+  on('POST', '/api/v1/web/restock/phone-backup/([A-Za-z0-9_-]{1,64})', 'web', async ({ m, body, me, dev, ip, home }) => {
+    passAgain(me, dev, body, ip, home);
+    S.note('restock-phone-backup', { by: me.id });
+    return { $file: await restockOn().phoneBackup(m[1]), type: 'application/octet-stream', name: 'restock-phone.bin' };
+  });
+  /** Everything Restock keeps, in one file locked with a passphrase of its own (the same file a Restock server makes). */
+  on('POST', '/api/v1/web/restock/backup', 'web', async ({ body, me, dev, ip, home, res }) => {
+    passAgain(me, dev, body, ip, home);
+    const stream = await restockOn().backupFile(String(body.passphrase ?? ''));
+    S.note('restock-backup', { by: me.id });
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="restock-server-${new Date(now()).toISOString().slice(0, 10)}.rsb"` });
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
+    return { $handled: true };
+  });
+  /** Moving in from a Restock server: its backup file, then that backup's passphrase. */
+  on('PUT', '/api/v1/web/restock/move', 'web-stream', ({ req }) => {
+    diskRoom(Number(req.headers['content-length']) || 0);
+    return restockOn().receive(req);
+  });
+  on('POST', '/api/v1/web/restock/move', 'web', async ({ body, me, dev, ip, home }) => {
+    passAgain(me, dev, body, ip, home);
+    if (!apps.isOn('restock')) apps.set('restock', true);
+    const out = await restockOn().finishMove(body.passphrase);
+    S.note('restock-moved-in', { by: me.id, phones: out.phones });
+    return out;
+  });
+  on('POST', '/api/v1/web/restock/put-back', 'web', async ({ body, me, dev, ip, home }) => {
+    passAgain(me, dev, body, ip, home);
+    const out = await restockOn().putBack(String(body.date ?? ''));
+    S.note('restock-put-back', { by: me.id, date: body.date });
+    return out;
   });
 
   // ---------------------------------------------------------------- updating the server (the updater container)
@@ -2167,6 +2422,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     return download(m[1], String(body.person ?? '*') || '*', password, me);
   });
 
+  /** What a phone may use even when its app is turned off. */
+  const ALWAYS_OPEN = /^\/api\/v1\/(hello|leave|join-codes|two-step|qr|people|move)(\/|$)/;
+
   // ---------------------------------------------------------------- dispatch
   handle.startRecovery = () => two.startRecovery();
   return handle;
@@ -2208,6 +2466,12 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (requireBox && !boxed && !streaming && route.kind !== 'phone-out') throw new HttpError(400, 'box', NEED_BOX);
       ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined, { box: boxHeader, needV2: !!route.v2 });
       S.touchDevice(ctx.dev.id, { ip });
+      // 0.21.0: an app an admin hasn't turned on can say hello, leave, and look after its joining, and nothing else
+      if (apps && !apps.allowed(ctx.dev.app) && !ALWAYS_OPEN.test(url.pathname)) {
+        apps.ask(ctx.dev.app, ctx.dev.name ?? S.device(ctx.dev.id)?.name ?? 'A phone', now());
+        const name = entryFor(ctx.dev.app).name;
+        throw new HttpError(403, 'app-off', `${name} isn't turned on for this Plenty Connect server. Ask an admin to turn it on (web page or Plenty Connect app: ${name}). Nothing on this phone is lost.`);
+      }
     } else if (route.kind === 'web' || route.kind === 'web-stream') {
       sameOrigin(req);
       if (!S.house()) throw new HttpError(409, 'not-set-up', 'This server isn\'t set up yet.');

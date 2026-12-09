@@ -224,8 +224,8 @@ test('share words are the same everywhere', async () => {
   await sTodo.call('POST', '/api/v1/sync', { changes: [{ c: 'notes', id: 'sarah_private', data: { path: 'a.txt', text: 'x' } }] });
   await sTodo.call('POST', '/api/v1/sync', { changes: [{ c: 'notes', id: 'sarah_shared', share: `people:${(await declan('GET', '/api/v1/web/overview')).json.me.id}:view`, data: { path: 'b.txt', text: 'x' } }] });
   const l = (await declan('GET', '/api/v1/web/list/notes')).json.items;
-  assert.equal(l.find((x) => x.id === 'sarah_private').share, 'Only Sarah');
-  assert.equal(l.find((x) => x.id === 'sarah_shared').share, 'Declan (view only)');
+  // 0.21.0: private things, and ones shared with only some people, aren't listed at all
+  assert.equal(l.find((x) => x.id === 'sarah_private' || x.id === 'sarah_shared'), undefined);
 });
 
 test('leave on all apps takes the whole phone off', async () => {

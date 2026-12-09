@@ -45,8 +45,8 @@ test('Notes: files are listed by name and download as attachments (only files a 
   const secret = await up(Buffer.from('PNLOCK1 sealed'), 'application/octet-stream');
   const stray = await up(Buffer.from('not in any note'), 'text/plain');
   await sync(p, [
-    { c: 'notes', id: `${pre(p)}1`, data: { title: 'Trip', path: 'Holidays/Trip.md', text: '![x](.attachments/photo.jpg)', files: [{ name: 'photo.jpg', hash: photo, size: 10, type: 'image/jpeg' }, { name: 'map.svg', hash: page, size: 27, type: 'image/svg+xml' }] } },
-    { c: 'notes', id: `${pre(p)}2`, data: { title: 'Secret', path: 'Secret.md', text: 'sealed', locked: true, files: [{ name: 'scan.jpg', hash: secret, size: 14, type: 'image/jpeg' }] } },
+    { c: 'notes', id: `${pre(p)}1`, share: 'household', data: { title: 'Trip', path: 'Holidays/Trip.md', text: '![x](.attachments/photo.jpg)', files: [{ name: 'photo.jpg', hash: photo, size: 10, type: 'image/jpeg' }, { name: 'map.svg', hash: page, size: 27, type: 'image/svg+xml' }] } },
+    { c: 'notes', id: `${pre(p)}2`, share: 'household', data: { title: 'Secret', path: 'Secret.md', text: 'sealed', locked: true, files: [{ name: 'scan.jpg', hash: secret, size: 14, type: 'image/jpeg' }] } },
   ]);
   const items = (await web('GET', '/api/v1/web/list/notes')).json.items;
   const trip = items.find((x) => x.id === `${pre(p)}1`);
@@ -87,7 +87,7 @@ test('Notes: templates are always private, left out of the web page\'s list, and
 test('Notes: a long note\'s name is shortened at a word, without its folder or ".md" (list and Recently deleted)', async () => {
   const p = await joinAs(T, 'Longname', { app: 'notes' });
   const title = 'A very long note title that goes on and on about the things we need to remember for the holidays this year please';
-  const r = await sync(p, { c: 'notes', id: `${pre(p)}l1`, data: { path: `Folder/${title}.md`, text: 'x' } });
+  const r = await sync(p, { c: 'notes', id: `${pre(p)}l1`, share: 'household', data: { path: `Folder/${title}.md`, text: 'x' } });
   const it = (await web('GET', '/api/v1/web/list/notes')).json.items.find((x) => x.id === `${pre(p)}l1`);
   assert.ok(!it.label.includes('Folder/'));
   assert.ok(!it.label.endsWith('.md'));
@@ -118,7 +118,7 @@ test('note history names who changed it and on which phone; by stays as it was',
 // ---------------------------------------------------------------- recordings
 test('Recordings: listed with format, length and whether there\'s a transcript; the transcript as .txt and .srt; search finds words', async () => {
   const p = await joinAs(T, 'Rec', { app: 'recorder' });
-  await sync(p, { c: 'recordings', id: 'rec-web-1', data: { name: 'Planning', note: 'Weekend', ext: 'wav', format: 'wav', seconds: 75, markers: [1000, 2000], place: '-19.3,146.7', transcript: [[0, 1500, 'Hello everyone'], [1500, 3725, 'the koala is asleep']] } });
+  await sync(p, { c: 'recordings', id: 'rec-web-1', share: 'household', data: { name: 'Planning', note: 'Weekend', ext: 'wav', format: 'wav', seconds: 75, markers: [1000, 2000], place: '-19.3,146.7', transcript: [[0, 1500, 'Hello everyone'], [1500, 3725, 'the koala is asleep']] } });
   const it = (await web('GET', '/api/v1/web/list/recordings')).json.items.find((x) => x.id === 'rec-web-1');
   assert.deepEqual([it.label, it.sub, it.format, it.seconds, it.hasTranscript, it.markers], ['Planning', 'Weekend', 'wav', 75, true, 2]);
   const txt = await get('/api/v1/web/recordings/rec-web-1/transcript?as=txt');
@@ -139,11 +139,11 @@ test('Recordings: listed with format, length and whether there\'s a transcript; 
 test('Clock: groups and saved times are listed by name, settings records are not; settings records say their app', async () => {
   const c = await joinAs(T, 'Clocky', { app: 'clock' });
   await sync(c, [
-    { c: 'alarms', id: `${pre(c)}a1`, data: { kind: 'alarm', hour: 6, minute: 30, label: 'Work', on: true } },
-    { c: 'alarms', id: `${pre(c)}g1`, data: { kind: 'group', name: 'Weekdays' } },
-    { c: 'alarms', id: `${pre(c)}l1`, data: { kind: 'laps', label: 'Run', laps: [1, 2, 3] } },
-    { c: 'alarms', id: `${pre(c)}s1`, data: { kind: 'settings', values: { theme: 'dark' } } },
-    { c: 'settings', id: `gallery-${c.person}`, data: { app: 'org.plentysoftware.gallery', values: { settings: {} } } },
+    { c: 'alarms', id: `${pre(c)}a1`, share: 'household', data: { kind: 'alarm', hour: 6, minute: 30, label: 'Work', on: true } },
+    { c: 'alarms', id: `${pre(c)}g1`, share: 'household', data: { kind: 'group', name: 'Weekdays' } },
+    { c: 'alarms', id: `${pre(c)}l1`, share: 'household', data: { kind: 'laps', label: 'Run', laps: [1, 2, 3] } },
+    { c: 'alarms', id: `${pre(c)}s1`, share: 'household', data: { kind: 'settings', values: { theme: 'dark' } } },
+    { c: 'settings', id: `gallery-${c.person}`, share: 'household', data: { app: 'org.plentysoftware.gallery', values: { settings: {} } } },
   ]);
   const items = (await web('GET', '/api/v1/web/list/alarms')).json.items;
   assert.deepEqual(items.filter((x) => x.id.startsWith(pre(c))).map((x) => [x.label, x.sub]), [['Work', 'Alarm · 6:30'], ['Weekdays', 'Alarm group'], ['Run', 'Saved times · 3 laps']]);
@@ -164,7 +164,7 @@ test('shopping lists: the web page can make one, and Plenty Recipes\' shopping i
 
 test('Recipes: nutrition per serve comes with each recipe on the web page', async () => {
   const p = await joinAs(T, 'Cook', { app: 'recipes' });
-  await sync(p, { c: 'recipes', id: `${pre(p)}r1`, data: { name: 'Pumpkin soup', nutrition: { energy: '320 kcal', protein: '8 g', sodium: '400 mg', weird: { no: 1 } } } });
+  await sync(p, { c: 'recipes', id: `${pre(p)}r1`, share: 'household', data: { name: 'Pumpkin soup', nutrition: { energy: '320 kcal', protein: '8 g', sodium: '400 mg', weird: { no: 1 } } } });
   const it = (await web('GET', '/api/v1/web/list/recipes')).json.items.find((x) => x.id === `${pre(p)}r1`);
   assert.deepEqual(it.nutrition, { energy: '320 kcal', protein: '8 g', sodium: '400 mg' });
 });

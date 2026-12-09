@@ -391,6 +391,9 @@ export function toDownload(coll, rows, getFile = () => null, ownerOf = (o) => o,
       files.push({ name: 'warranties.csv', bytes: Buffer.from(csv(head, sheet)) });
       return { bytes: zip(files), type: 'application/zip', ext: 'zip' };
     }
+    case 'pricetracker':
+      // 0.21.0: one file Price Tracker can restore (its settings stay out of it)
+      return { bytes: Buffer.from(JSON.stringify({ app: 'pricetracker', version: 1, things: rows.filter((r) => r.data?.kind === 'thing').map((r) => r.data) }, null, 2)), type: 'application/json', ext: 'json' };
     case 'budget': {
       // 0.20.3: Budget's records as .json; when receipts have photos, a .zip with budget.json and receipt-photos/ (each photo
       // named for its receipt, with the path in its `files` entry)

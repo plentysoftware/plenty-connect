@@ -68,7 +68,7 @@ test('Weather: always private, whatever share the phone asks for; deleting it go
   assert.equal(del.ok, true);
   const list = (await web('GET', '/api/v1/web/deleted')).json.items;
   const it = list.find((x) => x.id === id);
-  assert.equal(it.name, 'Weather settings');
+  assert.equal(it.name, 'Private', '0.21.0: private things are never named');
   assert.equal((await web('POST', '/api/v1/web/deleted/restore', { c: 'weather', id })).status, 200);
   assert.equal((await pull(w, 'weather')).filter((c) => c.id === id).pop().data.radarKm, 256);
 });
@@ -126,7 +126,7 @@ test('Mail: an admin deletes one backup (to Recently deleted, where it can be pu
   assert.equal((await web('DELETE', `/api/v1/web/records/mailsettings/${id}`)).status, 200);
   assert.equal((await pull(m, 'mailsettings')).filter((c) => c.id === id).pop().deleted, true);
   const it = (await web('GET', '/api/v1/web/deleted')).json.items.find((x) => x.id === id);
-  assert.match(it.name, /^Mail settings backup/);
+  assert.equal(it.name, 'Private');
   assert.ok(!JSON.stringify(it).includes('Ym94'));
   assert.equal((await web('POST', '/api/v1/web/deleted/restore', { c: 'mailsettings', id })).status, 200);
   assert.equal((await pull(m, 'mailsettings')).filter((c) => c.id === id).pop().deleted, false);
@@ -262,7 +262,7 @@ test('deleting a calendar takes the events still in it to Recently deleted, and 
   assert.equal(gone.ok, true);
   assert.equal(T.S.getRecord('events', ev).deleted, 1);
   const list = (await web('GET', '/api/v1/web/deleted')).json.items;
-  assert.ok(list.some((x) => x.id === ev && x.name === 'Stand-up'));
+  assert.ok(list.some((x) => x.id === ev && x.name === 'Private' && x.hidden));
   // the phone deleting the event too, after the calendar: fine (it's already gone)
   const again = await sync(c, { c: 'events', id: ev, base: 1, deleted: true });
   assert.equal(again.ok, true);

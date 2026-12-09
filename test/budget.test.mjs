@@ -174,7 +174,7 @@ test('ids: only ones Budget could send (up to 115 characters), and nothing that 
   assert.equal((await pull(q)).changes.length, 0);
 });
 
-test('the web page names accounts, goals and bills, counts the rest, and never shows an amount or a note', async () => {
+test('0.21.0: the web page shows nothing of anyone\'s Budget: no names, no amounts, no notes', async () => {
   const p = await joinAs(T, 'Basil', { app: 'budget' });
   await put(p, 'account.a_bills', account({ name: 'Bills account' }));
   await put(p, 'txn.t_secret', txn({ cents: 987654, note: 'Private thing' }));
@@ -182,14 +182,15 @@ test('the web page names accounts, goals and bills, counts the rest, and never s
   await put(p, 'bill.r_rent', { _kind: 'bill', title: 'Rent', type: 'expense', cents: 250000, account: 'a_bills', toAccount: '', category: 'c_rent', repeat: 'weekly', next: '2026-12-10', dayOfMonth: 0, auto: false, note: '', updated: 1 });
   const list = (await web('GET', '/api/v1/web/list/budget')).json;
   const mine = list.items.filter((i) => i.ownerId === p.person);
-  assert.deepEqual(mine.map((i) => i.label).sort(), ['Account: Bills account', 'Bill: Rent', 'Goal: Boat']);
+  assert.deepEqual(mine, []);
+  assert.ok(list.private >= 3);
   assert.ok(list.entries >= 1);
   const json = JSON.stringify(list);
-  for (const secret of ['987654', 'Private thing', '5000000', '250000']) assert.ok(!json.includes(secret), secret);
+  for (const secret of ['Bills account', 'Boat', 'Rent', '987654', 'Private thing', '5000000', '250000']) assert.ok(!json.includes(secret), secret);
   // Recently deleted: an entry by its kind only
   await sync(p, { c: 'budget', id: 'txn.t_secret', base: 0, deleted: true, data: null }, { lastWins: true });
   const gone = (await web('GET', '/api/v1/web/deleted')).json.items.find((i) => i.c === 'budget' && i.id.endsWith('txn.t_secret'));
-  assert.equal(gone.name, 'Entry');
+  assert.equal(gone.name, 'Private');
   assert.ok(!JSON.stringify(gone).includes('Private thing'));
 });
 

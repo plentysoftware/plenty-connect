@@ -273,7 +273,8 @@ test('0.11.1: anything deleted is kept for 30 days and can be put back from the 
   const list = (await web('GET', '/api/v1/web/deleted')).json;
   assert.equal(list.days, 30);
   const names = list.items.map((i) => `${i.c}:${i.name}`);
-  for (const n of ['alarms:Work', 'calendars:Leave', 'events:Holidays']) assert.ok(names.includes(n), `${n} in ${names}`);
+  // 0.21.0: private things can be put back, without being named
+  for (const n of ['alarms:Private', 'calendars:Private', 'events:Private']) assert.ok(names.includes(n), `${n} in ${names}`);
   assert.equal(list.items.find((i) => i.c === 'alarms').by, 'Pixel 8 (Plenty Clock)');
   // putting the event back brings its calendar back too
   const back = (await web('POST', '/api/v1/web/deleted/restore', { c: 'events', id: `${pre}e1` })).json;
