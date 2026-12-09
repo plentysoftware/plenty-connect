@@ -1,9 +1,9 @@
 # android-build-p1-restock: failure
 
-- commit: b3c1d7d2121c299206fab255d7934b12fdd84632
+- commit: 852fbf2cabb6183372982a7a9cecd8380eb21227
 - ref: p1-restock
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48312476033
-- time: 2026-12-09T14:00:32Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/48317914867
+- time: 2026-12-09T14:07:18Z
 
 ## Errors
 ```
@@ -114,7 +114,7 @@ w: file:///home/runner/work/plenty-connect/plenty-connect/android/plenty-apps/co
 > Task :plenty-apps:commons:bundleLibCompileToJarDebug
 > Task :plenty-apps:commons:bundleLibRuntimeToJarDebug
 > Task :plenty-apps:commons:bundleLibRuntimeToDirDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796824742968.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796825131440.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -136,6 +136,6 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 1m 29s
+BUILD FAILED in 1m 48s
 26 actionable tasks: 26 executed
 ```
