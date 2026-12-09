@@ -1,7 +1,7 @@
 # Plenty Connect: status
 ## Version
 
-0.21.3 (beta), December 2026 (server and app). Restock inside it is 1.1.0 (`vendor/restock/README.md` says how to move it on).
+0.22.0 (beta), 10 December 2026 (server and app). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` p1-restock-family (merged to main with this release).
 
 ## What it does now
 
@@ -9,6 +9,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent
 
+- 0.22.0: Restock joins like every Plenty app (`restock.code` in the join answer, tied to its device, removed with it; feature `restock-join`). The app in the web page's shape (Home, Apps, People, Server) with a page per app (Sync now, Resync through the door). `/api/v1/mine/*` for people who aren't admins (feature `mine`). The Restock inside uses the household's Home Assistant. Shared code: `ConnectTrust` (pinned keys), door `sync` and `resync`.
 - 0.21.3: every app's settings as a private record (`settings`, feature `settings-copy`); shared code 5f724da.
 - 0.21.2: joining once gives codes to up to 40 apps (was 12).
 - 0.21.1: Restock's passphrase can be reset from its Settings.
@@ -17,8 +18,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
-- **0.22.0 (handover written 9 Dec, for a new chat):** Restock joins with the rest. Restock 1.3.x already sends app `org.plentysoftware.restock` and expects `restock: { code }` from `/api/v1/join`; the server, `PlentyApps` and the app's lists still need it. Restock sits in Apps that sync like the others. Each app in Your Plenty apps gets a page with Sync now and Resync (new door methods `sync` and `resync`).
-- Restock showed "Couldn't find the household's other phones" (9 Dec): check with the Restock join.
+- Restock showed "Couldn't find the household's other phones" (9 Dec): should go with 0.22.0's join; check on Declan's phone.
 
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
 
@@ -28,12 +28,13 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Click-test first
 
-- The side menu, turning an app off and on, and a public link opened on another phone.
-- Moving Restock in, then a phone syncing without joining again.
+- On a phone already joined: Restock in Home's list, Join all my apps, then Restock synced with no QR code.
+- Tap Notes on Home: its page, then Resync (Notes needs the new shared code for the button to show).
+- The Apps, People and Server tabs, as an admin and as someone who isn't.
 
 ## Lists from app chats
 
 - Price Tracker: tell its chat to move to the new shared code and turn its Household check on.
-- Restock: the handover asks it to take in `vendor/restock/build/host.patch` and the tools build.
+- Every app: move to the new shared code for the door's Sync now and Resync, and Restock's trust (Talk, Calendar, Notes, To Do, Budget, Maps, Clock, Recorder, Wallet, Music, Recipes, Files, Warranty, Gallery, Plants, Mail, Weather, Price Tracker).
 - Every app: 403 `app-off` should show the server's words and keep what's waiting to be sent.
 - Maps (7 Dec): household check, Maps debug build (a place doubled after leave and rejoin). Held until Maps follows up.

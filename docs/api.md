@@ -21,7 +21,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | POST | `/api/v1/qr/peek` | An admin's phone (signed) | What's asking to sign in (browser, at home or not, address), shown before saying yes. |
 | POST | `/api/v1/qr/approve` | An admin's phone (signed) | Say yes to a sign-in QR code it scanned. |
 | PUT | `/api/v1/web/signin-away` | The web page (signed in) | Allow signing in with a phone from away from home (`{ on }`). |
-| POST | `/api/v1/join` | Anyone | Join with a code from a QR code. |
+| POST | `/api/v1/join` | Anyone | Join with a code from a QR code. 0.22.0: Restock (`device.app` `org.plentysoftware.restock`) gets `restock: { code }` too, a one-time code for the Restock inside, tied to its device (403 `app-off` while Restock is off). |
 | POST | `/api/v1/join/preview` | Anyone | Before joining: the household and who the code is for (the name is filled in and locked), without using the code. |
 | GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). 0.20.3: `limits.parcels`. |
 | GET | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
@@ -37,7 +37,10 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/music/finds` | A joined phone (signed) | This person's song finds `{ finds: [{ title, artist, album, year, isrc, at, by, cover }] }`, newest first (0.12). |
 | POST | `/api/v1/music/finds/remove` | A joined phone (signed) | Remove this person's finds `{ finds: [{ at, title }] }` (0.12). |
 | POST | `/api/v1/move` | A joined phone (signed) | Take your things back from an old install or phone: moves a record onto this app's own name (0.11, see protocol.md). |
-| POST | `/api/v1/join-codes` | A joined phone (signed) | Join once: a code for each other Plenty app on the phone, joining as the same person. |
+| POST | `/api/v1/join-codes` | A joined phone (signed) | Join once: a code for each other Plenty app on the phone (Restock too), joining as the same person. |
+| GET | `/api/v1/mine/deleted` | A joined phone (signed) | 0.22.0: what this person deleted in the last 30 days (only their own). |
+| POST | `/api/v1/mine/deleted/restore` | A joined phone (signed) | 0.22.0: put one of their own things back: `{ c, id }`. |
+| GET, POST | `/api/v1/mine/download/<kind>` | A joined phone (signed) | 0.22.0: their own things (`all`: everything in one .zip); POST with `{ password }` for a locked one. |
 | POST | `/api/v1/leave` | A joined phone (signed) | This app leaves the server; with all: true, every Plenty app on this phone. |
 | POST | `/api/v1/web/logout` | The web page (signed in) | Web page: logout |
 | GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. |
