@@ -18,10 +18,8 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
-- Restock joins with the rest: the Plenty Connect app's join list offers Restock too (a family door in Restock, its id in `PlentyApps`). Restock's own server option stays as it is.
+- **0.22.0 (handover written 9 Dec, for a new chat):** Restock joins with the rest. Restock 1.3.x already sends app `org.plentysoftware.restock` and expects `restock: { code }` from `/api/v1/join`; the server, `PlentyApps` and the app's lists still need it. Restock sits in Apps that sync like the others. Each app in Your Plenty apps gets a page with Sync now and Resync (new door methods `sync` and `resync`).
 - Restock showed "Couldn't find the household's other phones" (9 Dec): check with the Restock join.
-- Shared sealing holds exports under `PlentyFiles.BIG` (64 MB) in memory: Voice Recorder's 43 MB locked export runs out of memory. Stream anything over about 8 MB.
-- Family audit and unifying plan (9 Dec): code, screens, encryption, websites, F-Droid, READMEs.
 
 - Talk's Plenty-to-Plenty messaging and duplicate-contacts tidy-up (later rounds).
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
