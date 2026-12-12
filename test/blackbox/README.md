@@ -1,0 +1,36 @@
+# The black-box tests
+
+The server's tests talk to a server **only over the network**, so the same tests can check today's Node server and, later, the Rust one (Plenty Rust plan, Phase 0; Plenty Connect in Rust handover, step 0).
+
+## Running them
+
+```
+npm test                                   # each test file starts its own Node server (as before)
+
+# or: one server, started separately (Node now, Rust later), and every test pointed at it
+PLENTY_TEST_FIXTURES=1 node test/blackbox/start-node.mjs 18990
+PLENTY_TEST_URL=http://127.0.0.1:18990 npm test
+```
+
+## The test switch, and the contract every server under test offers
+
+With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing else changes:
+
+| Request | What it does |
+|---|---|
+| `POST /__test/reset` `{ "env": { … } }` | A fresh, empty server (a new data folder), with these extra settings (for example `PLENTY_STORAGE_PER_PERSON_GB`). The setup code is always `ABCD-EFGH-IJKL` |
+| `GET /__test/clock` | `{ "now": <ms> }`: what the server's clock says |
+| `POST /__test/clock` `{ "now": <ms> }` or `{ "advance": <ms> }` | Sets the server's clock, or moves it on |
+| `POST /__test/web` `{ "url": "http://127.0.0.1:<port>/" }` | Sends every outgoing web request the server makes to the suite's pretend web instead. The address the server asked for goes in `X-Plenty-Test-Url`, the method in `X-Plenty-Test-Method`. `null` means no network at all (the default) |
+| `POST /__test/work` | Runs the once-a-minute background work now (backups, calendar links, clean-ups) |
+| `GET /__test/logs` | `{ "logs": [ … ] }`: everything logged since the last reset, so tests can check nothing personal is in them |
+
+**Safety:**
+- `test/` is never copied into the Docker image.
+- `src/server.mjs` never offers the switch itself, and refuses to start if `PLENTY_TEST_FIXTURES` is on.
+- `start-node.mjs` (and any other server under test) refuses to start with the switch on when `NODE_ENV=production` (as the image sets) or inside a container (Docker or Podman).
+- The Rust server must keep the same promises.
+
+## Writing a test
+
+Use `test/blackbox/lib.mjs`: `startServer`, `phoneOf`, `joinAs`, `sync`, `T.web`, `T.setNow`, `T.advance`, `T.fakeWeb`, `T.work`, `T.logs`. Set data up through the API (as a phone or the web page would) and check results the same way. A test that can only be done from inside the Node server stays in a Node-only file, and says why at the top.
