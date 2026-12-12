@@ -104,6 +104,8 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
   T.advance = async (ms) => (await fixture('POST', 'clock', { advance: ms })).now;
   T.now = async () => (await fixture('GET', 'clock')).now;
   T.work = () => fixture('POST', 'work');
+  /** Runs the clean-up of old files and note versions now (normally after the nightly backup). */
+  T.tidy = () => fixture('POST', 'tidy');
   /** Stops the server and starts it again on the same data folder (its clock and pretend web stay as they are). */
   T.restart = () => fixture('POST', 'restart');
   T.logs = async () => (await fixture('GET', 'logs')).logs;
