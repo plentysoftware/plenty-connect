@@ -10,6 +10,7 @@
 //   POST /__test/clock  {now} | {advance}   set the server's clock, or move it on (ms)
 //   POST /__test/web    {url|null}   send the server's outgoing web requests to the suite's pretend web
 //   POST /__test/work                run the once-a-minute background work now
+//   POST /__test/tidy                run the clean-up of old files and note versions now (normally after the nightly backup)
 //   GET  /__test/logs                {logs}, everything the server has logged since the last reset
 //   GET  /__test/data-file?name=…    a file from the data folder, as it is on disk (404 if there isn't one)
 // Never in the Docker image (test/ isn't copied) and refused in production or inside a container.
@@ -45,6 +46,12 @@ const fetchFn = async (url, opts = {}) => {
   return fetch(webUrl, { ...opts, headers, redirect: 'manual' });
 };
 
+/** Calendar links fetch through their own guarded route ({ status, headers, body: bytes }): through the pretend web too. */
+const linkGet = async (url, opts = {}) => {
+  const r = await fetchFn(url, opts);
+  return { status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) };
+};
+
 let current = null;
 let dataDir = null;
 let currentEnv = {};
@@ -68,7 +75,7 @@ function fresh(extraEnv = {}) {
 /** The server on the current data folder (a fresh start, or a restart: what's on disk is kept). */
 function start() {
   const env = currentEnv;
-  current = makeServer({ dataDir, env, now, fetchFn, linkGet: (u, o) => fetchFn(u, o), log: (...a) => logs.push(a.map(String).join(' ')), timers: false });
+  current = makeServer({ dataDir, env, now, fetchFn, linkGet, log: (...a) => logs.push(a.map(String).join(' ')), timers: false });
 }
 
 const readJson = async (req) => {
@@ -108,6 +115,10 @@ async function fixture(req, res, path) {
   }
   if (path === '/__test/work' && req.method === 'POST') {
     await current.work();
+    return answer(res, 200, { ok: true });
+  }
+  if (path === '/__test/tidy' && req.method === 'POST') {
+    current.backups.prune();
     return answer(res, 200, { ok: true });
   }
   if (path === '/__test/logs' && req.method === 'GET') return answer(res, 200, { logs });
