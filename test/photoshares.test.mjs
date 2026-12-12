@@ -2,14 +2,13 @@
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
+
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash, pbkdf2Sync, createCipheriv, createHmac } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
 
-let dir, app, base, cookie;
+let T, base, cookie;
 let clock = Date.now();
 const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1', PLENTY_STORAGE_PER_PERSON_GB: String(4096 / 1024 ** 3) };
 const haCalls = [];
@@ -55,22 +54,16 @@ async function member(name) {
 const sync = async (p, change) => (await p.call('POST', '/api/v1/sync', { changes: [change] })).json.results[0];
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-photoshares-'));
-  app = makeServer({ dataDir: dir, env, log: () => {}, timers: false, now: () => clock, fetchFn: fakeFetch });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${app.server.address().port}`;
+  T = await startServer({ env: env, setup: false, fetchFn: fakeFetch });
+  base = T.base;
+  await T.setNow(clock);
   const r = await req('POST', '/api/v1/setup', { body: { setupCode: env.PLENTY_SETUP_CODE, houseName: 'Home', yourName: 'Admin', passphrase: 'bin night kettle reef' } });
   cookie = r.headers.get('set-cookie').split(';')[0];
   await web('PUT', '/api/v1/web/addresses', { home: 'http://192.168.1.5:8787' });
 });
 after(async () => {
-  await new Promise((resolve) => app.server.close(resolve));
-  app.store.close();
-  rmSync(dir, { recursive: true, force: true });
+  await T.close();
 });
-
-
-
 
 test('photos sent to one person reach only them, they tick themselves off, and the sender takes them away', async () => {
   const sam = await member('Sam');
