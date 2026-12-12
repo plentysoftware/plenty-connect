@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync, sign, randomBytes, diffieHellman, hkdfSync, createPublicKey, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
@@ -234,6 +235,21 @@ export function webOf(T) {
  * a 0.20.0 app (v 2) or an older one (v 1), over the encrypted link unless box is false. swapBox: someone in between
  * puts their own box key in place of the phone's. [clock]: what the phone's clock says (ms), sync or async.
  */
+/**
+ * Protocol vectors (plenty-core's vectors/protocol/): with PLENTY_RECORD set to a folder, every call a phone makes
+ * (protocol v1 as the apps use it: the method, the path, the request and the opened answer) is kept, and each test
+ * file writes its own <file>.json there when it ends. Test fixtures (/__test) aren't calls a phone makes.
+ */
+const RECORD = process.env.PLENTY_RECORD;
+const recorded = [];
+if (RECORD) {
+  process.on('exit', () => {
+    const file = (process.argv.find((a) => a.endsWith('.test.mjs')) ?? 'calls').split('/').pop().replace(/\.test\.mjs$/, '');
+    mkdirSync(RECORD, { recursive: true });
+    writeFileSync(join(RECORD, `${file}.json`), JSON.stringify({ writer: 'node', file, calls: recorded }, null, 1));
+  });
+}
+
 export function phoneOf(T, clock = () => Date.now()) {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const p = { pub: b64u(publicKey.export({ type: 'spki', format: 'der' })), id: null, person: null };
@@ -252,7 +268,11 @@ export function phoneOf(T, clock = () => Date.now()) {
     const auth = await p.auth(method, path, bytes, { v, boxHeader: b.header, bodyHash, t });
     const use = swapBox ? makeBox(T.serverKey()) : b;
     const r = await T.req(method, path, { raw: bytes.length ? use.seal(bytes) : undefined, headers: { Authorization: auth, 'X-Plenty-Box': use.header, 'Content-Type': 'application/octet-stream', ...headers } });
-    return openedAnswer(r, use);
+    const opened = await openedAnswer(r, use);
+    if (RECORD && !swapBox && raw === undefined) {
+      recorded.push({ method, path, request: body ?? null, status: opened.status, answer: opened.json ?? null });
+    }
+    return opened;
   };
   return p;
 }
