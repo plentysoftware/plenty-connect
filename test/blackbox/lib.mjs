@@ -108,6 +108,8 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
   T.tidy = () => fixture('POST', 'tidy');
   /** Stops the server and starts it again on the same data folder (its clock and pretend web stay as they are). */
   T.restart = () => fixture('POST', 'restart');
+  /** Restarts with these settings instead: { ok: true }, or { error: 'start', message } if it refuses to start with them. */
+  T.restartWith = async (newEnv) => (await T.req('POST', '/__test/restart', { body: { env: newEnv } })).json;
   T.logs = async () => (await fixture('GET', 'logs')).logs;
   /** A file from the server's data folder as it is on disk (both servers keep the same folder), or null. */
   T.dataFile = async (name) => {
