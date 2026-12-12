@@ -13,6 +13,9 @@ let clock = Date.now();
 const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1', PLENTY_STORAGE_PER_PERSON_GB: String(4096 / 1024 ** 3) };
 const haCalls = [];
 const fakeFetch = async (url, opts = {}) => {
+  if (String(url).startsWith('https://example.com/cal.ics')) {
+    return new Response('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:term1\r\nDTSTART;VALUE=DATE:20270128\r\nSUMMARY:Term 1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n', { status: 200, headers: { 'Content-Type': 'text/calendar' } });
+  }
   haCalls.push({ url: String(url), auth: opts.headers?.Authorization });
   return new Response(JSON.stringify([{ entity_id: 'todo.shopping', attributes: { friendly_name: 'Shopping' } }]), { status: 200 });
 };
@@ -73,9 +76,10 @@ test("a calendar link's address (it can hold a private token) only goes to admin
   const j = await req('POST', '/api/v1/join', { body: { code: inv.json.code, device: { pub: mine.pub, name: 'Admin phone', app: 'calendar' } } });
   assert.equal(j.status, 200, JSON.stringify(j.json));
   mine.id = j.json.deviceId;
-  app.store.putRecord({ coll: 'calendars', id: 'cal_school', owner: 'household', share: 'household:view', deleted: false,
-    data: { name: 'School terms', color: '#F2B53A', kind: 'link', url: 'https://example.com/cal.ics?token=secret', refresh: 'daily' }, by: 'web' });
-  const seen = async (p) => (await p.call('GET', '/api/v1/sync?c=calendars&since=0')).json.changes.find((c) => c.id === 'cal_school');
+  // added on the web page, as an admin does (the pretend web serves the calendar)
+  const added = await web('POST', '/api/v1/web/links', { name: 'School terms', url: 'https://example.com/cal.ics?token=secret', color: '#F2B53A', refresh: 'daily' });
+  assert.equal(added.status, 200, JSON.stringify(added.json));
+  const seen = async (p) => (await p.call('GET', '/api/v1/sync?c=calendars&since=0')).json.changes.find((c) => c.id === added.json.id);
   const forSam = await seen(sam);
   assert.equal(forSam.data.name, 'School terms');
   assert.equal(forSam.data.kind, 'link');
@@ -98,11 +102,17 @@ test("a full space never stops a phone's next backup: its own older backups make
 });
 
 test("files of someone taken off for good go at the next tidy-up, without the 30 days' wait", async () => {
-  const hash = app.store.putFile(Buffer.from(`theirs ${randomBytes(8).toString('hex')}`), { type: 'image/jpeg', owner: 'per_long_gone' });
-  const kept = app.store.putFile(Buffer.from(`mine ${randomBytes(8).toString('hex')}`), { type: 'image/jpeg', owner: (await web('GET', '/api/v1/web/users')).json.users[0].id });
-  app.backups.prune();
-  assert.equal(app.store.getFile(hash), null);
-  assert.ok(app.store.getFile(kept), 'a member\'s new file waits for its record');
+  // someone sends a file, then an admin takes them off the server for good
+  const gone = await member('Lee');
+  const upload = async (p, text) => (await p.call('PUT', '/api/v1/files', null, Buffer.from(`${text} ${randomBytes(8).toString('hex')}`), { 'Content-Type': 'image/jpeg' })).json.hash;
+  const hash = await upload(gone, 'theirs');
+  assert.equal((await web('DELETE', `/api/v1/web/people/${gone.person}`)).status, 200);
+  assert.equal((await web('DELETE', `/api/v1/web/people/${gone.person}?now=1`)).status, 200);
+  const stays = await member('Ash');
+  const kept = await upload(stays, 'mine');
+  await T.tidy();
+  assert.equal(await T.dataFile(`files/${hash}`), null);
+  assert.ok(await T.dataFile(`files/${kept}`), 'a member\'s new file waits for its record');
 });
 
 test("0.21.0: the web page never lists texts: not who they're with, not what they say", async () => {
