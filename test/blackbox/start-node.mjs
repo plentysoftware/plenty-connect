@@ -50,7 +50,8 @@ const fetchFn = async (url, opts = {}) => {
 
 /** Calendar links fetch through their own guarded route ({ status, headers, body: bytes }): through the pretend web too. */
 const linkGet = async (url, opts = {}) => {
-  const r = await fetchFn(url, opts);
+  // whether the server fetched it the way that may reach the home network (admins' links)
+  const r = await fetchFn(url, { ...opts, headers: { ...(opts.headers ?? {}), 'x-plenty-test-home': opts.home ? '1' : '0' } });
   return { status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) };
 };
 
