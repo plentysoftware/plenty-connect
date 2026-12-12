@@ -1,0 +1,230 @@
+// The black-box test helpers: everything a test needs to talk to a Plenty Connect server only over the network.
+//
+// With PLENTY_TEST_URL set (for example http://127.0.0.1:18990), the tests use that server: today's Node server
+// through test/blackbox/start-node.mjs, or later the Rust one. Without it, each test file starts its own Node server
+// through start-node.mjs, so `npm test` works as before. Either way, the server is reached only over HTTP, set up
+// through its API, and steered only through the /__test/ fixtures (see README.md here).
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { generateKeyPairSync, sign, randomBytes, diffieHellman, hkdfSync, createPublicKey, createCipheriv, createDecipheriv } from 'node:crypto';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const PASS = 'bin night kettle reef';
+export const SETUP_CODE = 'ABCD-EFGH-IJKL';
+
+// ---- What a phone does, written from docs/protocol.md (not imported from the server) ----
+
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const sha256b64u = async (bytes) => b64u(Buffer.from(await crypto.subtle.digest('SHA-256', bytes)));
+
+/** AES-256-GCM: iv (12) | tag (16) | ciphertext. */
+export function seal(key, plain) {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]);
+}
+export function open(key, blob) {
+  const b = Buffer.from(blob);
+  const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+  d.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([d.update(b.subarray(28)), d.final()]);
+}
+
+/** A box (the encrypted link) for one request to the server whose key is [serverPub]. */
+export function makeBox(serverPub) {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const mine = publicKey.export({ type: 'spki', format: 'der' });
+  const server = Buffer.from(serverPub, 'base64url');
+  const secret = diffieHellman({ privateKey, publicKey: createPublicKey({ key: server, format: 'der', type: 'spki' }) });
+  const salt = Buffer.concat([mine, server]);
+  const reqKey = Buffer.from(hkdfSync('sha256', secret, salt, 'plenty-connect-box-v1 request', 32));
+  const resKey = Buffer.from(hkdfSync('sha256', secret, salt, 'plenty-connect-box-v1 answer', 32));
+  return { header: `v1 ${b64u(mine)}`, seal: (b) => seal(reqKey, b), open: (b) => open(resKey, b) };
+}
+
+export const signingString = (method, path, t, n, bodySha, hash) => `plenty-connect-v1\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodySha}`;
+export const signingStringV2 = (method, path, t, n, bodySha, hash, box) =>
+  `plenty-connect-v2\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodySha}\n${String(box ?? '').trim() || '-'}`;
+
+// ---- The server under test ----
+
+async function startNode() {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(HERE, 'start-node.mjs'), '0'], {
+    env: { ...process.env, PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'test' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const url = await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+      const m = /listening (\S+)/.exec(out);
+      if (m) resolve(m[1]);
+    });
+    child.on('exit', (code) => reject(new Error(`the test server stopped (${code})`)));
+  });
+  return { url, stop: () => child.kill('SIGTERM') };
+}
+
+/**
+ * A fresh server. Options: env (extra settings), now (ms: the server's clock starts there), setup (set up the
+ * household and sign in on the web page, as the old tests did), host (the Host the web page was opened on).
+ */
+export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787' } = {}) {
+  const own = process.env.PLENTY_TEST_URL ? null : await startNode();
+  const base = (process.env.PLENTY_TEST_URL ?? own.url).replace(/\/+$/, '');
+  const T = { base, cookie: null, adminId: null, fakeWebs: [] };
+
+  T.req = async (method, path, { body, headers = {}, raw } = {}) => {
+    const r = await fetch(T.base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
+    const buf = Buffer.from(await r.arrayBuffer());
+    let json = null;
+    try {
+      json = JSON.parse(buf.toString('utf8'));
+    } catch {
+      /* not JSON */
+    }
+    return { status: r.status, headers: r.headers, json, buf };
+  };
+  const fixture = async (method, path, body) => {
+    const r = await T.req(method, `/__test/${path}`, { body });
+    assert.equal(r.status, 200, `the server under test has no /__test/${path} fixture: ${JSON.stringify(r.json)}`);
+    return r.json;
+  };
+  T.reset = (extraEnv = env) => fixture('POST', 'reset', { env: extraEnv });
+  T.setNow = async (ms) => (await fixture('POST', 'clock', { now: ms })).now;
+  T.advance = async (ms) => (await fixture('POST', 'clock', { advance: ms })).now;
+  T.now = async () => (await fixture('GET', 'clock')).now;
+  T.work = () => fixture('POST', 'work');
+  T.logs = async () => (await fixture('GET', 'logs')).logs;
+  /**
+   * The pretend web: handler(url, { method, headers, body }) answers every outgoing request the server makes with
+   * a Response (or something Response can be made from). Returns the list of requests it saw.
+   */
+  T.fakeWeb = async (handler) => {
+    const seen = [];
+    const web = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const url = req.headers['x-plenty-test-url'];
+      const method = req.headers['x-plenty-test-method'] ?? req.method;
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !k.startsWith('x-plenty-test-') && k !== 'host' && k !== 'content-length'));
+      const call = { url, method, headers, body: Buffer.concat(chunks) };
+      seen.push(call);
+      try {
+        let out = await handler(url, call);
+        if (!(out instanceof Response)) out = new Response(typeof out === 'string' ? out : JSON.stringify(out));
+        res.writeHead(out.status, Object.fromEntries(out.headers));
+        res.end(Buffer.from(await out.arrayBuffer()));
+      } catch {
+        res.destroy();
+      }
+    });
+    await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    T.fakeWebs.push(web);
+    await fixture('POST', 'web', { url: `http://127.0.0.1:${web.address().port}/` });
+    return seen;
+  };
+  T.close = async () => {
+    for (const w of T.fakeWebs) await new Promise((r) => w.close(r));
+    own?.stop();
+  };
+  let key = null;
+  T.serverKey = () => key;
+  T.loadServerKey = async () => {
+    const r = await T.req('GET', '/api/v1/box');
+    assert.equal(r.status, 200);
+    key = r.json.key;
+    return r.json;
+  };
+  T.web = (method, path, body, headers = {}) => T.req(method, path, { body, headers: { Cookie: T.cookie, Origin: T.base, ...headers } });
+  /** A request over the encrypted link, unsigned (join): its answer opened. */
+  T.boxed = async (method, path, body) => {
+    const b = makeBox(T.serverKey());
+    const bytes = body ? Buffer.from(JSON.stringify(body)) : Buffer.alloc(0);
+    const r = await T.req(method, path, { raw: bytes.length ? b.seal(bytes) : undefined, headers: { 'X-Plenty-Box': b.header, 'Content-Type': 'application/octet-stream' } });
+    return openedAnswer(r, b);
+  };
+
+  await T.reset(env);
+  if (now !== undefined) await T.setNow(now);
+  await T.loadServerKey();
+  if (setup) {
+    const s = await T.req('POST', '/api/v1/setup', { body: { setupCode: SETUP_CODE, houseName: 'Home', yourName: 'Alice', passphrase: PASS }, headers: { Host: host } });
+    assert.equal(s.status, 200, JSON.stringify(s.json));
+    T.cookie = s.headers.get('set-cookie').split(';')[0];
+    T.adminId = s.json.person.id;
+    await T.web('PUT', '/api/v1/web/addresses', { home: host });
+  }
+  return T;
+}
+
+function openedAnswer(r, b) {
+  if (r.headers.get('x-plenty-box') === 'v1' && r.buf.length) {
+    const plain = b.open(r.buf);
+    let json = null;
+    try {
+      json = JSON.parse(plain.toString('utf8'));
+    } catch {
+      /* a file */
+    }
+    return { ...r, json, buf: plain, boxed: true };
+  }
+  return { ...r, boxed: false };
+}
+
+/** Signed in on the web page (the admin's session). */
+export function webOf(T) {
+  return T.web;
+}
+
+/**
+ * A phone. call(method, path, body, { v: 2 | 1, box: true | false, raw, headers, swapBox, bodyHash, t }): signs like
+ * a 0.20.0 app (v 2) or an older one (v 1), over the encrypted link unless box is false. swapBox: someone in between
+ * puts their own box key in place of the phone's. [clock]: what the phone's clock says (ms), sync or async.
+ */
+export function phoneOf(T, clock = () => Date.now()) {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const p = { pub: b64u(publicKey.export({ type: 'spki', format: 'der' })), id: null, person: null };
+  p.auth = async (method, path, bytes, { v = 2, boxHeader = null, t, n = randomBytes(18).toString('base64url'), bodyHash } = {}) => {
+    const when = String(t ?? (await clock()));
+    const bodySha = await sha256b64u(bytes);
+    const text = v === 2 ? signingStringV2(method, path, when, n, bodySha, bodyHash, boxHeader) : signingString(method, path, when, n, bodySha, bodyHash);
+    const s = b64u(sign('sha256', Buffer.from(text), privateKey));
+    return `PlentyConnect1 d=${p.id}, t=${when}, n=${n}, s=${s}${v === 2 ? ', v=2' : ''}`;
+  };
+  p.call = async (method, path, body, { v = 2, box = true, raw, headers = {}, swapBox = false, bodyHash, t } = {}) => {
+    const bytes = raw ?? (body ? Buffer.from(JSON.stringify(body)) : Buffer.alloc(0));
+    if (!box) {
+      return T.req(method, path, { raw: bytes.length ? bytes : undefined, headers: { Authorization: await p.auth(method, path, bytes, { v, bodyHash, t }), 'Content-Type': 'application/json', ...headers } });
+    }
+    const b = makeBox(T.serverKey());
+    const auth = await p.auth(method, path, bytes, { v, boxHeader: b.header, bodyHash, t });
+    const use = swapBox ? makeBox(T.serverKey()) : b;
+    const r = await T.req(method, path, { raw: bytes.length ? use.seal(bytes) : undefined, headers: { Authorization: auth, 'X-Plenty-Box': use.header, 'Content-Type': 'application/octet-stream', ...headers } });
+    return openedAnswer(r, use);
+  };
+  return p;
+}
+
+/** Someone new joins (over the encrypted link, as the apps do) with a general code, or as [person]. */
+export async function joinAs(T, name, { person = null, clock, app = 'notes', group } = {}) {
+  const inv = await T.web('POST', '/api/v1/web/invite', person ? { person } : {});
+  assert.equal(inv.status, 200, JSON.stringify(inv.json));
+  const p = phoneOf(T, clock ?? (() => T.now()));
+  const r = await T.boxed('POST', '/api/v1/join', { code: inv.json.code, name, device: { pub: p.pub, name: `${name}'s phone`, app, version: '0.20.0', ...(group ? { group } : {}) } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  p.id = r.json.deviceId;
+  p.person = r.json.person.id;
+  return p;
+}
+
+export const sync = async (p, changes, opts = {}) => {
+  const r = await p.call('POST', '/api/v1/sync', { lastWins: opts.lastWins ?? false, changes: Array.isArray(changes) ? changes : [changes] }, opts);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return Array.isArray(changes) ? r.json.results : r.json.results[0];
+};

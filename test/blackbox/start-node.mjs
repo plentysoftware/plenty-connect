@@ -1,0 +1,120 @@
+// Starts today's Node server for the black-box tests, with the test switch on (PLENTY_TEST_FIXTURES=1).
+//
+//   PLENTY_TEST_FIXTURES=1 node test/blackbox/start-node.mjs [port]     prints "listening <url>" when ready
+//
+// Every request goes to the real server code (src/server.mjs), unchanged, except paths under /__test/, the
+// contract every server under test offers (test/blackbox/README.md):
+//   POST /__test/reset  {env}        a fresh, empty server (new data folder), with these extra settings
+//   GET  /__test/clock               {now}
+//   POST /__test/clock  {now} | {advance}   set the server's clock, or move it on (ms)
+//   POST /__test/web    {url|null}   send the server's outgoing web requests to the suite's pretend web
+//   POST /__test/work                run the once-a-minute background work now
+//   GET  /__test/logs                {logs}, everything the server has logged since the last reset
+// Never in the Docker image (test/ isn't copied) and refused in production or inside a container.
+
+import { createServer } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makeServer, testFixturesRefusal } from '../../src/server.mjs';
+
+if (!/^(1|true|yes)$/i.test(String(process.env.PLENTY_TEST_FIXTURES ?? '').trim())) {
+  console.error('Start this with PLENTY_TEST_FIXTURES=1: it is the black-box tests\' server, never a real one.');
+  process.exit(78);
+}
+const refusal = testFixturesRefusal();
+if (refusal) {
+  console.error(refusal);
+  process.exit(78);
+}
+
+/** The clock the server sees: real time unless a test has set it. */
+let fixed = null;
+let offset = 0;
+const now = () => (fixed ?? Date.now()) + offset;
+
+/** Where outgoing web requests go: the suite's pretend web, with the address the server asked for in a header. */
+let webUrl = null;
+const fetchFn = async (url, opts = {}) => {
+  if (!webUrl) throw new TypeError('fetch failed: the black-box server has no network');
+  const headers = new Headers(opts.headers ?? {});
+  headers.set('x-plenty-test-url', String(url));
+  headers.set('x-plenty-test-method', String(opts.method ?? 'GET'));
+  return fetch(webUrl, { ...opts, headers, redirect: 'manual' });
+};
+
+let current = null;
+let dataDir = null;
+let logs = [];
+
+function fresh(extraEnv = {}) {
+  if (current) {
+    current.store.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+  dataDir = mkdtempSync(join(tmpdir(), 'pc-blackbox-'));
+  logs = [];
+  fixed = null;
+  offset = 0;
+  webUrl = null;
+  const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...extraEnv };
+  current = makeServer({ dataDir, env, now, fetchFn, linkGet: (u, o) => fetchFn(u, o), log: (...a) => logs.push(a.map(String).join(' ')), timers: false });
+}
+
+const readJson = async (req) => {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const text = Buffer.concat(chunks).toString('utf8');
+  return text ? JSON.parse(text) : {};
+};
+const answer = (res, status, body) => {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+};
+
+async function fixture(req, res, path) {
+  if (path === '/__test/reset' && req.method === 'POST') {
+    fresh((await readJson(req)).env ?? {});
+    return answer(res, 200, { ok: true });
+  }
+  if (path === '/__test/clock' && req.method === 'GET') return answer(res, 200, { now: now() });
+  if (path === '/__test/clock' && req.method === 'POST') {
+    const b = await readJson(req);
+    if (typeof b.now === 'number') {
+      fixed = b.now;
+      offset = 0;
+    }
+    if (typeof b.advance === 'number') offset += b.advance;
+    return answer(res, 200, { now: now() });
+  }
+  if (path === '/__test/web' && req.method === 'POST') {
+    webUrl = (await readJson(req)).url ?? null;
+    return answer(res, 200, { ok: true });
+  }
+  if (path === '/__test/work' && req.method === 'POST') {
+    await current.work();
+    return answer(res, 200, { ok: true });
+  }
+  if (path === '/__test/logs' && req.method === 'GET') return answer(res, 200, { logs });
+  return answer(res, 404, { error: 'not-found', message: 'No such test fixture.' });
+}
+
+fresh();
+const outer = createServer((req, res) => {
+  const path = (req.url ?? '/').split('?')[0];
+  if (path.startsWith('/__test/')) {
+    fixture(req, res, path).catch((e) => answer(res, 500, { error: 'fixture', message: String(e?.message ?? e) }));
+    return;
+  }
+  current.server.emit('request', req, res);
+});
+const port = Number(process.argv[2] ?? 0);
+outer.listen(port, '127.0.0.1', () => console.log(`listening http://127.0.0.1:${outer.address().port}`));
+const stop = () => {
+  outer.close();
+  current?.store.close();
+  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  process.exit(0);
+};
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

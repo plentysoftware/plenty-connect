@@ -31,6 +31,18 @@ const envFlag = (v, dflt) => {
 const UPDATE_TOKEN_MIN = 24;
 export const weakUpdateToken = (t) => t.length < UPDATE_TOKEN_MIN || /change-?me|example|placeholder|your-?token|^(.)\1+$/i.test(t) || new Set(t).size < 8;
 
+/**
+ * The black-box tests' switch (PLENTY_TEST_FIXTURES=1: a settable clock and a pretend web, for test/blackbox only).
+ * Returns why it must not run here, or null. It's never allowed in production (NODE_ENV=production, as the Docker
+ * image sets) or inside a container (Docker or Podman), so it can't be turned on for a real household by mistake.
+ */
+export function testFixturesRefusal(env = process.env, exists = existsSync) {
+  if (!/^(1|true|yes)$/i.test(String(env.PLENTY_TEST_FIXTURES ?? '').trim())) return null;
+  if (String(env.NODE_ENV ?? '').trim().toLowerCase() === 'production') return 'PLENTY_TEST_FIXTURES is for tests only and is never allowed with NODE_ENV=production. Remove it.';
+  if (exists('/.dockerenv') || exists('/run/.containerenv')) return 'PLENTY_TEST_FIXTURES is for tests only and is never allowed inside a container. Remove it.';
+  return null;
+}
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(HERE, '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -282,6 +294,11 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
+  // The real server never offers the test switch: only test/blackbox/start-node.mjs does, and only outside production.
+  if (/^(1|true|yes)$/i.test(String(process.env.PLENTY_TEST_FIXTURES ?? '').trim())) {
+    console.error(testFixturesRefusal() ?? 'PLENTY_TEST_FIXTURES is for tests only: the server itself never uses it. Remove it, or start test/blackbox/start-node.mjs.');
+    process.exit(78);
+  }
   const port = Number(process.env.PORT ?? 8787);
   const dataDir = process.env.DATA_DIR ?? '/data';
   // restart: to put a backup back. Docker (restart: unless-stopped) starts it again straight away.
