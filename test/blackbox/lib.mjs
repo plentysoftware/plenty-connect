@@ -135,7 +135,7 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
       const url = req.headers['x-plenty-test-url'];
       const method = req.headers['x-plenty-test-method'] ?? req.method;
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !k.startsWith('x-plenty-test-') && k !== 'host' && k !== 'content-length'));
-      const call = { url, method, headers, body: Buffer.concat(chunks) };
+      const call = { url, method, headers, body: Buffer.concat(chunks), home: req.headers['x-plenty-test-home'] === '1' };
       seen.push(call);
       try {
         let out = await handler(url, call);
@@ -197,7 +197,7 @@ function oldStyle(fetchFn) {
     let body;
     if (call.body.length && /^multipart\/form-data/i.test(type)) body = await new Request('http://local/', { method: 'POST', headers: { 'content-type': type }, body: call.body }).formData();
     else body = call.body.length ? call.body.toString('utf8') : undefined;
-    const r = await fetchFn(url, { method: call.method, headers, body });
+    const r = await fetchFn(url, { method: call.method, headers, body, home: call.home });
     if (r instanceof Response) return r;
     const status = r.status ?? (r.ok === false ? 500 : 200);
     let answerHeaders = {};
