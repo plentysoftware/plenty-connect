@@ -1,13 +1,11 @@
+// The encrypted link (docs/protocol.md "The encrypted link"), with the phone's side written out here in full.
+// Black-box: the server is reached only over HTTP (test/blackbox).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash, createPublicKey, diffieHellman, hkdfSync, createCipheriv, createDecipheriv } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, server, base, cookie, serverKey;
+let T, base, cookie, serverKey;
 
 const plain = async (method, path, { body, headers = {} } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -48,16 +46,13 @@ function boxed(method, path, bodyObj, { headers = {}, key = serverKey, tamper = 
 }
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pcbox-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {} }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false });
+  base = T.base;
   const r = await plain('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
-after(() => {
-  server.close();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  await T.close();
 });
 
 test('the QR code carries the fingerprint of the server key', async () => {
@@ -83,7 +78,8 @@ test('a phone joins and syncs over the encrypted link', async () => {
     const bytes = body ? Buffer.from(JSON.stringify(body)) : Buffer.alloc(0);
     const t = String(Date.now());
     const n = randomBytes(18).toString('base64url');
-    const s = sign('sha256', Buffer.from(signingString(method, path, t, n, bytes)), privateKey).toString('base64url');
+    const bodySha = createHash('sha256').update(bytes).digest('base64url');
+    const s = sign('sha256', Buffer.from(signingString(method, path, t, n, bodySha)), privateKey).toString('base64url');
     return boxed(method, path, body, { headers: { Authorization: `PlentyConnect1 d=${id}, t=${t}, n=${n}, s=${s}` } });
   };
   const hello = await signed('GET', '/api/v1/hello');
@@ -113,9 +109,6 @@ test('a changed or wrong-key request is refused', async () => {
 });
 
 test('the server key stays the same after a restart', async () => {
-  server.close();
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {} }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  await T.restart();
   assert.equal((await plain('GET', '/api/v1/box')).json.key, serverKey);
 });

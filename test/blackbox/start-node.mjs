@@ -5,6 +5,7 @@
 // Every request goes to the real server code (src/server.mjs), unchanged, except paths under /__test/, the
 // contract every server under test offers (test/blackbox/README.md):
 //   POST /__test/reset  {env}        a fresh, empty server (new data folder), with these extra settings
+//   POST /__test/restart             the server stopped and started again on the same data folder
 //   GET  /__test/clock               {now}
 //   POST /__test/clock  {now} | {advance}   set the server's clock, or move it on (ms)
 //   POST /__test/web    {url|null}   send the server's outgoing web requests to the suite's pretend web
@@ -45,10 +46,12 @@ const fetchFn = async (url, opts = {}) => {
 
 let current = null;
 let dataDir = null;
+let currentEnv = {};
 let logs = [];
 
 function fresh(extraEnv = {}) {
   if (current) {
+    current.restock?.close?.().catch(() => {});
     current.store.close();
     rmSync(dataDir, { recursive: true, force: true });
   }
@@ -57,7 +60,13 @@ function fresh(extraEnv = {}) {
   fixed = null;
   offset = 0;
   webUrl = null;
-  const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...extraEnv };
+  currentEnv = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...extraEnv };
+  start();
+}
+
+/** The server on the current data folder (a fresh start, or a restart: what's on disk is kept). */
+function start() {
+  const env = currentEnv;
   current = makeServer({ dataDir, env, now, fetchFn, linkGet: (u, o) => fetchFn(u, o), log: (...a) => logs.push(a.map(String).join(' ')), timers: false });
 }
 
@@ -75,6 +84,11 @@ const answer = (res, status, body) => {
 async function fixture(req, res, path) {
   if (path === '/__test/reset' && req.method === 'POST') {
     fresh((await readJson(req)).env ?? {});
+    return answer(res, 200, { ok: true });
+  }
+  if (path === '/__test/restart' && req.method === 'POST') {
+    current.store.close();
+    start();
     return answer(res, 200, { ok: true });
   }
   if (path === '/__test/clock' && req.method === 'GET') return answer(res, 200, { now: now() });
@@ -110,8 +124,9 @@ const outer = createServer((req, res) => {
 });
 const port = Number(process.argv[2] ?? 0);
 outer.listen(port, '127.0.0.1', () => console.log(`listening http://127.0.0.1:${outer.address().port}`));
-const stop = () => {
+const stop = async () => {
   outer.close();
+  await current?.restock?.close?.().catch(() => {});
   current?.store.close();
   if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);

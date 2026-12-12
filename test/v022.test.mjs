@@ -2,7 +2,7 @@
 // the other apps, and goes from the Restock inside when its phone leaves.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, phoneOf, webOf } from './secure-lib.mjs';
+import { startServer, joinAs, phoneOf, webOf } from './blackbox/lib.mjs';
 import { V3Phone } from '../vendor/restock/test/client.mjs';
 
 let T;
@@ -12,7 +12,7 @@ before(async () => {
   web = webOf(T);
 });
 after(async () => {
-  await T.app.restock.close();
+  // the test server closes Restock's helper program when it stops
   await T.close();
 });
 
