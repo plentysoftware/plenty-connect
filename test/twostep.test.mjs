@@ -2,14 +2,13 @@
 // nobody can sign in.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, app, base, logs = [];
+let T, base;
 const PASS = 'bin night kettle reef';
 const AWAY = { 'X-Forwarded-For': '203.0.113.9' };
 const req = async (method, path, { body, headers = {} } = {}) => {
@@ -43,10 +42,8 @@ const joinAs = async (person, app) => {
 const login = (headers = {}) => req('POST', '/api/v1/web/login', { body: { name: 'Declan', passphrase: PASS }, headers });
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-2step-'));
-  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1' }, log: (...a) => logs.push(a.join(' ')), timers: false });
-  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${app.server.address().port}`;
+  T = await startServer({ env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1' }, setup: false });
+  base = T.base;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Home', yourName: 'Declan', passphrase: PASS } });
   admin = as(s.cookie);
   adminId = s.json.person.id;
@@ -54,9 +51,7 @@ before(async () => {
   notesPhone = await joinAs(adminId, 'notes');
 });
 after(async () => {
-  await new Promise((r) => app.server.close(r));
-  app.store.close();
-  rmSync(dir, { recursive: true, force: true });
+  await T.close();
 });
 
 test('two-step is off to begin with, and turning it on needs a Plenty Connect app of your own', async () => {
@@ -150,9 +145,10 @@ test('the recovery code: touch reset-passphrase, then a new passphrase (and two-
   assert.equal(about.json.recovering, false);
   const early = await req('POST', '/api/v1/recover', { body: { recoveryCode: 'AAAA-BBBB-CCCC', name: 'Declan', passphrase: 'a brand new passphrase' } });
   assert.equal(early.status, 409);
-  writeFileSync(join(dir, 'reset-passphrase'), '');
-  // the minute tick picks it up (timers are off in tests, so ask for it as the tick would)
-  const code = app.handle.startRecovery();
+  await T.putDataFile('reset-passphrase');
+  // the minute's work picks it up, and the code is in the server's log
+  await T.work();
+  const code = (await T.logs()).map((l) => /RECOVERY CODE ([0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4})/.exec(l)?.[1]).filter(Boolean).pop();
   assert.match(code, /^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
   assert.equal((await req('GET', '/api/v1/about')).json.recovering, true);
   const wrong = await req('POST', '/api/v1/recover', { body: { recoveryCode: 'AAAA-BBBB-CCCC', name: 'Declan', passphrase: 'a brand new passphrase' } });
@@ -173,8 +169,8 @@ test('the recovery code: touch reset-passphrase, then a new passphrase (and two-
 });
 
 test('the reset file is picked up by the server and removed', async () => {
-  writeFileSync(join(dir, 'reset-passphrase'), '');
-  app.checkReset();
-  assert.equal(existsSync(join(dir, 'reset-passphrase')), false);
-  assert.ok(logs.some((l) => /RECOVERY CODE [0-9A-F]{4}-/.test(l)));
+  await T.putDataFile('reset-passphrase');
+  await T.work();
+  assert.equal(await T.dataFile('reset-passphrase'), null);
+  assert.ok((await T.logs()).some((l) => /RECOVERY CODE [0-9A-F]{4}-/.test(l)));
 });
