@@ -3,22 +3,22 @@
 // admin's per-person "share calendar links" switch. The internet here is a stand-in (linkGet).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, sync, webOf } from './secure-lib.mjs';
-import { guardedGet } from '../src/fetchguard.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, joinAs, sync, webOf, recordAs } from './blackbox/lib.mjs';
 
 const ICS = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:term1', 'DTSTART;VALUE=DATE:20270127', 'DTEND;VALUE=DATE:20270128', 'SUMMARY:Term 1 starts', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 const asked = [];
-/** The internet: calendar.example.com has calendars; anything else is fetched the guarded way (and refused here). */
-const linkGet = async (url, opts) => {
+/** The internet: calendar.example.com has calendars; nothing else answers. */
+const fetchFn = async (url, opts) => {
   asked.push({ url, home: opts.home });
-  if (new URL(url).hostname === 'calendar.example.com') return { status: 200, headers: {}, body: Buffer.from(ICS) };
-  return guardedGet(url, { ...opts, timeout: 2000 });
+  if (new URL(url).hostname === 'calendar.example.com') return new Response(ICS, { status: 200, headers: { 'Content-Type': 'text/calendar' } });
+  return new Response('nothing here', { status: 404 });
 };
 
 let T;
 let web;
 before(async () => {
-  T = await startServer({ serverOpts: { linkGet } });
+  T = await startServer({ fetchFn });
   web = webOf(T);
 });
 after(async () => {
@@ -55,17 +55,17 @@ test('only its owner changes or removes it; removing takes its events', async ()
   const lou = await joinAs(T, 'Lyn', { app: 'calendar' });
   const id = (await kim.call('POST', '/api/v1/links', { name: 'Footy', url: 'https://calendar.example.com/footy.ics', share: `people:${lou.person}=edit` })).json.id;
   // shared "can edit" is made view only: its events come from the website
-  assert.equal(T.S.getRecord('calendars', id).share, `people:${lou.person}=view`);
+  assert.equal((await recordAs(kim, 'calendars', id)).share, `people:${lou.person}=view`);
   assert.equal((await lou.call('PATCH', `/api/v1/links/${id}`, { name: 'Mine' })).status, 403);
   assert.equal((await lou.call('DELETE', `/api/v1/links/${id}`)).status, 403);
   const stranger = await joinAs(T, 'Stranger', { app: 'calendar' });
   assert.equal((await stranger.call('PATCH', `/api/v1/links/${id}`, { name: 'x' })).status, 404);
   assert.equal((await kim.call('PATCH', `/api/v1/links/${id}`, { name: 'Footy fixtures', refresh: 'hourly' })).status, 200);
   assert.equal((await kim.call('PATCH', `/api/v1/links/${id}`, { refresh: 'every minute' })).status, 400);
-  assert.equal(T.S.readData(T.S.getRecord('calendars', id)).name, 'Footy fixtures');
+  assert.equal((await recordAs(kim, 'calendars', id)).data.name, 'Footy fixtures');
   const d = await kim.call('DELETE', `/api/v1/links/${id}`);
   assert.equal(d.json.events, 1);
-  assert.equal(T.S.getRecord('calendars', id).deleted, 1);
+  assert.equal((await recordAs(kim, 'calendars', id)).deleted, true);
 });
 
 test('home-network addresses are refused for people who aren\'t admins (admins may add them), with plain words', async () => {
@@ -86,7 +86,11 @@ test('home-network addresses are refused for people who aren\'t admins (admins m
 
 test('20 links a person; refreshing is never faster than hourly', async () => {
   const p = await joinAs(T, 'Lots', { app: 'calendar' });
-  for (let i = 0; i < 20; i++) T.S.putRecord({ coll: 'calendars', id: `cal_lots${String(i).padStart(8, '0')}`, owner: p.person, share: 'private', deleted: false, data: { name: `L${i}`, kind: 'link', url: 'https://calendar.example.com/a.ics' }, by: p.id });
+  // added one at a time over a while, as a person would (adding links is limited per person per hour)
+  for (let i = 0; i < 20; i++) {
+    assert.equal((await p.call('POST', '/api/v1/links', { name: `L${i}`, url: 'https://calendar.example.com/a.ics', share: 'private' })).status, 200);
+    await T.advance(3_600_000);
+  }
   const r = await p.call('POST', '/api/v1/links', { name: 'One more', url: 'https://calendar.example.com/b.ics' });
   assert.equal(r.status, 409);
   const q = await joinAs(T, 'Quick', { app: 'calendar' });
@@ -136,7 +140,7 @@ test('view-only links: an end date, the web page makes them for household calend
 
 test('a link\'s end date passes: it stops working by itself', async () => {
   let t = Date.now();
-  const U = await startServer({ now: () => t, serverOpts: { linkGet } });
+  const U = await startServer({ now: t, fetchFn });
   try {
     const p = await joinAs(U, 'Timed', { app: 'calendar', clock: () => t });
     const id = `${p.id.slice(0, 12)}.c1`;
@@ -144,6 +148,7 @@ test('a link\'s end date passes: it stops working by itself', async () => {
     const f = (await p.call('POST', `/api/v1/feeds/calendars/${id}`, { expiresDays: 1 })).json;
     assert.equal((await U.req('GET', `/api/v1/feed/${f.token}.ics`)).status, 200);
     t += 2 * 86_400_000;
+    await U.setNow(t);
     assert.equal((await U.req('GET', `/api/v1/feed/${f.token}.ics`)).status, 404);
     assert.equal((await p.call('GET', `/api/v1/feeds/calendars/${id}`)).json.token, null);
   } finally {
