@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateKeyPairSync, sign, randomBytes, diffieHellman, hkdfSync, createPublicKey, createCipheriv, createDecipheriv } from 'node:crypto';
+import { generateKeyPairSync, sign, randomBytes, diffieHellman, hkdfSync, createPublicKey, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PASS = 'bin night kettle reef';
@@ -19,7 +19,6 @@ export const SETUP_CODE = 'ABCD-EFGH-IJKL';
 // ---- What a phone does, written from docs/protocol.md (not imported from the server) ----
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
-const sha256b64u = async (bytes) => b64u(Buffer.from(await crypto.subtle.digest('SHA-256', bytes)));
 
 /** AES-256-GCM: iv (12) | tag (16) | ciphertext. */
 export function seal(key, plain) {
@@ -47,9 +46,12 @@ export function makeBox(serverPub) {
   return { header: `v1 ${b64u(mine)}`, seal: (b) => seal(reqKey, b), open: (b) => open(resKey, b) };
 }
 
-export const signingString = (method, path, t, n, bodySha, hash) => `plenty-connect-v1\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodySha}`;
-export const signingStringV2 = (method, path, t, n, bodySha, hash, box) =>
-  `plenty-connect-v2\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodySha}\n${String(box ?? '').trim() || '-'}`;
+const bodyHash = (body) => createHash('sha256').update(body ?? Buffer.alloc(0)).digest('base64url');
+/** The text a phone signs (version 1): the same arguments as the server's own, written from docs/protocol.md. */
+export const signingString = (method, path, t, n, body, hash) => `plenty-connect-v1\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodyHash(body)}`;
+/** Version 2: version 1's lines with "v2", then the X-Plenty-Box header as sent, or "-". */
+export const signingStringV2 = (method, path, t, n, body, hash, box) =>
+  `plenty-connect-v2\n${method.toUpperCase()}\n${path}\n${t}\n${n}\n${hash ?? bodyHash(body)}\n${String(box ?? '').trim() || '-'}`;
 
 // ---- The server under test ----
 
@@ -105,6 +107,13 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
   /** Stops the server and starts it again on the same data folder (its clock and pretend web stay as they are). */
   T.restart = () => fixture('POST', 'restart');
   T.logs = async () => (await fixture('GET', 'logs')).logs;
+  /** A file from the server's data folder as it is on disk (both servers keep the same folder), or null. */
+  T.dataFile = async (name) => {
+    const r = await T.req('GET', `/__test/data-file?name=${encodeURIComponent(name)}`);
+    if (r.status === 404) return null;
+    assert.equal(r.status, 200, `the server under test has no /__test/data-file fixture: ${r.status}`);
+    return r.buf;
+  };
   /**
    * The pretend web: handler(url, { method, headers, body }) answers every outgoing request the server makes with
    * a Response (or something Response can be made from). Returns the list of requests it saw.
@@ -214,8 +223,7 @@ export function phoneOf(T, clock = () => Date.now()) {
   const p = { pub: b64u(publicKey.export({ type: 'spki', format: 'der' })), id: null, person: null };
   p.auth = async (method, path, bytes, { v = 2, boxHeader = null, t, n = randomBytes(18).toString('base64url'), bodyHash } = {}) => {
     const when = String(t ?? (await clock()));
-    const bodySha = await sha256b64u(bytes);
-    const text = v === 2 ? signingStringV2(method, path, when, n, bodySha, bodyHash, boxHeader) : signingString(method, path, when, n, bodySha, bodyHash);
+    const text = v === 2 ? signingStringV2(method, path, when, n, bytes, bodyHash, boxHeader) : signingString(method, path, when, n, bytes, bodyHash);
     const s = b64u(sign('sha256', Buffer.from(text), privateKey));
     return `PlentyConnect1 d=${p.id}, t=${when}, n=${n}, s=${s}${v === 2 ? ', v=2' : ''}`;
   };

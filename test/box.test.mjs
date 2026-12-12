@@ -78,8 +78,7 @@ test('a phone joins and syncs over the encrypted link', async () => {
     const bytes = body ? Buffer.from(JSON.stringify(body)) : Buffer.alloc(0);
     const t = String(Date.now());
     const n = randomBytes(18).toString('base64url');
-    const bodySha = createHash('sha256').update(bytes).digest('base64url');
-    const s = sign('sha256', Buffer.from(signingString(method, path, t, n, bodySha)), privateKey).toString('base64url');
+    const s = sign('sha256', Buffer.from(signingString(method, path, t, n, bytes)), privateKey).toString('base64url');
     return boxed(method, path, body, { headers: { Authorization: `PlentyConnect1 d=${id}, t=${t}, n=${n}, s=${s}` } });
   };
   const hello = await signed('GET', '/api/v1/hello');

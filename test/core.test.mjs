@@ -1,13 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, server, base, cookie;
+let T, base, cookie;
 
 const req = async (method, path, { body, headers = {}, raw } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
@@ -31,14 +28,11 @@ function phone() {
 }
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {} }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false });
+  base = T.base;
 });
-after(() => {
-  server.close();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  await T.close();
 });
 
 let declan, jess, declanId;
@@ -201,9 +195,10 @@ test('a removed phone is told so', async () => {
 });
 
 test('data on disk is sealed', async () => {
-  const { DatabaseSync } = await import('node:sqlite');
-  const db = new DatabaseSync(join(dir, 'plenty.db'));
-  const row = db.prepare("SELECT data FROM records WHERE id = 'c1'").get();
-  assert.ok(!Buffer.from(row.data).includes(Buffer.from('Tom')), 'no plain text on disk');
-  db.close();
+  // the whole database and its write-ahead log, not just the record's row
+  for (const name of ['plenty.db', 'plenty.db-wal']) {
+    const bytes = await T.dataFile(name);
+    if (bytes) assert.ok(!bytes.includes(Buffer.from('Tom')), `no plain text in ${name}`);
+  }
+  assert.ok(await T.dataFile('plenty.db'), 'the database is there');
 });
