@@ -5,7 +5,8 @@
 // Every request goes to the real server code (src/server.mjs), unchanged, except paths under /__test/, the
 // contract every server under test offers (test/blackbox/README.md):
 //   POST /__test/reset  {env}        a fresh, empty server (new data folder), with these extra settings
-//   POST /__test/restart             the server stopped and started again on the same data folder
+//   POST /__test/restart  {env}      the server stopped and started again on the same data folder, optionally with these
+//                                    settings instead; 409 { error: 'start', message } if it refuses to start with them
 //   GET  /__test/clock               {now}
 //   POST /__test/clock  {now} | {advance}   set the server's clock, or move it on (ms)
 //   POST /__test/web    {url|null}   send the server's outgoing web requests to the suite's pretend web
@@ -95,9 +96,23 @@ async function fixture(req, res, path) {
     return answer(res, 200, { ok: true });
   }
   if (path === '/__test/restart' && req.method === 'POST') {
+    const b = await readJson(req);
     current.store.close();
-    start();
-    return answer(res, 200, { ok: true });
+    if (!b.env) {
+      start();
+      return answer(res, 200, { ok: true });
+    }
+    const before = currentEnv;
+    currentEnv = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', ...b.env };
+    try {
+      start();
+      return answer(res, 200, { ok: true });
+    } catch (e) {
+      // it refused to start with those settings: say why, and come back up as it was
+      currentEnv = before;
+      start();
+      return answer(res, 409, { error: 'start', message: String(e?.message ?? e) });
+    }
   }
   if (path === '/__test/clock' && req.method === 'GET') return answer(res, 200, { now: now() });
   if (path === '/__test/clock' && req.method === 'POST') {

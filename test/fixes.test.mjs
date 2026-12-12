@@ -4,7 +4,6 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox).
 import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
-import { existsSync } from 'node:fs';
 
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash } from 'node:crypto';
@@ -98,29 +97,29 @@ test('files nothing uses go at the tidy-up once nothing has used them for 30 day
   const oldHash = (await alice.call('PUT', '/api/v1/files', null, old)).json.hash;
   const r = await sync(alice, { c: 'wallet', id: 'card_2', base: 0, data: { name: 'Gym card', front: oldHash } });
   clock += 40 * 86_400_000; await T.setNow(clock);
-  app.backups.prune();
-  assert.ok(existsSync(join(dir, 'files', oldHash)), 'used by a card: kept, however old');
+  await T.tidy();
+  assert.ok(await T.dataFile(`files/${oldHash}`), 'used by a card: kept, however old');
   const del = await sync(alice, { c: 'wallet', id: 'card_2', base: r.rev, deleted: true });
   clock += 20 * 86_400_000; await T.setNow(clock);
-  app.backups.prune();
-  assert.ok(existsSync(join(dir, 'files', oldHash)), 'card deleted 20 days ago: still kept (it could come back from a bin)');
+  await T.tidy();
+  assert.ok(await T.dataFile(`files/${oldHash}`), 'card deleted 20 days ago: still kept (it could come back from a bin)');
   // put back from the phone's recycle bin: its photo is still there
   const back = await sync(alice, { c: 'wallet', id: 'card_2', base: del.rev, data: { name: 'Gym card', front: oldHash } });
   assert.ok(back.ok);
   clock += 40 * 86_400_000; await T.setNow(clock);
-  app.backups.prune();
-  assert.ok(existsSync(join(dir, 'files', oldHash)), 'back in use: kept');
+  await T.tidy();
+  assert.ok(await T.dataFile(`files/${oldHash}`), 'back in use: kept');
   await sync(alice, { c: 'wallet', id: 'card_2', base: back.rev, deleted: true });
   const fresh = Buffer.from(`fresh ${randomBytes(8).toString('hex')}`);
   const freshHash = (await alice.call('PUT', '/api/v1/files', null, fresh)).json.hash;
   clock += 31 * 86_400_000; await T.setNow(clock);
   const fresher = Buffer.from(`fresher ${randomBytes(8).toString('hex')}`);
   const fresherHash = (await alice.call('PUT', '/api/v1/files', null, fresher)).json.hash;
-  app.backups.prune();
-  assert.ok(!existsSync(join(dir, 'files', oldHash)), 'nothing has used it for 31 days: gone');
-  assert.equal(app.store.getFile(oldHash), null);
-  assert.ok(!existsSync(join(dir, 'files', freshHash)), 'sent 31 days ago and never used: gone');
-  assert.ok(existsSync(join(dir, 'files', fresherHash)), 'just sent, no record yet: kept for now');
+  await T.tidy();
+  assert.ok(!(await T.dataFile(`files/${oldHash}`)), 'nothing has used it for 31 days: gone');
+  assert.equal(await T.dataFile(`files/${oldHash}`), null);
+  assert.ok(!(await T.dataFile(`files/${freshHash}`)), 'sent 31 days ago and never used: gone');
+  assert.ok(await T.dataFile(`files/${fresherHash}`), 'just sent, no record yet: kept for now');
 });
 
 test("someone making a deleted note again doesn't get its old owner's history", async () => {

@@ -198,24 +198,24 @@ test('a family contact reads the same on the web page and the phones, whoever ch
 });
 
 test('moving the data key into PLENTY_DATA_KEY_FILE takes it out of keys.json, and a different key is refused', async () => {
-  const { openStore } = await import('../src/store.mjs');
-  const { readFileSync, writeFileSync } = await import('node:fs');
+  // (the key files are on this computer, beside the server under test, as on a real NAS)
+  const { writeFileSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const p = await member('Kai');
+  const id = `${p.id.slice(0, 12)}.n_key`;
+  assert.equal((await sync(p, { c: 'notes', id, data: { text: 'still readable' } })).ok, true);
+  const k = JSON.parse((await T.dataFile('keys.json')).toString('utf8')).dataKey;
   const d = mkdtempSync(join(tmpdir(), 'pc-key-'));
-  const S1 = openStore(d, { env: {} });
-  const id = 'n_key';
-  S1.putRecord({ coll: 'notes', id, owner: 'x', share: 'private', deleted: false, data: { text: 'still readable' }, by: 't' });
-  S1.close();
-  const k = JSON.parse(readFileSync(join(d, 'keys.json'), 'utf8')).dataKey;
-  const wrong = join(d, '..', `wrong-${randomBytes(4).toString('hex')}`);
+  const wrong = join(d, 'wrong');
   writeFileSync(wrong, randomBytes(32).toString('base64url'));
-  assert.throws(() => openStore(d, { env: { PLENTY_DATA_KEY_FILE: wrong } }), /different key/);
-  const right = join(d, '..', `right-${randomBytes(4).toString('hex')}`);
+  const refused = await T.restartWith({ ...env, PLENTY_DATA_KEY_FILE: wrong });
+  assert.equal(refused.error, 'start');
+  assert.match(refused.message, /different key/);
+  const right = join(d, 'right');
   writeFileSync(right, k);
-  const S2 = openStore(d, { env: { PLENTY_DATA_KEY_FILE: right } });
-  assert.equal(S2.readData(S2.getRecord('notes', id)).text, 'still readable');
-  S2.close();
-  assert.equal(JSON.parse(readFileSync(join(d, 'keys.json'), 'utf8')).dataKey, undefined);
+  assert.equal((await T.restartWith({ ...env, PLENTY_DATA_KEY_FILE: right })).ok, true);
+  assert.equal((await recordAs(p, 'notes', id)).data.text, 'still readable');
+  assert.equal(JSON.parse((await T.dataFile('keys.json')).toString('utf8')).dataKey, undefined);
   rmSync(d, { recursive: true, force: true });
-  rmSync(wrong, { force: true });
-  rmSync(right, { force: true });
 });
