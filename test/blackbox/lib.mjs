@@ -72,9 +72,11 @@ async function startNode() {
 
 /**
  * A fresh server. Options: env (extra settings), now (ms: the server's clock starts there), setup (set up the
- * household and sign in on the web page, as the old tests did), host (the Host the web page was opened on).
+ * household and sign in on the web page, as the old tests did), host (the Host the web page was opened on), fetchFn
+ * (a stand-in for the web, written the old way: (url, opts) -> a Response or { ok, status, text(), json() }; it
+ * answers through the pretend web, so the server's requests really go over HTTP).
  */
-export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787' } = {}) {
+export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787', fetchFn } = {}) {
   const own = process.env.PLENTY_TEST_URL ? null : await startNode();
   const base = (process.env.PLENTY_TEST_URL ?? own.url).replace(/\/+$/, '');
   const T = { base, cookie: null, adminId: null, fakeWebs: [] };
@@ -100,6 +102,8 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
   T.advance = async (ms) => (await fixture('POST', 'clock', { advance: ms })).now;
   T.now = async () => (await fixture('GET', 'clock')).now;
   T.work = () => fixture('POST', 'work');
+  /** Stops the server and starts it again on the same data folder (its clock and pretend web stay as they are). */
+  T.restart = () => fixture('POST', 'restart');
   T.logs = async () => (await fixture('GET', 'logs')).logs;
   /**
    * The pretend web: handler(url, { method, headers, body }) answers every outgoing request the server makes with
@@ -152,6 +156,7 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
 
   await T.reset(env);
   if (now !== undefined) await T.setNow(now);
+  if (fetchFn) await T.fakeWeb(oldStyle(fetchFn));
   await T.loadServerKey();
   if (setup) {
     const s = await T.req('POST', '/api/v1/setup', { body: { setupCode: SETUP_CODE, houseName: 'Home', yourName: 'Alice', passphrase: PASS }, headers: { Host: host } });
@@ -161,6 +166,23 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
     await T.web('PUT', '/api/v1/web/addresses', { home: host });
   }
   return T;
+}
+
+/** An old-style stand-in for the web, answering through the pretend web. */
+function oldStyle(fetchFn) {
+  return async (url, call) => {
+    const body = call.body.length ? call.body.toString('utf8') : undefined;
+    const r = await fetchFn(url, { method: call.method, headers: call.headers, body });
+    if (r instanceof Response) return r;
+    const status = r.status ?? (r.ok === false ? 500 : 200);
+    let headers = {};
+    if (r.headers) headers = typeof r.headers.entries === 'function' ? Object.fromEntries(r.headers.entries()) : r.headers;
+    let bytes = '';
+    if (r.arrayBuffer) bytes = Buffer.from(await r.arrayBuffer());
+    else if (r.text) bytes = await r.text();
+    else if (r.json) bytes = JSON.stringify(await r.json());
+    return new Response(bytes, { status, headers });
+  };
 }
 
 function openedAnswer(r, b) {

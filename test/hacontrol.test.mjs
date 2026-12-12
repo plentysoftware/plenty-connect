@@ -2,7 +2,7 @@
 // only for people an admin has given Home Assistant. Home Assistant here is a stand-in (fetchFn).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, webOf } from './secure-lib.mjs';
+import { startServer, joinAs, webOf } from './blackbox/lib.mjs';
 
 const calls = [];
 const STATES = [
