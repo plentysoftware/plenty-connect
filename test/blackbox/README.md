@@ -19,7 +19,7 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 | Request | What it does |
 |---|---|
 | `POST /__test/reset` `{ "env": { … } }` | A fresh, empty server (a new data folder), with these extra settings (for example `PLENTY_STORAGE_PER_PERSON_GB`). The setup code is always `ABCD-EFGH-IJKL` |
-| `POST /__test/restart` | Stops the server and starts it again on the same data folder, as a real restart would. The clock and the pretend web stay as they were |
+| `POST /__test/restart` `{ "env": { … } }` | Stops the server and starts it again on the same data folder, as a real restart would, optionally with these settings instead. If it refuses to start with them: 409 `{ "error": "start", "message": … }` (the server's own words), and it comes back up as it was. The clock and the pretend web stay as they were |
 | `GET /__test/clock` | `{ "now": <ms> }`: what the server's clock says |
 | `POST /__test/clock` `{ "now": <ms> }` or `{ "advance": <ms> }` | Sets the server's clock, or moves it on |
 | `POST /__test/web` `{ "url": "http://127.0.0.1:<port>/" }` | Sends every outgoing web request the server makes to the suite's pretend web instead. The address the server asked for goes in `X-Plenty-Test-Url`, the method in `X-Plenty-Test-Method`. `null` means no network at all (the default) |
