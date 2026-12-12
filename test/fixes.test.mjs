@@ -2,14 +2,14 @@
 // visitor's address behind a proxy, the household-wide slow-down, and replacing map regions.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
+import { existsSync } from 'node:fs';
+
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
 
-let dir, app, base, cookie;
+let T, base, cookie;
 let clock = Date.now();
 const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_TRUST_PROXY: '1' };
 
@@ -50,18 +50,15 @@ async function member(name) {
 const sync = async (p, change) => (await p.call('POST', '/api/v1/sync', { changes: [change] })).json.results[0];
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-fixes-'));
-  app = makeServer({ dataDir: dir, env, log: () => {}, timers: false, now: () => clock });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${app.server.address().port}`;
+  T = await startServer({ env: env, setup: false });
+  base = T.base;
+  await T.setNow(clock);
   const r = await req('POST', '/api/v1/setup', { body: { setupCode: env.PLENTY_SETUP_CODE, houseName: 'Home', yourName: 'Admin', passphrase: 'bin night kettle reef' } });
   cookie = r.headers.get('set-cookie').split(';')[0];
   await web('PUT', '/api/v1/web/addresses', { home: 'http://192.168.1.5:8787' });
 });
 after(async () => {
-  await new Promise((resolve) => app.server.close(resolve));
-  app.store.close();
-  rmSync(dir, { recursive: true, force: true });
+  await T.close();
 });
 
 let alice, bob, carol;
@@ -100,23 +97,23 @@ test('files nothing uses go at the tidy-up once nothing has used them for 30 day
   const old = Buffer.from(`old ${randomBytes(8).toString('hex')}`);
   const oldHash = (await alice.call('PUT', '/api/v1/files', null, old)).json.hash;
   const r = await sync(alice, { c: 'wallet', id: 'card_2', base: 0, data: { name: 'Gym card', front: oldHash } });
-  clock += 40 * 86_400_000;
+  clock += 40 * 86_400_000; await T.setNow(clock);
   app.backups.prune();
   assert.ok(existsSync(join(dir, 'files', oldHash)), 'used by a card: kept, however old');
   const del = await sync(alice, { c: 'wallet', id: 'card_2', base: r.rev, deleted: true });
-  clock += 20 * 86_400_000;
+  clock += 20 * 86_400_000; await T.setNow(clock);
   app.backups.prune();
   assert.ok(existsSync(join(dir, 'files', oldHash)), 'card deleted 20 days ago: still kept (it could come back from a bin)');
   // put back from the phone's recycle bin: its photo is still there
   const back = await sync(alice, { c: 'wallet', id: 'card_2', base: del.rev, data: { name: 'Gym card', front: oldHash } });
   assert.ok(back.ok);
-  clock += 40 * 86_400_000;
+  clock += 40 * 86_400_000; await T.setNow(clock);
   app.backups.prune();
   assert.ok(existsSync(join(dir, 'files', oldHash)), 'back in use: kept');
   await sync(alice, { c: 'wallet', id: 'card_2', base: back.rev, deleted: true });
   const fresh = Buffer.from(`fresh ${randomBytes(8).toString('hex')}`);
   const freshHash = (await alice.call('PUT', '/api/v1/files', null, fresh)).json.hash;
-  clock += 31 * 86_400_000;
+  clock += 31 * 86_400_000; await T.setNow(clock);
   const fresher = Buffer.from(`fresher ${randomBytes(8).toString('hex')}`);
   const fresherHash = (await alice.call('PUT', '/api/v1/files', null, fresher)).json.hash;
   app.backups.prune();
