@@ -24,6 +24,7 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 | `POST /__test/clock` `{ "now": <ms> }` or `{ "advance": <ms> }` | Sets the server's clock, or moves it on |
 | `POST /__test/web` `{ "url": "http://127.0.0.1:<port>/" }` | Sends every outgoing web request the server makes to the suite's pretend web instead. The address the server asked for goes in `X-Plenty-Test-Url`, the method in `X-Plenty-Test-Method`. `null` means no network at all (the default) |
 | `POST /__test/work` | Runs the once-a-minute background work now (backups, calendar links, clean-ups) |
+| `GET /__test/data-file?name=plenty.db` | A file from the data folder, exactly as it is on disk (404 if there isn't one). Only plain names inside the folder. Both servers keep the same data folder (Rust plan §6, rule 2), so tests can check what's on disk, for example that people's data is sealed there |
 | `GET /__test/logs` | `{ "logs": [ … ] }`: everything logged since the last reset, so tests can check nothing personal is in them |
 
 **Safety:**

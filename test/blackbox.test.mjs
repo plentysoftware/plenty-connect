@@ -67,3 +67,18 @@ test('the test switch is refused in production and inside containers', () => {
   assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: 'true' }, (p) => p === '/run/.containerenv'), /inside a container/);
   assert.equal(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '0', NODE_ENV: 'production' }, none), null);
 });
+
+test('the data-file fixture only reads inside the data folder', async () => {
+  for (const name of ['../etc/passwd', '/etc/passwd', 'a/../../x', '..', '.hidden/../x', 'a//b', '']) {
+    const r = await T.req('GET', `/__test/data-file?name=${encodeURIComponent(name)}`);
+    assert.equal(r.status, 400, name);
+  }
+  assert.ok(await T.dataFile('plenty.db'), 'a plain name inside the folder works');
+  assert.equal(await T.dataFile('no-such-file'), null);
+});
+
+test('a restart keeps what is on disk', async () => {
+  const before = (await T.req('GET', '/api/v1/box')).json.key;
+  await T.restart();
+  assert.equal((await T.req('GET', '/api/v1/box')).json.key, before);
+});
