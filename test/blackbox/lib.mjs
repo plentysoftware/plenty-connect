@@ -180,17 +180,24 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
 /** An old-style stand-in for the web, answering through the pretend web. */
 function oldStyle(fetchFn) {
   return async (url, call) => {
-    const body = call.body.length ? call.body.toString('utf8') : undefined;
-    const r = await fetchFn(url, { method: call.method, headers: call.headers, body });
+    // headers readable in any case (HTTP lowercases them), and with .get() like real Headers
+    const lower = Object.fromEntries(Object.entries(call.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const headers = new Proxy(lower, { get: (o, k) => (k === 'get' ? (name) => o[String(name).toLowerCase()] ?? null : typeof k === 'string' ? o[k.toLowerCase()] : undefined) });
+    // a form upload arrives as form data, as the server sent it; anything else as text
+    const type = lower['content-type'] ?? '';
+    let body;
+    if (call.body.length && /^multipart\/form-data/i.test(type)) body = await new Request('http://local/', { method: 'POST', headers: { 'content-type': type }, body: call.body }).formData();
+    else body = call.body.length ? call.body.toString('utf8') : undefined;
+    const r = await fetchFn(url, { method: call.method, headers, body });
     if (r instanceof Response) return r;
     const status = r.status ?? (r.ok === false ? 500 : 200);
-    let headers = {};
-    if (r.headers) headers = typeof r.headers.entries === 'function' ? Object.fromEntries(r.headers.entries()) : r.headers;
+    let answerHeaders = {};
+    if (r.headers) answerHeaders = typeof r.headers.entries === 'function' ? Object.fromEntries(r.headers.entries()) : r.headers;
     let bytes = '';
     if (r.arrayBuffer) bytes = Buffer.from(await r.arrayBuffer());
     else if (r.text) bytes = await r.text();
     else if (r.json) bytes = JSON.stringify(await r.json());
-    return new Response(bytes, { status, headers });
+    return new Response(bytes, { status, headers: answerHeaders });
   };
 }
 
@@ -258,3 +265,19 @@ export const sync = async (p, changes, opts = {}) => {
   assert.equal(r.status, 200, JSON.stringify(r.json));
   return Array.isArray(changes) ? r.json.results : r.json.results[0];
 };
+
+/**
+ * A record as phone [p] sees it over the API ({ c, id, rev, owner, share, deleted, updated, data }), or null if it
+ * can't see it. Pulls everything since the start, a page at a time, as a phone does.
+ */
+export async function recordAs(p, c, id) {
+  let since = 0;
+  for (;;) {
+    const r = await p.call('GET', `/api/v1/sync?c=${encodeURIComponent(c)}&since=${since}&limit=500`);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const found = r.json.changes.find((x) => x.id === id);
+    if (found) return found;
+    if (!r.json.more) return null;
+    since = r.json.until;
+  }
+}
