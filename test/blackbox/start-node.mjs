@@ -14,10 +14,11 @@
 //   POST /__test/tidy                run the clean-up of old files and note versions now (normally after the nightly backup)
 //   GET  /__test/logs                {logs}, everything the server has logged since the last reset
 //   GET  /__test/data-file?name=…    a file from the data folder, as it is on disk (404 if there isn't one)
+//   PUT  /__test/data-file?name=…    puts a file into the data folder, as someone with access to the NAS would
 // Never in the Docker image (test/ isn't copied) and refused in production or inside a container.
 
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeServer, testFixturesRefusal } from '../../src/server.mjs';
@@ -137,11 +138,17 @@ async function fixture(req, res, path) {
     return answer(res, 200, { ok: true });
   }
   if (path === '/__test/logs' && req.method === 'GET') return answer(res, 200, { logs });
-  if (path === '/__test/data-file' && req.method === 'GET') {
+  if (path === '/__test/data-file' && (req.method === 'GET' || req.method === 'PUT')) {
     // only inside the data folder: plain names, no ".." and nothing absolute
     const name = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
     if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(name) || name.split('/').includes('..')) return answer(res, 400, { error: 'name', message: 'A plain name inside the data folder.' });
     const file = join(dataDir, name);
+    if (req.method === 'PUT') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      writeFileSync(file, Buffer.concat(chunks));
+      return answer(res, 200, { ok: true });
+    }
     if (!existsSync(file)) return answer(res, 404, { error: 'not-found', message: 'No such file.' });
     res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
     return res.end(readFileSync(file));
