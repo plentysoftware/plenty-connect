@@ -3,15 +3,14 @@
 // join once gives a phone's other Plenty apps their own codes. Plus moving an old household passphrase over.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { openStore } from '../src/store.mjs';
-import { signingString, hashPassphrase } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox). (Moving an old household passphrase over is in
+// node-only.test.mjs: it's a migration from data older than today's.)
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, server, base;
+let T, base;
 const req = async (method, path, { body, headers = {} } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const type = r.headers.get('content-type') ?? '';
@@ -35,14 +34,11 @@ const PASS = 'bin night kettle reef';
 let declan, dad, sarah, declanPhone, sarahPhone;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-people-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, timers: false }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false });
+  base = T.base;
 });
-after(() => {
-  server.close();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  await T.close();
 });
 
 const joinAs = async (web, person, name) => {
@@ -161,22 +157,4 @@ test('join once: every app on a full phone gets a code (up to 40), not just the 
   assert.deepEqual(Object.keys(r.json.codes).sort(), [...ids].sort(), 'Gallery, Plants, Mail, Weather, Price Tracker and Restock too');
   const many = Array.from({ length: 45 }, (_, i) => `org.plentysoftware.app${i}`);
   assert.equal(Object.keys((await sarahPhone.call('POST', '/api/v1/join-codes', { apps: many })).json.codes).length, 40);
-});
-
-test('an old household passphrase becomes the first admin\'s', () => {
-  const d = mkdtempSync(join(tmpdir(), 'pc-old-'));
-  try {
-    const S = openStore(d, { env: {} });
-    const old = hashPassphrase('the old household one');
-    const p = S.addPerson('Declan', true);
-    S.addPerson('Sarah');
-    S.setHouse({ name: 'Home', pass: old });
-    assert.equal(S.migratePassphrase(), true);
-    assert.equal(S.house().pass, undefined, 'household passphrase dropped');
-    assert.deepEqual(S.passOf(p.id), old);
-    assert.equal(S.migratePassphrase(), false, 'only once');
-    S.db.close();
-  } finally {
-    rmSync(d, { recursive: true, force: true });
-  }
 });
