@@ -1,5 +1,8 @@
 import { APPS } from '../src/apps.mjs';
 // The web page (public/): rules it keeps, checked from its files.
+// Not about the server (black-box tests, test/blackbox/README.md): these are the web page's own files, served the same
+// by the Node and the Rust server, so they're checked as files. It reads the app list from src/apps.mjs to check
+// every app has a name on the page; the Rust server must keep the same list (the black-box suite checks its answers).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
