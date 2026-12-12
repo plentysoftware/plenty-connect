@@ -111,6 +111,11 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
   /** Restarts with these settings instead: { ok: true }, or { error: 'start', message } if it refuses to start with them. */
   T.restartWith = async (newEnv) => (await T.req('POST', '/__test/restart', { body: { env: newEnv } })).json;
   T.logs = async () => (await fixture('GET', 'logs')).logs;
+  /** Puts a file into the server's data folder, as someone with access to the NAS would. */
+  T.putDataFile = async (name, bytes = Buffer.alloc(0)) => {
+    const r = await T.req('PUT', `/__test/data-file?name=${encodeURIComponent(name)}`, { raw: bytes, headers: { 'Content-Type': 'application/octet-stream' } });
+    assert.equal(r.status, 200, `the server under test can't take /__test/data-file: ${r.status}`);
+  };
   /** A file from the server's data folder as it is on disk (both servers keep the same folder), or null. */
   T.dataFile = async (name) => {
     const r = await T.req('GET', `/__test/data-file?name=${encodeURIComponent(name)}`);
