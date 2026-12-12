@@ -2,14 +2,13 @@
 // someone else) must not be able to do.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, app, base, cookie, adminId;
+let T, base, cookie, adminId;
 const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' };
 
 const req = async (method, path, { body, headers = {}, raw } = {}) => {
@@ -31,29 +30,16 @@ function phone() {
   return p;
 }
 
-const start = () => new Promise((resolve) => {
-  app = makeServer({ dataDir: dir, env, log: () => {}, timers: false });
-  app.server.listen(0, '127.0.0.1', () => {
-    base = `http://127.0.0.1:${app.server.address().port}`;
-    resolve();
-  });
-});
-const stop = () => new Promise((resolve) => app.server.close(() => {
-  app.store.close();
-  resolve();
-}));
-
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-sec-'));
-  await start();
+  T = await startServer({ env, setup: false });
+  base = T.base;
   const r = await req('POST', '/api/v1/setup', { body: { setupCode: env.PLENTY_SETUP_CODE, houseName: 'Home', yourName: 'Admin', passphrase: 'bin night kettle reef' } });
   assert.equal(r.status, 200);
   cookie = r.headers.get('set-cookie').split(';')[0];
   adminId = r.json.person.id;
 });
 after(async () => {
-  await stop();
-  rmSync(dir, { recursive: true, force: true });
+  await T.close();
 });
 
 test('a broken address on the web page answers 400 instead of stopping the server', async () => {
@@ -99,8 +85,7 @@ test('a signed request can\'t be sent twice, even after the server restarts', as
   const once = p.signed('GET', '/api/v1/hello');
   assert.equal((await req('GET', '/api/v1/hello', once)).status, 200);
   assert.equal((await req('GET', '/api/v1/hello', once)).status, 401);
-  await stop();
-  await start();
+  await T.restart();
   assert.equal((await req('GET', '/api/v1/hello', once)).status, 401, 'still refused after a restart');
   assert.equal((await p.call('GET', '/api/v1/hello')).status, 200);
   // an old request (signed 11 minutes ago) is refused too
@@ -134,9 +119,8 @@ test('wrong passphrases slow down', async () => {
 });
 
 test('with PLENTY_REQUIRE_ENCRYPTION, plain phone requests are refused', async () => {
-  await stop();
   env.PLENTY_REQUIRE_ENCRYPTION = '1';
-  await start();
+  assert.equal((await T.restartWith(env)).ok, true);
   const inv = await web('POST', '/api/v1/web/invite', { person: adminId });
   // joining with a plain request still works (the code is single-use); syncing in the open doesn't
   const p = phone();
