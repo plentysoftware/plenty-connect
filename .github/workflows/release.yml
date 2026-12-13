@@ -1,15 +1,14 @@
 name: Release
-# Publishes the image to ghcr.io/plentysoftware/plenty-connect for amd64 and arm64: when a version tag is pushed, or
-# when the version in package.json changes on main and that version hasn't been released yet.
+# Publishes the image to ghcr.io/plentysoftware/plenty-connect for amd64 and arm64 when a version tag is pushed.
 # From 0.30.0 the image is the Rust server (Dockerfile.rust). 0.30.0 and 0.30.1 went out as pre-releases, off :latest,
 # until Declan's own server had switched (14 December 2026). From 0.30.2 every release is :latest again, and GitHub's
 # latest release, which servers read to offer an update. :node is the last Node release (0.22.0), kept to go back to.
 # promote.yml (run by hand) can still point :latest at an earlier release if one has to be taken back.
+# Started by the v<version> tag only, pushed by hand (since 0.30.1 the Actions token can't make v* tags, so a run
+# from a package.json change would build the image twice and fail at the release).
 on:
   push:
     tags: ['v*']
-    branches: [main]
-    paths: ['package.json']
 permissions:
   contents: write
   packages: write
