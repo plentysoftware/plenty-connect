@@ -5,7 +5,7 @@ on:
   push:
     branches: [rust-server, 'rust-*']
   pull_request:
-    paths: ['server/**', 'tools/data-summary.mjs', '.github/workflows/rust-server.yml']
+    paths: ['server/**', 'tools/data-summary.mjs', 'Dockerfile.rust', '.github/workflows/rust-server.yml']
 permissions:
   contents: read
 jobs:
@@ -60,3 +60,14 @@ jobs:
           grep -E "^# (tests|pass|fail|skipped)" suite.txt
           grep -E "^not ok" suite.txt || true
           exit $status
+
+  image:
+    # the Rust image as compose.yaml runs it (step 14): read-only, every capability dropped, uid 1000, 0600 files,
+    # its health check, setup, Restock's helper and a restart (arm64 is built with the release images at the switch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Rust image
+        run: docker build -f Dockerfile.rust -t plenty-connect-rust:ci .
+      - name: The image test
+        run: sudo server/tests/image.sh plenty-connect-rust:ci docker

@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! plenty-connect                       the server (PORT, DATA_DIR and the rest, as docs/configuration.md says)
+//! plenty-connect health                the image's health check: exit 0 when the server here answers
 //! plenty-connect check [data folder]   a read-only summary of a data folder (the same as tools/data-summary.mjs)
 //! plenty-connect test-server [port]    the black-box tests' server (PLENTY_TEST_FIXTURES=1; never in production)
 //! ```
@@ -91,6 +92,25 @@ pub fn page_versions(html: &str, version: &str) -> String {
     out
 }
 
+/// `GET /api/v1/health` on this machine, within 5 seconds: whether it answered 200.
+fn health(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(5))
+    else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    let _ = s.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+    if s.write_all(b"GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut first = [0u8; 12];
+    s.read_exact(&mut first).is_ok() && first.starts_with(b"HTTP/1.1 200")
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = config::Env::from_process();
@@ -110,6 +130,18 @@ fn main() -> ExitCode {
                     eprintln!("plenty-connect: {e}");
                     ExitCode::FAILURE
                 }
+            }
+        }
+        // the Docker image's health check: is the server here answering? (no Node needed for it)
+        Some("health") => {
+            let port: u16 = env
+                .get("PORT")
+                .and_then(|p| p.trim().parse().ok())
+                .unwrap_or(8787);
+            if health(port) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
             }
         }
         Some("test-server") => {
