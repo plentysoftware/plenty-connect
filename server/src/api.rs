@@ -282,6 +282,48 @@ impl Routes {
             crate::webpeople::device_remove,
         );
         r.on(
+            "POST",
+            "/api/v1/web/items/([a-z]+)",
+            Kind::Web,
+            crate::webitems::create,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})",
+            Kind::Web,
+            crate::webitems::read,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})",
+            Kind::Web,
+            crate::webitems::update,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})",
+            Kind::Web,
+            crate::webitems::remove,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/warranty-defaults",
+            Kind::Web,
+            crate::webitems::warranty_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/warranty-defaults",
+            Kind::Web,
+            crate::webitems::warranty_put,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/shares",
+            Kind::Web,
+            crate::webitems::shares,
+        );
+        r.on(
             "PATCH",
             "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})",
             Kind::Web,
@@ -569,7 +611,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 31);
+        assert_eq!(Routes::new().0.len(), 38);
     }
 
     #[test]
