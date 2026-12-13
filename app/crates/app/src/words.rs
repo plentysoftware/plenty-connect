@@ -4,6 +4,9 @@
 /// The app's word called `name` in today's `strings.xml` (the generated `words_table`), or one of the few words it
 /// takes from the shared code ("Cancel"); "" when there isn't one (never on screen: the tests check every name used).
 pub fn w(name: &str) -> &'static str {
+    if let Some((_, v)) = NEW.iter().find(|(k, _)| *k == name) {
+        return v;
+    }
     match crate::words_table::string(name) {
         "" => match name {
             "cancel" => "Cancel",
@@ -14,6 +17,16 @@ pub fn w(name: &str) -> &'static str {
         s => s,
     }
 }
+
+/// The redesign's new and changed words (0.30.0, from the app design handover 1.0.1), checked before today's.
+const NEW: &[(&str, &str)] = &[
+    ("rd_fo_body", "Your household's own server keeps your Plenty apps in step and keeps a copy at home. Nothing goes to us, and there are no ads, tracking or accounts."),
+    ("rd_fo_privacy", "Read the privacy policy"),
+    ("rd_fo_join", "Join your household"),
+    ("rd_fo_backup", "Bring in a backup"),
+    ("rd_fo_footer", "No server yet? It runs on your own computer or NAS."),
+    ("rd_fo_footer_link", "How to set one up"),
+];
 
 /// `w(name)` with `%1$s`, `%2$s`... (and `%1$d`...) filled in.
 pub fn fill(name: &str, values: &[&str]) -> String {

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plenty_sync::link::JoinLink;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 mod admin;
 mod apps;
@@ -428,7 +428,8 @@ fn first_open(app: &Rc<App>, done: bool) {
         win.set_screen(0);
         return;
     }
-    // "Use Plenty Connect?": another Plenty app here is already joined (it can join this one)
+    // "Use Plenty Connect?" first when another Plenty app here is already joined (Plenty Core's step), then the one
+    // screen (the redesign: no step dots, no "I agree" step)
     let here = app
         .sys
         .joined_here()
@@ -437,76 +438,81 @@ fn first_open(app: &Rc<App>, done: bool) {
             house: st.house.unwrap_or_default(),
             person: st.person,
         });
-    let all = plenty_ui::first_open::steps(true, here.is_some());
-    let here = Rc::new(here);
-    let step = Rc::new(RefCell::new(0usize));
+    let asking = Rc::new(std::cell::Cell::new(here.is_some()));
     let show: Rc<dyn Fn()> = {
         let app = app.clone();
-        let all = all.clone();
-        let step = step.clone();
-        let here = here.clone();
+        let asking = asking.clone();
+        let here = Rc::new(here);
         Rc::new(move || {
             let Some(win) = app.w.upgrade() else { return };
-            let i = *step.borrow();
-            if i >= all.len() {
-                finish_first_open(&app);
-                return;
-            }
-            let s = plenty_ui::first_open::screen(&all, i, w("app_name"), here.as_ref().as_ref());
+            let s = if asking.get() {
+                let all = [plenty_ui::first_open::Step::Connect];
+                plenty_ui::first_open::screen(&all, 0, w("app_name"), here.as_ref().as_ref())
+            } else {
+                let mut s = plenty_ui::first_open::one_screen(w("app_name"), w("rd_fo_body"));
+                s.main = w("rd_fo_join").into();
+                s.second = w("rd_fo_backup").into();
+                s.link = w("rd_fo_privacy").into();
+                s
+            };
             win.set_fo_title(s.title.into());
             win.set_fo_body(s.body.into());
             win.set_fo_tagline(s.tagline.into());
-            win.set_fo_points(ModelRc::new(VecModel::from(
-                s.points
-                    .into_iter()
-                    .map(|(t, b)| Point {
-                        title: t.into(),
-                        body: b.into(),
-                    })
-                    .collect::<Vec<_>>(),
-            )));
+            win.set_fo_points(ModelRc::new(VecModel::from(Vec::<Point>::new())));
             win.set_fo_main(s.main.into());
             win.set_fo_second(s.second.into());
-            win.set_fo_label(s.step_label.into());
-            win.set_fo_step(i as i32);
-            win.set_fo_steps(all.len() as i32);
+            win.set_fo_link(if asking.get() { String::new() } else { s.link }.into());
+            win.set_fo_footer(if asking.get() { "" } else { w("rd_fo_footer") }.into());
+            win.set_fo_footer_link(
+                if asking.get() {
+                    ""
+                } else {
+                    w("rd_fo_footer_link")
+                }
+                .into(),
+            );
+            win.set_fo_label(SharedString::new());
+            win.set_fo_step(0);
+            win.set_fo_steps(1);
             win.set_screen(2);
         })
     };
     show();
     win.on_fo_next({
-        let step = step.clone();
-        let show = show.clone();
-        let all = all.clone();
         let app = app.clone();
+        let asking = asking.clone();
         move || {
-            // "Yes, use Plenty Connect": joins through the other app, then carries on
-            if all.get(*step.borrow()) == Some(&plenty_ui::first_open::Step::Connect) {
+            if asking.get() {
+                // "Yes, use Plenty Connect": joins through the other app
                 settings::join_through_other(&app);
+                finish_first_open(&app);
+                return;
             }
-            *step.borrow_mut() += 1;
-            show();
+            // Join your household: the camera, to scan a join code
+            finish_first_open(&app);
+            scan(&app);
         }
     });
     win.on_fo_other({
         let app = app.clone();
         move || {
-            let at = *step.borrow();
-            let s = plenty_ui::first_open::screen(&all, at, w("app_name"), None);
-            match (s.second_link, all.get(at)) {
-                // the full privacy policy opens and the step stays
-                (Some(url), _) => app.sys.open_link(&url),
-                // join: done with the welcome, then the camera
-                (None, Some(plenty_ui::first_open::Step::Join)) => {
-                    finish_first_open(&app);
-                    scan(&app);
-                }
-                _ => {
-                    *step.borrow_mut() += 1;
-                    show();
-                }
+            if asking.get() {
+                asking.set(false);
+                show();
+                return;
             }
+            // Bring in a backup: Settings' Your data (Plenty Core's bring-in); it never joins by itself
+            finish_first_open(&app);
+            settings::open_page(&app, plenty_ui::settings::ids::YOUR_DATA);
         }
+    });
+    win.on_fo_link_pressed({
+        let app = app.clone();
+        move || app.sys.open_link(plenty_ui::first_open::PRIVACY_URL)
+    });
+    win.on_fo_footer_pressed({
+        let app = app.clone();
+        move || app.sys.open_link("https://apps.plentysoftware.org/connect")
     });
 }
 

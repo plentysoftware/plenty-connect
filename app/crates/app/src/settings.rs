@@ -292,6 +292,20 @@ pub fn open(app: &Rc<App>) {
     }
 }
 
+/// Opens Settings on a page (first open's Bring in a backup: Your data).
+pub fn open_page(app: &Rc<App>, id: &str) {
+    {
+        let mut s = app.settings.borrow_mut();
+        s.open = true;
+        s.nav = Nav::default();
+        s.nav.open(id);
+    }
+    draw(app);
+    if let Some(win) = app.w.upgrade() {
+        win.set_screen(1);
+    }
+}
+
 /// Opens Settings straight at the Plenty Connect page (the first-open's join, a scan from here).
 pub fn showing(app: &App) -> bool {
     app.settings.borrow().open

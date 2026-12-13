@@ -204,6 +204,11 @@ export component ConnectWindow inherits PlentyWindow {
     in property <int> fo-steps;
     callback fo-next();
     callback fo-other();
+    in property <string> fo-link;
+    in property <string> fo-footer;
+    in property <string> fo-footer-link;
+    callback fo-link-pressed();
+    callback fo-footer-pressed();
 
     // the join screen
     in property <string> j-title;
@@ -376,6 +381,11 @@ export component ConnectWindow inherits PlentyWindow {
         steps: root.fo-steps;
         main-pressed => { root.fo-next(); }
         second-pressed => { root.fo-other(); }
+        link: root.fo-link;
+        link-pressed => { root.fo-link-pressed(); }
+        footer: root.fo-footer;
+        footer-link: root.fo-footer-link;
+        footer-pressed => { root.fo-footer-pressed(); }
     }
 
     if root.screen == 5: JoinScreen {
