@@ -840,6 +840,17 @@ pub fn close(app: &Rc<App>) {
     crate::home::check(app);
 }
 
+/// "Search apps" on the Apps tab.
+pub fn searched(app: &App, text: &str) {
+    app.apps.borrow_mut().query = text.to_string();
+    draw(app);
+}
+
+/// The Apps tab's ⓘ: what the tab is for.
+pub fn info(app: &App) {
+    crate::dialog::problem(app, w("cn_tab_apps"), w("cn_apps_tab_info"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -850,15 +861,4 @@ mod tests {
         assert_eq!(key_of("org.plentysoftware.notes"), "notes");
         assert_eq!(cap("notes and lists"), "Notes and lists");
     }
-}
-
-/// "Search apps" on the Apps tab.
-pub fn searched(app: &App, text: &str) {
-    app.apps.borrow_mut().query = text.to_string();
-    draw(app);
-}
-
-/// The Apps tab's ⓘ: what the tab is for.
-pub fn info(app: &App) {
-    crate::dialog::problem(app, w("cn_tab_apps"), w("cn_apps_tab_info"));
 }
