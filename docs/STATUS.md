@@ -11,20 +11,18 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 - 0.22.0: Restock joins like every Plenty app (`restock.code` in the join answer, tied to its device, removed with it; feature `restock-join`). The app in the web page's shape (Home, Apps, People, Server) with a page per app (Sync now, Resync through the door). `/api/v1/mine/*` for people who aren't admins (feature `mine`). The Restock inside uses the household's Home Assistant. Shared code: `ConnectTrust` (pinned keys), door `sync` and `resync`.
 - 0.21.3: every app's settings as a private record (`settings`, feature `settings-copy`); shared code 5f724da.
-- 0.21.2: joining once gives codes to up to 40 apps (was 12).
-- 0.21.1: Restock's passphrase can be reset from its Settings.
+- 0.21.2: joining once gives codes to up to 40 apps (was 12). 0.21.1: Restock's passphrase can be reset from its Settings.
 - 0.21.0: the web page's side menu with only the apps that are on; app switches (`src/apps.mjs`); private things never shown; public links (`src/publiclinks.mjs`, `public/link.js`); Restock inside (`src/restock.mjs`, `public/restock.js`); Price Tracker's `pricetracker` collection; the phone app has Apps, Public link and Restock pages.
-- 0.20.3: Plenty Budget, parcel limits, plain words for refusals.
+
+## The move to Rust (branch `core-black-box`, PR #2 draft)
+
+- 13 Dec: **Outline waiting for Declan's go**: `docs/20261213 Plenty Connect Rust outline 1.0.0.md`. Server first (`server/`, branch `rust-server`), then the phone app (`rust-app`). Node stays the released server until 0.30.0.
+- Decisions made for Declan (13 Dec): no data move (going back = the old tag); the phone app in this job, after the server; Plenty Core needs on its branch `connect-server`; no "newer server" refusal (Node has none); preview only as `:rust-preview`.
 
 ## Held (waiting for Declan's go)
 
 - Restock showed "Couldn't find the household's other phones" (9 Dec): should go with 0.22.0's join; check on Declan's phone.
-
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
-
-## Known issues
-
-- None known.
 
 ## Click-test first
 
