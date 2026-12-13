@@ -5,8 +5,8 @@
 use crate::app::App;
 use crate::clock::Clock;
 use crate::config::Env;
-use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
+
+use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper::{Response, StatusCode};
 use serde_json::{json, Value};
@@ -101,10 +101,10 @@ fn test_env(extra: &Value) -> Env {
     env
 }
 
-type Out = Response<Full<Bytes>>;
+type Out = Response<crate::stream::Body>;
 
 fn answer(status: u16, body: &Value) -> Out {
-    let mut r = Response::new(Full::new(Bytes::from(crate::json::stringify(body))));
+    let mut r = Response::new(crate::stream::full(crate::json::stringify(body)));
     *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     if let Ok(v) = "application/json".parse() {
         r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
@@ -358,7 +358,7 @@ pub async fn handle(
             }
             match std::fs::read(&file) {
                 Ok(bytes) if file.is_file() => {
-                    let mut r = Response::new(Full::new(Bytes::from(bytes)));
+                    let mut r = Response::new(crate::stream::full(bytes));
                     if let Ok(v) = "application/octet-stream".parse() {
                         r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
                     }
