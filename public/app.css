@@ -539,3 +539,18 @@ input.search { min-height: 48px; border-radius: 24px; border: 1px solid var(--fi
 :root[data-theme='light'][data-accent='purple'] { --deep: #6a3fb5; --badge: #6a3fb5; --tint: #efe8fa; --focus: #6a3fb5; }
 :root[data-theme='light'][data-accent='teal'] { --deep: #0e6b77; --badge: #0e6b77; --tint: #e2f3f5; --focus: #0e6b77; }
 :root[data-theme='light'][data-accent='orange'] { --deep: #a3440c; --badge: #a3440c; --tint: #fbeadf; --focus: #a3440c; }
+/* before sign-in: centred, the icon, a small line, the title */
+.welcome { max-width: 440px; }
+.welcome.wide { max-width: 880px; }
+.welcome-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-bottom: 4px; }
+.welcome-head .small-line { color: var(--muted); font-size: 0.8125rem; font-weight: 600; margin-top: 6px; }
+.welcome-head h1 { font-size: 1.625rem; }
+.qr { background: #ffffff; padding: 12px; border-radius: 16px; }
+.qr svg { display: block; width: min(220px, 60vw); height: auto; }
+.pick-app { cursor: default; border-color: var(--line); }
+.pick-app.on { border-color: var(--fill); box-shadow: 0 0 0 1px var(--fill); }
+.ts-number { font-size: 4.5rem; line-height: 1.1; }
+.waiting { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--deep); }
+@media (prefers-reduced-motion: no-preference) { :root:not([data-motion='off']) .pulse { animation: pulse 1.4s ease-in-out infinite; } }
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }

@@ -75,40 +75,6 @@ const I = {
   device: ['M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
   dots: [{ c: [12, 5, 1.6, 1], fill: 'currentColor' }, { c: [12, 12, 1.6, 1], fill: 'currentColor' }, { c: [12, 19, 1.6, 1], fill: 'currentColor' }],
 };
-// drawn in currentColor: the CSS gives it the accent in the top bar and the deeper green on the sign-in pages
-function logo(size = 34, color = 'currentColor') {
-  const s = document.createElementNS(SVG, 'svg');
-  s.setAttribute('width', size);
-  s.setAttribute('height', size);
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('aria-hidden', 'true');
-  for (const d of ['M20.6 8.2A9.6 9.6 0 0 0 5.2 5.2', 'M5.2 2.4v2.8H8', 'M3.4 15.8a9.6 9.6 0 0 0 15.4 3', 'M18.8 21.6v-2.8H16']) {
-    const p = document.createElementNS(SVG, 'path');
-    p.setAttribute('d', d);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', color);
-    p.setAttribute('stroke-width', '1.6');
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
-    s.append(p);
-  }
-  for (let a = 0; a < 360; a += 45) {
-    const c = document.createElementNS(SVG, 'circle');
-    c.setAttribute('cx', (12 + 5.2 * Math.sin((a * Math.PI) / 180)).toFixed(2));
-    c.setAttribute('cy', (12 - 5.2 * Math.cos((a * Math.PI) / 180)).toFixed(2));
-    c.setAttribute('r', '1.05');
-    c.setAttribute('fill', color);
-    s.append(c);
-  }
-  const c = document.createElementNS(SVG, 'circle');
-  c.setAttribute('cx', '12');
-  c.setAttribute('cy', '12');
-  c.setAttribute('r', '2.1');
-  c.setAttribute('fill', color);
-  s.append(c);
-  return s;
-}
-
 /**
  * 0.30: dates and times always in Australian form, whatever the browser's language (web page handover §12):
  * "13 December 2026", "Sunday 13 December 2026, 3:02 am", "3:02 pm".
@@ -499,7 +465,10 @@ function passphraseDialog(p) {
 }
 
 // ------------------------------------------------------------------ first visit: set up, or sign in
-function welcome(title, intro, fields, button, submit, codes = {}) {
+/** The top of a page before sign-in: the icon, a small line, the title, a line under it (handover §7.4). */
+const welcomeHead = (small, title, intro) => h('header', { class: 'welcome-head' }, h('img', { class: 'app-icon', src: '/icons/connect.svg', alt: '', width: 56, height: 56 }),
+  h('p', { class: 'small-line' }, small), h('h1', {}, title), intro ? h('p', { class: 'muted' }, intro) : null);
+function welcome(title, intro, fields, button, submit, codes = {}, small = 'Plenty Connect') {
   const err = h('div');
   const form = h('form', { class: 'card-body', novalidate: true },
     fields, err, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, button)));
@@ -524,10 +493,7 @@ function welcome(title, intro, fields, button, submit, codes = {}) {
       btn.disabled = false;
     }
   });
-  $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' },
-    h('div', { class: 'brand' }, h('span', { class: 'logo' }, logo(40)), h('h1', {}, title)),
-    h('p', { class: 'muted' }, intro),
-    h('section', { class: 'card' }, form)));
+  $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' }, welcomeHead(small, title, intro), h('section', { class: 'card' }, form)));
   form.querySelector('input')?.focus();
 }
 
@@ -540,12 +506,12 @@ async function setupPage() {
     list = [];
   }
   const one = () => {
-    welcomeStep('Set up Plenty Connect', 'Free · No ads · No account. Everything stays on this server. Set up your household, then add phones with a QR code.',
+    welcomeStep('Your household', 'Everything stays on this server. No ads, no account with us.',
       [field('Setup code', 'setupCode', { autocomplete: 'off', value: first.setupCode, autocapitalize: 'characters', spellcheck: 'false', hint: 'From the server\'s log: in Dockge, open the container and look for "setup code". It keeps anyone else from claiming your server first.' }),
         field('Household name', 'houseName', { autocomplete: 'off', value: first.houseName, maxlength: 60, placeholder: 'Home', hint: 'Shown on every phone, like "The Plentys". Left empty, it\'s "Home".' }),
         field('Your name', 'yourName', { autocomplete: 'name', value: first.yourName, maxlength: 60 }),
         newPassField('Your passphrase', 'passphrase', 'At least 12 characters. A few random words works well. You sign in to this page with your name and this. You can make other people admins later, each with their own.')],
-      'Next', (f) => {
+      'Next', 'Set up Plenty Connect · step 1 of 2', (f) => {
         if (!f.setupCode.value.trim()) return fieldError(f.setupCode, 'Type the setup code.');
         if (!f.yourName.value.trim()) return fieldError(f.yourName, 'Type your name.');
         const bad = f.passphrase.closest('.field').check?.();
@@ -556,7 +522,8 @@ async function setupPage() {
   };
   const two = () => {
     const on = new Set();
-    const count = h('span', { class: 'muted', role: 'status' }, 'None turned on');
+    const words = () => (on.size ? `${plural(on.size, 'app')} on` : 'None ticked yet');
+    const count = h('span', { class: 'muted', role: 'status' }, words());
     const err = h('div');
     const go = h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
       go.disabled = true;
@@ -570,34 +537,39 @@ async function setupPage() {
         if (['setup-code', 'setupCode', 'name', 'passphrase'].includes(ex.code)) err.append(h('button', { class: 'btn', type: 'button', onclick: one }, 'Go back and change it'));
       }
     } }, 'Finish');
-    const picks = list.map((a) => h('button', { class: 'pick-app', type: 'button', 'aria-pressed': 'false', onclick: (e) => {
-      const b = e.currentTarget;
-      if (!on.delete(a.key)) on.add(a.key);
-      b.setAttribute('aria-pressed', String(on.has(a.key)));
-      b.querySelector('.pick-word').textContent = on.has(a.key) ? 'On' : '';
-      count.textContent = on.size ? `${on.size} turned on` : 'None turned on';
-    } }, appIcon(a.key, 40), h('span', { class: 'grow' }, a.name), h('span', { class: 'pick-word' })));
+    const picks = list.map((a) => {
+      const id = uid('pick');
+      const sw = switchBtn(id, false, () => {
+        if (!on.delete(a.key)) on.add(a.key);
+        sw.setAttribute('aria-checked', String(on.has(a.key)));
+        const word = sw.querySelector('.switch-word');
+        if (word) word.textContent = on.has(a.key) ? 'On' : 'Off';
+        card.classList.toggle('on', on.has(a.key));
+        count.textContent = words();
+      });
+      const card = h('div', { class: 'pick-app' }, appIcon(a.key, 40), h('span', { class: 'grow', id }, a.name), sw);
+      return card;
+    });
     $app.replaceChildren(h('main', { id: 'main', class: 'welcome wide fade', tabindex: '-1' },
-      h('div', {}, h('h1', {}, 'What do you want to sync?'), h('p', { class: 'muted' }, 'Nothing is on yet. Pick what your household uses. You can change it later.')),
-      h('p', { class: 'hidden-note' }, appIcon('connect', 40), h('span', {}, h('b', {}, 'Plenty Connect'), h('br'), 'The server and its app. Always on.')),
-      h('div', { class: 'pick-apps' }, picks), err, h('div', { class: 'bar' }, h('button', { class: 'btn', type: 'button', onclick: one }, 'Back'), h('span', { class: 'grow' }, count), go)));
+      welcomeHead('Set up Plenty Connect · step 2 of 2', 'Which apps should sync?', 'Tick the apps your household uses. Any you leave unticked switch on by themselves the first time a phone syncs them; you can turn any app off under Apps. Plenty Connect itself is always on.'),
+      h('div', { class: 'pick-apps' }, picks), err, h('div', { class: 'bar' }, h('span', { class: 'grow' }, count), h('button', { class: 'btn', type: 'button', onclick: one }, 'Back'), go)));
     document.getElementById('main').focus();
   };
   one();
 }
 /** A first-visit page whose button goes on to the next step (nothing is sent yet). */
-function welcomeStep(title, intro, fields, button, next) {
+function welcomeStep(title, intro, fields, button, small, next) {
   const form = h('form', { class: 'card-body', novalidate: true }, fields, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, button)));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     clearErrors(form);
     next(form);
   });
-  $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' }, h('div', { class: 'brand' }, h('span', { class: 'logo' }, logo(40)), h('h1', {}, title)), h('p', { class: 'muted' }, intro), h('section', { class: 'card' }, form)));
+  $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' }, welcomeHead(small, title, intro), h('section', { class: 'card' }, form)));
   form.querySelector('input')?.focus();
 }
 function loginPage() {
-  welcome(`Sign in to ${state.about.house}`, 'For admins: your name and passphrase, or scan the code with the Plenty Connect app on your phone.',
+  welcome(`Sign in to ${state.about.house}`, 'For admins. Scan the code with the Plenty Connect app on your phone, or use your name and passphrase.',
     [field('Your name', 'name', { autocomplete: 'username', maxlength: 60 }),
       field('Passphrase', 'passphrase', { type: 'password', autocomplete: 'current-password', maxlength: 200 })],
     'Sign in', async (f) => {
@@ -607,7 +579,7 @@ function loginPage() {
   document.querySelector('main form')?.append(h('p', { class: 'muted forgot' }, h('a', { href: '#', onclick: (e) => {
     e.preventDefault();
     recoverPage();
-  } }, 'Forgot your passphrase, or can\'t say yes on your phone?')));
+  } }, 'Forgot your passphrase?')));
   phoneSignIn();
 }
 
@@ -622,13 +594,20 @@ function twoStepWait(t) {
       dlg.close();
       fn();
     };
+    const cancel = () => api('POST', '/api/v1/web/login/cancel', { id: t.id, poll: t.poll }).catch(() => {});
     dlg.append(h('div', { class: 'dlg-box' }, h('div', { class: 'qr-wrap' },
       h('h2', { id: 'ts-title' }, 'Say yes on your phone'),
-      h('p', {}, 'Open the Plenty Connect app on ', h('b', {}, t.phones.join(' or ')), ', and tap this number:'),
+      h('p', {}, 'Open Plenty Connect on ', h('b', {}, t.phones.join(' or ')), ' and tap this number:'),
       h('p', { class: 'ts-number', 'aria-live': 'polite' }, t.number),
-      h('p', { class: 'muted' }, 'It asks as soon as the app is open. ', left)),
+      h('p', { class: 'waiting' }, h('span', { class: 'pulse', 'aria-hidden': 'true' }), 'Waiting for your phone…'),
+      h('p', { class: 'muted' }, left),
+      h('p', {}, h('a', { href: '#', onclick: (e) => {
+        e.preventDefault();
+        cancel();
+        end(() => { reject(new Error('Sign-in cancelled.')); recoverPage(); });
+      } }, 'Can\'t say yes on your phone?'))),
     h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', type: 'button', onclick: () => {
-      api('POST', '/api/v1/web/login/cancel', { id: t.id, poll: t.poll }).catch(() => {});
+      cancel();
       end(() => reject(new Error('Sign-in cancelled.')));
     } }, 'Cancel'))));
     document.body.append(dlg);
@@ -659,9 +638,7 @@ function recoverPage(tried = false) {
     tried ? message('error', 'There\'s no recovery code waiting yet. Give it a minute after running the command, then try again.') : null,
     h('div', { class: 'actions end' }, h('button', { class: 'btn', onclick: () => start() }, 'Back to sign in'), h('button', { class: 'btn btn-primary', onclick: () => recoverPage(true) }, 'I have the code')));
   if (!state.about?.recovering) {
-    $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' },
-      h('div', { class: 'brand' }, h('span', { class: 'logo' }, logo(40)), h('h1', {}, 'Forgot your passphrase?')),
-      h('section', { class: 'card' }, how)));
+    $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' }, welcomeHead('Plenty Connect', 'Forgot your passphrase?'), h('section', { class: 'card' }, how)));
     api('GET', '/api/v1/about').then((a) => {
       state.about = a;
       if (a.recovering) recoverPage();
@@ -680,9 +657,10 @@ function recoverPage(tried = false) {
 /** Sign in with your phone, like WhatsApp Web: the app scans this code and asks you to say yes. */
 async function phoneSignIn() {
   const box = h('section', { class: 'card' }, h('div', { class: 'card-body qr-wrap' },
-    h('h2', {}, 'Or sign in with your phone'),
-    h('p', { class: 'muted' }, 'Open Plenty Connect on an admin\'s phone, tap Sign in to the web page, and scan this.')));
-  document.querySelector('main')?.append(box);
+    h('h2', {}, 'Sign in with your phone'),
+    h('p', { class: 'muted' }, 'In Plenty Connect: Server › Sign in on a computer, then scan this.')));
+  const main = document.querySelector('main');
+  main?.insertBefore(box, main.querySelector('section.card'));
   const inner = box.firstChild;
   let stop = false;
   const show = async () => {
