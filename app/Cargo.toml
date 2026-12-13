@@ -1,0 +1,21 @@
+# Plenty Connect's phone app in Rust (the outline's Part B), on Plenty Core (the submodule app/plenty-core, pinned to a
+# released commit). The screens (crates/app, Slint on plenty-ui) build as their own workspace, as Plenty Calculator's do.
+[workspace]
+resolver = "2"
+members = ["crates/api"]
+exclude = ["plenty-core"]
+
+[workspace.package]
+version = "0.30.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
