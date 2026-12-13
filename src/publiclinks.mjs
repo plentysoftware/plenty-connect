@@ -70,7 +70,12 @@ export function makePublicLinks(S, { now = () => Date.now(), rruleOf = () => nul
     return [a, b];
   };
 
-  function read(token, { from, to } = {}) {
+  // 0.30: the household's name goes with what's shared ("A calendar shared by The Testers"), and nothing else of theirs
+  function read(token, q = {}) {
+    const out = readThing(token, q);
+    return { ...out, house: String(S.house()?.name ?? 'Home').slice(0, 200) };
+  }
+  function readThing(token, { from, to } = {}) {
     const { f, r, d, write } = openLink(token);
     if (f.coll === 'notes') return { kind: 'note', name: String(d.title || d.path?.split('/').pop()?.replace(/\.md$/i, '') || 'Note').slice(0, 200), text: String(d.text ?? ''), rev: r.rev, write };
     if (f.coll === 'todo') {

@@ -651,7 +651,20 @@ fn color_or_green(v: Option<&Value>) -> String {
         .to_string()
 }
 
+/// 0.30: the household's name goes with what's shared ("A calendar shared by The Testers"), and nothing else of theirs.
 fn read(s: &Store, token: &str, from: Option<&str>, to: Option<&str>) -> Result<Value, HttpError> {
+    let mut out = read_thing(s, token, from, to)?;
+    let house = s
+        .house()?
+        .and_then(|h| h.get("name").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_else(|| "Home".into());
+    if let Some(o) = out.as_object_mut() {
+        o.insert("house".into(), json!(js_slice(&house, 200)));
+    }
+    Ok(out)
+}
+
+fn read_thing(s: &Store, token: &str, from: Option<&str>, to: Option<&str>) -> Result<Value, HttpError> {
     let o = open_link(s, token)?;
     let d = &o.d;
     if o.f.coll == "notes" {

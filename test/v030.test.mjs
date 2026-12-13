@@ -63,3 +63,14 @@ test('a ticked app stays on, and Talk covers Phone, Messages and Contacts in the
   assert.equal((await p.call('GET', '/api/v1/sync?c=messages&since=0')).status, 200);
   assert.equal(await appOn('talk'), true, 'Messages switched Talk on');
 });
+
+test('a public link\'s page hears the household\'s name, and nothing else of theirs', async () => {
+  const made = (await web('POST', '/api/v1/web/items/notes', { title: 'Groceries', text: 'Milk', share: 'household' })).json;
+  const link = (await web('PUT', `/api/v1/web/public/notes/${made.id}`, { mode: 'read' })).json.link;
+  const token = new URL(link.url).hash.slice(1);
+  const r = await T.req('GET', '/api/v1/public', { headers: { 'X-Plenty-Link': token } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.house, 'Home');
+  assert.equal(r.json.name, 'Groceries');
+  assert.deepEqual(Object.keys(r.json).sort(), ['house', 'kind', 'name', 'rev', 'text', 'write']);
+});
