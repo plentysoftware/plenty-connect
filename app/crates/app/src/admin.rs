@@ -45,6 +45,13 @@ pub const ITEM: &str = "item:";
 pub const PUBLIC: &str = "public:";
 
 const RESTOCK_PATH: &str = "/api/v1/web/restock/api/phones";
+pub const FEED: &str = "feed:";
+pub const LINKS: &str = "links";
+pub const LINK: &str = "link:";
+const LINKS_PATH: &str = "/api/v1/web/links";
+const LINKS_LIST: &str = "/api/v1/web/list/calendars";
+/// "Keep as it is" in a public link's Works until choice.
+const KEEP_UNTIL: i64 = -1;
 
 const MUSIC_PATH: &str = "/api/v1/web/music";
 
@@ -77,6 +84,10 @@ pub struct Admin {
     updating: bool,
     /// Whose data Download gets: a person's id, or None for everyone.
     download_who: Option<String>,
+    /// When a new calendar share link stops working, in days (None: never), picked before making it.
+    feed_days: Option<i64>,
+    /// The share sheet open (who sees a calendar link), and the link it's for.
+    sheet: Option<(plenty_ui::share::Sheet, String)>,
 }
 
 fn now() -> i64 {
@@ -489,6 +500,14 @@ fn build(app: &App, id: &str) -> Page {
         house(app, c)
     } else if let Some(r) = id.strip_prefix(ITEM) {
         item(app, r)
+    } else if let Some(r) = id.strip_prefix(PUBLIC) {
+        public_link(app, r)
+    } else if let Some(r) = id.strip_prefix(FEED) {
+        feed(app, r)
+    } else if id == LINKS {
+        links(app)
+    } else if let Some(r) = id.strip_prefix(LINK) {
+        link(app, r)
     } else {
         Page {
             id: id.into(),
@@ -598,6 +617,26 @@ fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
             );
         }
         ("item_share", V::Text(v)) => item_patch(app, json!({ "share": v })),
+        ("public_mode", V::Text(v)) => public_put(app, json!({ "mode": v })),
+        ("public_until", V::Int(v)) if v != KEEP_UNTIL => {
+            public_put(app, json!({ "expiresDays": (v > 0).then_some(v) }))
+        }
+        ("feed_until", V::Int(v)) => {
+            app.admin.borrow_mut().feed_days = (v > 0).then_some(v);
+            draw(app);
+        }
+        ("link_often", V::Text(v)) => {
+            if let Some(id) = top(app).strip_prefix(LINK) {
+                change(
+                    app,
+                    "PATCH",
+                    format!("{LINKS_PATH}/{id}"),
+                    Some(json!({ "refresh": v })),
+                    &[LINKS_LIST, LINKS_PATH],
+                    |_, _| {},
+                );
+            }
+        }
         ("lidarr_root", V::Text(v)) => music_patch(app, json!({ "rootFolder": v })),
         ("lidarr_quality", V::Int(v)) => music_patch(app, json!({ "qualityProfileId": v })),
         ("lidarr_metadata", V::Int(v)) => music_patch(app, json!({ "metadataProfileId": v })),
@@ -655,6 +694,10 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     }
     if page == MUSIC {
         music_toggled(app, key, s, r, on);
+        return;
+    }
+    if page.starts_with(PUBLIC) && key == "public_on" {
+        public_put(app, json!({ "on": on }));
         return;
     }
     if let (Some(id), "restock_admin") = (page.strip_prefix(RESTOCK_PHONE), key) {
@@ -1030,6 +1073,11 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page.starts_with(ITEM) {
         item_act(app, id);
+        return;
+    }
+    if page.starts_with(PUBLIC) || page.starts_with(FEED) || page == LINKS || page.starts_with(LINK)
+    {
+        links_act(app, page, id);
         return;
     }
     if page == MAPS {
@@ -3516,6 +3564,706 @@ pub fn colour_used(app: &Rc<App>, key: &str, colour: u32) {
             app,
             json!({ "color": format!("#{:06X}", colour & 0xFF_FFFF) }),
         );
+    }
+}
+
+// ---- public links (0.21.0), a calendar's older share link, calendar links
+
+fn public_path(r: &str) -> String {
+    let (coll, id) = r.split_once(':').unwrap_or((r, ""));
+    format!("/api/v1/web/public/{coll}/{id}")
+}
+
+fn public_put(app: &Rc<App>, body: Value) {
+    let Some(r) = top(app).strip_prefix(PUBLIC).map(str::to_string) else {
+        return;
+    };
+    let path = public_path(&r);
+    change(
+        app,
+        "PUT",
+        path.clone(),
+        Some(body),
+        &[path.as_str()],
+        |_, _| {},
+    );
+}
+
+fn date_of(app: &App, ms: i64) -> String {
+    medium_date(ms, app.sys.offset(ms))
+}
+
+fn copy_row(title: &str, id: &'static str) -> Row {
+    Row::Action {
+        title: title.into(),
+        info: None,
+        id,
+        value: None,
+        danger: false,
+        icon: None,
+    }
+}
+
+fn public_link(app: &App, r: &str) -> Page {
+    use plenty_ui::settings::Value as V;
+    let path = public_path(r);
+    let f = get(app, &path);
+    let l = f
+        .as_ref()
+        .and_then(|f| f.get("link"))
+        .filter(|l| !l.is_null())
+        .cloned();
+    let sections = match (&f, &l) {
+        (None, _) => waiting(app, &path),
+        (Some(_), None) => vec![
+            note(w("cn_public_desc").into()),
+            Section {
+                label: None,
+                rows: vec![action(w("cn_feed_make").into(), "public_make")],
+            },
+        ],
+        (Some(_), Some(l)) => {
+            let on = flag(l, "on");
+            let url = s(l, "url");
+            let expires = l.get("expires").and_then(Value::as_i64);
+            let mut line = vec![
+                l.get("used").and_then(Value::as_i64).map_or_else(
+                    || w("cn_feed_not_used").to_string(),
+                    |u| fill("cn_feed_used", &[&ago(Some(u))]),
+                ),
+                expires.map_or_else(
+                    || w("cn_feed_forever").to_string(),
+                    |e| fill("cn_feed_stops", &[&date_of(app, e)]),
+                ),
+            ];
+            if !flag(l, "outside") {
+                line.push(w("cn_feed_home_only").into());
+            }
+            let mut out = vec![Section {
+                label: None,
+                rows: vec![Row::Toggle {
+                    title: w("cn_public_on").into(),
+                    info: None,
+                    key: "public_on",
+                    on,
+                    summary: None,
+                }],
+            }];
+            if on {
+                let mut until = vec![
+                    (
+                        V::Int(KEEP_UNTIL),
+                        expires.map_or_else(|| w("cn_never").to_string(), |e| date_of(app, e)),
+                    ),
+                    (V::Int(1), w("cn_feed_1_day").to_string()),
+                    (V::Int(7), w("cn_feed_1_week").to_string()),
+                    (V::Int(30), w("cn_feed_1_month").to_string()),
+                    (V::Int(90), w("cn_feed_3_months").to_string()),
+                    (V::Int(365), w("cn_feed_1_year").to_string()),
+                ];
+                if expires.is_some() {
+                    until.push((V::Int(0), w("cn_never").into()));
+                }
+                let mut rows = vec![
+                    Row::Choice {
+                        title: w("cn_public_mode").into(),
+                        info: None,
+                        key: "public_mode",
+                        options: vec![
+                            (V::Text("read".into()), w("cn_public_read").into()),
+                            (V::Text("write".into()), w("cn_public_write").into()),
+                        ],
+                        chosen: V::Text(s(l, "mode").unwrap_or("read").into()),
+                    },
+                    Row::Choice {
+                        title: w("cn_feed_until").into(),
+                        info: None,
+                        key: "public_until",
+                        options: until,
+                        chosen: V::Int(KEEP_UNTIL),
+                    },
+                ];
+                if s(l, "mode") == Some("write") {
+                    rows.push(Row::Note {
+                        text: w("cn_public_write_note").into(),
+                    });
+                }
+                rows.push(Row::Note {
+                    text: format!(
+                        "{}\n{}",
+                        url.unwrap_or(w("cn_feed_no_public")),
+                        line.join(" · ")
+                    ),
+                });
+                if url.is_some() {
+                    rows.push(copy_row(w("cn_copy_link"), "copy_url"));
+                }
+                if s(l, "subscribe").is_some() {
+                    rows.push(copy_row(w("cn_public_copy_calendar"), "copy_subscribe"));
+                }
+                out.push(Section { label: None, rows });
+                out.push(Section {
+                    label: None,
+                    rows: vec![action_with(
+                        w("cn_feed_new").into(),
+                        "public_renew",
+                        None,
+                        None,
+                        true,
+                    )],
+                });
+            }
+            out
+        }
+    };
+    Page {
+        id: format!("{PUBLIC}{r}"),
+        title: w("cn_public").into(),
+        description: w("cn_public_desc").into(),
+        sections,
+    }
+}
+
+fn feed(app: &App, id: &str) -> Page {
+    use plenty_ui::settings::Value as V;
+    let path = format!("/api/v1/web/feeds/calendars/{id}");
+    let f = get(app, &path);
+    let label = list(get(app, LINKS_LIST).as_ref(), "items")
+        .into_iter()
+        .find(|c| s(c, "id") == Some(id))
+        .and_then(|c| s(c, "label").map(str::to_string))
+        .unwrap_or_else(|| w("cn_house_calendars").into());
+    let days = app.admin.borrow().feed_days;
+    let until = Row::Choice {
+        title: w("cn_feed_until").into(),
+        info: None,
+        key: "feed_until",
+        options: vec![
+            (V::Int(0), w("cn_never").into()),
+            (V::Int(1), w("cn_feed_1_day").into()),
+            (V::Int(7), w("cn_feed_1_week").into()),
+            (V::Int(30), w("cn_feed_1_month").into()),
+            (V::Int(90), w("cn_feed_3_months").into()),
+            (V::Int(365), w("cn_feed_1_year").into()),
+        ],
+        chosen: V::Int(days.unwrap_or(0)),
+    };
+    let sections = match &f {
+        None => waiting(app, &path),
+        Some(f) if s(f, "token").is_none() => vec![
+            note(w("cn_feed_desc").into()),
+            Section {
+                label: None,
+                rows: vec![until, action(w("cn_feed_make").into(), "feed_make")],
+            },
+        ],
+        Some(f) => {
+            let url = s(f, "url");
+            let mut line = vec![
+                fill(
+                    "cn_made_when",
+                    &[&ago(f.get("made").and_then(Value::as_i64))],
+                ),
+                f.get("used").and_then(Value::as_i64).map_or_else(
+                    || w("cn_feed_not_used").to_string(),
+                    |u| fill("cn_feed_used", &[&ago(Some(u))]),
+                ),
+                f.get("expires").and_then(Value::as_i64).map_or_else(
+                    || w("cn_feed_forever").to_string(),
+                    |e| fill("cn_feed_stops", &[&date_of(app, e)]),
+                ),
+            ];
+            if !flag(f, "outside") {
+                line.push(w("cn_feed_home_only").into());
+            }
+            let mut rows = vec![Row::Note {
+                text: format!(
+                    "{}\n{}",
+                    url.unwrap_or(w("cn_feed_no_public")),
+                    line.join(" · ")
+                ),
+            }];
+            if url.is_some() {
+                rows.push(copy_row(w("cn_copy_link"), "copy_feed"));
+            }
+            vec![
+                note(w("cn_feed_desc").into()),
+                Section { label: None, rows },
+                Section {
+                    label: Some(w("cn_feed_new_label").into()),
+                    rows: vec![
+                        until,
+                        action_with(
+                            w("cn_feed_new").into(),
+                            "feed_renew",
+                            Some(w("cn_feed_new_info").into()),
+                            None,
+                            false,
+                        ),
+                    ],
+                },
+                Section {
+                    label: None,
+                    rows: vec![action_with(
+                        w("cn_feed_off").into(),
+                        "feed_off",
+                        None,
+                        None,
+                        true,
+                    )],
+                },
+            ]
+        }
+    };
+    Page {
+        id: format!("{FEED}{id}"),
+        title: fill("cn_feed_title", &[&label]),
+        description: w("cn_feed_page_desc").into(),
+        sections,
+    }
+}
+
+fn link_count(state: Option<&Value>) -> String {
+    let n = state
+        .and_then(|x| x.get("count"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    plural(
+        "cn_link_count",
+        n,
+        &[&ago(state
+            .and_then(|x| x.get("at"))
+            .and_then(Value::as_i64))],
+    )
+}
+
+fn links(app: &App) -> Page {
+    let l = get(app, LINKS_LIST);
+    let st = get(app, LINKS_PATH);
+    let sections = match &l {
+        None => waiting(app, LINKS_LIST),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "items")
+                .into_iter()
+                .filter(|c| s(c, "kind") == Some("link"))
+                .map(|c| {
+                    let id = s(c, "id").unwrap_or("");
+                    let state = st
+                        .as_ref()
+                        .and_then(|x| x.get("status"))
+                        .and_then(|x| x.get(id));
+                    page_row(
+                        s(c, "label").unwrap_or("?").into(),
+                        "",
+                        format!("{LINK}{id}"),
+                        Some(
+                            state
+                                .and_then(|x| s(x, "error"))
+                                .map_or_else(|| link_count(state), str::to_string),
+                        ),
+                    )
+                })
+                .collect();
+            vec![
+                Section {
+                    label: None,
+                    rows: if rows.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_links_none").into(),
+                        }]
+                    } else {
+                        rows
+                    },
+                },
+                Section {
+                    label: None,
+                    rows: vec![action(w("cn_link_add").into(), "link_add")],
+                },
+            ]
+        }
+    };
+    Page {
+        id: LINKS.into(),
+        title: w("cn_links").into(),
+        description: w("cn_links_desc").into(),
+        sections,
+    }
+}
+
+fn link(app: &App, id: &str) -> Page {
+    use plenty_ui::settings::Value as V;
+    let l = get(app, LINKS_LIST);
+    let st = get(app, LINKS_PATH);
+    let c = list(l.as_ref(), "items")
+        .into_iter()
+        .find(|c| s(c, "id") == Some(id))
+        .cloned();
+    let name = c
+        .as_ref()
+        .and_then(|c| s(c, "label"))
+        .unwrap_or("?")
+        .to_string();
+    let state = st
+        .as_ref()
+        .and_then(|x| x.get("status"))
+        .and_then(|x| x.get(id))
+        .cloned();
+    let sections = match (&l, &c) {
+        (None, _) => waiting(app, LINKS_LIST),
+        (Some(_), None) => vec![note(w("cn_gone").into())],
+        (Some(_), Some(c)) => vec![
+            Section {
+                label: None,
+                rows: vec![
+                    Row::Note {
+                        text: state.as_ref().and_then(|x| s(x, "error")).map_or_else(
+                            || link_count(state.as_ref()),
+                            |e| fill("cn_failed", &[e]),
+                        ),
+                    },
+                    Row::Action {
+                        title: w("cn_link_check").into(),
+                        info: None,
+                        id: "link_check",
+                        value: None,
+                        danger: false,
+                        icon: Some("sync"),
+                    },
+                    Row::Choice {
+                        title: w("cn_link_often").into(),
+                        info: None,
+                        key: "link_often",
+                        options: vec![
+                            (V::Text("hourly".into()), w("cn_hourly").into()),
+                            (V::Text("daily".into()), w("cn_daily").into()),
+                            (V::Text("weekly".into()), w("cn_weekly").into()),
+                        ],
+                        chosen: V::Text(s(c, "refresh").unwrap_or("daily").into()),
+                    },
+                    action_with(
+                        w("cn_link_who").into(),
+                        "link_who",
+                        Some(w("cn_link_who_info").into()),
+                        Some(s(c, "share").unwrap_or("").into()),
+                        false,
+                    ),
+                    action_with(
+                        w("cn_rename").into(),
+                        "link_rename",
+                        None,
+                        Some(name.clone()),
+                        false,
+                    ),
+                ],
+            },
+            Section {
+                label: None,
+                rows: vec![action_with(
+                    w("cn_link_remove").into(),
+                    "link_remove",
+                    None,
+                    None,
+                    true,
+                )],
+            },
+        ],
+    };
+    Page {
+        id: format!("{LINK}{id}"),
+        title: name,
+        description: w("cn_links_desc").into(),
+        sections,
+    }
+}
+
+fn copied(app: &App, link: Option<&str>, title: &str) {
+    match link {
+        Some(l) if app.sys.copy(l) => say(app, w("cn_copied")),
+        _ => dialog::problem(app, title, w("cn_copy_failed")),
+    }
+}
+
+fn links_act(app: &Rc<App>, page: &str, id: &str) {
+    if let Some(r) = page.strip_prefix(PUBLIC) {
+        let path = public_path(r);
+        let l = app
+            .admin
+            .borrow()
+            .data
+            .get(&path)
+            .and_then(|f| f.get("link").cloned());
+        match id {
+            "public_make" => public_put(app, json!({ "mode": "read" })),
+            "copy_url" => copied(app, l.as_ref().and_then(|l| s(l, "url")), w("cn_public")),
+            "copy_subscribe" => copied(
+                app,
+                l.as_ref().and_then(|l| s(l, "subscribe")),
+                w("cn_public"),
+            ),
+            "public_renew" => dialog::ask(
+                app,
+                w("cn_feed_new").into(),
+                w("cn_feed_new_sure").into(),
+                w("cn_feed_new").into(),
+                true,
+                |app| public_put(app, json!({ "renew": true })),
+                |_| {},
+            ),
+            _ => {}
+        }
+        return;
+    }
+    if let Some(fid) = page.strip_prefix(FEED) {
+        let path = format!("/api/v1/web/feeds/calendars/{fid}");
+        let make = {
+            let path = path.clone();
+            move |app: &Rc<App>, renew: bool| {
+                let days = app.admin.borrow().feed_days;
+                change(
+                    app,
+                    "POST",
+                    path.clone(),
+                    Some(json!({ "renew": renew, "expiresDays": days })),
+                    &[path.as_str(), LINKS_LIST],
+                    |_, _| {},
+                );
+            }
+        };
+        match id {
+            "feed_make" => make(app, false),
+            "copy_feed" => {
+                let url = app
+                    .admin
+                    .borrow()
+                    .data
+                    .get(&path)
+                    .and_then(|f| s(f, "url").map(str::to_string));
+                copied(app, url.as_deref(), w("cn_feed"));
+            }
+            "feed_renew" => dialog::ask(
+                app,
+                w("cn_feed_new").into(),
+                w("cn_feed_new_sure").into(),
+                w("cn_feed_new").into(),
+                true,
+                move |app| make(app, true),
+                |_| {},
+            ),
+            "feed_off" => dialog::ask(
+                app,
+                w("cn_feed_off").into(),
+                w("cn_feed_off_sure").into(),
+                w("cn_feed_off").into(),
+                true,
+                move |app| {
+                    change(
+                        app,
+                        "DELETE",
+                        path.clone(),
+                        None,
+                        &[path.as_str(), LINKS_LIST],
+                        |_, _| {},
+                    )
+                },
+                |_| {},
+            ),
+            _ => {}
+        }
+        return;
+    }
+    if page == LINKS && id == "link_add" {
+        form(
+            app,
+            w("cn_link_add").into(),
+            None,
+            vec![
+                Field::new("name", w("cn_name_hint").into()),
+                Field {
+                    help: w("cn_link_url_help").into(),
+                    ..Field::new("url", w("cn_link_url").into())
+                },
+            ],
+            w("cn_link_add_yes").into(),
+            call("POST", LINKS_PATH.into(), &[LINKS_LIST, LINKS_PATH]),
+            |v| json!({ "name": v.first(), "url": v.get(1) }),
+            |_, _| {},
+        );
+        return;
+    }
+    let Some(lid) = page.strip_prefix(LINK).map(str::to_string) else {
+        return;
+    };
+    let c = list(app.admin.borrow().data.get(LINKS_LIST), "items")
+        .into_iter()
+        .find(|c| s(c, "id") == Some(lid.as_str()))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let name = s(&c, "label").unwrap_or("?").to_string();
+    match id {
+        "link_check" => change(
+            app,
+            "POST",
+            format!("{LINKS_PATH}/{lid}/refresh"),
+            None,
+            &[LINKS_LIST, LINKS_PATH],
+            |_, _| {},
+        ),
+        "link_rename" => form(
+            app,
+            w("cn_rename").into(),
+            None,
+            vec![name_field(name)],
+            w("cn_save").into(),
+            call(
+                "PATCH",
+                format!("{LINKS_PATH}/{lid}"),
+                &[LINKS_LIST, LINKS_PATH],
+            ),
+            |v| json!({ "name": v.first() }),
+            |_, _| {},
+        ),
+        "link_remove" => dialog::ask(
+            app,
+            w("cn_link_remove").into(),
+            fill("cn_link_remove_sure", &[&name]),
+            w("cn_link_remove").into(),
+            true,
+            move |app| {
+                change(
+                    app,
+                    "DELETE",
+                    format!("{LINKS_PATH}/{lid}"),
+                    None,
+                    &[LINKS_LIST, LINKS_PATH],
+                    |app, _| finish_page(app),
+                )
+            },
+            |_| {},
+        ),
+        "link_who" => {
+            // who sees it: everyone by default, or just some people (always view only: its events come from the website)
+            let raw = s(&c, "shareRaw").unwrap_or("household:view").to_string();
+            let o = app
+                .admin
+                .borrow()
+                .data
+                .get(OVERVIEW)
+                .cloned()
+                .or_else(|| get(app, OVERVIEW));
+            let me = o
+                .as_ref()
+                .and_then(|o| o.pointer("/me/id"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let people: Vec<(String, String)> = list(o.as_ref(), "people")
+                .into_iter()
+                .filter_map(|p| {
+                    Some((
+                        s(p, "id")?.to_string(),
+                        s(p, "name").unwrap_or("?").to_string(),
+                    ))
+                })
+                .filter(|(id, _)| Some(id) != me.as_ref())
+                .collect();
+            let sheet = plenty_ui::share::Sheet::new(
+                Some(&raw),
+                plenty_ui::share::Place::Family,
+                &people,
+                true,
+                false,
+                true,
+            );
+            app.admin.borrow_mut().sheet = Some((sheet, lid));
+            show_sheet(app);
+            if let Some(win) = app.w.upgrade() {
+                win.set_sh_title(w("cn_link_who").into());
+                win.set_dialog(8);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The share sheet's rows, from the sheet being changed.
+fn show_sheet(app: &App) {
+    use plenty_ui::words::word;
+    let Some(win) = app.w.upgrade() else { return };
+    let a = app.admin.borrow();
+    let Some((sh, _)) = a.sheet.as_ref() else {
+        return;
+    };
+    let places: Vec<crate::SharePlace> = sh
+        .place_rows()
+        .into_iter()
+        .map(|r| crate::SharePlace {
+            title: r.title.into(),
+            info: r.info.into(),
+            on: r.on,
+            warn: r.warn,
+        })
+        .collect();
+    let people: Vec<crate::SharePerson> = sh
+        .people_rows()
+        .into_iter()
+        .map(|r| crate::SharePerson {
+            name: r.name.into(),
+            sub: r.sub.into(),
+            right: r.right,
+            allow_off: r.allow_off,
+        })
+        .collect();
+    win.set_sh_places(ModelRc::new(VecModel::from(places)));
+    win.set_sh_people(ModelRc::new(VecModel::from(people)));
+    win.set_sh_note(sh.family_note().unwrap_or_default().into());
+    win.set_sh_info(word("plenty_share_rights_info").into());
+    win.set_sh_off(word("plenty_share_off").into());
+    win.set_sh_view(word("plenty_share_view").into());
+    win.set_sh_edit(word("plenty_share_edit").into());
+    win.set_sh_done(word("plenty_share_done").into());
+}
+
+/// The share sheet: a place picked, a right changed, or done (None: cancelled).
+pub fn sheet(app: &Rc<App>, what: &str, i: i32, right: i32) {
+    match what {
+        "place" => {
+            if let Some((sh, _)) = app.admin.borrow_mut().sheet.as_mut() {
+                if let Some(row) = sh
+                    .place_rows()
+                    .get(usize::try_from(i).unwrap_or(usize::MAX))
+                {
+                    sh.set_place(row.place);
+                }
+            }
+            show_sheet(app);
+        }
+        "right" => {
+            if let Some((sh, _)) = app.admin.borrow_mut().sheet.as_mut() {
+                sh.set_right(usize::try_from(i).unwrap_or(usize::MAX), right);
+            }
+            show_sheet(app);
+        }
+        "done" => {
+            let open = app.admin.borrow_mut().sheet.take();
+            if let Some((sh, lid)) = open {
+                let (share, place) = sh.result();
+                let want = if place == plenty_ui::share::Place::Family {
+                    share
+                } else {
+                    "private".into()
+                };
+                change(
+                    app,
+                    "PATCH",
+                    format!("{LINKS_PATH}/{lid}"),
+                    Some(json!({ "share": want })),
+                    &[LINKS_LIST, LINKS_PATH],
+                    |_, _| {},
+                );
+            }
+        }
+        _ => {
+            app.admin.borrow_mut().sheet = None;
+        }
     }
 }
 

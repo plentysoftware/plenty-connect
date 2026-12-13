@@ -290,6 +290,18 @@ pub fn run(
         let app = app.clone();
         move |i| dialog::radio_picked(&app, (i >= 0).then_some(i as usize))
     });
+    win.on_sh_place({
+        let app = app.clone();
+        move |i| admin::sheet(&app, "place", i, 0)
+    });
+    win.on_sh_right({
+        let app = app.clone();
+        move |i, r| admin::sheet(&app, "right", i, r)
+    });
+    win.on_sh_finish({
+        let app = app.clone();
+        move |done| admin::sheet(&app, if done { "done" } else { "cancel" }, 0, 0)
+    });
     win.on_code_done_pressed({
         let app = app.clone();
         move || admin::code_done(&app)
