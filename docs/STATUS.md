@@ -21,8 +21,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
-- Restock's "Couldn't find the household's other phones" (9 Dec): should go with 0.22.0's join; check on his phone.
-- Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
+- Restock's "Couldn't find the household's other phones" (9 Dec): check it's gone on his phone. Price Tracker on the website and F-Droid once 0.1.0 is out.
 - **Step 16 needs Declan:** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
 - New app-switch rule (13 Dec): in the redesign, with the standing go (anyone's phone switches an app on).
 - Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
