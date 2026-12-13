@@ -233,12 +233,9 @@ pub fn login(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     crate::web::learn_address(c, &s)?;
     if crate::web::two_step_needed(s.house()?.as_ref(), c.home) {
-        // (two-step sign-in comes with step 6)
-        return Err(HttpError::new(
-            501,
-            "two-step",
-            "Two-step sign-in isn't in this server yet.",
-        ));
+        // two-step sign-in: a yes in the Plenty Connect app first (the page waits on /web/login/wait)
+        let t = crate::signin::start(c, &mut s, &who.id)?;
+        return json(json!({ "twoStep": t }));
     }
     crate::web::new_session(c, &s, &who.id)?;
     s.note("signed-in", &json!({ "ip": c.ip, "person": who.id }))?;
