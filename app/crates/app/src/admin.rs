@@ -1623,10 +1623,13 @@ fn person(app: &App, id: &str) -> Page {
                         Some(format!(
                             "{} · {}",
                             plural("rd_apps_count", apps, &[]),
-                            fill(
-                                "rd_synced",
-                                &[&ago(d.get("synced").and_then(Value::as_i64))]
-                            )
+                            d.get("synced")
+                                .and_then(Value::as_i64)
+                                .filter(|t| *t > 0)
+                                .map_or_else(
+                                    || w("rd_not_synced_yet").to_string(),
+                                    |t| fill("rd_synced", &[&ago(Some(t))])
+                                )
                         )),
                     )
                 })
