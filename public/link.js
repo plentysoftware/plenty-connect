@@ -28,15 +28,36 @@ async function ask(method, query = '', body) {
 }
 const err = h('div');
 const fail = (e) => {
-  if (e.status === 404 && e.code === 'gone') return gone(e.message);
+  if (e.status === 404 && e.code === 'gone') return gone();
   err.replaceChildren(say('error', e.message));
 };
-function gone(text) {
+function gone() {
   document.title = 'Link not working';
-  main.replaceChildren(h('section', { class: 'card card-body' }, h('h1', {}, "This link doesn't work"), h('p', { class: 'muted' }, text)));
+  main.replaceChildren(h('section', { class: 'card card-body gone' }, h('h1', {}, "This link doesn't work any more"), h('p', { class: 'muted' }, 'Ask whoever sent it for a new one.')), foot());
 }
-const top = (d, ...more) => [h('header', { class: 'page-head' }, h('div', { class: 'grow' }, h('h1', {}, d.name), h('p', { class: 'muted' }, d.write ? 'Shared with you. You can change it.' : 'Shared with you, to read.')), ...more), err];
-const foot = () => h('p', { class: 'muted link-foot' }, 'Shared with Plenty Connect');
+// 0.30: a navy top bar with what it is and whose; the same look and font as the web page
+const WHAT = { note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'] };
+const top = (d, ...more) => {
+  const [what, can] = WHAT[d.kind] ?? ['Something', 'you can change it'];
+  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${d.kind === 'note' ? 'notes' : 'todo'}.svg`, alt: '', width: 36, height: 36 });
+  if (d.kind === 'calendar') dot.style.background = d.color;
+  return [h('header', { class: 'link-bar' }, dot, h('div', { class: 'grow' }, h('h1', {}, d.name), h('p', {}, `${what} shared by ${d.house ?? 'a household'} · ${d.write ? can : 'read only'}`)), ...more), err];
+};
+const lock = () => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', '14');
+  s.setAttribute('height', '14');
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '2');
+  s.append(p);
+  return s;
+};
+const foot = () => h('p', { class: 'muted link-foot' }, lock(), ' Shared from a household\'s own Plenty Connect server. Nothing else of theirs is shown here.');
 
 // ---- a note
 function note(d) {
@@ -89,7 +110,9 @@ function list(d) {
     await change({ op: 'add', title: input.value });
     document.getElementById('add')?.focus();
   } }, input, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Add')) : null;
-  main.replaceChildren(...top(d), h('section', { class: 'card card-body' }, rows.length ? rows : h('p', { class: 'muted' }, 'Nothing on it.'), add), foot());
+  input.placeholder = 'Add an item';
+  input.setAttribute('aria-label', 'Add an item');
+  main.replaceChildren(...[...top(d), add ? h('section', { class: 'card card-body' }, add) : null, h('section', { class: 'card card-body' }, rows.length ? rows : h('p', { class: 'muted' }, 'Nothing on it.')), foot()].filter(Boolean));
 }
 
 // ---- a calendar, a month at a time
@@ -116,6 +139,25 @@ const au = (when, { weekday = false, day = true, month = 'long', year = true, ti
 };
 const time = (ms) => au(ms, { day: false, month: false, year: false, time: true });
 const longDay = (x) => au(x, { weekday: true, year: false });
+let view = 'month';
+/** The month as a grid, Monday first, each day with its events' names. */
+function monthGrid(d, inMonth) {
+  const first = new Date(month);
+  const lead = (first.getDay() + 6) % 7;
+  const days = [];
+  for (let i = -lead; i < 42 - lead; i++) days.push(new Date(month.getFullYear(), month.getMonth(), 1 + i));
+  const today = new Date().toDateString();
+  const on = (day) => inMonth.filter((e) => dayOf(e, e.start) <= new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59) && dayOf(e, e.end) >= day);
+  return h('div', { class: 'month-scroll' }, h('div', { class: 'month', role: 'list' },
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => h('div', { class: 'dow', 'aria-hidden': 'true' }, x)),
+    h('div', { class: 'month-days' }, days.map((day) => h('div', { class: `day${day.getMonth() === month.getMonth() ? '' : ' out'}${day.toDateString() === today ? ' today' : ''}`, role: 'listitem', 'aria-label': longDay(day) },
+      h('span', { class: 'num' }, day.getDate()),
+      on(day).slice(0, 3).map((e) => {
+        const el = h('span', { class: 'ev' }, e.title || '(no name)');
+        el.style.borderInlineStartColor = d.color;
+        return el;
+      }))))));
+}
 function calendar(d) {
   const inMonth = d.events.filter((e) => dayOf(e, e.end) >= month && dayOf(e, e.start) < next(1));
   const days = new Map();
@@ -136,9 +178,12 @@ function calendar(d) {
     return el;
   };
   const step = (n, label, word) => h('button', { class: 'btn btn-small', type: 'button', 'aria-label': label, onclick: () => { month = next(n); void load(); } }, word);
-  main.replaceChildren(...top(d, d.write ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => eventBox(null) }, 'Add an event') : null),
+  const views = h('div', { class: 'tabs', role: 'group', 'aria-label': 'How to show it' }, [['month', 'Month'], ['agenda', 'Agenda']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(view === v), 'aria-selected': String(view === v), onclick: () => { view = v; calendar(d); } }, t)));
+  const agenda = groups.length ? groups.map((g) => h('div', { class: 'day-group' }, h('h3', { class: 'day-head' }, longDay(g.at)), g.events.map(item))) : h('p', { class: 'empty' }, 'Nothing this month.');
+  main.replaceChildren(...[...top(d, views),
+    d.write ? h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: () => eventBox(null) }, 'Add an event')) : null,
     h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, au(month, { day: false })), h('div', { class: 'actions' }, step(-1, 'Month before', '‹'), step(1, 'Month after', '›'))),
-      groups.length ? groups.map((g) => h('div', { class: 'day-group' }, h('h3', { class: 'day-head' }, longDay(g.at)), g.events.map(item))) : h('p', { class: 'empty' }, 'Nothing this month.')), foot());
+      view === 'month' ? monthGrid(d, inMonth) : agenda), foot()].filter(Boolean));
 }
 function eventBox(e) {
   const two = (n) => String(n).padStart(2, '0');
@@ -195,7 +240,7 @@ function eventBox(e) {
 
 let turn = 0;
 async function load() {
-  if (!token) return gone('Check the whole link was copied.');
+  if (!token) return gone();
   const mine = ++turn;
   try {
     // a month either way of a calendar's month covers time zones; other things ignore it
@@ -204,7 +249,7 @@ async function load() {
     document.title = d.name;
     ({ note, list, calendar })[d.kind]?.(d);
   } catch (e) {
-    if (e.status === 404) gone(e.message);
+    if (e.status === 404) gone();
     else if (!main.childElementCount) main.replaceChildren(h('section', { class: 'card card-body' }, say('error', e.message), h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => load() }, 'Try again'))));
     else fail(e);
   }
