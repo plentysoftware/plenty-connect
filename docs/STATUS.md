@@ -1,12 +1,13 @@
 # Plenty Connect: status
 ## Version
-**0.30.0 (beta), 14 December 2026** (Rust server and Rust app, the redesign): image `0.30.0`/`0.30` (a pre-release; `:latest` and `:node` stay Node 0.22.0 until Declan switches), app `android-v0.30.0`. Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
+**0.30.1 (beta), 14 December 2026** (Rust server and Rust app, the redesign): image `0.30.1`/`0.30` (a pre-release; `:latest` and `:node` stay Node 0.22.0 until `promote.yml`), app `android-v0.30.1`. **Declan's server runs `:0.30` since 14 Dec** (his data copied first to `data-before-0.30.0`; way back `:node`). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
 
 ## What it does now
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
 ## Recent
+- 0.30.1: fixes from Declan's first look (14 Dec): the redesign's icon everywhere (launcher, themed, web, F-Droid, website, cards; plenty-fdroid `brand.py` draws it from `tools/connect-icon.svg`), This phone says each app's last sync, People counts phones then connections, phone list "<person>'s <phone>" with short app names, Restock named and its sync worded (it syncs with the Restock inside, so the server has no time), Home Assistant's real state on the Server tab. His compose settings (uid 568, read-only, no capabilities) checked on 0.30 first.
 - 0.30.0: the server and the phone app in Rust (Plenty Core), the redesign of both (navy and Plenty green, Home/Apps/People/Server, the web page's rail), apps switch on at their first sync (`apps-first-sync`), public link answers carry `house`. Same protocol and data folder; going back to `:node` tested.
 - 0.22.0: Restock joins like every Plenty app (`restock.code` in the join answer, tied to its device, removed with it; feature `restock-join`). The app in the web page's shape (Home, Apps, People, Server) with a page per app (Sync now, Resync through the door). `/api/v1/mine/*` for people who aren't admins (feature `mine`). The Restock inside uses the household's Home Assistant. Shared code: `ConnectTrust` (pinned keys), door `sync` and `resync`.
 
@@ -19,7 +20,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
-- **Switching his server to 0.30.0** (his to do): steps in the inbox, `20261214 Plenty Connect switch to 0.30.0 1.0.1.md` (copy `data` first; image `:0.30`; back with `:node`). Need his stack folder path for a one-line copy command. After he's happy: `promote.yml` moves `latest`. Then the history rewrite.
+- **After his switch (done 14 Dec, all well):** `promote.yml` moves `latest` to Rust for every household (his call); then the history rewrite. A 0.30 server's Update button reads GitHub's latest (0.22.0), so betas come with Dockge's Update on the stack (`:0.30`).
 - Restock's "Couldn't find the household's other phones" (9 Dec): check it's gone on his phone. Price Tracker on the website and F-Droid once 0.1.0 is out.
 - **Step 16 (optional now):** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
 - New app-switch rule, decided 13 Dec: anyone's first sync switches an undecided app on (apps unticked at setup count as undecided; Restock too); admin-off stays off: "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." No new feature switches (per-person refusals get matching words). One beta, 0.30.0: Rust server, Rust app and redesign together; Node stays as `:node`.
@@ -28,7 +29,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Click-test first
 
-- 0.30.0: on the Pixel 9a, Plenty Connect from F-Droid updates in place and stays joined (Home, Apps, an app's page, People, Server, Settings › Plenty Connect); scan a join code with the camera while the app is open; the web page (on a server switched to `:0.30`).
+- 0.30.1: on the Pixel 9a, the new icon; This phone, People (phones · connections), a phone page (Restock), Server (Home Assistant linked). Plenty Connect from F-Droid updates in place and stays joined (Home, Apps, an app's page, People, Server, Settings › Plenty Connect); scan a join code with the camera while the app is open; the web page (on a server switched to `:0.30`).
 
 ## Lists from app chats
 
