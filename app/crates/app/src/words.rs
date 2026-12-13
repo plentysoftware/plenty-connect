@@ -77,6 +77,11 @@ const NEW: &[(&str, &str)] = &[
     ("rd_join_all", "Join all my apps"),
     ("rd_join_all_info", "Each Plenty app on this phone that isn't joined yet joins the household."),
     ("rd_scan_other", "Scan another household's code, or a new one from your admin."),
+    ("rd_house_calendars", "Household calendars"),
+    ("rd_house_notes", "Household notes"),
+    ("rd_house_lists", "Household lists"),
+    ("rd_house_contacts", "Family contacts"),
+    ("rd_not_synced_yet", "not synced yet"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 

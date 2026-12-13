@@ -139,12 +139,12 @@ pub struct AppPage {
 }
 
 /// The household collection an app makes things in, its "New" words and the admin page for them.
-fn household(key: &str) -> Option<(&'static str, &'static str)> {
+fn household(key: &str) -> Option<(&'static str, &'static str, &'static str)> {
     match key {
-        "calendar" => Some(("calendars", "rd_new_calendar")),
-        "notes" => Some(("notes", "rd_new_note")),
-        "todo" => Some(("todo", "rd_new_list")),
-        "talk" => Some(("contacts", "rd_new_contact")),
+        "calendar" => Some(("calendars", "rd_new_calendar", "rd_house_calendars")),
+        "notes" => Some(("notes", "rd_new_note", "rd_house_notes")),
+        "todo" => Some(("todo", "rd_new_list", "rd_house_lists")),
+        "talk" => Some(("contacts", "rd_new_contact", "rd_house_contacts")),
         _ => None,
     }
 }
@@ -317,7 +317,7 @@ fn load_page(app: &Rc<App>) {
         .borrow()
         .as_ref()
         .and_then(|pg| household(&pg.key))
-        .map(|(c, _)| c);
+        .map(|(c, _, _)| c);
     std::thread::spawn(move || {
         let st = pkg.as_deref().and_then(|pk| sys.status(pk));
         let h = p.client.hello().ok();
@@ -511,8 +511,9 @@ pub fn draw_page(app: &App) {
     win.set_ap_phones(phones.to_string().into());
     // Shared with the household
     match (household(&pg.key), pg.shared) {
-        (Some((_, new)), shared) => {
+        (Some((_, new, what)), shared) => {
             win.set_ap_shared_label(w("rd_shared_household").into());
+            win.set_ap_shared_what(w(what).into());
             win.set_ap_shared(
                 shared
                     .map_or_else(|| w("cn_loading").to_string(), |n| n.to_string())
@@ -593,7 +594,7 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
         ),
         "phones" => crate::admin::open(app, format!("{}{key}", crate::admin::APP_PHONES)),
         "new" => {
-            if let Some((coll, _)) = household(&key) {
+            if let Some((coll, _, _)) = household(&key) {
                 crate::admin::house_new_from(app, coll.to_string());
             }
         }

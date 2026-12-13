@@ -101,6 +101,7 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> ap-phones;
     in property <string> ap-shared-label;
     in property <string> ap-shared;
+    in property <string> ap-shared-what;
     in property <string> ap-new;
     in property <string> ap-pages-label;
     in property <[MainRow]> ap-pages;
@@ -794,7 +795,7 @@ export component ConnectWindow inherits PlentyWindow {
                     if root.ap-shared-label != "": SectionTitle { text: root.ap-shared-label; }
                     if root.ap-shared-label != "": Card {
                         VerticalLayout {
-                            Row { label: root.ap-shared-label; value: root.ap-shared; }
+                            Row { label: root.ap-shared-what; value: root.ap-shared; }
                             Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plus.svg"); has-icon: true; label: root.ap-new; opens: true; clicked => { root.ap-action("new"); } }
                         }
                     }
