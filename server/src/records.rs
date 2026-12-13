@@ -603,35 +603,6 @@ impl Store {
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parents_and_files_as_store_mjs_finds_them() {
-        assert_eq!(
-            parent_ref("events", Some(&json!({"calendar": "c1"}))),
-            Some(("calendars".into(), "c1".into()))
-        );
-        assert_eq!(
-            parent_ref("todo", Some(&json!({"listId": "l1", "kind": "list"}))),
-            None,
-            "a list isn't inside anything"
-        );
-        assert_eq!(
-            parent_ref("events", Some(&json!({"calendar": "c1", "kind": "list"}))),
-            Some(("calendars".into(), "c1".into())),
-            "an event that says it's a list is still in its calendar"
-        );
-        let h = "A".repeat(43);
-        assert_eq!(
-            file_hashes_in(&json!({"a": [h.clone(), {"b": h.clone()}], "c": "short"})),
-            vec![h]
-        );
-    }
-}
-
 /// What points at a record of each collection by its id (`REFERS`): (child collection, field).
 pub fn refers(coll: &str) -> Vec<(&'static str, &'static str)> {
     let mut out: Vec<(&'static str, &'static str)> = children(coll).into_iter().collect();
@@ -845,5 +816,34 @@ impl Store {
                 (r, d)
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parents_and_files_as_store_mjs_finds_them() {
+        assert_eq!(
+            parent_ref("events", Some(&json!({"calendar": "c1"}))),
+            Some(("calendars".into(), "c1".into()))
+        );
+        assert_eq!(
+            parent_ref("todo", Some(&json!({"listId": "l1", "kind": "list"}))),
+            None,
+            "a list isn't inside anything"
+        );
+        assert_eq!(
+            parent_ref("events", Some(&json!({"calendar": "c1", "kind": "list"}))),
+            Some(("calendars".into(), "c1".into())),
+            "an event that says it's a list is still in its calendar"
+        );
+        let h = "A".repeat(43);
+        assert_eq!(
+            file_hashes_in(&json!({"a": [h.clone(), {"b": h.clone()}], "c": "short"})),
+            vec![h]
+        );
     }
 }

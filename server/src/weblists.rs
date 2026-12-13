@@ -459,7 +459,10 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
                 Some(p) => {
                     let p = js_string(Some(p));
                     let parts: Vec<&str> = p.split('/').collect();
-                    json!(parts[..parts.len().saturating_sub(1)].join("/"))
+                    json!(parts
+                        .get(..parts.len().saturating_sub(1))
+                        .unwrap_or(&[])
+                        .join("/"))
                 }
                 None => json!(""),
             });
