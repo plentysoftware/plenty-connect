@@ -554,3 +554,16 @@ input.search { min-height: 48px; border-radius: 24px; border: 1px solid var(--fi
 .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--deep); }
 @media (prefers-reduced-motion: no-preference) { :root:not([data-motion='off']) .pulse { animation: pulse 1.4s ease-in-out infinite; } }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+/* the New dialogs */
+.radio-row { display: flex; align-items: flex-start; gap: 12px; padding: 8px 4px; cursor: pointer; }
+.radio-row input { margin-top: 3px; }
+.radio-row .grow { display: flex; flex-direction: column; }
+.radio-row .name { font-weight: 600; color: var(--text); font-size: 0.9375rem; }
+fieldset.who legend { font-size: 0.8rem; font-weight: 700; color: var(--faint); }
+.pick-note { padding: 8px 12px; }
+.swatches { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.swatch { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--text); }
+.swatches input[type='color'] { width: 48px; min-height: 40px; }
+.field.wide > .seg { align-self: flex-start; }
+div.field > span:first-child { font-size: 0.8rem; font-weight: 700; color: var(--faint); }

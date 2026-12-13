@@ -1355,27 +1355,33 @@ function shareParts(share) {
   return { kind: 'private', view: false, rights };
 }
 /**
- * A share picker: only admins, everyone (view only or can edit), or picked people, each with their own
- * rights (Emily can edit, Dad can only view). value() gives the share.
+ * Who can see it (handover §10): everyone in the household (can edit, or view only), chosen people (each can edit or
+ * view only), or only admins. value() gives the share.
  */
 function sharePicker(cur = 'household:view', id = uid('share')) {
   const people = state.overview?.people ?? [];
   const parts = shareParts(cur);
-  const isPeople = parts.kind === 'people';
-  const sel = h('select', { id, name: 'share', 'aria-describedby': `${id}-hint` }, SHARES.map(([v, t]) => h('option', { value: v, selected: (isPeople ? v === 'people' : v === cur.split(';')[0]) ? true : null }, t)));
+  const now = parts.kind === 'people' ? 'people' : cur.split(';')[0] === 'household:view' ? 'household:view' : parts.kind === 'household' ? 'household' : 'private';
+  const CHOICES = [['household', 'Everyone in the household', 'Can add, change and delete'], ['household:view', 'Everyone in the household, view only', 'Can see it, nothing else'],
+    ['people', 'Chosen people', 'Each person can edit or view only'], ['private', 'Only admins', 'Nobody else sees it']];
   const rows = people.map((p) => {
-    const r = parts.rights[p.id] ?? (parts.kind === 'household' ? (parts.view ? 'view' : 'edit') : 'none');
+    const r = parts.rights[p.id] ?? 'none';
     const pid = uid('pick');
     const pick = h('select', { id: pid, 'data-person': p.id },
       [['none', 'Not shared'], ['view', 'View only'], ['edit', 'Can edit']].map(([v, t]) => h('option', { value: v, selected: v === r ? true : null }, t)));
     return h('div', { class: 'pick-row' }, h('label', { class: 'pick-name', for: pid }, p.name), pick);
   });
-  const more = h('div', { class: 'pick', hidden: !isPeople, role: 'group', 'aria-label': 'What each person can do' }, rows);
-  sel.addEventListener('change', () => { more.hidden = sel.value !== 'people'; });
-  const wrap = h('div', { class: 'field wide' }, h('label', { for: id }, 'Who can see it'), sel,
-    h('span', { class: 'hint', id: `${id}-hint` }, 'Can edit means adding, changing and deleting. View only means just seeing it. Only the owner can change who it\'s shared with, or delete it.'), more);
+  const more = h('div', { class: 'pick', hidden: now !== 'people', role: 'group', 'aria-label': 'What each person can do' }, rows,
+    h('p', { class: 'hint pick-note' }, 'ⓘ Edit means add, change and delete.'));
+  const radios = CHOICES.map(([v, t, line]) => {
+    const rid = uid('who');
+    const r = h('input', { type: 'radio', name: `${id}-who`, id: rid, value: v, checked: v === now ? true : null, onchange: () => { more.hidden = v !== 'people'; } });
+    return h('label', { class: 'radio-row', for: rid }, r, h('span', { class: 'grow' }, h('span', { class: 'name' }, t), h('span', { class: 'hint' }, line)));
+  });
+  const wrap = h('fieldset', { class: 'field wide plain who' }, h('legend', {}, 'Who can see it'), h('div', { class: 'radios' }, radios), more);
   wrap.value = () => {
-    if (sel.value !== 'people') return sel.value;
+    const v = wrap.querySelector('input[type=radio]:checked')?.value ?? 'household';
+    if (v !== 'people') return v;
     const picked = [...more.querySelectorAll('select[data-person]')].filter((x) => x.value !== 'none').map((x) => `${x.dataset.person}=${x.value}`);
     if (!picked.length) throw Object.assign(new Error('Pick at least one person, or another choice.'), { code: 'share' });
     return `people:${picked.join(',')}`;
@@ -1386,18 +1392,28 @@ function sharePicker(cur = 'household:view', id = uid('share')) {
 // ------------------------------------------------------------------ the household's own things
 // the server takes names and titles up to 60 characters, a contact's notes up to 5000
 const KINDS = {
-  calendars: { one: 'calendar', title: 'New household calendar', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Family" or "Bins".' }), colourField(d.color ?? '#3A8F5C', 'Everyone sees this colour to start with, and can change it on their own phone.')] },
-  todo: { one: 'list', title: 'New household to-do list', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Groceries" or "Weekend jobs".' }), colourField(d.color ?? '#2FBF71', 'Shown next to the list in Plenty To Do.'), checkField('It\'s a shopping list', 'shopping', !!d.shopping, 'Shown with the other shopping lists on this page.')] },
-  notes: { one: 'note', title: 'New household note', codes: { name: 'title' }, fields: (d) => [field('Title', 'title', { value: d.title ?? '', maxlength: 60, autocomplete: 'off', hint: 'Up to 60 characters. In Plenty Notes, it\'s in the Household folder.' }), textArea('Note', 'text', d.text ?? '', 500000)] },
-  contacts: { one: 'contact', title: 'New family contact', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off' }), field('Phone numbers', 'phones', { value: (d.phones ?? []).join(', '), type: 'tel', autocomplete: 'off', hint: 'Separate more than one with commas.' }), field('Email addresses', 'emails', { value: (d.emails ?? []).join(', '), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hint: 'Separate more than one with commas.' }), textArea('Notes', 'notes', d.notes ?? '', 5000)] },
+  calendars: { one: 'calendar', title: 'New calendar', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Family" or "Bins".' }), colourField(d.color ?? '#3A8F5C', 'Everyone sees this colour to start with, and can change it on their own phone.')] },
+  todo: { one: 'list', title: 'New list', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off', hint: 'Like "Groceries" or "Weekend jobs".' }), colourField(d.color ?? '#2FBF71', 'Shown next to the list in Plenty To Do.'), checkField('It\'s a shopping list', 'shopping', !!d.shopping, 'Shown with the other shopping lists on this page.')] },
+  notes: { one: 'note', title: 'New note', codes: { name: 'title' }, fields: (d) => [field('Title', 'title', { value: d.title ?? '', maxlength: 60, autocomplete: 'off', hint: 'Up to 60 characters. In Plenty Notes, it\'s in the Household folder.' }), textArea('Note', 'text', d.text ?? '', 500000)] },
+  contacts: { one: 'family contact', title: 'New family contact', fields: (d) => [field('Name', 'name', { value: d.name ?? '', maxlength: 60, autocomplete: 'off' }), field('Phone numbers', 'phones', { value: (d.phones ?? []).join(', '), type: 'tel', autocomplete: 'off', hint: 'Separate more than one with commas.' }), field('Email addresses', 'emails', { value: (d.emails ?? []).join(', '), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', hint: 'Separate more than one with commas.' }), textArea('Notes', 'notes', d.notes ?? '', 5000)] },
 };
 function checkField(label, name, on, hint) {
   const id = uid(`f-${name}`);
   return h('div', { class: 'field wide' }, h('label', { class: 'check', for: id }, h('input', { id, name, type: 'checkbox', checked: on ? true : null, 'aria-describedby': hint ? `${id}-hint` : null }), ` ${label}`), hint ? h('span', { class: 'hint', id: `${id}-hint` }, hint) : null);
 }
+const SWATCHES = [['#3A8F5C', 'Green'], ['#2F6FDB', 'Blue'], ['#8E44AD', 'Purple'], ['#D35400', 'Orange'], ['#C0392B', 'Red']];
 function colourField(v, hint) {
   const id = uid('f-color');
-  return h('label', { class: 'field', for: id }, 'Colour', h('input', { id, name: 'color', type: 'color', value: v, 'aria-describedby': `${id}-hint` }), h('span', { class: 'hint', id: `${id}-hint` }, hint));
+  const input = h('input', { id, name: 'color', type: 'color', value: v, 'aria-label': 'Another colour', 'aria-describedby': `${id}-hint` });
+  const mark = () => sw.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === input.value.toLowerCase())));
+  const sw = SWATCHES.map(([c, name]) => {
+    const b = h('button', { type: 'button', class: 'swatch', 'data-c': c, 'aria-label': name, onclick: () => { input.value = c; mark(); } });
+    b.style.background = c;
+    return b;
+  });
+  input.addEventListener('input', mark);
+  mark();
+  return h('div', { class: 'field' }, h('span', {}, 'Colour'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, sw, input), h('span', { class: 'hint', id: `${id}-hint` }, hint));
 }
 function textArea(label, name, v, maxlength) {
   const id = uid(`f-${name}`);
@@ -1414,10 +1430,10 @@ async function itemDialog(coll, id) {
   const share = sharePicker(cur.share);
   body.append(
     h('div', { class: 'form' }, k.fields(cur.data), share),
-    ['calendars', 'notes', 'todo'].includes(coll) && !id ? linkPick() : null,
+    ['calendars', 'notes', 'todo'].includes(coll) && !id ? linkPick(() => (form.elements.name ?? form.elements.title)?.value.trim()) : null,
     h('p', { class: 'muted' }, 'It belongs to the household: every admin can change, delete or re-share it, and it stays if an admin leaves. Shared with only some people, it isn\'t shown on this page: change it in its app.'),
     err);
-  foot.append(cancelButton(dlg), h('button', { class: 'btn btn-primary', type: 'submit' }, id ? 'Save' : `Make the ${k.one}`));
+  foot.append(cancelButton(dlg), h('button', { class: 'btn btn-primary', type: 'submit' }, id ? 'Save' : `Make ${k.one}`));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.replaceChildren();
@@ -2324,10 +2340,26 @@ async function linksCard() {
   }), { sub: 'Links the server checks: the household\'s, and ones people added from Plenty Calendar (anyone can add one there, and "Share with family" moves a phone\'s own link here). Admins can manage them all.' });
 }
 
-/** In "make a new one": whether to make a public link straight away. */
-function linkPick() {
+/** In "make a new one": a public link switch, then read only or read and write (a hidden "link" field holds the choice). */
+function linkPick(nameOf = () => '') {
   const id = uid('f-link');
-  return h('label', { class: 'field wide fit', for: id }, 'Public link', h('select', { id, name: 'link', 'aria-describedby': `${id}-hint` }, [['', 'No link'], ['read', 'Read only'], ['write', 'Read and write']].map(([v, t]) => h('option', { value: v }, t))), h('span', { class: 'hint', id: `${id}-hint` }, 'Anyone with the link can open it in a browser, with no app. You can change this later.'));
+  const hidden = h('input', { type: 'hidden', name: 'link', value: '' });
+  const modes = h('div', { class: 'seg', role: 'group', 'aria-label': 'What people with the link can do', hidden: true },
+    [['read', 'Read only'], ['write', 'Read and write']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === 'read'), onclick: (e) => {
+      hidden.value = v;
+      modes.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+    } }, t)));
+  const words = h('p', { class: 'hint', hidden: true });
+  const sw = switchBtn(id, false, () => {
+    const on = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', String(on));
+    sw.querySelector('.switch-word').textContent = on ? 'On' : 'Off';
+    hidden.value = on ? (modes.querySelector('[aria-pressed=true]')?.textContent === 'Read and write' ? 'write' : 'read') : '';
+    modes.hidden = !on;
+    words.hidden = !on;
+    words.textContent = `The link page shows the name "${nameOf() || 'it has'}" and the household's name, nothing else.`;
+  });
+  return h('div', { class: 'field wide' }, h('div', { class: 'setting flat' }, h('div', { class: 'grow' }, h('span', { class: 'name', id }, 'Public link'), h('span', { class: 'hint' }, 'Anyone with the link can open it in a browser, with no app.')), sw), hidden, modes, words);
 }
 const copyButton = (text, label = 'Copy link') => {
   const b = h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
