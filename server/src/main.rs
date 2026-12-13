@@ -28,6 +28,7 @@ mod error;
 mod fetchable;
 mod files;
 mod fixtures;
+mod ha;
 mod http;
 mod join;
 mod jsdate;

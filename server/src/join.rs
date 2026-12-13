@@ -317,6 +317,7 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     let server_id = s.server_id.clone();
     let body = c.body.clone();
+    let mut is_new = false;
     let (person_id, d, back, replaced) = tx(&mut s, |s| {
         let mut person = match &inv_person {
             Some(pid) => Some(s.person(pid)?.ok_or_else(|| {
@@ -338,6 +339,7 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         if person.is_none() {
             let name = unique_name(s, clean_name(body.get("name"), "name")?, None)?;
             person = s.add_person(&name, false)?;
+            is_new = true;
         }
         let person = person.ok_or_else(crate::error::server_error)?;
         let app = Some(crate::jsstr::js_slice(&app_key, 40)).filter(|a| !a.is_empty());
@@ -386,6 +388,9 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         };
         Ok((person.id, d, back.is_some(), replaced))
     })?;
+    if is_new {
+        crate::ha::person_added(&s, &person_id)?;
+    }
     let mut detail = json!({ "device": d.id, "person": person_id, "ip": c.ip });
     if !replaced.is_empty() {
         crate::json::set(&mut detail, "replaced", json!(replaced));
@@ -530,6 +535,25 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         .iter()
         .map(|a| (a.key.to_string(), Value::Bool(is_on(Some(&h), a.key))))
         .collect();
+    // Home Assistant for this person: connected, and the lists that are on
+    let ha_st = crate::ha::status(&s)?;
+    let ha_hello = if ha_st.get("connected") == Some(&Value::Bool(true))
+        && crate::ha::can_use(&s, &dev.person)?
+    {
+        let lists: Vec<Value> = ha_st
+            .get("lists")
+            .and_then(Value::as_array)
+            .map(|l| {
+                l.iter()
+                    .filter(|x| x.get("on").is_some_and(crate::web::truthy))
+                    .map(|x| json!({ "entity": x.get("entity"), "name": x.get("name") }))
+                    .collect()
+            })
+            .unwrap_or_default();
+        json!({ "connected": true, "lists": lists })
+    } else {
+        json!({ "connected": false })
+    };
     let signing = json!({ "versions": if app.auth.allow_v1 { json!([1, 2]) } else { json!([2]) }, "yours": if dev.sig.is_some_and(|x| x >= 2) { 2 } else { 1 } });
     json(json!({
         "serverId": s.server_id,
@@ -549,8 +573,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         "rev": s.rev()?,
         "collections": COLLECTIONS,
         "backups": h.get("backups").cloned().unwrap_or(Value::Null),
-        // (Home Assistant comes with step 11)
-        "homeAssistant": { "connected": false },
+        "homeAssistant": ha_hello,
         "maps": { "preferServer": prefer },
         "signing": signing,
         "features": FEATURES,
@@ -616,7 +639,7 @@ pub fn leave(c: &mut Ctx) -> Result<Answer, HttpError> {
         let delete_at = (c.body.get("deleteData") == Some(&Value::Bool(true)))
             .then(|| app.clock.now() + LEAVE_DAYS * 86_400_000);
         s.set_gone(&dev.person, delete_at)?;
-        // (Home Assistant forgets them: step 11)
+        crate::ha::person_removed(&s, &dev.person)?;
         s.note(
             "person-left",
             &json!({ "person": dev.person, "device": dev.id, "deleteAt": delete_at }),

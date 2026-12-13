@@ -335,7 +335,8 @@ impl App {
 
     fn work_inner(&self) -> Result<(), HttpError> {
         self.check_reset()?;
-        // calendar links when due (fetched without holding the store)
+        // Home Assistant, then calendar links when due (fetched without holding the store)
+        crate::ha::cycle(self)?;
         crate::links::tick(self)?;
         let mut s = self.store()?;
         let now = self.clock.now();
