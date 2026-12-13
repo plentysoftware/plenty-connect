@@ -52,6 +52,16 @@ pub struct Home {
 }
 
 impl Home {
+    /// The Plenty apps on this phone, with their names.
+    pub fn apps(&self) -> &[(String, String)] {
+        &self.apps
+    }
+
+    /// An app's icon, if it has one here.
+    pub fn icon(&self, pkg: &str) -> Option<Image> {
+        self.icons.get(pkg).cloned()
+    }
+
     /// Whether you're an admin, from the last hello.
     pub fn admin(&self) -> bool {
         self.hello
@@ -303,6 +313,10 @@ pub fn check(app: &Rc<App>) {
                 }
             }
             draw(app);
+            crate::apps::draw(app);
+            if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
+                crate::apps::load_server(app);
+            }
         });
     });
 }
@@ -467,7 +481,7 @@ fn done_one(app: &Rc<App>, pkg: &str, done: Done) {
 }
 
 /// The phone's sync interval for its Plenty apps (minutes).
-fn sync_minutes(app: &App) -> i32 {
+pub(crate) fn sync_minutes(app: &App) -> i32 {
     app.phone
         .as_ref()
         .and_then(|p| {

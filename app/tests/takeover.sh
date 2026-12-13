@@ -49,7 +49,8 @@ for m in re.finditer(r'<node [^>]*>', x):
     n = m.group(0)
     t = re.search(r' text="([^"]*)"', n)
     c = re.search(r' content-desc="([^"]*)"', n)
-    if any(v and v.group(1).strip().lower() == want.lower() for v in (t, c)):
+    # a Slint row reads "label. line"
+    if any(v and (v.group(1).strip().lower() == want.lower() or v.group(1).lower().startswith(want.lower() + ". ")) for v in (t, c)):
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             a, c, d, e = map(int, b.groups())
@@ -84,6 +85,9 @@ for b in "Let's start" "I agree, carry on" "Start fresh" "Not now"; do
 done
 sleep 8
 adb exec-out screencap -p > "$OUT/3-rust-main.png"
+# the other screens while the server's up: the Apps tab, then an app's page
+xy=$(tap "Apps") && { adb shell input tap $xy; sleep 4; adb exec-out screencap -p > "$OUT/4-rust-apps.png"; }
+xy=$(tap "Notes") && { adb shell input tap $xy; sleep 5; adb exec-out screencap -p > "$OUT/5-rust-app-page.png"; adb shell input keyevent KEYCODE_BACK; sleep 2; }
 adb shell run-as $PKG ls files/connect > "$OUT/rust-files.txt" 2>&1
 devices > "$OUT/devices-after.json"
 adb logcat -d -t 400 | grep -iE "plenty|rust|panic" | tail -60 > "$OUT/logcat.txt"

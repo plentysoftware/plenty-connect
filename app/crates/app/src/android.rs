@@ -59,6 +59,17 @@ impl crate::System for Android {
             self.0.log(&format!("join-once couldn't start ({e})"));
         }
     }
+    fn open_app(&self, pkg: &str) {
+        let _ = plenty_shell::family::open_app(self.0, pkg);
+    }
+    fn sync_through(&self, pkg: &str, method: &str) -> Option<String> {
+        let answer = plenty_shell::family::ask(self.0, pkg, method, None, None);
+        plenty_sync::family::said(answer.as_ref(), "That didn't work. Try again in a moment.")
+    }
+    fn leave_app(&self, pkg: &str) -> bool {
+        plenty_shell::family::ask(self.0, pkg, "leave", None, None)
+            .is_some_and(|b| plenty_sync::family::said(Some(&b), "").is_none())
+    }
     fn join_door(&self, pkg: &str, link: &str, device: &str, interval: i32) -> Option<String> {
         let group = plenty_shell::phone::group(self.0);
         let extras = plenty_sync::family::join_extras(link, device, interval, group.as_deref());
