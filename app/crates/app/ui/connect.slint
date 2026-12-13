@@ -1,12 +1,12 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
 export { PlentyTheme, Point, SettingsSectionData }
 
-// one line on a card: a label and what it says
-export struct Line { label: string, value: string }
+// one of the Plenty apps on this phone, on Home
+export struct AppRow { icon: image, has-icon: bool, name: string, line: string, problem: bool }
 
 export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
@@ -41,7 +41,13 @@ export component ConnectWindow inherits PlentyWindow {
     callback scan();
     // joined: Home's server card, and a line for the tabs still to come
     in property <string> home-title;
-    in property <[Line]> home-lines;
+    in property <[string]> home-lines;
+    in property <string> w-home-apps;
+    in property <[AppRow]> apps-here;
+    in property <string> apps-none;
+    in property <string> join-label;
+    callback join-all();
+    callback app-tapped(int);
     in property <string> later-line;
 
     // first open
@@ -115,9 +121,32 @@ export component ConnectWindow inherits PlentyWindow {
                     if root.joined && root.tab == 0: Card {
                         VerticalLayout {
                             padding: 16px;
-                            spacing: 8px;
+                            spacing: 6px;
                             Text { text: root.home-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: text; }
-                            for l in root.home-lines: Row { label: l.label; line: l.value; }
+                            for l in root.home-lines: Text { text: l; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+                        }
+                    }
+                    if root.joined && root.tab == 0: SectionTitle { text: root.w-home-apps; letter-spacing: 1.5px; }
+                    if root.joined && root.tab == 0: Card {
+                        VerticalLayout {
+                            if root.apps-here.length == 0: HorizontalLayout {
+                                padding: 16px;
+                                Text { text: root.apps-none; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
+                            }
+                            for a[i] in root.apps-here: Row {
+                                icon: a.icon;
+                                has-icon: a.has-icon;
+                                icon-own-colours: true;
+                                label: a.name;
+                                line: a.line;
+                                line-danger: a.problem;
+                                opens: true;
+                                clicked => { root.app-tapped(i); }
+                            }
+                            if root.join-label != "": HorizontalLayout {
+                                padding: 16px;
+                                Button { label: root.join-label; main: true; clicked => { root.join-all(); } }
+                            }
                         }
                     }
                     if root.joined && root.tab != 0: Text {

@@ -7,16 +7,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plenty_sync::link::JoinLink;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 pub mod door;
+mod home;
 pub mod phone;
 pub mod words;
 
 #[cfg(target_os = "android")]
 mod android;
 
-use words::{fill, w};
+use words::w;
 
 slint::include_modules!();
 plenty_ui::slint_glue!(ConnectWindow);
@@ -26,8 +27,9 @@ pub const BAR: u32 = 0x13233F;
 /// The accent.
 pub const ACCENT: u32 = 0x2FBF71;
 
-/// What only the phone can do, so the rest runs (and is tested) anywhere.
-pub trait System {
+/// What only the phone can do, so the rest runs (and is tested) anywhere. Called from the screen's thread and from
+/// background threads.
+pub trait System: Send + Sync {
     /// Scans a QR code, saying `prompt` over the camera; `then` gets its text, or None.
     fn scan(&self, prompt: &str, then: Box<dyn FnOnce(Option<String>) + Send>);
     /// What the server calls this phone until it's renamed ("Google Pixel 9a").
@@ -38,6 +40,36 @@ pub trait System {
     fn dark(&self) -> bool;
     /// Notes a line in the log (ids and counts only).
     fn log(&self, line: &str);
+    /// The other Plenty apps on this phone this app trusts (packages).
+    fn others(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Another app's status through its door; None when it has no door (too old) or didn't answer.
+    fn status(&self, _pkg: &str) -> Option<plenty_sync::family::Status> {
+        None
+    }
+    /// Another app's name on the phone.
+    fn label(&self, _pkg: &str) -> Option<String> {
+        None
+    }
+    /// Another app's icon, `size` pixels square, as premultiplied RGBA.
+    fn icon(&self, _pkg: &str, _size: i32) -> Option<Vec<u8>> {
+        None
+    }
+    /// Another app's join-once screen with `link`; `then` gets its answer (`JoinOnce::from_answer`).
+    fn join_once(
+        &self,
+        _pkg: &str,
+        _link: &str,
+        _device: &str,
+        then: Box<dyn FnOnce(Option<String>) + Send>,
+    ) {
+        then(None);
+    }
+    /// Joins another app through its door (Restock); None when it joined, or the problem.
+    fn join_door(&self, _pkg: &str, _link: &str, _device: &str, _interval: i32) -> Option<String> {
+        Some("This app needs updating first.".into())
+    }
 }
 
 thread_local! {
@@ -56,15 +88,16 @@ fn later(f: impl FnOnce(&Rc<App>) + Send + 'static) {
 struct App {
     w: slint::Weak<ConnectWindow>,
     phone: Option<Arc<phone::Phone>>,
-    sys: Rc<dyn System>,
+    sys: Arc<dyn System>,
     link: RefCell<Option<JoinLink>>,
+    home: RefCell<home::Home>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
 pub fn run(
     win: &ConnectWindow,
     phone: Option<Arc<phone::Phone>>,
-    sys: Rc<dyn System>,
+    sys: Arc<dyn System>,
     opened: Option<String>,
 ) {
     apply_theme(
@@ -80,6 +113,7 @@ pub fn run(
         phone,
         sys,
         link: RefCell::new(None),
+        home: RefCell::new(home::Home::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
@@ -107,6 +141,10 @@ pub fn run(
             }
         }
     });
+    win.on_join_all({
+        let app = app.clone();
+        move || home::join_all(&app)
+    });
     win.on_j_pressed({
         let app = app.clone();
         move || join_pressed(&app)
@@ -131,82 +169,16 @@ fn words_on(win: &ConnectWindow) {
     win.set_nj_scan(w("cn_start_scan").into());
     win.set_nj_small(w("cn_start_no_server").into());
     win.set_later_line("This tab comes in the next build.".into());
-}
-
-/// The main screen from what the client knows (and, once hello answers, whether you're an admin and the server's
-/// reached: `reached` None while checking).
-fn show_main_with(app: &App, admin: bool, reached: Option<bool>) {
-    let Some(win) = app.w.upgrade() else { return };
-    let Some(p) = app.phone.as_ref() else {
-        win.set_joined(false);
-        return;
-    };
-    let c = &p.client;
-    let joined = c.is_joined();
-    win.set_joined(joined);
-    if !joined {
-        win.set_subtitle(SharedString::new());
-        return;
-    }
-    let house = c
-        .server_name()
-        .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| w("app_name").to_string());
-    let person = c.person_name().unwrap_or_default();
-    win.set_subtitle(
-        fill(
-            if admin { "cn_top_admin" } else { "cn_top_you" },
-            &[&house, &person],
-        )
-        .into(),
-    );
-    win.set_home_title(
-        match reached {
-            None => w("cn_status_checking"),
-            Some(true) => w("cn_home_connected"),
-            Some(false) => w("cn_home_problem"),
-        }
-        .into(),
-    );
-    let lines: Vec<Line> = [
-        ("Household", Some(house)),
-        ("You", c.person_name()),
-        ("This phone", c.device_name()),
-        ("At home", c.home()),
-        ("Away", c.away()),
-    ]
-    .into_iter()
-    .filter_map(|(l, v)| {
-        Some(Line {
-            label: l.into(),
-            value: v.filter(|v| !v.is_empty())?.into(),
-        })
-    })
-    .collect();
-    win.set_home_lines(ModelRc::new(VecModel::from(lines)));
+    win.set_w_home_apps(w("cn_home_apps").to_uppercase().into());
+    win.set_apps_none(w("cn_apps_none").into());
 }
 
 fn show_main(app: &App) {
-    show_main_with(app, false, None);
+    home::draw(app);
 }
 
-/// Asks the server (hello) on another thread, then redraws.
 fn refresh(app: &Rc<App>) {
-    let Some(p) = app.phone.clone() else { return };
-    if !p.client.is_joined() {
-        return;
-    }
-    show_main(app);
-    std::thread::spawn(move || {
-        let r = p.client.hello();
-        let ok = r.is_ok();
-        let admin = r.as_ref().ok().is_some_and(|h| {
-            h.pointer("/you/person/admin")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
-        });
-        later(move |app| show_main_with(app, admin, Some(ok)));
-    });
+    home::check(app);
 }
 
 fn first_open(app: &Rc<App>, done: bool) {
