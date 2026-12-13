@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, BigChoices, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
 export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
 
@@ -30,6 +30,7 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.dialog == 5) { root.radio-picked(-1); }
         else if (root.dialog == 7) { root.code-done-pressed(); }
         else if (root.dialog == 8) { root.dialog = 0; root.sh-finish(false); }
+        else if (root.dialog == 9) { root.big-picked(-1, false); }
         else if (root.dialog != 0) { root.dialog-answer(false); }
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
@@ -170,6 +171,10 @@ export component ConnectWindow inherits PlentyWindow {
     in property <[string]> radio-names;
     in property <int> radio-chosen;
     callback radio-picked(int);
+    // big choices (9): two-step's numbers and It's not me
+    in property <[string]> big-choices;
+    in property <string> big-danger;
+    callback big-picked(int, bool);
     // the People and Server tabs
     in property <string> people-label;
     in property <[MainRow]> people-rows;
@@ -814,5 +819,18 @@ export component ConnectWindow inherits PlentyWindow {
             picked(i) => { root.ap-menu-open = false; root.ap-action("turn_off"); }
             closed => { root.ap-menu-open = false; }
         }
+    }
+
+    if root.dialog == 9: Dialog {
+        title: root.dialog-title;
+        main-label: "";
+        Text { text: root.dialog-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        BigChoices {
+            choices: root.big-choices;
+            danger-label: root.big-danger;
+            picked(i) => { root.big-picked(i, false); }
+            danger => { root.big-picked(-1, true); }
+        }
+        cancel => { root.big-picked(-1, false); }
     }
 }
