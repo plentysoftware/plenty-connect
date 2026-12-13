@@ -1,9 +1,9 @@
 # household-release: success
 
-- commit: 6cac03d6c451821b1e52f0ed1e5c2b9fb9ef75db
+- commit: 9baf26386cec77b80b9819e4c26e9b3b3f458198
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49161884054
-- time: 2026-12-13T21:17:40Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49166070464
+- time: 2026-12-13T21:57:10Z
 
 ## Errors
 ```
@@ -18,7 +18,7 @@
 > Task :app:packageFossRelease
 > Task :app:createFossReleaseApkListingFileRedirect
 > Task :app:assembleFossRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797194906851.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797197248220.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -28,7 +28,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 3m 4s
+BUILD SUCCESSFUL in 3m 21s
 69 actionable tasks: 69 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
