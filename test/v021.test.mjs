@@ -1,12 +1,9 @@
 // 0.21.0: Price Tracker, which apps sync, what the web page may show, public links, and Restock inside Plenty Connect.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { startServer, joinAs, sync, webOf, PASS } from './secure-lib.mjs';
-import { makeApps } from '../src/apps.mjs';
-import { occurrences } from '../src/repeat.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox); Restock's phone is Restock's own test client.
+// (An old server's app list, from before 0.21.0, is in node-only.test.mjs: a migration from older data.)
+import { startServer, joinAs, sync, webOf, PASS, recordAs } from './blackbox/lib.mjs';
 import { V3Phone, derive } from '../vendor/restock/test/client.mjs';
 
 let T;
@@ -16,9 +13,11 @@ before(async () => {
   web = webOf(T);
 });
 after(async () => {
-  await T.app.restock.close();
   await T.close();
 });
+/** The admin's phone (to see what phones see of the household's things). */
+let adminPhone = null;
+const admin = async () => (adminPhone ??= await joinAs(T, 'Alice', { person: T.adminId, app: 'notes' }));
 const pull = async (p, c) => (await p.call('GET', `/api/v1/sync?c=${c}&since=0&limit=500`)).json.changes;
 
 // ---------------------------------------------------------------- every app's settings (0.21.3)
@@ -96,25 +95,6 @@ test('Talk covers Phone, Messages and Contacts; only admins switch', async () =>
   assert.equal((await p.call('PUT', '/api/v1/web/apps/talk', { on: false })).status, 403);
   assert.equal((await T.req('PUT', '/api/v1/web/apps/talk', { body: { on: false } })).status, 401);
 });
-test('a new server starts with only what was picked; an old one keeps what it already syncs', async () => {
-  const U = await startServer({ setup: false });
-  const s = await U.req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Home', yourName: 'Al', passphrase: PASS, apps: ['notes', 'bogus'] }, headers: { Host: '192.168.1.20:8787' } });
-  assert.equal(s.status, 200);
-  U.cookie = s.headers.get('set-cookie').split(';')[0];
-  const on = (await webOf(U)('GET', '/api/v1/web/apps')).json.apps.filter((a) => a.on).map((a) => a.key);
-  assert.deepEqual(on, ['notes']);
-  // from before 0.21.0: no list at all
-  const h = U.S.house();
-  delete h.apps;
-  U.S.setHouse(h);
-  await joinAs(U, 'Cal', { app: 'calendar' });
-  U.S.putRecord({ coll: 'recipes', id: 'r1', owner: 'x', share: 'private', deleted: false, data: { name: 'Soup' }, by: null });
-  makeApps(U.S).migrate();
-  assert.deepEqual(Object.keys(U.S.house().apps).sort(), ['calendar', 'recipes']);
-  await U.close();
-});
-
-// ---------------------------------------------------------------- what the web page shows
 test('the web page shows what is shared with everyone or by link, and nothing else', async () => {
   const p = await joinAs(T, 'Hidey', { app: 'notes' });
   const pre = `${p.id.slice(0, 12)}.`;
@@ -146,18 +126,35 @@ test('the month view has shared calendars\' events, with repeats written out, an
   assert.ok(!JSON.stringify(r).includes('Secret'));
   assert.equal((await q(0, 1e12)).status, 400);
 });
-test('repeats: months, years, counts, ends, and daylight saving', () => {
+test('repeats: months, years, counts, ends, and daylight saving (as the month view writes them out)', async () => {
   const at = (...a) => Date.UTC(...a);
-  const days = (e, a, b) => occurrences(e, a, b).map((o) => new Date(o.start).toISOString().slice(0, 16));
-  assert.deepEqual(days({ start: at(2026, 0, 31), allDay: true, end: at(2026, 0, 31), rrule: 'FREQ=MONTHLY' }, at(2026, 0, 1), at(2026, 4, 30)).map((d) => d.slice(5, 10)), ['01-31', '03-31']);
-  assert.deepEqual(days({ start: at(2024, 1, 29), end: at(2024, 1, 29), allDay: true, rrule: 'FREQ=YEARLY' }, at(2024, 0, 1), at(2029, 0, 1)).map((d) => d.slice(0, 4)), ['2024', '2028']);
-  assert.equal(days({ start: at(2026, 0, 1), end: at(2026, 0, 1), rrule: 'FREQ=DAILY;COUNT=3' }, at(2026, 0, 1), at(2026, 1, 1)).length, 3);
-  assert.equal(days({ start: at(2020, 0, 1), end: at(2020, 0, 1), rrule: 'FREQ=DAILY;UNTIL=20200105' }, at(2019, 0, 1), at(2021, 1, 1)).length, 5);
-  assert.deepEqual(days({ start: at(2026, 11, 7, 1), end: at(2026, 11, 7, 2), tz: 'UTC', rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' }, at(2026, 11, 7), at(2026, 11, 17)).map((d) => d.slice(8, 10)), ['07', '09', '14', '16']);
+  const cal = (await web('POST', '/api/v1/web/items/calendars', { name: 'Repeats', share: 'household' })).json.id;
+  const p = await joinAs(T, 'Rita', { app: 'calendar' });
+  let n = 0;
+  /** Where an event repeats between [a] and [b], as the month view says (100 days at a time). */
+  const occurrences = async (data, a, b) => {
+    const title = `repeat-${++n}`;
+    await sync(p, { c: 'events', id: `${p.id.slice(0, 12)}.r${n}`, base: 0, data: { calendar: cal, title, ...data } });
+    const seen = new Set();
+    for (let from = a; from < b; from += 100 * 86_400_000) {
+      const to = Math.min(b, from + 100 * 86_400_000);
+      const r = await web('GET', `/api/v1/web/calendar?from=${from}&to=${to}`);
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      for (const e of r.json.events) if (e.title === title) seen.add(e.start);
+    }
+    return [...seen].sort((x, y) => x - y);
+  };
+  const days = async (e, a, b) => (await occurrences(e, a, b)).map((t) => new Date(t).toISOString().slice(0, 16));
+  assert.deepEqual((await days({ start: at(2026, 0, 31), allDay: true, end: at(2026, 0, 31), rrule: 'FREQ=MONTHLY' }, at(2026, 0, 1), at(2026, 4, 30))).map((d) => d.slice(5, 10)), ['01-31', '03-31']);
+  assert.deepEqual((await days({ start: at(2024, 1, 29), end: at(2024, 1, 29), allDay: true, rrule: 'FREQ=YEARLY' }, at(2024, 0, 1), at(2029, 0, 1))).map((d) => d.slice(0, 4)), ['2024', '2028']);
+  assert.equal((await days({ start: at(2026, 0, 1), end: at(2026, 0, 1), rrule: 'FREQ=DAILY;COUNT=3' }, at(2026, 0, 1), at(2026, 1, 1))).length, 3);
+  assert.equal((await days({ start: at(2020, 0, 1), end: at(2020, 0, 1), rrule: 'FREQ=DAILY;UNTIL=20200105' }, at(2019, 11, 1), at(2020, 2, 1))).length, 5);
+  assert.deepEqual((await days({ start: at(2026, 11, 7, 1), end: at(2026, 11, 7, 2), tz: 'UTC', rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' }, at(2026, 11, 7), at(2026, 11, 17))).map((d) => d.slice(8, 10)), ['07', '09', '14', '16']);
   // 9 am in Sydney stays 9 am across the change (4 Oct 2026)
-  const syd = occurrences({ start: at(2026, 8, 30, 23), end: at(2026, 8, 30, 23), tz: 'Australia/Sydney', rrule: 'FREQ=WEEKLY' }, at(2026, 8, 29), at(2026, 9, 10));
-  assert.deepEqual(syd.map((o) => new Date(o.start).getUTCHours()), [23, 22]);
-  assert.deepEqual(occurrences({ start: NaN, rrule: 'FREQ=DAILY' }, 0, 1), []);
+  const syd = await occurrences({ start: at(2026, 8, 30, 23), end: at(2026, 8, 30, 23), tz: 'Australia/Sydney', rrule: 'FREQ=WEEKLY' }, at(2026, 8, 29), at(2026, 9, 10));
+  assert.deepEqual(syd.map((t) => new Date(t).getUTCHours()), [23, 22]);
+  // an event with no usable start doesn't stop the month view
+  assert.deepEqual(await occurrences({ start: 'not a time', rrule: 'FREQ=DAILY' }, at(2026, 0, 1), at(2026, 0, 2)), []);
 });
 
 // ---------------------------------------------------------------- public links
@@ -179,7 +176,7 @@ test('a note\'s public link: read only by default, then read and write; off, ren
   assert.equal((await change(t, { op: 'save', text: 'Shoes on', rev: r.rev })).status, 200);
   assert.equal((await change(t, { op: 'save', text: 'Old copy', rev: r.rev })).status, 409, 'never over someone else\'s');
   assert.equal((await open(t)).json.text, 'Shoes on');
-  assert.equal(T.S.versions('notes', id)[0].data.text, 'Shoes off', 'the one before is kept');
+  assert.equal((await (await admin()).call('GET', `/api/v1/history/notes/${id}`)).json.versions[0].data.text, 'Shoes off', 'the one before is kept');
   // off, then on again: the same link
   await web('PUT', path, { on: false });
   assert.equal((await open(t)).status, 404);
@@ -198,14 +195,14 @@ test('a note\'s public link: read only by default, then read and write; off, ren
 test('a list\'s link adds, ticks and removes only what is on that list', async () => {
   const id = (await web('POST', '/api/v1/web/items/todo', { name: 'Party', share: 'household' })).json.id;
   const other = (await web('POST', '/api/v1/web/items/todo', { name: 'Private jobs', share: 'household' })).json.id;
-  T.S.putRecord({ coll: 'todo', id: 'td_other', owner: 'household', share: 'household', deleted: false, data: { list: 'Private jobs', listId: other, title: 'Not yours', done: false }, by: null });
+  await T.putRecord({ coll: 'todo', id: 'td_other', owner: 'household', share: 'household', deleted: false, data: { list: 'Private jobs', listId: other, title: 'Not yours', done: false }, by: null });
   const t = tokenIn((await web('PUT', `/api/v1/web/public/todo/${id}`, { mode: 'write' })).json.link.url);
   const add = (await change(t, { op: 'add', title: '  Bring\nice ' })).json;
   assert.ok(add.id);
   assert.equal((await open(t)).json.items[0].title, 'Bring ice');
   await change(t, { op: 'set', id: add.id, done: true });
   assert.equal((await open(t)).json.items[0].done, true);
-  assert.equal(T.S.readData(T.S.getRecord('todo', add.id)).listId, id, 'in the list, as To Do keeps it');
+  assert.equal((await recordAs(await admin(), 'todo', add.id)).data.listId, id, 'in the list, as To Do keeps it');
   for (const op of ['set', 'remove']) assert.equal((await change(t, { op, id: 'td_other', title: 'x' })).status, 404);
   assert.equal((await change(t, { op: 'set', id: id, title: 'x' })).status, 404, 'not the list itself');
   for (const bad of [{ op: 'add', title: ' ' }, { op: 'add', title: 'x'.repeat(301) }, { op: 'nope' }, {}]) assert.equal((await change(t, bad)).status, 400, JSON.stringify(bad));
@@ -225,12 +222,12 @@ test('a calendar\'s link: adds and changes events, leaves repeating ones and cal
   assert.equal((await change(t, { op: 'set', id: a.id, title: 'Late shift', start, end: start })).status, 200);
   assert.equal((await change(t, { op: 'add', title: 'Backwards', start, end: start - 1 })).status, 400);
   assert.equal((await change(t, { op: 'add', title: 'All day', start: Date.UTC(2026, 11, 11) + 5, allDay: true })).status, 400);
-  T.S.putRecord({ coll: 'events', id: 'ev_rep', owner: 'household', share: 'household', deleted: false, data: { calendar: id, title: 'Weekly', start, end: start, repeatInterval: 7 * 86400 }, by: null });
+  await T.putRecord({ coll: 'events', id: 'ev_rep', owner: 'household', share: 'household', deleted: false, data: { calendar: id, title: 'Weekly', start, end: start, repeatInterval: 7 * 86400 }, by: null });
   assert.equal((await change(t, { op: 'remove', id: 'ev_rep' })).status, 409);
   assert.equal((await open(t)).status, 400, 'a window is needed');
   const sub = await T.req('GET', `/api/v1/feed/${t}.ics`);
   assert.match(sub.buf.toString(), /SUMMARY:Late shift/);
-  T.S.putRecord({ coll: 'calendars', id: 'cal_linkedone12', owner: 'household', share: 'household:view', deleted: false, data: { name: 'School', kind: 'link', url: 'https://secret.example/x.ics' }, by: null });
+  await T.putRecord({ coll: 'calendars', id: 'cal_linkedone12', owner: 'household', share: 'household:view', deleted: false, data: { name: 'School', kind: 'link', url: 'https://secret.example/x.ics' }, by: null });
   assert.equal((await web('PUT', '/api/v1/web/public/calendars/cal_linkedone12', { mode: 'write' })).status, 409);
   const ro = tokenIn((await web('PUT', '/api/v1/web/public/calendars/cal_linkedone12', { mode: 'read' })).json.link.url);
   assert.ok(!JSON.stringify((await open(ro, q)).json).includes('secret.example'));
@@ -256,20 +253,6 @@ test('links: only for what can have one, only by its owner, never another page\'
   assert.equal((await p.call('PUT', `/api/v1/public-links/notes/${pre}f`, {})).status, 404);
   assert.equal((await web('PUT', '/api/v1/web/public/wallet/x', {})).status, 404);
   for (const bad of ['', 'x', 'a'.repeat(32), '../etc/passwd']) assert.equal((await open(bad)).status, 404);
-});
-test('links: guessing and flooding are slowed', async () => {
-  const U = await startServer();
-  let last;
-  for (let i = 0; i < 25; i++) last = await U.req('GET', '/api/v1/public', { headers: { 'X-Plenty-Link': 'b'.repeat(32) } });
-  assert.equal(last.status, 429);
-  await U.close();
-  const V = await startServer();
-  const w = webOf(V);
-  const id = (await w('POST', '/api/v1/web/items/todo', { name: 'Busy', share: 'household' })).json.id;
-  const t = tokenIn((await w('PUT', `/api/v1/web/public/todo/${id}`, { mode: 'write' })).json.link.url);
-  for (let i = 0; i < 61; i++) last = await V.req('POST', '/api/v1/public', { body: { op: 'add', title: `n${i}` }, headers: { 'X-Plenty-Link': t, Origin: V.base } });
-  assert.equal(last.status, 429);
-  await V.close();
 });
 test('the link page is served, has no inline code, and search engines are told to leave it alone', async () => {
   const r = await T.req('GET', '/link');
@@ -380,38 +363,18 @@ test('Restock: its passphrase, set here, is the one its admin phones use', async
   const ch = await T.rphone.get('/api/v3/confirm/challenge');
   assert.ok(ch.status === 200 || ch.status === 400, JSON.stringify(ch.body));
 });
-test('Restock: in the nightly backup as one locked file, and moves in from a Restock server with its phones', async () => {
+let restockFile = null;
+const RESTOCK_PASS = 'orbit lemon fence kettle';
+test('Restock: in the nightly backup as one locked file; a Restock server\'s own backup file can be made; last night\'s copy goes back', async () => {
   const b = await web('POST', '/api/v1/web/backups');
-  const f = join(T.dir, 'backups', b.json.date, 'restock.rsb');
-  assert.ok(existsSync(f));
-  assert.equal(readFileSync(f).subarray(0, 4).toString(), 'RSB3');
+  const f = await T.dataFile(`backups/${b.json.date}/restock.rsb`);
+  assert.ok(f);
+  assert.equal(f.subarray(0, 4).toString(), 'RSB3');
   // a Restock server's own backup file, made with a passphrase
-  const pass = 'orbit lemon fence kettle';
-  assert.equal((await web('POST', '/api/v1/web/restock/backup', { passphrase: pass })).status, 403);
-  const file = await web('POST', '/api/v1/web/restock/backup', { passphrase: pass, connectPass: PASS });
+  assert.equal((await web('POST', '/api/v1/web/restock/backup', { passphrase: RESTOCK_PASS })).status, 403);
+  const file = await web('POST', '/api/v1/web/restock/backup', { passphrase: RESTOCK_PASS, connectPass: PASS });
   assert.equal(file.status, 200);
-  const U = await startServer({ env: {} });
-  const w = webOf(U);
-  const put = () => U.req('PUT', '/api/v1/web/restock/move', { raw: file.buf, headers: { Cookie: U.cookie, Origin: U.base, 'Content-Type': 'application/octet-stream' } });
-  assert.equal((await U.req('PUT', '/api/v1/web/restock/move', { raw: file.buf })).status, 401);
-  assert.equal((await put()).json.size, file.buf.length);
-  assert.equal((await w('POST', '/api/v1/web/restock/move', { passphrase: 'wrong one entirely', connectPass: PASS })).json.error, 'passphrase');
-  await put();
-  const moved = await w('POST', '/api/v1/web/restock/move', { passphrase: pass, connectPass: PASS });
-  assert.equal(moved.status, 200, JSON.stringify(moved.json));
-  assert.deepEqual([moved.json.house, moved.json.phones], ['Our shop', 1]);
-  // the same phone, with the keys it already has, just carries on
-  T.rphone.base = U.base;
-  assert.equal((await T.rphone.get('/api/v3/me')).body.role, 'admin');
-  T.rphone.base = T.base;
-  // a bad file changes nothing
-  writeFileSync(join(U.dir, 'restock-moving.rsb'), 'nonsense');
-  assert.equal((await w('POST', '/api/v1/web/restock/move', { passphrase: pass, connectPass: PASS })).status, 400);
-  T.rphone.base = U.base;
-  assert.equal((await T.rphone.get('/api/v3/me')).status, 200);
-  T.rphone.base = T.base;
-  await U.app.restock.close();
-  await U.close();
+  restockFile = file.buf;
   // last night's copy goes back
   assert.equal((await web('POST', '/api/v1/web/restock/put-back', { date: b.json.date, connectPass: PASS })).status, 200);
   assert.equal((await T.rphone.get('/api/v3/me')).status, 200);
@@ -422,4 +385,59 @@ test('Restock: deleting everything leaves a new, empty one, and the rest of Plen
   assert.deepEqual((await web('GET', '/api/v1/web/restock/api/phones')).json.phones.filter((p) => p.status === 'active'), []);
   assert.equal((await T.rphone.get('/api/v3/me')).status, 401);
   assert.equal((await web('GET', '/api/v1/web/list/notes')).json.items.length, before);
+});
+
+// The tests below start a fresh server of their own. Against one separately started server (PLENTY_TEST_URL) that
+// resets it, so they come last in this file.
+
+test('a new server starts with only what was picked', async () => {
+  const U = await startServer({ setup: false });
+  const s = await U.req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Home', yourName: 'Al', passphrase: PASS, apps: ['notes', 'bogus'] }, headers: { Host: '192.168.1.20:8787' } });
+  assert.equal(s.status, 200);
+  U.cookie = s.headers.get('set-cookie').split(';')[0];
+  const on = (await webOf(U)('GET', '/api/v1/web/apps')).json.apps.filter((a) => a.on).map((a) => a.key);
+  assert.deepEqual(on, ['notes']);
+  await U.close();
+});
+
+// ---------------------------------------------------------------- what the web page shows
+test('links: guessing and flooding are slowed', async () => {
+  const U = await startServer();
+  let last;
+  for (let i = 0; i < 25; i++) last = await U.req('GET', '/api/v1/public', { headers: { 'X-Plenty-Link': 'b'.repeat(32) } });
+  assert.equal(last.status, 429);
+  await U.close();
+  const V = await startServer();
+  const w = webOf(V);
+  const id = (await w('POST', '/api/v1/web/items/todo', { name: 'Busy', share: 'household' })).json.id;
+  const t = tokenIn((await w('PUT', `/api/v1/web/public/todo/${id}`, { mode: 'write' })).json.link.url);
+  for (let i = 0; i < 61; i++) last = await V.req('POST', '/api/v1/public', { body: { op: 'add', title: `n${i}` }, headers: { 'X-Plenty-Link': t, Origin: V.base } });
+  assert.equal(last.status, 429);
+  await V.close();
+});
+
+test('Restock: moves in from a Restock server with its phones; a bad file changes nothing', async () => {
+  assert.ok(restockFile, 'made by the backup test above');
+  const U = await startServer({ env: {} });
+  try {
+    const w = webOf(U);
+    const put = () => U.req('PUT', '/api/v1/web/restock/move', { raw: restockFile, headers: { Cookie: U.cookie, Origin: U.base, 'Content-Type': 'application/octet-stream' } });
+    assert.equal((await U.req('PUT', '/api/v1/web/restock/move', { raw: restockFile })).status, 401);
+    assert.equal((await put()).json.size, restockFile.length);
+    assert.equal((await w('POST', '/api/v1/web/restock/move', { passphrase: 'wrong one entirely', connectPass: PASS })).json.error, 'passphrase');
+    await put();
+    const moved = await w('POST', '/api/v1/web/restock/move', { passphrase: RESTOCK_PASS, connectPass: PASS });
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+    assert.deepEqual([moved.json.house, moved.json.phones], ['Our shop', 1]);
+    // the same phone, with the keys it already has, just carries on
+    T.rphone.base = U.base;
+    assert.equal((await T.rphone.get('/api/v3/me')).body.role, 'admin');
+    // a bad file changes nothing
+    await U.putDataFile('restock-moving.rsb', Buffer.from('nonsense'));
+    assert.equal((await w('POST', '/api/v1/web/restock/move', { passphrase: RESTOCK_PASS, connectPass: PASS })).status, 400);
+    assert.equal((await T.rphone.get('/api/v3/me')).status, 200);
+  } finally {
+    T.rphone.base = T.base;
+    await U.close();
+  }
 });
