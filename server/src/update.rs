@@ -161,10 +161,16 @@ pub fn start(c: &mut Ctx) -> Result<Answer, HttpError> {
             &[],
         )
         .map_err(|e| {
+            // Node's words from fetch: "fetch failed", or AbortSignal.timeout's "The operation was aborted due to timeout"
+            let why = if e == "timeout" {
+                "The operation was aborted due to timeout".to_string()
+            } else {
+                e
+            };
             HttpError::new(
                 502,
                 "updater",
-                format!("The updater didn't answer ({e}). Is it running in the same stack?"),
+                format!("The updater didn't answer ({why}). Is it running in the same stack?"),
             )
         })?;
     if r.status == 401 || r.status == 403 {
