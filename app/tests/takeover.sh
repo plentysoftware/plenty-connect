@@ -81,10 +81,7 @@ adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/org.plentysoftware.connect.app.MainActivity > /dev/null
 sleep 8
 adb exec-out screencap -p > "$OUT/2-rust-opened.png"
-# first open, if 0.22.0's welcome wasn't done: its main buttons, in order
-for b in "Let's start" "I agree, carry on" "Start fresh" "Not now"; do
-  xy=$(tap "$b") && { adb shell input tap $xy; sleep 2; }
-done
+# a joined phone goes straight to the app (no first open)
 sleep 8
 adb exec-out screencap -p > "$OUT/3-rust-main.png"
 # the other screens while the server's up: the Apps tab, then an app's page

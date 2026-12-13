@@ -242,11 +242,14 @@ pub fn run(
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     settings::load(&app);
     settings::wire_lock(&app);
+    // first open shows once; a phone that's already joined (through another app, or the old app's join screen)
+    // never sees "Join your household"
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
-        plenty_model::source::Ledger::get(p.store.as_ref(), phone::WELCOME_DONE)
-            .ok()
-            .flatten()
-            .is_some()
+        p.client.is_joined()
+            || plenty_model::source::Ledger::get(p.store.as_ref(), phone::WELCOME_DONE)
+                .ok()
+                .flatten()
+                .is_some()
     });
     show_main(&app);
     first_open(&app, welcome_done);
@@ -381,6 +384,30 @@ pub fn run(
         let app = app.clone();
         move |id| admin::tab_row(&app, &id)
     });
+    win.on_number_chosen({
+        let app = app.clone();
+        move |i| match i {
+            // People and Apps on open their tabs; Devices opens the list of every device
+            0 => {
+                if let Some(win) = app.w.upgrade() {
+                    win.set_tab(2);
+                }
+                admin::draw_tabs(&app);
+            }
+            1 => admin::open(&app, admin::PHONES.to_string()),
+            _ => {
+                if let Some(win) = app.w.upgrade() {
+                    win.set_tab(1);
+                }
+                apps::draw(&app);
+                apps::load_server(&app);
+            }
+        }
+    });
+    win.on_need_acted({
+        let app = app.clone();
+        move |i| home::need_acted(&app, i as usize)
+    });
     win.on_join_all({
         let app = app.clone();
         move || home::join_all(&app)
@@ -401,7 +428,7 @@ pub fn run(
 fn words_on(win: &ConnectWindow) {
     win.set_w_settings(w("cn_settings").into());
     win.set_w_refresh(w("cn_refresh").into());
-    win.set_w_home(w("cn_tab_home").into());
+    win.set_w_home(w("rd_home").into());
     win.set_w_apps(w("cn_tab_apps").into());
     win.set_w_people(w("cn_tab_people").into());
     win.set_w_server(w("cn_tab_server").into());
