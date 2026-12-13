@@ -92,16 +92,9 @@ export component ConnectWindow inherits PlentyWindow {
         VerticalLayout {
             TopBar {
                 title: root.bar-title;
+                subtitle: root.subtitle;
                 if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
                 IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/gear.svg"); label: root.w-settings; clicked => { root.open-settings(); } }
-            }
-            if root.subtitle != "": Text {
-                text: root.subtitle;
-                color: PlentyTheme.quiet;
-                font-size: 0.9rem;
-                x: 16px;
-                wrap: word-wrap;
-                accessible-role: text;
             }
             ScrollView {
                 vertical-stretch: 1;
