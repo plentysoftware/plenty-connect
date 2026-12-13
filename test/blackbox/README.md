@@ -38,4 +38,4 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 
 ## Writing a test
 
-Use `test/blackbox/lib.mjs`: `startServer`, `phoneOf`, `joinAs`, `sync`, `T.web`, `T.setNow`, `T.advance`, `T.fakeWeb`, `T.work`, `T.logs`. Set data up through the API (as a phone or the web page would) and check results the same way. A test that can only be done from inside the Node server stays in a Node-only file, and says why at the top.
+Use `test/blackbox/lib.mjs`: `startServer`, `phoneOf`, `joinAs`, `sync`, `recordAs`, `T.web`, `T.signIn`, `T.setNow`, `T.advance`, `T.fakeWeb`, `T.work`, `T.logs`, `T.dataFile`, `T.dataList`, and `T.query` (reads a copy of the database as it is on disk, for what no API shows any more). A test that starts a second server of its own goes last in its file: against one separately started server (`PLENTY_TEST_URL`) starting another resets it. Set data up through the API (as a phone or the web page would) and check results the same way. A test that can only be done from inside the Node server stays in a Node-only file, and says why at the top.

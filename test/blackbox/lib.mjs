@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync, sign, randomBytes, diffieHellman, hkdfSync, createPublicKey, createCipheriv, createDecipheriv, createHash } from 'node:crypto';
@@ -124,6 +125,29 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
     assert.equal(r.status, 200, `the server under test has no /__test/data-file fixture: ${r.status}`);
     return r.buf;
   };
+  /**
+   * Reads the server's database as it is on disk (a copy of plenty.db and its write-ahead log, taken through the
+   * data-file fixture): rows for [sql]. Both servers keep the same data folder (Rust plan §6, rule 2), so this is how
+   * a test checks something no API shows any more (a mail backup deleted with its owner).
+   */
+  T.query = async (sql, ...params) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pc-db-'));
+    try {
+      for (const name of ['plenty.db', 'plenty.db-wal']) {
+        const bytes = await T.dataFile(name);
+        if (bytes) writeFileSync(join(dir, name), bytes);
+      }
+      const { DatabaseSync } = await import('node:sqlite');
+      const db = new DatabaseSync(join(dir, 'plenty.db'));
+      try {
+        return db.prepare(sql).all(...params);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
   /** The names in a folder inside the data folder ('' for the folder itself), sorted; [] if there's no such folder. */
   T.dataList = async (name = '') => (await fixture('GET', `data-list?name=${encodeURIComponent(name)}`)).names;
   /**
@@ -165,6 +189,12 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
     assert.equal(r.status, 200);
     key = r.json.key;
     return r.json;
+  };
+  /** Signs the admin (Alice) in on the web page again, for example after the clock has passed a sign-in's 30 days. */
+  T.signIn = async () => {
+    const r = await T.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: PASS } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    T.cookie = r.headers.get('set-cookie').split(';')[0];
   };
   T.web = (method, path, body, headers = {}) => T.req(method, path, { body, headers: { Cookie: T.cookie, Origin: T.base, ...headers } });
   /** A request over the encrypted link, unsigned (join): its answer opened. */
