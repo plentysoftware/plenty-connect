@@ -46,6 +46,8 @@ pub struct App {
     pub hits: Mutex<std::collections::HashMap<String, (u32, i64)>>,
     /// What Music keeps in memory (MusicBrainz's pace, Odesli's answers).
     pub music: Mutex<crate::music::Mem>,
+    /// Whether a Home Assistant sync is running (`running`).
+    pub ha_running: std::sync::atomic::AtomicBool,
     /// The newest release's version and when it was asked (`latestCache`).
     pub latest: Mutex<(i64, Option<String>)>,
     /// Where requests to the world go (the tests' pretend web, in the test server).
@@ -134,6 +136,7 @@ impl App {
             web,
             exits_to_restore,
             latest: Mutex::new((0, None)),
+            ha_running: std::sync::atomic::AtomicBool::new(false),
             music: Mutex::new(crate::music::Mem::default()),
             hits: Mutex::new(std::collections::HashMap::new()),
             used: Mutex::new(std::collections::HashMap::new()),
@@ -151,6 +154,15 @@ impl App {
             clock,
         };
         app.warn_weak_update_token();
+        // after an update: Home Assistant's things shared the 0.6 way (`applyAccess` at start)
+        if let Ok(s) = app.store() {
+            if let Err(e) = crate::ha::apply_access(&s) {
+                crate::log::line(&format!(
+                    "plenty-connect: sharing Home Assistant things failed {}",
+                    e.message
+                ));
+            }
+        }
         if !app.proxies.bad.is_empty() {
             crate::log::line(&format!("plenty-connect: PLENTY_TRUSTED_PROXIES has things that aren't addresses or ranges, left out: {}", app.proxies.bad.join(", ")));
         }

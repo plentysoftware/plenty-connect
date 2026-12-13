@@ -44,6 +44,8 @@ hmac = "0.12"
 sha1 = "0.10"
 # requests the server makes to the world (the updater, calendar links, Home Assistant...): ureq with rustls on ring, as Plenty Core's client
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Home Assistant's WebSocket API (changing and deleting calendar events), with rustls as the rest
+tungstenite = { version = "0.28", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone

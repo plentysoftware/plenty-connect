@@ -455,7 +455,7 @@ pub fn person_add(c: &mut Ctx) -> Result<Answer, HttpError> {
         return Err(HttpError::new(409, "name-taken", "Someone on this server already has that name (or one that looks the same). Use another, like adding an initial."));
     }
     let p = s.add_person(&name, false)?.ok_or_else(server_error)?;
-    // (Home Assistant hears of them with step 11)
+    crate::ha::person_added(&s, &p.id)?;
     json(json!({ "person": p.out() }))
 }
 
@@ -546,13 +546,19 @@ pub fn users(c: &mut Ctx) -> Result<Answer, HttpError> {
     let s = c.app.store()?;
     let h = s.house()?;
     let here = c.dev.as_ref().map(|d| d.id.clone());
+    let ha_on = crate::ha::connected(&s)?;
     let mut list = Vec::new();
     for p in s.people()?.into_iter().filter(|p| p.gone.is_none()) {
         let mut o = p.out();
         crate::json::set(&mut o, "added", json!(p.added));
         crate::json::set(&mut o, "devices", devices_of(&s, &p.id, here.as_deref())?);
         // (Home Assistant's access comes with step 11: not connected gives null)
-        crate::json::set(&mut o, "homeAssistant", Value::Null);
+        let ha_use = if ha_on {
+            json!(crate::ha::can_use(&s, &p.id)?)
+        } else {
+            Value::Null
+        };
+        crate::json::set(&mut o, "homeAssistant", ha_use);
         crate::json::set(
             &mut o,
             "shareLinks",
@@ -697,6 +703,7 @@ pub fn person_remove(c: &mut Ctx) -> Result<Answer, HttpError> {
     let delete_at =
         (c.q("data") == Some("delete")).then(|| app.clock.now() + LEAVE_DAYS * 86_400_000);
     s.set_gone(&p.id, delete_at)?;
+    crate::ha::person_removed(&s, &p.id)?;
     s.note(
         "person-removed",
         &json!({ "person": p.id, "by": me.id, "deleteAt": delete_at }),

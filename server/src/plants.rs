@@ -142,10 +142,53 @@ fn fetch_it(
     }
 }
 
-/// `GET /api/v1/plants/sensors`: the household's soil moisture sensors. Home Assistant comes with step 11: until
-/// then it isn't connected, and Node's answer for that is no sensors.
-pub fn sensors(_c: &mut Ctx) -> Result<Answer, HttpError> {
-    Ok(Answer::Json(json!({ "sensors": [] })))
+/// `GET /api/v1/plants/sensors`: the household's soil moisture sensors (moisture, in %), for people with Home Assistant.
+pub fn sensors(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let app = c.app.clone();
+    let person = c.device()?.person.clone();
+    {
+        let s = app.store()?;
+        if !crate::ha::connected(&s)? {
+            return Ok(Answer::Json(json!({ "sensors": [] })));
+        }
+        if !crate::ha::can_use(&s, &person)? {
+            return Err(HttpError::new(
+                403,
+                "ha-access",
+                "An admin hasn't given you Home Assistant on this server.",
+            ));
+        }
+    }
+    let all = crate::ha::states(&app)?.unwrap_or_default();
+    let mut out: Vec<Value> = Vec::new();
+    for e in &all {
+        let Some(id) = e
+            .get("entity_id")
+            .and_then(Value::as_str)
+            .filter(|i| i.starts_with("sensor."))
+        else {
+            continue;
+        };
+        let a = e.get("attributes").cloned().unwrap_or_else(|| json!({}));
+        if a.get("device_class").and_then(Value::as_str) != Some("moisture")
+            || js_trim(&js_string(a.get("unit_of_measurement"))) != "%"
+        {
+            continue;
+        }
+        let v = e.get("state").map_or(f64::NAN, crate::jsstr::js_number);
+        let name = a
+            .get("friendly_name")
+            .filter(|n| !n.is_null())
+            .map_or_else(|| id.to_string(), |n| js_string(Some(n)));
+        out.push(crate::json::js_numbers(json!({ "entity": id, "name": js_slice(&name, 120), "value": if v.is_finite() { json!(v) } else { Value::Null } })));
+    }
+    out.sort_by(|x, y| {
+        crate::jsstr::locale_cmp(
+            x.get("name").and_then(Value::as_str).unwrap_or(""),
+            y.get("name").and_then(Value::as_str).unwrap_or(""),
+        )
+    });
+    Ok(Answer::Json(json!({ "sensors": out })))
 }
 
 /// The photos sent (`images`): 1 to 5 JPEGs of up to 3 MB.
@@ -377,7 +420,7 @@ pub fn ai(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "text": text })))
 }
 
-fn status_of(conf: &Value) -> Value {
+fn status_of(conf: &Value, ha: bool) -> Value {
     let ai = match conf.get("ai").filter(|a| crate::web::truthy(a)) {
         Some(a) => {
             json!({ "set": true, "url": a.get("url"), "model": a.get("model"), "key": a.get("key").is_some_and(crate::web::truthy) })
@@ -387,14 +430,14 @@ fn status_of(conf: &Value) -> Value {
     json!({
         "identify": { "set": conf.get("plantnet").is_some_and(crate::web::truthy) },
         "ai": ai,
-        // (Home Assistant comes with step 11)
-        "sensors": { "haConnected": false },
+        "sensors": { "haConnected": ha },
     })
 }
 
 /// `GET /api/v1/web/plants`.
 pub fn web_status(c: &mut Ctx) -> Result<Answer, HttpError> {
-    Ok(Answer::Json(status_of(&cfg(&c.app)?)))
+    let ha = crate::ha::connected(&*c.app.store()?)?;
+    Ok(Answer::Json(status_of(&cfg(&c.app)?, ha)))
 }
 
 /// `PUT /api/v1/web/plants/identify` `{ plantnetKey }`: sets or replaces the key; an empty one takes it off.
@@ -426,7 +469,8 @@ pub fn web_identify(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     save(&app, conf.clone())?;
     crate::log::line("plants: identify");
-    Ok(Answer::Json(status_of(&conf)))
+    let ha = crate::ha::connected(&*app.store()?)?;
+    Ok(Answer::Json(status_of(&conf, ha)))
 }
 
 /// `cleanUrl`: `protocol//host` and the path, trailing slashes gone.
@@ -464,7 +508,10 @@ pub fn web_ai(c: &mut Ctx) -> Result<Answer, HttpError> {
             m.shift_remove("ai");
         }
         save(&app, conf.clone())?;
-        return Ok(Answer::Json(status_of(&conf)));
+        return Ok(Answer::Json(status_of(
+            &conf,
+            crate::ha::connected(&*app.store()?)?,
+        )));
     }
     let url = clean_url(c.body.get("url"))?;
     let model = js_trim(&js_string(c.body.get("model"))).to_string();
@@ -552,5 +599,6 @@ pub fn web_ai(c: &mut Ctx) -> Result<Answer, HttpError> {
     crate::json::set(&mut conf, "ai", Value::Object(a));
     save(&app, conf.clone())?;
     crate::log::line("plants: ai");
-    Ok(Answer::Json(status_of(&conf)))
+    let ha = crate::ha::connected(&*app.store()?)?;
+    Ok(Answer::Json(status_of(&conf, ha)))
 }

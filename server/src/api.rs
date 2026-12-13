@@ -712,6 +712,46 @@ impl Routes {
             crate::music::decide,
         );
         r.on(
+            "POST",
+            "/api/v1/ha/calendar",
+            Kind::Phone,
+            crate::ha::edit_calendar_event,
+        );
+        r.on(
+            "GET",
+            "/api/v1/ha/entities",
+            Kind::Phone,
+            crate::ha::app_entities,
+        );
+        r.on(
+            "POST",
+            "/api/v1/ha/service",
+            Kind::Phone,
+            crate::ha::app_service,
+        );
+        r.on(
+            "POST",
+            "/api/v1/ha/event",
+            Kind::Phone,
+            crate::ha::app_event,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/ha/entities",
+            Kind::Web,
+            crate::ha::controllable,
+        );
+        r.on("GET", "/api/v1/web/ha", Kind::Web, crate::ha::web_status);
+        r.on("PUT", "/api/v1/web/ha", Kind::Web, crate::ha::connect);
+        r.on("PATCH", "/api/v1/web/ha", Kind::Web, crate::ha::patch);
+        r.on(
+            "POST",
+            "/api/v1/web/ha/sync",
+            Kind::Web,
+            crate::ha::sync_now,
+        );
+        r.on("DELETE", "/api/v1/web/ha", Kind::Web, crate::ha::disconnect);
+        r.on(
             "PUT",
             "/api/v1/inbox-key",
             Kind::Phone,
@@ -1231,7 +1271,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 148);
+        assert_eq!(Routes::new().0.len(), 158);
     }
 
     #[test]
