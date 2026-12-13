@@ -378,10 +378,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.30.0 (31): changed something on the page
+- Settings > About > Version, 0.30.1 (32): changed something on the page
 
-![Settings > About > Version, 0.30.0 (31) (changed)](shots/076-settings-about-version-0-30-0-31-changed.png)  
-Settings > About > Version, 0.30.0 (31) (changed)
+![Settings > About > Version, 0.30.1 (32) (changed)](shots/076-settings-about-version-0-30-1-32-changed.png)  
+Settings > About > Version, 0.30.1 (32) (changed)
 
 ![Settings > About > About Version](shots/077-settings-about-about-version.png)  
 Settings > About > About Version
@@ -390,7 +390,7 @@ Settings > About > About Version
 
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 
-- Settings > About > Privacy: opened a web page in the browser
+- Settings > About > Privacy: opened another app (com.android.chrome)
 
 ![Settings > About > About Privacy](shots/078-settings-about-about-privacy.png)  
 Settings > About > About Privacy
@@ -466,7 +466,7 @@ Settings > Privacy and security
 
 - Settings > Privacy and security: opened a new screen
 
-- Settings > Help: opened another app (com.android.chrome)
+- Settings > Help: opened a web page in the browser
 
 ![Settings > About](shots/094-settings-about.png)  
 Settings > About
