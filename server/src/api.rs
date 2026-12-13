@@ -449,6 +449,42 @@ impl Routes {
         );
         r.on(
             "GET",
+            "/api/v1/web/files/([A-Za-z0-9_-]{43})",
+            Kind::Web,
+            crate::webmisc::file,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/recordings/([A-Za-z0-9_.:-]{1,128})/transcript",
+            Kind::Web,
+            crate::webmisc::transcript,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/recordings/search",
+            Kind::Web,
+            crate::webmisc::search,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/records/([a-z]+)/([A-Za-z0-9_.:-]{1,128})",
+            Kind::Web,
+            crate::webmisc::record_delete,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/sessions",
+            Kind::Web,
+            crate::webmisc::sessions,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/sessions/([A-Za-z0-9_-]{16})",
+            Kind::Web,
+            crate::webmisc::session_end,
+        );
+        r.on(
+            "GET",
             "/api/v1/web/backups",
             Kind::Web,
             crate::nightly::web_list,
@@ -783,7 +819,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 70);
+        assert_eq!(Routes::new().0.len(), 76);
     }
 
     #[test]
