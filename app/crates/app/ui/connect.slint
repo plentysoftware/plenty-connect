@@ -1,14 +1,14 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
 export { PlentyTheme, Point, SettingsSectionData }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string }
 // a box in a form
-export struct FormField { label: string, help: string, text: string, secret: bool, problem: string }
+export struct FormField { label: string, help: string, text: string, secret: bool, long: bool, problem: string }
 // one of the ways in a choice
 export struct ChoiceRow { title: string, info: string, danger: bool }
 // one of the Plenty apps on this phone, on Home
@@ -23,6 +23,7 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.dialog == 3) { root.choice-picked(-1); }
         else if (root.dialog == 4) { root.qr-button("done"); }
         else if (root.dialog == 5) { root.radio-picked(-1); }
+        else if (root.dialog == 7) { root.code-done-pressed(); }
         else if (root.dialog != 0) { root.dialog-answer(false); }
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
@@ -129,6 +130,29 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> server-note;
     in property <string> server-footer;
     callback main-row(string);
+    // a code to scan (7), Restock's
+    in property <string> code-title;
+    in property <image> code-image;
+    in property <string> code-steps;
+    in property <string> code-text;
+    in property <string> code-done;
+    callback code-done-pressed();
+    // the colour picker (6), from Plenty Core's colour_glue
+    in property <string> colour-title;
+    in property <[color]> colour-palette;
+    in property <color> colour-chosen;
+    in property <image> colour-wheel;
+    in-out property <float> colour-brightness: 1.0;
+    in-out property <string> colour-code;
+    in property <string> colour-swatch;
+    in property <string> colour-brightness-label;
+    in property <string> colour-code-label;
+    in property <string> colour-hint;
+    callback colour-swatch-chosen(int);
+    callback colour-picked(length, length, length);
+    callback colour-brightness-moved(float);
+    callback colour-code-typed(string);
+    callback colour-use();
     in property <string> later-line;
 
     // first open
@@ -376,6 +400,7 @@ export component ConnectWindow inherits PlentyWindow {
                 text: f.text;
                 problem: f.problem;
                 input-type: f.secret ? InputType.password : InputType.text;
+                long: f.long;
                 edited(t) => { root.form-edited(i, t); }
             }
             if f.help != "": Text { text: f.help; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
@@ -432,5 +457,48 @@ export component ConnectWindow inherits PlentyWindow {
         main-label: "";
         for n[i] in root.radio-names: Choice { label: n; chosen: root.radio-chosen == i; clicked => { root.radio-picked(i); } }
         cancel => { root.radio-picked(-1); }
+    }
+
+    if root.dialog == 6: Dialog {
+        title: root.colour-title;
+        main-label: "Use";
+        ColourPicker {
+            palette: root.colour-palette;
+            chosen: root.colour-chosen;
+            wheel: root.colour-wheel;
+            brightness <=> root.colour-brightness;
+            code <=> root.colour-code;
+            swatch-label: root.colour-swatch;
+            brightness-label: root.colour-brightness-label;
+            code-label: root.colour-code-label;
+            wheel-hint: root.colour-hint;
+            swatch(i) => { root.colour-swatch-chosen(i); }
+            picked(x, y, s) => { root.colour-picked(x, y, s); }
+            brightness-moved(v) => { root.colour-brightness-moved(v); }
+            code-typed(t) => { root.colour-code-typed(t); }
+        }
+        main => { root.colour-use(); root.dialog = 0; }
+        cancel => { root.dialog = 0; }
+    }
+
+    if root.dialog == 7: Dialog {
+        title: root.code-title;
+        main-label: root.code-done;
+        cancel-label: "";
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 260px;
+                height: 260px;
+                background: white;
+                accessible-role: image;
+                accessible-label: root.code-title;
+                Image { source: root.code-image; width: 244px; height: 244px; image-rendering: pixelated; accessible-role: none; }
+            }
+        }
+        Text { text: root.code-steps; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        Text { text: root.code-text; color: PlentyTheme.quiet; font-size: 0.85rem; wrap: word-wrap; accessible-role: text; }
+        main => { root.code-done-pressed(); }
+        cancel => { root.code-done-pressed(); }
     }
 }
