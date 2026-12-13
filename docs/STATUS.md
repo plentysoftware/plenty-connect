@@ -9,7 +9,6 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## Recent
 - 0.30.0: the server and the phone app in Rust (Plenty Core), the redesign of both (navy and Plenty green, Home/Apps/People/Server, the web page's rail), apps switch on at their first sync (`apps-first-sync`), public link answers carry `house`. Same protocol and data folder; going back to `:node` tested.
 - 0.22.0: Restock joins like every Plenty app (`restock.code` in the join answer, tied to its device, removed with it; feature `restock-join`). The app in the web page's shape (Home, Apps, People, Server) with a page per app (Sync now, Resync through the door). `/api/v1/mine/*` for people who aren't admins (feature `mine`). The Restock inside uses the household's Home Assistant. Shared code: `ConnectTrust` (pinned keys), door `sync` and `resync`.
-- 0.21.0: the web page's side menu with only the apps that are on; app switches (`src/apps.mjs`); private things never shown; public links (`src/publiclinks.mjs`, `public/link.js`); Restock inside (`src/restock.mjs`, `public/restock.js`); Price Tracker's `pricetracker` collection; the phone app has Apps, Public link and Restock pages.
 
 ## The move to Rust (branch `core-black-box`, PR #2 draft)
 
