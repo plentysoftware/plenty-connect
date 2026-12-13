@@ -44,6 +44,8 @@ pub struct App {
     pub used: Mutex<std::collections::HashMap<String, Vec<i64>>>,
     /// Public links' requests by address and link (`hits`): how many, since when.
     pub hits: Mutex<std::collections::HashMap<String, (u32, i64)>>,
+    /// What Music keeps in memory (MusicBrainz's pace, Odesli's answers).
+    pub music: Mutex<crate::music::Mem>,
     /// The newest release's version and when it was asked (`latestCache`).
     pub latest: Mutex<(i64, Option<String>)>,
     /// Where requests to the world go (the tests' pretend web, in the test server).
@@ -132,6 +134,7 @@ impl App {
             web,
             exits_to_restore,
             latest: Mutex::new((0, None)),
+            music: Mutex::new(crate::music::Mem::default()),
             hits: Mutex::new(std::collections::HashMap::new()),
             used: Mutex::new(std::collections::HashMap::new()),
             download_max: {

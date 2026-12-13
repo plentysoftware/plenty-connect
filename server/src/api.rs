@@ -597,6 +597,121 @@ impl Routes {
             crate::maps::web_delete,
         );
         r.on(
+            "GET",
+            "/api/v1/music/config",
+            Kind::Phone,
+            crate::music::phone_config,
+        );
+        r.on(
+            "POST",
+            "/api/v1/music/requests",
+            Kind::Phone,
+            crate::music::request,
+        );
+        r.on(
+            "GET",
+            "/api/v1/music/requests",
+            Kind::Phone,
+            crate::music::my_requests,
+        );
+        r.on(
+            "POST",
+            "/api/v1/music/links",
+            Kind::Phone,
+            crate::music::links,
+        );
+        r.on(
+            "POST",
+            "/api/v1/music/finds",
+            Kind::Phone,
+            crate::music::add_find,
+        );
+        r.on(
+            "GET",
+            "/api/v1/music/finds",
+            Kind::Phone,
+            crate::music::my_finds,
+        );
+        r.on(
+            "POST",
+            "/api/v1/music/finds/remove",
+            Kind::Phone,
+            crate::music::remove_finds,
+        );
+        r.on(
+            "GET",
+            "/api/v1/music/accounts",
+            Kind::Phone,
+            crate::music::accounts,
+        );
+        r.on(
+            "POST",
+            "/api/v1/music/accounts/link",
+            Kind::Phone,
+            crate::music::link,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/music/nowplaying",
+            Kind::Phone,
+            crate::music::put_now_playing,
+        );
+        r.on(
+            "GET",
+            "/api/v1/music/nowplaying",
+            Kind::Phone,
+            crate::music::now_playing,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/music/servers",
+            Kind::Web,
+            crate::music::put_server,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/music/servers/(jf_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::music::patch_server,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/music/servers/(jf_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::music::remove_server,
+        );
+        r.on("GET", "/api/v1/web/music", Kind::Web, crate::music::status);
+        r.on(
+            "PUT",
+            "/api/v1/web/music/lidarr",
+            Kind::Web,
+            crate::music::connect_lidarr,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/music/assistant",
+            Kind::Web,
+            crate::music::set_music_assistant,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/music",
+            Kind::Web,
+            crate::music::set_options,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/music/(lidarr|assistant)",
+            Kind::Web,
+            crate::music::disconnect,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/music/requests/(req_[A-Za-z0-9_-]{8})/(approve|refuse)",
+            Kind::Web,
+            crate::music::decide,
+        );
+        r.on(
             "PUT",
             "/api/v1/inbox-key",
             Kind::Phone,
@@ -1116,7 +1231,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 128);
+        assert_eq!(Routes::new().0.len(), 148);
     }
 
     #[test]

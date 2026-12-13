@@ -37,6 +37,7 @@ mod keys;
 mod links;
 mod log;
 mod maps;
+mod music;
 mod names;
 mod net;
 mod nightly;
