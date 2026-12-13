@@ -24,6 +24,7 @@ mod clock;
 mod config;
 mod error;
 mod fetchable;
+mod files;
 mod fixtures;
 mod http;
 mod join;

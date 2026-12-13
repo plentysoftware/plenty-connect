@@ -194,6 +194,43 @@ impl Routes {
         r.on("GET", "/api/v1/hello", Kind::Phone, crate::join::hello);
         r.on("GET", "/api/v1/sync", Kind::Phone, crate::sync::get);
         r.on("POST", "/api/v1/sync", Kind::Phone, crate::sync::post);
+        r.on("PUT", "/api/v1/files", Kind::PhoneRaw, crate::files::put);
+        r.on(
+            "GET",
+            "/api/v1/files/([A-Za-z0-9_-]{43})",
+            Kind::Phone,
+            crate::files::get,
+        );
+        r.on(
+            "GET",
+            "/api/v1/files/([A-Za-z0-9_-]{43})/info",
+            Kind::Phone,
+            crate::files::info,
+        );
+        r.on(
+            "POST",
+            "/api/v1/uploads",
+            Kind::Phone,
+            crate::files::upload_start,
+        );
+        r.on(
+            "GET",
+            "/api/v1/uploads/(up_[A-Za-z0-9_-]{16})",
+            Kind::Phone,
+            crate::files::upload_where,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/uploads/(up_[A-Za-z0-9_-]{16})",
+            Kind::PhoneRaw,
+            crate::files::upload_piece,
+        );
+        r.on(
+            "POST",
+            "/api/v1/move",
+            Kind::Phone,
+            crate::files::move_records,
+        );
         r.on(
             "POST",
             "/api/v1/join-codes",
@@ -635,7 +672,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 42);
+        assert_eq!(Routes::new().0.len(), 49);
     }
 
     #[test]
