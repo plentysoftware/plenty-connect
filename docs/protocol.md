@@ -325,6 +325,8 @@ come. It never looks up a product or a price, and never fetches a thing's `url` 
 `hello.apps` is the apps that are on (feature `app-switches`). An app that's off gets 403 `app-off` with words to show, from
 everything but hello, leaving and joining. Keep what's waiting to be sent: it goes when an admin turns the app on.
 
+0.30.0 (feature `apps-first-sync`): each app is on, off, or not decided yet. Apps left unticked at setup are undecided. The first time any phone syncs an undecided app (anything but hello, leaving and joining), the server switches it on and the sync goes through; the audit log notes `app-on` with `{ app, device, first: true }`. An app an admin turned off stays off: its phones get 403 `app-off` with "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." Restock follows the same rule when it joins. `hello.apps` still says `true` only for apps that are on, so an undecided app reads `false` until its first sync.
+
 ### Public links (0.21.0)
 
 Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.

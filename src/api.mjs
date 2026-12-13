@@ -9,7 +9,7 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { HttpError, makePhoneAuth, checkPublicKey, hashPassphrase, checkPassphrase, passphraseProblem } from './auth.mjs';
 import { budgetKey, budgetAppId, budgetProblem, budgetLabel, BUDGET_ID } from './budget.mjs';
-import { APPS, appOf, entryFor } from './apps.mjs';
+import { APPS, appOf, entryFor, offWords } from './apps.mjs';
 import { makePublicLinks, LINKABLE } from './publiclinks.mjs';
 import { COLLECTIONS, isCollection, parseShare, formatShare, rightOf, parentRef, viewOnlyShare, b64u, sha256, HOUSEHOLD, prefixOf, PIECE, nameKey, fileHashesIn, PRIVATE_ONLY, KEEP_IF_LEFT_OUT, CASCADE } from './store.mjs';
 import { PLAIN_LINK_ERROR } from './links.mjs';
@@ -75,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join', 'mine'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join', 'mine', 'apps-first-sync'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -536,7 +536,13 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
     // first, so a Restock that can't join leaves nothing half-joined (the code isn't used up).
     const forRestock = entryFor(dev.app)?.key === 'restock';
     if (forRestock) {
-      if (apps && !apps.isOn('restock')) throw new HttpError(403, 'app-off', 'Restock is turned off on your Plenty Connect server. An admin can turn it on.');
+      // 0.30.0: Restock follows the same rule as every app: off stays off; undecided is switched on by joining
+      if (apps && apps.state('restock') === false) throw new HttpError(403, 'app-off', offWords('Restock'));
+      if (apps && apps.state('restock') !== true) {
+        apps.set('restock', true);
+        S.note('app-on', { app: 'restock', device: null, first: true });
+        await restock?.apply();
+      }
       if (!restock?.running()) throw new HttpError(409, 'no-restock', "Restock isn't running on your Plenty Connect server. An admin can check its page.");
     }
     // All or nothing: a code someone else used a moment ago leaves no half-made person or phone behind.
@@ -2540,10 +2546,10 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       ctx.dev = phoneAuth(req, url.pathname + url.search, raw, streaming ? ctx.sha : undefined, { box: boxHeader, needV2: !!route.v2 });
       S.touchDevice(ctx.dev.id, { ip });
       // 0.21.0: an app an admin hasn't turned on can say hello, leave, and look after its joining, and nothing else
-      if (apps && !apps.allowed(ctx.dev.app) && !ALWAYS_OPEN.test(url.pathname)) {
+      // 0.30.0: an undecided app is switched on by its first sync; one an admin turned off stays off
+      if (apps && !ALWAYS_OPEN.test(url.pathname) && !apps.allowed(ctx.dev.app, ctx.dev.id)) {
         apps.ask(ctx.dev.app, ctx.dev.name ?? S.device(ctx.dev.id)?.name ?? 'A phone', now());
-        const name = entryFor(ctx.dev.app).name;
-        throw new HttpError(403, 'app-off', `${name} isn't turned on for this Plenty Connect server. Ask an admin to turn it on (web page or Plenty Connect app: ${name}). Nothing on this phone is lost.`);
+        throw new HttpError(403, 'app-off', offWords(entryFor(ctx.dev.app).name));
       }
     } else if (route.kind === 'web' || route.kind === 'web-stream') {
       sameOrigin(req);

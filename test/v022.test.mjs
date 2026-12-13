@@ -29,12 +29,14 @@ async function joinRestock(code, { group, name = 'Pixel 6a' } = {}) {
 const restockPhones = async () => ((await web('GET', '/api/v1/web/restock/api/phones')).json.phones ?? []).filter((x) => (x.status ?? 'active') === 'active');
 
 test('Restock off: joining as Restock says so in words, and leaves nothing half-joined', async () => {
+  // 0.30.0: unticked at setup is undecided (joining would switch it on): an admin turns it off first
+  await web('PUT', '/api/v1/web/apps/restock', { on: false });
   const notes = await joinAs(T, 'Declan', { group: 'phone-of-declan' });
   const inv = await web('POST', '/api/v1/web/invite', { person: notes.person });
   const { r } = await joinRestock(inv.json.code);
   assert.equal(r.status, 403);
   assert.equal(r.json.error, 'app-off');
-  assert.match(r.json.message, /Restock is turned off on your Plenty Connect server\. An admin can turn it on\./);
+  assert.equal(r.json.message, "Can't sync Restock. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost.");
   const devs = (await web('GET', '/api/v1/web/overview')).json.users?.flatMap((u) => u.devices ?? []) ?? [];
   assert.ok(!devs.some((d) => d.app === RESTOCK), 'no Restock device made');
   // the code wasn't used up

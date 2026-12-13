@@ -1,5 +1,7 @@
-// Which Plenty apps this household syncs (0.21.0). An admin turns each one on; a new server starts with none on, and
-// Plenty Connect itself is always on. An app that's off can't send or fetch anything; what it sent before stays here.
+// Which Plenty apps this household syncs (0.21.0). Each app is on, off, or not decided yet (0.30.0): anyone's phone
+// switches an undecided app on the first time it syncs it, and an admin can turn it off (it then stays off until an
+// admin turns it on). Apps left unticked at setup are undecided. Plenty Connect itself is always on. An app that's off
+// can't send or fetch anything; what it sent before stays here.
 
 /** key, its name, the app keys phones use for it, and the kinds of data it keeps. In the order the menu shows them. */
 export const APPS = [
@@ -26,6 +28,8 @@ export const APPS = [
 const BY_APP = new Map(APPS.flatMap((a) => a.apps.map((k) => [k, a])));
 export const appOf = (key) => APPS.find((a) => a.key === key) ?? null;
 /** The entry for a phone's app key or whole id (org.plentysoftware.notes.debug), or null for one the list doesn't have. */
+/** What a phone is told when an admin has turned its app off (0.30.0). */
+export const offWords = (name) => `Can't sync ${name}. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost.`;
 export const entryFor = (app) => BY_APP.get(String(app ?? '').replace(/^org\.plentysoftware\./, '').replace(/\.debug$/, '')) ?? null;
 
 export function makeApps(S) {
@@ -46,15 +50,26 @@ export function makeApps(S) {
     h.apps = { ...(h.apps ?? {}), [key]: !!on };
     S.setHouse(h);
   };
-  /** Whether a phone's app may sync. Plenty Connect and apps this list doesn't have always may. */
-  const allowed = (app) => {
+  /** On (true), off (false: an admin turned it off) or not decided yet (undefined). */
+  const state = (key) => map()?.[key];
+  /**
+   * Whether a phone's app may sync. Plenty Connect and apps this list doesn't have always may. An app nobody has
+   * decided on is switched on by this, its first sync (0.30.0), and the audit log says which device did it.
+   */
+  const allowed = (app, device) => {
     const e = entryFor(app);
-    return !e || map() == null || isOn(e.key);
+    if (!e || map() == null) return true;
+    const st = state(e.key);
+    if (st === true) return true;
+    if (st === false) return false;
+    set(e.key, true);
+    S.note('app-on', { app: e.key, device: device ?? null, first: true });
+    return true;
   };
   const wanted = new Map(); // app key -> { name, at }: the last phone told that its app is off (until the next start)
   const ask = (app, name, at) => {
     const e = entryFor(app);
     if (e) wanted.set(e.key, { name, at });
   };
-  return { isOn, set, migrate, allowed, ask, wanted: (key) => wanted.get(key) ?? null, forget: (key) => wanted.delete(key) };
+  return { isOn, state, set, migrate, allowed, ask, wanted: (key) => wanted.get(key) ?? null, forget: (key) => wanted.delete(key) };
 }

@@ -38,7 +38,7 @@ pub const COLLECTIONS: [&str; 23] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 22] = [
+pub const FEATURES: [&str; 23] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -61,6 +61,7 @@ pub const FEATURES: [&str; 22] = [
     "settings-copy",
     "restock-join",
     "mine",
+    "apps-first-sync",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -302,12 +303,22 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app_key = crate::jsstr::js_string(dev.get("app"));
     let for_restock = entry_for(&app_key).is_some_and(|e| e.key == "restock");
     if for_restock {
-        if !is_on(Some(&h), "restock") {
-            return Err(HttpError::new(
-                403,
-                "app-off",
-                "Restock is turned off on your Plenty Connect server. An admin can turn it on.",
-            ));
+        // 0.30.0: Restock follows the same rule as every app: off stays off; undecided is switched on by joining
+        match crate::apps::state(Some(&h), "restock") {
+            Some(false) => {
+                return Err(HttpError::new(
+                    403,
+                    "app-off",
+                    crate::apps::off_words("Restock"),
+                ));
+            }
+            Some(true) => {}
+            None => {
+                crate::apps::switch_on(&mut s, "restock", None)?;
+                drop(s);
+                crate::restock::apply(&app);
+                s = app.store()?;
+            }
         }
         if !crate::restock::running(&app) {
             return Err(HttpError::new(
