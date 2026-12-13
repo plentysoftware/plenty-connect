@@ -25,7 +25,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - **Step 16 needs Declan:** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
 - New app-switch rule, decided 13 Dec: anyone's first sync switches an undecided app on (apps unticked at setup count as undecided; Restock too); admin-off stays off: "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." No new feature switches (per-person refusals get matching words). One beta, 0.30.0: Rust server, Rust app and redesign together; Node stays as `:node`.
 - Redesign (14 Dec, standing go): outline `docs/20261214 Plenty Connect redesign outline 1.0.0.md` (also in the inbox). Decided for Declan: one 0.30.0 beta; setup's unticked apps = undecided (step 2's words changed to say so); two-step only while the app is open; non-admins lose the Mine pages (server keeps them); default colours move to navy/green, chosen ones kept; Settings › Plenty Connect loses Sync in the background.
-- Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
+- To look into before release: on Rust, core.test's "data on disk is sealed" failed once in a full run ("Tom" in plenty.db-wal), then passed four times; find the write. Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
 
 ## Click-test first
 
