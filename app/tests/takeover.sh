@@ -88,6 +88,9 @@ adb exec-out screencap -p > "$OUT/3-rust-main.png"
 # the other screens while the server's up: the Apps tab, then an app's page
 xy=$(tap "Apps") && { adb shell input tap $xy; sleep 4; adb exec-out screencap -p > "$OUT/4-rust-apps.png"; }
 xy=$(tap "Notes") && { adb shell input tap $xy; sleep 5; adb exec-out screencap -p > "$OUT/5-rust-app-page.png"; adb shell input keyevent KEYCODE_BACK; sleep 2; }
+xy=$(tap "People") && { adb shell input tap $xy; sleep 3; adb exec-out screencap -p > "$OUT/6-rust-people.png"; }
+xy=$(tap "Add or remove people") && { adb shell input tap $xy; sleep 4; adb exec-out screencap -p > "$OUT/7-rust-people-page.png"; adb shell input keyevent KEYCODE_BACK; sleep 2; }
+xy=$(tap "Server") && { adb shell input tap $xy; sleep 3; adb exec-out screencap -p > "$OUT/8-rust-server.png"; }
 adb shell run-as $PKG ls files/connect > "$OUT/rust-files.txt" 2>&1
 devices > "$OUT/devices-after.json"
 adb logcat -d -t 400 | grep -iE "plenty|rust|panic" | tail -60 > "$OUT/logcat.txt"

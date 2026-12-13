@@ -59,6 +59,13 @@ impl crate::System for Android {
             self.0.log(&format!("join-once couldn't start ({e})"));
         }
     }
+    fn offset(&self, at: i64) -> i64 {
+        use plenty_sync::calendar_bridge::Zone;
+        plenty_shell::zone::PhoneZone::new(self.0).offset(at)
+    }
+    fn copy(&self, text: &str) -> bool {
+        plenty_shell::files::copy_text(self.0, "Plenty Connect", text).is_ok()
+    }
     fn open_app(&self, pkg: &str) {
         let _ = plenty_shell::family::open_app(self.0, pkg);
     }

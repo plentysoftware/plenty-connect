@@ -7,10 +7,10 @@ use std::rc::Rc;
 use plenty_sync::family::{self, Status};
 use plenty_ui::settings::{Page, Row, Section};
 use serde_json::{json, Value};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ModelRc, VecModel};
 
 use crate::words::{fill, w};
-use crate::{later, App, AppRow, ConnectWindow};
+use crate::{later, App, AppRow};
 
 /// The server's app names, for people who aren't admins (admins get them from the server), as in `apps.mjs`.
 pub const NAMES: &[(&str, &str)] = &[
@@ -100,14 +100,6 @@ pub struct AppPage {
     busy: Option<&'static str>,
     /// The page as drawn, for taps.
     page: Option<Page>,
-}
-
-/// What a confirmation is for.
-#[derive(Clone, Copy)]
-pub enum Confirm {
-    Resync,
-    Off,
-    Leave,
 }
 
 /// The package on this phone for the server's app `key`, if it's here.
@@ -604,25 +596,9 @@ fn page_name(app: &App) -> String {
         .unwrap_or_default()
 }
 
-fn ask(win: &ConnectWindow, title: String, body: String, yes: String, danger: bool) {
-    win.set_dialog_title(title.into());
-    win.set_dialog_body(body.into());
-    win.set_dialog_yes(yes.into());
-    win.set_dialog_cancel(w("cancel").into());
-    win.set_dialog_danger(danger);
-    win.set_dialog(1);
-}
-
 /// A dialog with the app's name and what went wrong (the Kotlin `Ui.problem`).
 pub fn problem(app: &App, title: &str, words: &str) {
-    let Some(win) = app.w.upgrade() else { return };
-    *app.confirm.borrow_mut() = None;
-    win.set_dialog_title(title.into());
-    win.set_dialog_body(words.into());
-    win.set_dialog_yes("OK".into());
-    win.set_dialog_cancel(SharedString::new());
-    win.set_dialog_danger(false);
-    win.set_dialog(1);
+    crate::dialog::problem(app, title, words);
 }
 
 /// A row on the page was tapped.
@@ -630,18 +606,19 @@ pub fn page_tapped(app: &Rc<App>, s: usize, r: usize) {
     let Some(Row::Action { id, .. }) = row_at(app, s, r) else {
         return;
     };
-    let Some(win) = app.w.upgrade() else { return };
     let name = page_name(app);
     match id {
         "sync" => run(app, family::SYNC, fill("cn_page_sync_done", &[&name])),
         "resync" => {
-            *app.confirm.borrow_mut() = Some(Confirm::Resync);
-            ask(
-                &win,
+            let started = fill("cn_page_resync_done", &[&name]);
+            crate::dialog::ask(
+                app,
                 fill("cn_page_resync_title", &[&name]),
                 w("cn_page_resync_info").into(),
                 w("cn_page_resync").into(),
                 false,
+                move |app| run(app, family::RESYNC, started),
+                |_| {},
             );
         }
         "join" => join(app),
@@ -650,19 +627,18 @@ pub fn page_tapped(app: &Rc<App>, s: usize, r: usize) {
                 app.sys.open_app(&p);
             }
         }
-        "leave" => {
-            *app.confirm.borrow_mut() = Some(Confirm::Leave);
-            ask(
-                &win,
-                fill("cn_page_leave", &[&name]),
-                fill("cn_page_leave_sure", &[&name]),
-                w("cn_page_leave_yes").into(),
-                true,
-            );
-        }
+        "leave" => crate::dialog::ask(
+            app,
+            fill("cn_page_leave", &[&name]),
+            fill("cn_page_leave_sure", &[&name]),
+            w("cn_page_leave_yes").into(),
+            true,
+            leave,
+            |_| {},
+        ),
         "" => {}
-        // the server's pages for this app come with the admin screens
-        _ => win.set_message("That page comes in a later build.".into()),
+        // the server's pages for this app
+        id => crate::admin::open(app, id.trim_start_matches("admin_").to_string()),
     }
 }
 
@@ -675,33 +651,16 @@ pub fn page_toggled(app: &Rc<App>, s: usize, r: usize, want: bool) {
         set_on(app, true);
         return;
     }
-    let Some(win) = app.w.upgrade() else { return };
-    *app.confirm.borrow_mut() = Some(Confirm::Off);
-    ask(
-        &win,
+    crate::dialog::ask(
+        app,
         fill("cn_app_off_title", &[&page_name(app)]),
         w("cn_app_off_sure").into(),
         w("cn_app_off").into(),
         true,
-    );
-}
-
-/// The dialog's main button.
-pub fn confirmed(app: &Rc<App>, yes: bool) {
-    if let Some(win) = app.w.upgrade() {
-        win.set_dialog(0);
-    }
-    let what = app.confirm.borrow_mut().take();
-    let name = page_name(app);
-    match (what, yes) {
-        (Some(Confirm::Resync), true) => {
-            run(app, family::RESYNC, fill("cn_page_resync_done", &[&name]))
-        }
-        (Some(Confirm::Off), true) => set_on(app, false),
-        (Some(Confirm::Leave), true) => leave(app),
+        |app| set_on(app, false),
         // cancelled: the switch goes back
-        _ => draw_page(app),
-    }
+        |app| draw_page(app),
+    );
 }
 
 fn set_on(app: &Rc<App>, want: bool) {
