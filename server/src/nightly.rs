@@ -367,7 +367,7 @@ impl App {
         };
         for person in due {
             let (records, phones) = s.remove_person(&person)?;
-            // (Music forgets them with step 10)
+            crate::music::forget_person(&s, &person)?;
             s.note("person-deleted", &json!({ "person": person, "records": records, "phones": phones, "by": "after 30 days" }))?;
             crate::log::line(&format!(
                 "plenty-connect: deleted a removed person's data after 30 days ({records} things)"

@@ -680,7 +680,7 @@ pub fn person_remove(c: &mut Ctx) -> Result<Answer, HttpError> {
             ));
         }
         let (records, phones) = s.remove_person(&p.id)?;
-        // (Music forgets them with step 10)
+        crate::music::forget_person(&s, &p.id)?;
         s.note(
             "person-deleted",
             &json!({ "person": p.id, "by": me.id, "records": records, "phones": phones }),
