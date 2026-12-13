@@ -37,6 +37,7 @@ mod records;
 mod store;
 mod sync;
 mod web;
+mod webpeople;
 
 use std::process::ExitCode;
 use std::sync::Arc;

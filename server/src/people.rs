@@ -608,3 +608,217 @@ impl Store {
         Ok(self.meta_get("rev")?.and_then(|v| v.as_i64()).unwrap_or(0))
     }
 }
+
+impl Store {
+    /// Every phone still on (or every one, `all`), oldest first (`devices`).
+    pub fn devices(&self, all: bool) -> rusqlite::Result<Vec<DeviceRow>> {
+        let sql = format!(
+            "SELECT {DEVICE_COLS} FROM devices {} ORDER BY added",
+            if all { "" } else { "WHERE removed IS NULL" }
+        );
+        let mut st = self.db.prepare(&sql)?;
+        let rows = st.query_map([], |r| self.device_row(r))?;
+        rows.collect()
+    }
+
+    /// Which collections a phone syncs (`colls`, read as `deviceRow` does).
+    pub fn device_colls(&self, id: &str) -> rusqlite::Result<Vec<String>> {
+        let c: Option<Option<String>> = self
+            .db
+            .query_row("SELECT colls FROM devices WHERE id = ?", params![id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(c.flatten()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
+    }
+
+    /// Renames a phone (`renameDevice`).
+    pub fn rename_device(&self, id: &str, name: &str) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE devices SET name = ? WHERE id = ?",
+            params![atrest::seal_text(self.key(), name, "device-name"), id],
+        )?;
+        Ok(())
+    }
+
+    /// Renames a person (`renamePerson`).
+    pub fn rename_person(&self, id: &str, name: &str) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE people SET name = ? WHERE id = ?",
+            params![atrest::seal_text(self.key(), name, "person-name"), id],
+        )?;
+        Ok(())
+    }
+
+    /// Their passphrase hash (`passOf`).
+    pub fn pass_of(&self, id: &str) -> rusqlite::Result<Option<Value>> {
+        let p: Option<Option<String>> = self
+            .db
+            .query_row("SELECT pass FROM people WHERE id = ?", params![id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(p.flatten().and_then(|s| serde_json::from_str(&s).ok()))
+    }
+
+    /// Whether they may make view-only calendar links (`setFeedsAllowed`).
+    pub fn set_feeds_allowed(&self, id: &str, on: bool) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE people SET feeds_off = ? WHERE id = ?",
+            params![if on { None } else { Some(1) }, id],
+        )?;
+        Ok(())
+    }
+
+    /// Makes them an admin or not (`setAdmin`).
+    pub fn set_admin(&self, id: &str, admin: bool) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE people SET admin = ? WHERE id = ?",
+            params![i64::from(admin), id],
+        )?;
+        Ok(())
+    }
+
+    /// When their data is deleted (`setLeaving`).
+    pub fn set_leaving(&self, id: &str, at: Option<i64>) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE people SET leave_at = ? WHERE id = ?",
+            params![at, id],
+        )?;
+        Ok(())
+    }
+
+    /// How many things someone owns (`ownedCount`).
+    pub fn owned_count(&self, id: &str) -> rusqlite::Result<i64> {
+        self.db.query_row(
+            "SELECT COUNT(*) AS n FROM records WHERE owner = ? AND deleted = 0",
+            params![id],
+            |r| r.get(0),
+        )
+    }
+
+    /// Ends one sign-in (`dropSession`).
+    pub fn drop_session(&self, token: &str) -> rusqlite::Result<()> {
+        self.db.execute(
+            "DELETE FROM sessions WHERE hash = ?",
+            params![b64u(&sha256(token.as_bytes()))],
+        )?;
+        Ok(())
+    }
+
+    /// Everyone's sign-ins but one (`dropSessionsExcept`).
+    pub fn drop_sessions_except(&self, token: &str) -> rusqlite::Result<()> {
+        self.db.execute(
+            "DELETE FROM sessions WHERE hash != ?",
+            params![b64u(&sha256(token.as_bytes()))],
+        )?;
+        Ok(())
+    }
+
+    /// Live records per collection and owner (`counts`).
+    pub fn counts(&self) -> rusqlite::Result<Vec<(String, String, i64)>> {
+        let mut st = self.db.prepare(
+            "SELECT coll, owner, COUNT(*) AS n FROM records WHERE deleted = 0 GROUP BY coll, owner",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// What everything takes (`storage`).
+    pub fn storage(&self) -> rusqlite::Result<Value> {
+        let q = |sql: &str| -> rusqlite::Result<i64> { self.db.query_row(sql, [], |r| r.get(0)) };
+        Ok(json!({
+            "files": q("SELECT COALESCE(SUM(size), 0) AS n FROM files")?,
+            "records": q("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM records")?,
+            "phoneBackups": q("SELECT COALESCE(SUM(size), 0) AS n FROM phone_backups")?,
+            "parcels": q("SELECT COALESCE(SUM(size), 0) AS n FROM (SELECT size FROM parcels GROUP BY COALESCE(body, id))")?,
+        }))
+    }
+
+    /// A parcel and its body go (`dropParcel`): the bytes stay until the last parcel using them goes.
+    pub fn drop_parcel(&self, id: &str) -> rusqlite::Result<()> {
+        let was: Option<Option<String>> = self
+            .db
+            .query_row("SELECT body FROM parcels WHERE id = ?", params![id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        self.db
+            .execute("DELETE FROM parcels WHERE id = ?", params![id])?;
+        let _ = std::fs::remove_file(self.dir.join("parcels").join(format!("{id}.part")));
+        let body = was.flatten().unwrap_or_else(|| id.to_string());
+        let still = self
+            .db
+            .query_row(
+                "SELECT 1 FROM parcels WHERE id = ? OR body = ?",
+                params![body, body],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !still {
+            let _ = std::fs::remove_file(self.dir.join("parcels").join(&body));
+        }
+        Ok(())
+    }
+
+    /// Takes someone off the server for good: their phones, sign-ins, codes, phone backups and everything they own
+    /// (`removePerson`). Gives (records, phones).
+    pub fn remove_person(&mut self, id: &str) -> rusqlite::Result<(usize, usize)> {
+        let owned: Vec<(String, String, String)> = {
+            let mut st = self
+                .db
+                .prepare("SELECT coll, id, share FROM records WHERE owner = ? AND deleted = 0")?;
+            let r = st.query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            r.collect::<rusqlite::Result<_>>()?
+        };
+        for (c, i, s) in &owned {
+            self.put_record(c, i, id, s, true, None, Some("web"), false, None)?;
+        }
+        self.db.execute("DELETE FROM versions WHERE (coll, id) IN (SELECT coll, id FROM records WHERE owner = ?)", params![id])?;
+        let devs: Vec<String> = {
+            let mut st = self.db.prepare("SELECT id FROM devices WHERE person = ?")?;
+            let r = st.query_map(params![id], |r| r.get(0))?;
+            r.collect::<rusqlite::Result<_>>()?
+        };
+        for d in &devs {
+            let backups: Vec<String> = {
+                let mut st = self
+                    .db
+                    .prepare("SELECT id FROM phone_backups WHERE device = ?")?;
+                let r = st.query_map(params![d], |r| r.get(0))?;
+                r.collect::<rusqlite::Result<_>>()?
+            };
+            for b in backups {
+                let _ = std::fs::remove_file(self.dir.join("phone-backups").join(b));
+            }
+            self.db
+                .execute("DELETE FROM phone_backups WHERE device = ?", params![d])?;
+            self.remove_device(d)?;
+        }
+        self.db
+            .execute("DELETE FROM invites WHERE person = ?", params![id])?;
+        self.db
+            .execute("DELETE FROM hidden WHERE person = ?", params![id])?;
+        self.db
+            .execute("DELETE FROM file_people WHERE person = ?", params![id])?;
+        let parcels: Vec<String> = {
+            let mut st = self
+                .db
+                .prepare("SELECT id FROM parcels WHERE from_person = ? OR to_person = ?")?;
+            let r = st.query_map(params![id, id], |r| r.get(0))?;
+            r.collect::<rusqlite::Result<_>>()?
+        };
+        for p in parcels {
+            self.drop_parcel(&p)?;
+        }
+        self.db
+            .execute("DELETE FROM nowplaying WHERE person = ?", params![id])?;
+        self.drop_sessions_of(id)?;
+        self.db
+            .execute("DELETE FROM people WHERE id = ?", params![id])?;
+        Ok((owned.len(), devs.len()))
+    }
+}
