@@ -55,6 +55,38 @@ fn admin_pages(key: &str) -> Vec<(&'static str, &'static str)> {
     }
 }
 
+/// Each app's own icon, the same files as the web page's (`public/icons/`), for apps that aren't on this phone.
+fn web_icon(key: &str) -> Option<&'static [u8]> {
+    Some(match key {
+        "budget" => include_bytes!("../../../../public/icons/budget.svg"),
+        "calendar" => include_bytes!("../../../../public/icons/calendar.svg"),
+        "clock" => include_bytes!("../../../../public/icons/clock.svg"),
+        "files" => include_bytes!("../../../../public/icons/files.svg"),
+        "gallery" => include_bytes!("../../../../public/icons/gallery.svg"),
+        "mail" => include_bytes!("../../../../public/icons/mail.svg"),
+        "maps" => include_bytes!("../../../../public/icons/maps.svg"),
+        "music" => include_bytes!("../../../../public/icons/music.svg"),
+        "notes" => include_bytes!("../../../../public/icons/notes.svg"),
+        "plants" => include_bytes!("../../../../public/icons/plants.svg"),
+        "pricetracker" => include_bytes!("../../../../public/icons/pricetracker.svg"),
+        "recipes" => include_bytes!("../../../../public/icons/recipes.svg"),
+        "recorder" => include_bytes!("../../../../public/icons/recorder.svg"),
+        "restock" => include_bytes!("../../../../public/icons/restock.svg"),
+        "talk" => include_bytes!("../../../../public/icons/talk.svg"),
+        "todo" => include_bytes!("../../../../public/icons/todo.svg"),
+        "wallet" => include_bytes!("../../../../public/icons/wallet.svg"),
+        "warranty" => include_bytes!("../../../../public/icons/warranty.svg"),
+        "weather" => include_bytes!("../../../../public/icons/weather.svg"),
+        _ => return None,
+    })
+}
+
+/// An app's icon: its own on this phone, else the web page's.
+fn icon_for(app: &App, key: &str, pkg: Option<&String>) -> Option<slint::Image> {
+    pkg.and_then(|p| app.home.borrow().icon(p))
+        .or_else(|| web_icon(key).and_then(|b| slint::Image::load_from_svg_data(b).ok()))
+}
+
 /// The server's key for an app on this phone (Phone, Messages and Contacts are Talk's).
 pub fn key_of(pkg: &str) -> String {
     let id = family::app_id(pkg);
@@ -86,6 +118,8 @@ type Target = (String, Option<String>);
 pub struct Tab {
     /// Admins: the server's list of apps.
     pub server: Option<Vec<Value>>,
+    /// What's typed in "Search apps".
+    pub query: String,
     /// The rows on screen, for taps: (key, package on this phone).
     shown: (Vec<Target>, Vec<Target>),
 }
@@ -152,9 +186,13 @@ pub fn draw(app: &App) {
     let mut on_rows = Vec::new();
     let mut off_rows = Vec::new();
     let mut shown = (Vec::new(), Vec::new());
+    let query = app.apps.borrow().query.trim().to_lowercase();
     for (key, name, syncs, on) in rows {
+        if !query.is_empty() && !name.to_lowercase().contains(&query) {
+            continue;
+        }
         let pkg = here(app, &key);
-        let icon = pkg.as_ref().and_then(|p| app.home.borrow().icon(p));
+        let icon = icon_for(app, &key, pkg.as_ref());
         let line = syncs
             .map(|s| cap(&s))
             .unwrap_or_else(|| w(if on { "cn_app_on" } else { "cn_app_off_short" }).to_string());
@@ -812,4 +850,15 @@ mod tests {
         assert_eq!(key_of("org.plentysoftware.notes"), "notes");
         assert_eq!(cap("notes and lists"), "Notes and lists");
     }
+}
+
+/// "Search apps" on the Apps tab.
+pub fn searched(app: &App, text: &str) {
+    app.apps.borrow_mut().query = text.to_string();
+    draw(app);
+}
+
+/// The Apps tab's ⓘ: what the tab is for.
+pub fn info(app: &App) {
+    crate::dialog::problem(app, w("cn_tab_apps"), w("cn_apps_tab_info"));
 }

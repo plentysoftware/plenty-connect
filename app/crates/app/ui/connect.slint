@@ -87,6 +87,10 @@ export component ConnectWindow inherits PlentyWindow {
     in property <[AppRow]> apps-on;
     in property <[AppRow]> apps-off;
     callback apps-tapped(bool, int);
+    in property <string> w-search-apps: "Search apps";
+    in property <string> w-about-apps: "About Apps";
+    callback apps-searched(string);
+    callback apps-info-pressed();
     // a question or a problem (1)
     in-out property <int> dialog;
     in property <string> dialog-title;
@@ -262,8 +266,13 @@ export component ConnectWindow inherits PlentyWindow {
             TopBar {
                 // each tab's own title, as 0.22.0 (Home keeps the app's name)
                 title: !root.joined || !root.is-admin ? root.bar-title : root.tab == 0 ? root.w-home : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
+                // Apps: a search bar, and the tab's words behind its ⓘ
+                searchable: root.joined && root.is-admin && root.tab == 1;
+                search-hint: root.w-search-apps;
+                searched(t) => { root.apps-searched(t); }
                 subtitle: root.subtitle;
                 if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
+                if root.joined && root.is-admin && root.tab == 1: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/info.svg"); label: root.w-about-apps; clicked => { root.apps-info-pressed(); } }
                 IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/gear.svg"); label: root.w-settings; clicked => { root.open-settings(); } }
             }
             ScrollView {
@@ -354,7 +363,6 @@ export component ConnectWindow inherits PlentyWindow {
                             Text { text: root.admins-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
                         }
                     }
-                    if root.joined && root.tab == 1: Text { text: root.apps-info; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                     if root.joined && root.tab == 1 && root.apps-on.length > 0: SectionTitle { text: root.apps-on-label; letter-spacing: 1.5px; }
                     if root.joined && root.tab == 1 && root.apps-on.length > 0: Card {
                         VerticalLayout {
