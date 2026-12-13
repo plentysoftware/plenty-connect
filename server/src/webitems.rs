@@ -141,7 +141,7 @@ pub fn shown(
     }
 }
 
-fn item_of(s: &Store, coll: &str, id: &str) -> Result<RecordRow, HttpError> {
+pub fn item_of(s: &Store, coll: &str, id: &str) -> Result<RecordRow, HttpError> {
     let r = s
         .get_record(coll, id)?
         .filter(|r| !r.deleted && r.owner == HOUSEHOLD)
@@ -203,7 +203,7 @@ pub fn texts_of(v: Option<&Value>, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn color_of(c: Option<&Value>) -> Option<String> {
+pub fn color_of(c: Option<&Value>) -> Option<String> {
     let s = c?.as_str()?;
     (s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()))
         .then(|| s.to_uppercase())
