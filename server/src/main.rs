@@ -35,6 +35,7 @@ mod keys;
 mod log;
 mod names;
 mod net;
+mod nightly;
 mod pass;
 mod people;
 mod records;
@@ -191,6 +192,20 @@ fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> 
             }
         }
         let holder = Arc::new(holder);
+        if !announce {
+            // every minute: the recovery code, the nightly backup and the clean-ups (the tests run it with /__test/work)
+            let h = Arc::clone(&holder);
+            tokio::spawn(async move {
+                let mut t = tokio::time::interval(std::time::Duration::from_secs(60));
+                t.tick().await;
+                loop {
+                    t.tick().await;
+                    if let Some(app) = h.app() {
+                        let _ = tokio::task::spawn_blocking(move || app.work()).await;
+                    }
+                }
+            });
+        }
         loop {
             tokio::select! {
                 acc = listener.accept() => {

@@ -36,6 +36,8 @@ pub struct App {
     pub min_free: i64,
     /// The free space last seen on the data disk, and when (`diskRoom`'s 30 seconds).
     free: Mutex<(i64, f64)>,
+    /// The recovery code waiting (its hash, and when it runs out).
+    pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
     pub wanted: Mutex<std::collections::BTreeMap<String, (String, i64)>>,
 }
@@ -97,6 +99,7 @@ impl App {
                 }
             },
             free: Mutex::new((0, f64::INFINITY)),
+            recovery: Mutex::new(None),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
             store: Mutex::new(store),
             env,
@@ -113,6 +116,10 @@ impl App {
                     s.setup_code()?
                 ));
             }
+        }
+        // locked out? a recovery code at the next start too
+        if let Err(e) = app.check_reset() {
+            crate::log::line(&format!("plenty-connect: {}", e.message));
         }
         Ok(app)
     }

@@ -261,6 +261,20 @@ pub async fn handle(
             }
             answer(200, &json!({ "ok": true }))
         }
+        ("POST", "/__test/work") => {
+            if let Some(app) = holder.app() {
+                let _ = tokio::task::spawn_blocking(move || app.work()).await;
+            }
+            answer(200, &json!({ "ok": true }))
+        }
+        ("POST", "/__test/tidy") => {
+            if let Some(app) = holder.app() {
+                if let Ok(mut s) = app.store() {
+                    let _ = s.prune();
+                }
+            }
+            answer(200, &json!({ "ok": true }))
+        }
         ("GET", "/__test/logs") => answer(200, &json!({ "logs": crate::log::kept() })),
         ("GET" | "PUT", "/__test/data-file") => {
             let name = query_name(query);

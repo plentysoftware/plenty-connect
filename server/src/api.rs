@@ -183,6 +183,7 @@ impl Routes {
         r.on("GET", "/api/v1/apps", Kind::Open, crate::join::apps);
         r.on("POST", "/api/v1/setup", Kind::Open, crate::join::setup);
         r.on("POST", "/api/v1/web/login", Kind::Open, crate::join::login);
+        r.on("POST", "/api/v1/recover", Kind::Open, crate::join::recover);
         r.on("POST", "/api/v1/join", Kind::Open, crate::join::join);
         r.on(
             "POST",
@@ -402,6 +403,24 @@ impl Routes {
             "/api/v1/backups/(bak_[A-Za-z0-9_-]{12})",
             Kind::Phone,
             crate::backups::get,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/backups",
+            Kind::Web,
+            crate::nightly::web_list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/backups",
+            Kind::Web,
+            crate::nightly::web_now,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/backups",
+            Kind::Web,
+            crate::nightly::web_keep,
         );
         r.on(
             "GET",
@@ -685,7 +704,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 52);
+        assert_eq!(Routes::new().0.len(), 56);
     }
 
     #[test]
