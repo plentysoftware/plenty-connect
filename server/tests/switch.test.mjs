@@ -16,8 +16,8 @@ const RUST = join(HERE, '..', 'target', 'debug', 'plenty-connect');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Starts one server and waits until it answers. */
-async function start(cmd, args, env, port) {
-  const p = spawn(cmd, args, { cwd: REPO, env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
+async function start(cmd, args, env, port, cwd = REPO) {
+  const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
   let err = '';
   p.stderr.on('data', (d) => (err += d));
   for (let i = 0; i < 100; i++) {
@@ -103,7 +103,8 @@ test('Node writes, Rust carries on with the same folder, and Node opens it again
       await stop(rust);
     }
     // 3. the Node server again (as it runs for real): it opens everything Rust wrote
-    const again = await start('node', ['--disable-warning=ExperimentalWarning', 'src/server.mjs'], { DATA_DIR: dir, PORT: '18993' }, 18993);
+    // PLENTY_GO_BACK_TO: another copy of the Node server to go back to (the last Node release, as :node), else this repo's
+    const again = await start('node', ['--disable-warning=ExperimentalWarning', 'src/server.mjs'], { DATA_DIR: dir, PORT: '18993' }, 18993, process.env.PLENTY_GO_BACK_TO || REPO);
     T.base = 'http://127.0.0.1:18993';
     try {
       const notes = await read(a, 'notes');
