@@ -496,6 +496,12 @@ impl Routes {
             crate::nightly::web_now,
         );
         r.on(
+            "POST",
+            "/api/v1/web/backups/restore",
+            Kind::Web,
+            crate::update::restore,
+        );
+        r.on(
             "PUT",
             "/api/v1/web/backups",
             Kind::Web,
@@ -518,6 +524,18 @@ impl Routes {
             "/api/v1/web/list/([a-z]+)",
             Kind::Web,
             crate::weblists::list,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/update",
+            Kind::Web,
+            crate::update::status,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/update",
+            Kind::Web,
+            crate::update::start,
         );
         r.on(
             "GET",
@@ -819,7 +837,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 76);
+        assert_eq!(Routes::new().0.len(), 79);
     }
 
     #[test]

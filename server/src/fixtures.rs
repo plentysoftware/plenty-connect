@@ -25,7 +25,7 @@ struct Test {
     env: Mutex<Env>,
     clock: Clock,
     /// Where outgoing web requests go (the suite's pretend web); `None`: no network.
-    pub web: Mutex<Option<String>>,
+    pub web: std::sync::Arc<Mutex<Option<String>>>,
 }
 
 impl Holder {
@@ -43,14 +43,22 @@ impl Holder {
         let clock = Clock::default();
         let dir = new_dir().map_err(|e| e.to_string())?;
         let env = test_env(&Value::Null);
-        let app = App::start(&dir, env.clone(), clock.clone()).map_err(|e| e.to_string())?;
+        let web = std::sync::Arc::new(Mutex::new(None));
+        let app = App::start_with(
+            &dir,
+            env.clone(),
+            clock.clone(),
+            crate::outside::Web::Pretend(std::sync::Arc::clone(&web)),
+            false,
+        )
+        .map_err(|e| e.to_string())?;
         Ok(Holder {
             app: RwLock::new(Arc::new(app)),
             test: Some(Test {
                 dir: Mutex::new(dir),
                 env: Mutex::new(env),
                 clock,
-                web: Mutex::new(None),
+                web,
             }),
         })
     }
@@ -201,7 +209,13 @@ pub async fn handle(
             if let Ok(mut w) = t.web.lock() {
                 *w = None;
             }
-            match App::start(&dir, env.clone(), t.clock.clone()) {
+            match App::start_with(
+                &dir,
+                env.clone(),
+                t.clock.clone(),
+                crate::outside::Web::Pretend(std::sync::Arc::clone(&t.web)),
+                false,
+            ) {
                 Ok(app) => {
                     holder.swap(app);
                     if let Some(old) = old {
@@ -224,7 +238,13 @@ pub async fn handle(
                 Some(e) if !e.is_null() => test_env(e),
                 _ => before.clone(),
             };
-            match App::start(&dir, env.clone(), t.clock.clone()) {
+            match App::start_with(
+                &dir,
+                env.clone(),
+                t.clock.clone(),
+                crate::outside::Web::Pretend(std::sync::Arc::clone(&t.web)),
+                false,
+            ) {
                 Ok(app) => {
                     holder.swap(app);
                     if let Ok(mut e) = t.env.lock() {
@@ -234,7 +254,13 @@ pub async fn handle(
                 }
                 Err(e) => {
                     // it refused to start with those settings: say why, and come back up as it was
-                    if let Ok(app) = App::start(&dir, before, t.clock.clone()) {
+                    if let Ok(app) = App::start_with(
+                        &dir,
+                        before,
+                        t.clock.clone(),
+                        crate::outside::Web::Pretend(std::sync::Arc::clone(&t.web)),
+                        false,
+                    ) {
                         holder.swap(app);
                     }
                     answer(409, &json!({ "error": "start", "message": e.to_string() }))
@@ -274,6 +300,43 @@ pub async fn handle(
                 }
             }
             answer(200, &json!({ "ok": true }))
+        }
+        ("POST", "/__test/record") => {
+            let b = read_json(body).await;
+            let g = |k: &str| crate::jsstr::js_string(b.get(k).filter(|v| !v.is_null()));
+            let share = b.get("share").filter(|v| !v.is_null()).map_or_else(
+                || "private".to_string(),
+                |v| crate::jsstr::js_string(Some(v)),
+            );
+            let deleted = b.get("deleted").is_some_and(crate::web::truthy);
+            let data = b
+                .get("data")
+                .filter(|v| !v.is_null())
+                .map(|d| crate::json::js_numbers(d.clone()));
+            let by = b
+                .get("by")
+                .filter(|v| !v.is_null())
+                .map(|v| crate::jsstr::js_string(Some(v)));
+            let Some(app) = holder.app() else {
+                return Some(answer(500, &json!({ "error": "server" })));
+            };
+            let r = app.store().ok().map(|s| {
+                s.put_record(
+                    &g("coll"),
+                    &g("id"),
+                    &g("owner"),
+                    &share,
+                    deleted,
+                    data.as_ref(),
+                    by.as_deref(),
+                    false,
+                    None,
+                )
+            });
+            match r {
+                Some(Ok(rev)) => answer(200, &json!({ "ok": true, "rev": rev })),
+                _ => answer(500, &json!({ "error": "record" })),
+            }
         }
         ("GET", "/__test/logs") => answer(200, &json!({ "logs": crate::log::kept() })),
         ("GET" | "PUT", "/__test/data-file") => {

@@ -40,6 +40,12 @@ pub struct App {
     pub signins: Mutex<crate::signin::SignIns>,
     /// PLENTY_DOWNLOAD_MAX_GB in bytes (2 GB unless set).
     pub download_max: f64,
+    /// The newest release's version and when it was asked (`latestCache`).
+    pub latest: Mutex<(i64, Option<String>)>,
+    /// Where requests to the world go (the tests' pretend web, in the test server).
+    pub web: crate::outside::Web,
+    /// Whether putting a backup back restarts the process (the real server: Docker starts it again).
+    pub exits_to_restore: bool,
     /// The recovery code waiting (its hash, and when it runs out).
     pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
@@ -57,6 +63,21 @@ enum TrustProxy {
 impl App {
     /// Opens the data folder and gets ready (`makeServer`).
     pub fn start(dir: &Path, env: Env, clock: Clock) -> Result<App, StoreError> {
+        Self::start_with(dir, env, clock, crate::outside::Web::Real, true)
+    }
+
+    /// The same, with where requests to the world go and whether a restore exits.
+    pub fn start_with(
+        dir: &Path,
+        env: Env,
+        clock: Clock,
+        web: crate::outside::Web,
+        exits_to_restore: bool,
+    ) -> Result<App, StoreError> {
+        // a backup asked for from the web page goes back before the database opens
+        if let Err(e) = crate::restore::restore_pending(dir) {
+            crate::log::line(&format!("plenty-connect: {e}"));
+        }
         let store = Store::open(dir, &env, clock.clone())?;
         let app = App {
             auth: PhoneAuth::new(env.flag("PLENTY_ALLOW_OLD_SIGNATURES", true)),
@@ -104,6 +125,9 @@ impl App {
             },
             free: Mutex::new((0, f64::INFINITY)),
             recovery: Mutex::new(None),
+            web,
+            exits_to_restore,
+            latest: Mutex::new((0, None)),
             download_max: {
                 let gb = env
                     .number("PLENTY_DOWNLOAD_MAX_GB", 2.0)
@@ -117,6 +141,7 @@ impl App {
             env,
             clock,
         };
+        app.warn_weak_update_token();
         if !app.proxies.bad.is_empty() {
             crate::log::line(&format!("plenty-connect: PLENTY_TRUSTED_PROXIES has things that aren't addresses or ranges, left out: {}", app.proxies.bad.join(", ")));
         }
