@@ -16,6 +16,9 @@ static CLIENT: std::sync::OnceLock<Option<std::sync::Arc<crate::phone::Phone>>> 
 struct Android(&'static ShellPhone);
 
 impl crate::System for Android {
+    fn arrived_link(&self) -> Option<String> {
+        take_arrived(self.0)
+    }
     fn scan(&self, prompt: &str, then: Box<dyn FnOnce(Option<String>) + Send>) {
         let pick = plenty_shell::files::Pick::Code(prompt.into());
         if plenty_shell::files::pick(self.0, &pick, then).is_err() {
@@ -176,6 +179,10 @@ fn android_main(app: slint::android::AndroidApp) {
             PollEvent::Main(MainEvent::Start) => {
                 crate::signin::FOREGROUND.store(true, std::sync::atomic::Ordering::Relaxed)
             }
+            // a join link that came in while the app was open (ConnectJoinActivity left it, and only paused this)
+            PollEvent::Main(MainEvent::Resume { .. }) => {
+                let _ = slint::invoke_from_event_loop(crate::link_arrived);
+            }
             _ => {}
         }
     });
@@ -192,11 +199,20 @@ fn android_main(app: slint::android::AndroidApp) {
     if client.is_none() {
         phone.log("the Plenty Connect client couldn't be made");
     }
-    let opened = plenty_shell::widget::opened_link(phone, "plentyconnect");
+    let opened =
+        take_arrived(phone).or_else(|| plenty_shell::widget::opened_link(phone, "plentyconnect"));
     if let Ok(w) = ConnectWindow::new() {
         crate::run(&w, client, Arc::new(Android(phone)), opened);
         let _ = slint::ComponentHandle::run(&w);
     }
+}
+
+/// The link ConnectJoinActivity left in the app's files ("opened-link"), taken once.
+fn take_arrived(phone: &ShellPhone) -> Option<String> {
+    let path = phone.files()?.join("opened-link");
+    let text = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    Some(text.trim().to_string()).filter(|t| t.to_ascii_lowercase().starts_with("plentyconnect:"))
 }
 
 /// The door, for the other Plenty apps on the phone; it works with the app closed too (the shell starts the library).

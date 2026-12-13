@@ -63,6 +63,10 @@ pub const OLD_ACCENT: u32 = 0x2FBF71;
 /// What only the phone can do, so the rest runs (and is tested) anywhere. Called from the screen's thread and from
 /// background threads.
 pub trait System: Send + Sync {
+    /// A join link that arrived while the app was open (left by ConnectJoinActivity), taken once.
+    fn arrived_link(&self) -> Option<String> {
+        None
+    }
     /// Scans a QR code, saying `prompt` over the camera; `then` gets its text, or None.
     fn scan(&self, prompt: &str, then: Box<dyn FnOnce(Option<String>) + Send>);
     /// What the server calls this phone until it's renamed ("Google Pixel 9a").
@@ -183,6 +187,15 @@ thread_local! {
 pub fn lifecycle(back: bool) {
     if let Some(app) = APP.with(|a| a.borrow().clone()) {
         settings::life(&app, back);
+    }
+}
+
+/// A join link that arrived while the app was open (Android's Resume), opened as if the app had started with it.
+pub fn link_arrived() {
+    if let Some(app) = APP.with(|a| a.borrow().clone()) {
+        if let Some(text) = app.sys.arrived_link() {
+            open_join_link(&app, &text, false);
+        }
     }
 }
 
