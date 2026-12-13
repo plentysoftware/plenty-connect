@@ -110,7 +110,8 @@ const APP_NAMES = {
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
   calculator: 'Plenty Calculator', budget: 'Plenty Budget', pricetracker: 'Plenty Price Tracker', restock: 'Restock',
 };
-const appName = (k) => APP_NAMES[k] ?? k ?? 'An app';
+// Restock's phones join with their package name (org.plentysoftware.restock)
+const appName = (k) => APP_NAMES[k?.replace(/^org\.plentysoftware\./, '')] ?? k ?? 'An app';
 const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file', budget: '.json file', pricetracker: '.json file Price Tracker can restore' };
 
 // ------------------------------------------------------------------ accessibility and look (this browser only)
@@ -1046,9 +1047,11 @@ function moreMenu(forWhom, items) {
 
 /** One device (a phone or tablet): its name and a line; it opens to show the Plenty apps on it, Rename and Remove. */
 function deviceItem(d, { actions = false } = {}) {
-  const apps = d.apps.map((a) => h('span', { class: 'chip', title: `Synced ${ago(a.synced)}` },
-    h('span', { class: `dot ${fresh(a.synced) ? '' : 'warn'}`, 'aria-hidden': 'true' }), `${appName(a.app)}${a.version ? ' ' + a.version : ''}`,
-    h('span', { class: 'muted' }, ` · ${ago(a.synced)}`)));
+  // Restock syncs with the Restock inside the server, not through Plenty Connect, so the server has no sync time for it
+  const restock = (a) => !a.synced && /(^|\.)restock$/.test(a.app ?? '');
+  const apps = d.apps.map((a) => h('span', { class: 'chip', title: restock(a) ? 'Syncs with Restock on the server' : `Synced ${ago(a.synced)}` },
+    h('span', { class: `dot ${fresh(a.synced) || restock(a) ? '' : 'warn'}`, 'aria-hidden': 'true' }), `${appName(a.app)}${a.version ? ' ' + a.version : ''}`,
+    h('span', { class: 'muted' }, ` · ${restock(a) ? 'syncs with Restock on the server' : ago(a.synced)}`)));
   const head = h('summary', { class: 'item device' },
     h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device, { size: 20 })),
     h('div', { class: 'grow' }, h('span', { class: 'name' }, d.name),

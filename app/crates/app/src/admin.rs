@@ -150,6 +150,8 @@ pub fn medium_date(ms: i64, offset: i64) -> String {
 
 /// An app's name, from its key (the Kotlin `appName`).
 pub fn app_name(app: &str) -> String {
+    // Restock's phones join with their package name ("org.plentysoftware.restock")
+    let app = app.strip_prefix("org.plentysoftware.").unwrap_or(app);
     match app {
         "talk" => "Plenty Talk",
         "phone" => "Plenty Phone",
@@ -177,6 +179,13 @@ pub fn app_name(app: &str) -> String {
         other => return other.to_string(),
     }
     .into()
+}
+
+/// An app's name without "Plenty" ("Talk", "To Do"), for lists of the apps on a phone.
+pub fn short_name(app: &str) -> String {
+    let name = app_name(app);
+    name.strip_prefix("Plenty ")
+        .map_or(name.clone(), str::to_string)
 }
 
 /// A size in words, as Android's short file size ("1.2 MB").
@@ -230,6 +239,8 @@ fn get(app: &App, key: &str) -> Option<Value> {
                 }
             }
             draw(app);
+            // the People and Server tabs read some of these too (Home Assistant's page)
+            draw_tabs(app);
         });
     });
     None
@@ -1926,17 +1937,16 @@ fn phones(app: &App) -> Page {
                     let apps: Vec<String> = list(Some(d), "apps")
                         .into_iter()
                         .filter_map(|a| s(a, "app"))
-                        .map(app_name)
+                        .map(short_name)
                         .collect();
                     page_row(
-                        s(d, "name").unwrap_or("?").into(),
+                        fill(
+                            "rd_whose_phone",
+                            &[s(u, "name").unwrap_or(""), s(d, "name").unwrap_or("?")],
+                        ),
                         "",
                         format!("{PHONE}{}", s(d, "id").unwrap_or("")),
-                        Some(format!(
-                            "{} · {}",
-                            s(u, "name").unwrap_or(""),
-                            apps.join(", ")
-                        )),
+                        Some(apps.join(", ")),
                     )
                 })
                 .collect();
@@ -1998,15 +2008,27 @@ fn phone(app: &App, id: &str) -> Page {
         (Some(_), Some(d)) => {
             let apps: Vec<Row> = list(Some(d), "apps")
                 .into_iter()
-                .map(|a| Row::Note {
-                    text: fill(
-                        "cn_app_synced",
-                        &[
-                            &s(a, "app").map_or_else(|| "?".to_string(), app_name),
-                            s(a, "version").unwrap_or(""),
-                            &ago(a.get("synced").and_then(Value::as_i64)),
-                        ],
-                    ),
+                .map(|a| {
+                    let id = s(a, "app").unwrap_or("?");
+                    let short = id.rsplit('.').next().unwrap_or(id);
+                    let name = app_name(id);
+                    let version = s(a, "version").unwrap_or("");
+                    // the server's time, or (the phone you're holding) the app's own: Restock syncs with the
+                    // Restock inside the server, so only the phone knows when
+                    let synced = a
+                        .get("synced")
+                        .and_then(Value::as_i64)
+                        .filter(|t| *t > 0)
+                        .or_else(|| {
+                            mine.then(|| crate::home::last_sync_here(app, short))
+                                .filter(|t| *t > 0)
+                        });
+                    let text = match synced {
+                        Some(t) => fill("cn_app_synced", &[&name, version, &ago(Some(t))]),
+                        None if short == "restock" => fill("rd_app_restock_own", &[&name, version]),
+                        None => fill("rd_app_not_synced", &[&name, version]),
+                    };
+                    Row::Note { text }
                 })
                 .collect();
             let mut out = vec![
@@ -6268,18 +6290,25 @@ pub fn draw_tabs(app: &App) {
         .collect();
     win.set_people_rows(rows_model(rows));
     win.set_people_admin(true);
-    let devices_n = list(ov.as_ref(), "phones").len();
+    // the overview's "phones" are the apps' connections (one per app on each phone); a phone is one of a
+    // person's devices, with its apps on it: "1 phone · 20 connections"
+    let connections = list(ov.as_ref(), "phones").len();
+    let phones_n: usize = list(ov.as_ref(), "users")
+        .into_iter()
+        .map(|u| list(Some(u), "devices").len())
+        .sum();
     win.set_people_more(rows_model(vec![
-        MainRow {
-            value: devices_n.to_string().into(),
-            ..main_row(
-                "device",
-                w("rd_every_device").into(),
-                String::new(),
-                true,
-                PHONES,
-            )
-        },
+        main_row(
+            "device",
+            w("rd_every_device").into(),
+            format!(
+                "{} · {}",
+                plural("rd_phones_n", phones_n, &[]),
+                plural("rd_connections_n", connections, &[])
+            ),
+            true,
+            PHONES,
+        ),
         main_row(
             "qr",
             w("cn_add_phone").into(),
@@ -6291,10 +6320,18 @@ pub fn draw_tabs(app: &App) {
     win.set_people_devices_label(w("cn_phones").to_uppercase().into());
     win.set_w_add_person(w("rd_add_person").into());
     // Server: the household's things, then the server
-    let ha = hello
+    // the server's own Home Assistant page says whether it's linked (hello's "homeAssistant" only says whether
+    // this phone's person may use it); until that's in, hello's answer
+    let ha = ov
         .as_ref()
-        .and_then(|v| v.pointer("/ha/connected"))
-        .and_then(Value::as_bool)
+        .and_then(|_| get(app, HA_PATH))
+        .and_then(|v| v.get("connected").and_then(Value::as_bool))
+        .or_else(|| {
+            hello
+                .as_ref()
+                .and_then(|v| v.pointer("/homeAssistant/connected"))
+                .and_then(Value::as_bool)
+        })
         .unwrap_or(false);
     let last_backup = ov
         .as_ref()

@@ -82,6 +82,9 @@ const NEW: &[(&str, &str)] = &[
     ("rd_house_lists", "Household lists"),
     ("rd_house_contacts", "Family contacts"),
     ("rd_not_synced_yet", "not synced yet"),
+    ("rd_whose_phone", "%1$s's %2$s"),
+    ("rd_app_not_synced", "%1$s %2$s · not synced yet"),
+    ("rd_app_restock_own", "%1$s %2$s · syncs with Restock on the server"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 
@@ -94,6 +97,8 @@ const NEW_PLURALS: &[(&str, &str, &str)] = &[
     ),
     ("rd_apps_joined", "%d app joined", "%d apps joined"),
     ("rd_apps_count", "%d app", "%d apps"),
+    ("rd_phones_n", "%d phone", "%d phones"),
+    ("rd_connections_n", "%d connection", "%d connections"),
 ];
 
 /// `w(name)` with `%1$s`, `%2$s`... (and `%1$d`...) filled in.
