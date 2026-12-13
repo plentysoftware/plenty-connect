@@ -8,7 +8,7 @@ const num = (n) => Number(n || 0).toLocaleString('en-AU');
 const listOf = (v, k) => (Array.isArray(v) ? v : v?.[k] ?? []);
 
 export async function restockPage(ui) {
-  const { h, I, icon, api, card, message, field, modal, cancelButton, confirmDialog, noticeDialog, askDialog, fieldError, clearErrors, switchBtn, qrSvg, pageHead, appIcon, ago: agoMs, size, plural, uid, state, app, rerender, setApp } = ui;
+  const { h, I, icon, api, card, message, field, modal, cancelButton, confirmDialog, noticeDialog, askDialog, fieldError, clearErrors, switchBtn, qrSvg, pageHead, appIcon, ago: agoMs, size, plural, uid, state, app, rerender, setApp, headMenu, headActions } = ui;
   const ago = (iso) => agoMs(iso ? Date.parse(iso) : 0);
   const ra = (method, path, body) => api(method, `/api/v1/web/restock/api/${path}`, body);
   const btn = (label, onclick, kind = '', more = {}) => h('button', { class: `btn ${kind}`, type: 'button', onclick, ...more }, label);
@@ -96,11 +96,13 @@ export async function restockPage(ui) {
 
   const st = await api('GET', '/api/v1/web/restock');
   const tab = TABS.find(([k]) => k === new URLSearchParams(location.hash.split('?')[1] ?? '').get('tab'))?.[0] ?? 'phones';
-  const nav = h('nav', { class: 'sub-nav', 'aria-label': 'Restock' }, TABS.map(([k, l]) => h('a', { href: `#restock?tab=${k}`, 'aria-current': k === tab ? 'page' : null }, l)));
-  const head = (right) => pageHead('Restock', st.running ? `On. Restock server ${st.version}.` : 'On', right, appIcon('restock', 56));
+  // 0.30: the same head as every app's page (one main button, Turn off under ⋮), and its tabs as chips
+  const nav = h('nav', { class: 'tabs', 'aria-label': 'Restock\'s parts' }, TABS.map(([k, l]) => h('a', { href: `#restock?tab=${k}`, 'aria-current': k === tab ? 'page' : null }, l)));
+  const menu = () => headMenu('Restock', [{ label: 'Turn off Restock', danger: true, onclick: () => setApp(app, false) }]);
+  const head = (right) => pageHead('Restock', st.running ? `On · Restock server ${st.version}` : 'On', headActions(right, menu()), appIcon('restock', 48));
   if (!st.running) {
     return [head(), message(st.problem ? 'error' : 'note', st.problem ? `Restock could not start: ${st.problem}` : 'Restock is starting. Reload this page in a moment.'),
-      h('div', { class: 'actions' }, btn('Reload', () => rerender(), 'btn-primary'), btn('Turn off Restock', () => setApp(app, false), 'btn-danger'))];
+      h('div', { class: 'actions' }, btn('Reload', () => rerender(), 'btn-primary'))];
   }
   switch (tab) {
     case 'data': return [head(), nav, ...await dataTab()];
@@ -159,8 +161,7 @@ export async function restockPage(ui) {
       gone.length ? card('Left or removed', gone.map((x) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, nameOf(x))), h('span', { class: 'muted' }, `${x.status === 'left' ? 'Left' : 'Removed'} ${ago(x.statusAt)}`)))) : null,
       card('Phone backups', body(key.pub ? p(`On. Each phone keeps its whole backup here once a day, locked with Restock's passphrase (the server can't read them). Backup… on a phone downloads it. To put a lost phone back, add its replacement and pick the phone it replaces.`)
         : [p("Off. Turned on, each phone keeps its whole backup here (settings, shops, tabs, cards and receipts), so a lost or broken one can be put back on a new one. They're locked with Restock's passphrase: the server can't read them."), h('div', { class: 'actions' }, btn('Turn on phone backups', turnOnBackups, 'btn-primary'))])),
-      card('Activity', log),
-      h('div', { class: 'actions' }, btn('Turn off Restock', () => setApp(app, false), 'btn-danger'))];
+      card('Activity', log)];
   }
   function addPhone(phones, nameOf) {
     const { dlg, body: b, foot, box } = modal('Add a phone or tablet', { form: true });
