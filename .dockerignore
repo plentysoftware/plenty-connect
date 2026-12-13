@@ -1,0 +1,7 @@
+# what neither image needs (both copy only what they use; this keeps the build context small)
+.git
+android
+server/target
+node_modules
+**/node_modules
+docs

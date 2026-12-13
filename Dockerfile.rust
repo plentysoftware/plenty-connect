@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+# Plenty Connect, the Rust server (the move to Rust, step 14). The same image as today's in every way a household
+# sees: the same labels, the "node" user (uid 1000), everything in /data, port 8787, a read-only root filesystem and
+# the same health check (now `plenty-connect health`, no Node needed for it). Node stays in the image only for the
+# Restock helper (restock-helper.mjs with vendor/restock), which runs only while Restock is turned on.
+ARG RUST_IMAGE=rust:1-alpine
+ARG NODE_IMAGE=node:22.23-alpine
+
+FROM ${RUST_IMAGE} AS build
+RUN apk add --no-cache build-base perl
+WORKDIR /src/server
+COPY server/Cargo.toml server/Cargo.lock ./
+COPY server/src ./src
+# the black-box test data the unit tests read (not in the image)
+COPY server/tests ./tests
+RUN cargo build --release --locked && strip target/release/plenty-connect
+
+FROM ${NODE_IMAGE}
+LABEL org.opencontainers.image.title="Plenty Connect" \
+      org.opencontainers.image.description="Self-hosted household server for the Plenty apps: sync and backups at home and away, Home Assistant, and a web page to see and download your data" \
+      org.opencontainers.image.licenses="GPL-3.0-only" \
+      org.opencontainers.image.source="https://github.com/plentysoftware/plenty-connect"
+ENV NODE_ENV=production PORT=8787 DATA_DIR=/data
+WORKDIR /app
+COPY LICENSE ./
+COPY --from=build /src/server/target/release/plenty-connect ./plenty-connect
+COPY public ./public
+COPY server/restock-helper.mjs ./restock-helper.mjs
+# Restock's own server code (plentysoftware/restock-server), run by the helper when Restock is turned on
+COPY vendor ./vendor
+RUN apk add --no-cache tzdata && mkdir -p /data && chown node:node /data
+USER node
+VOLUME /data
+EXPOSE 8787
+HEALTHCHECK --interval=60s --timeout=5s --start-period=15s --retries=3 CMD ["/app/plenty-connect", "health"]
+CMD ["/app/plenty-connect"]
