@@ -37,18 +37,23 @@ const lum = (hex) => {
 };
 const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const varsIn = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
-test('colour pairs meet WCAG AA in light and dark', () => {
-  const light = varsIn(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
-  const darkStart = css.indexOf(":root[data-theme='dark'] {");
-  const dark = { ...light, ...varsIn(css.slice(darkStart, css.indexOf('}', darkStart))) };
-  for (const [name, v] of [['light', light], ['dark', dark]]) {
+test('0.30.0: colour pairs meet WCAG AA in true black, dark and light', () => {
+  const block = (start) => varsIn(css.slice(css.indexOf(start), css.indexOf('}', css.indexOf(start))));
+  const black = block(':root {');
+  const themes = [['true black', black], ['dark', { ...black, ...block(":root[data-theme='dark'] {") }], ['light', { ...black, ...block(":root[data-theme='light'] {") }]];
+  for (const [name, v] of themes) {
     assert.ok(ratio(v['field-line'], v.card) >= 3, `${name}: text box edge`);
     assert.ok(ratio(v['field-line'], v.bg) >= 3, `${name}: text box edge on the page background`);
     assert.ok(ratio(v.badge, v.tint) >= 4.5, `${name}: green badge`);
-    assert.ok(ratio(v['on-deep'], v.deep) >= 4.5, `${name}: text on a green button or chosen segment`);
-    assert.ok(ratio(v.faint, v.card) >= 4.5, `${name}: hint and placeholder text`);
+    assert.ok(ratio(v['on-deep'], v.fill) >= 4.5, `${name}: text on a green button or chosen segment`);
+    assert.ok(ratio(v.deep, v.card) >= 4.5 && ratio(v.deep, v.bg) >= 4.5, `${name}: green text and links`);
+    assert.ok(ratio(v.muted, v.card) >= 4.5 && ratio(v.faint, v.card) >= 4.5, `${name}: hint and placeholder text`);
+    assert.ok(ratio(v.text, v.card) >= 4.5 && ratio(v.danger, v.card) >= 4.5, `${name}: text and red text`);
     assert.ok(ratio(v['warn-dot'], v.card) >= 3, `${name}: the waiting dot`);
   }
+  assert.ok(ratio(black['bar-text'], black.bar) >= 4.5 && ratio(black['bar-soft'], black.bar) >= 4.5, 'the rail');
+  assert.equal(black.bar, '#0f1f3a', 'navy');
+  assert.equal(black.fill, '#0b6e4f', 'Plenty green');
 });
 
 test('names and titles stop at the server\'s 60 characters, and keys and tokens are kept from password managers', () => {
@@ -72,8 +77,9 @@ test('0.20.0: the page never offers Mail backups to download, and fetches downlo
   assert.match(js, /href: `\/api\/v1\/web\/files\/\$\{f\.hash\}\?name=\$\{encodeURIComponent\(f\.name\)\}`, download: f\.name/);
 });
 
-test('0.21.0: the side menu, every app\'s icon, the Restock page and the public link page', () => {
-  assert.match(js, /class: 'side'/);
+test('0.30.0: the rail, every app\'s icon, the Restock page and the public link page', () => {
+  assert.match(js, /class: 'rail'/);
+  for (const w of ['Regular', 'SemiBold', 'Bold']) assert.ok(existsSync(new URL(`../public/fonts/Inter-${w}.woff2`, import.meta.url)), `Inter ${w} is hosted here`);
   for (const a of APPS) assert.ok(existsSync(new URL(`../public/icons/${a.key}.svg`, import.meta.url)), `${a.key} has an icon`);
   for (const f of ['restock.js', 'link.js', 'link.css', 'link.html', 'restock-tools.js']) assert.ok(existsSync(new URL(`../public/${f}`, import.meta.url)), f);
   for (const f of ['restock.js', 'link.js']) assert.doesNotMatch(readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8'), /innerHTML|\balert\(|\bconfirm\(/);

@@ -60,11 +60,20 @@ const I = {
   people: [{ c: [9, 8, 4] }, 'M2 21c0-4 3-6 7-6s7 2 7 6', 'M17 4.5a4 4 0 0 1 0 7', 'M19 15.5c2 .8 3 2.5 3 5.5'],
   house: ['M4 10l8-6 8 6v10H4z', 'M12 20v-6M9 14h6'],
   bin: ['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'],
-  save: ['M4 7c0-2 16-2 16 0v10c0 2-16 2-16 0z', 'M4 7c0 2 16 2 16 0M4 12c0 2 16 2 16 0'],
-  cog: [{ c: [12, 12, 3] }, 'M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M5 19l2.8-2.8M16.2 7.8L19 5'],
+  save: ['M4 3h16v5H4zM5 8h14v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM10 12h4'],
+  cog: ['M9.72 5.38L10.33 2.55L13.67 2.55L14.28 5.38L16.59 6.72L19.35 5.83L21.02 8.72L18.87 10.66L18.87 13.34L21.02 15.28L19.35 18.17L16.59 17.28L14.28 18.62L13.67 21.45L10.33 21.45L9.72 18.62L7.41 17.28L4.65 18.17L2.98 15.28L5.13 13.34L5.13 10.66L2.98 8.72L4.65 5.83L7.41 6.72Z', { c: [12, 12, 3] }],
   grid: ['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z', 'M17 14v6M14 17h6'],
   back: ['M15 6l-6 6 6 6'],
   next: ['M9 6l6 6-6 6'],
+  // 0.30: the phone app's shapes (Plenty Core's and Plenty Connect's own icons)
+  tabHome: ['M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z'],
+  tabApps: ['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+  tabPeople: ['M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6'],
+  tabServer: ['M4 3h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 13h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM7 7h.01M7 17h.01'],
+  gear: ['M9.72 5.38L10.33 2.55L13.67 2.55L14.28 5.38L16.59 6.72L19.35 5.83L21.02 8.72L18.87 10.66L18.87 13.34L21.02 15.28L19.35 18.17L16.59 17.28L14.28 18.62L13.67 21.45L10.33 21.45L9.72 18.62L7.41 17.28L4.65 18.17L2.98 15.28L5.13 13.34L5.13 10.66L2.98 8.72L4.65 5.83L7.41 6.72Z', { c: [12, 12, 3] }],
+  box: ['M4 3h16v5H4zM5 8h14v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM10 12h4'],
+  device: ['M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
+  dots: [{ c: [12, 5, 1.6, 1], fill: 'currentColor' }, { c: [12, 12, 1.6, 1], fill: 'currentColor' }, { c: [12, 19, 1.6, 1], fill: 'currentColor' }],
 };
 // drawn in currentColor: the CSS gives it the accent in the top bar and the deeper green on the sign-in pages
 function logo(size = 34, color = 'currentColor') {
@@ -169,61 +178,97 @@ async function api(method, path, body) {
 const state = { about: null, overview: null };
 /** The pages that aren't an app's: [key, name, icon]. Apps have their own page each, under their key (#notes). */
 const SERVER_PAGES = [['users', 'People and devices', 'people'], ['home-assistant', 'Home Assistant', 'house'], ['download', 'Download data', 'down'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'save'], ['settings', 'Settings', 'cog']];
-/** Where the old tabs went. */
-const MOVED = { phones: 'users', overview: 'home', calls: 'talk', messages: 'talk', contacts: 'talk', calendars: 'calendar', recordings: 'recorder', warranties: 'warranty' };
+/** Where the old addresses went (0.30: More apps is the Apps page; People and Server have their own). */
+const MOVED = { phones: 'users', overview: 'home', calls: 'talk', messages: 'talk', contacts: 'talk', calendars: 'calendar', recordings: 'recorder', warranties: 'warranty', more: 'apps' };
+/** The rail's four tabs and the pages each holds (0.30, layout C: the phone app's tabs). */
+const TABS = [['home', 'Home', 'tabHome'], ['apps', 'Apps', 'tabApps'], ['people', 'People', 'tabPeople'], ['server', 'Server', 'tabServer']];
+const SERVER_TAB = [['home-assistant', 'Home Assistant', 'house'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'box'], ['download', 'Download data', 'down']];
 const apps = () => state.overview?.apps ?? [];
+const hashNow = () => location.hash.replace(/^#\/?/, '').split('?')[0];
+/** The person a #person=<id> address is for. */
+const personNow = () => (hashNow().startsWith('person=') ? decodeURIComponent(hashNow().slice(7)) : null);
 const pageNow = () => {
-  const t = location.hash.replace(/^#\/?/, '').split('?')[0];
+  const t = hashNow();
+  if (t.startsWith('person=')) return 'person';
   const k = MOVED[t] ?? t;
-  return k === 'more' || SERVER_PAGES.some(([x]) => x === k) || apps().some((a) => a.key === k) ? k : 'home';
+  return ['apps', 'people', 'server'].includes(k) || SERVER_PAGES.some(([x]) => x === k) || apps().some((a) => a.key === k) ? k : 'home';
 };
+/** Which of the rail's tabs a page is under ('settings' for the cog). */
+const tabOf = (k) => (k === 'settings' ? 'settings' : k === 'home' ? 'home' : k === 'apps' || apps().some((a) => a.key === k) ? 'apps' : ['people', 'users', 'person'].includes(k) ? 'people' : 'server');
 const appIcon = (key, px = 28) => h('img', { class: 'app-icon', src: `/icons/${key}.svg`, alt: '', width: px, height: px });
-/** A page's top: its icon, name, a line under it, and its main button. */
+const initial = (name, big = false) => h('span', { class: `initial${big ? ' big' : ''}`, 'aria-hidden': 'true' }, (name ?? '?').trim().charAt(0).toUpperCase() || '?');
+/** A page's top: its icon, name, a line under it, and its main button (and ⋮). */
 const pageHead = (title, sub, right = null, pic = null) => h('header', { class: 'page-head' }, pic, h('div', { class: 'grow' }, h('h1', {}, title), sub ? h('p', { class: 'muted' }, sub) : null), right);
+/** ⋮ in a page head: the page's other actions in a menu (red for the dangerous one, always behind a dialog). */
+function headMenu(forWhat, items) {
+  const m = moreMenu(forWhat, items);
+  const btn = m.querySelector('button');
+  btn.className = 'icon-btn';
+  btn.replaceChildren(icon(I.dots, { size: 22 }), h('span', { class: 'sr' }, `More options for ${forWhat}`));
+  return m;
+}
+const headActions = (...kids) => h('div', { class: 'head-more' }, kids);
+
+/** The second column: Apps (On, then Off), People (Everyone, then each person), Server (its four pages). */
+function column(tab, now) {
+  const o = state.overview;
+  const row = (href, label, pic, current, extra = null, cls = '') => h('a', { class: `col-row${cls}`, href, 'aria-current': current ? 'page' : null }, pic, h('span', { class: 'grow' }, label), extra);
+  if (tab === 'apps') {
+    const on = apps().filter((a) => a.on);
+    const off = apps().filter((a) => !a.on);
+    return h('nav', { class: 'column', 'aria-label': 'Apps' }, h('h2', {}, 'Apps'),
+      h('p', { class: 'column-line' }, `${on.length} of ${apps().length} on`),
+      h('h3', { class: 'label' }, `On · ${on.length} of ${apps().length}`),
+      on.map((a) => row(`#${a.key}`, a.name, appIcon(a.key, 24), now === a.key)),
+      off.length ? h('h3', { class: 'label' }, 'Off') : null,
+      off.map((a) => row(`#${a.key}`, a.name, appIcon(a.key, 24), now === a.key, a.wanted ? h('span', { class: 'asking' }, 'Asking') : null, a.wanted ? '' : ' off')));
+  }
+  if (tab === 'people') {
+    const people = o.users ?? [];
+    const devices = people.reduce((n, u) => n + u.devices.length, 0);
+    const pid = personNow();
+    return h('nav', { class: 'column', 'aria-label': 'People' }, h('h2', {}, o.house ?? 'People'),
+      h('p', { class: 'column-line' }, `${plural(people.length, 'person', 'people')}, ${plural(devices, 'device')}`),
+      row('#users', 'Everyone', icon(I.tabPeople, { size: 22 }), now === 'users' || now === 'people'),
+      h('h3', { class: 'label' }, 'People'),
+      people.map((p) => row(`#person=${encodeURIComponent(p.id)}`, p.id === o.me?.id ? `${p.name} (you)` : p.name, initial(p.name), pid === p.id, p.admin ? h('span', { class: 'side-note' }, 'Admin') : null)));
+  }
+  if (tab === 'server') {
+    const enc = location.protocol === 'https:' ? 'encrypted' : 'encrypted storage';
+    return h('nav', { class: 'column', 'aria-label': 'Server' }, h('h2', {}, 'Server'),
+      h('p', { class: 'column-line' }, `Plenty Connect ${o.version ?? ''} · ${enc}`),
+      SERVER_TAB.map(([k, l, i]) => row(`#${k}`, l, icon(I[i], { size: 22 }), now === k || (now === 'server' && k === 'home-assistant'))));
+  }
+  return null;
+}
 
 function shell(content) {
   const now = pageNow();
   const o = state.overview;
+  const tab = tabOf(now);
   const appNow = apps().find((a) => a.key === now);
-  const label = appNow?.name ?? (now === 'more' ? 'More apps' : SERVER_PAGES.find(([k]) => k === now)?.[1]) ?? 'Home';
-  // an app that isn't on is under More apps
-  const current = appNow && !appNow.on ? 'more' : now;
-  const link = (k, l, pic) => h('a', { class: 'side-link', href: `#${k}`, 'aria-current': k === current ? 'page' : null }, pic, h('span', {}, l));
-  const wanted = apps().filter((a) => a.wanted).length;
-  const list = h('div', { class: 'side-list', id: 'side-list' },
-    link('home', 'Home', icon(I.home)),
-    h('h2', { class: 'side-label' }, 'Your apps'),
-    apps().filter((a) => a.on).map((a) => link(a.key, a.name, appIcon(a.key, 26))),
-    apps().some((a) => !a.on) ? link('more', wanted ? `More apps (${wanted} asking)` : 'More apps', icon(I.grid)) : null,
-    h('h2', { class: 'side-label' }, 'Server'),
-    SERVER_PAGES.map(([k, l, i]) => link(k, l, icon(I[i]))));
-  const nav = h('nav', { class: 'side', 'aria-label': 'Sections', 'data-open': 'false' });
-  const shut = () => {
-    nav.dataset.open = 'false';
-    toggle.setAttribute('aria-expanded', 'false');
-  };
-  const toggle = h('button', { class: 'side-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'side-list', 'aria-label': 'Menu', onclick: () => {
-    const open = nav.dataset.open !== 'true';
-    nav.dataset.open = String(open);
-    toggle.setAttribute('aria-expanded', String(open));
-    if (open) list.querySelector('[aria-current]')?.focus();
-  } }, icon(I.menu, { size: 24 }));
-  nav.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && nav.dataset.open === 'true') {
-      shut();
-      toggle.focus();
-    }
-  });
-  // the page you're on already: just close the menu
-  list.addEventListener('click', (e) => { if (e.target.closest('a')) shut(); });
-  nav.append(h('div', { class: 'side-top' }, toggle, h('img', { class: 'app-icon', src: '/icons/connect.svg', alt: '', width: 40, height: 40 }),
-    h('div', { class: 'grow' }, h('strong', {}, 'Plenty Connect'), h('span', {}, o?.house ?? ''))), list,
-  // the connection is only encrypted when the page itself is on https (at home it's often plain http)
-  h('p', { class: 'side-foot' }, icon(I.lock, { size: 14 }), location.protocol === 'https:' ? 'Encrypted connection and storage' : 'Encrypted storage', h('br'), `Version ${o?.version ?? ''}`));
+  const person = now === 'person' ? (o.users ?? []).find((u) => u.id === personNow()) : null;
+  const label = appNow?.name ?? person?.name ?? (now === 'apps' ? 'Apps' : now === 'people' ? 'People' : now === 'server' ? 'Server' : SERVER_PAGES.find(([k]) => k === now)?.[1]) ?? 'Home';
+  const tabLink = ([k, l, i], cls = 'rail-tab') => h('a', { class: cls, href: `#${k}`, 'aria-current': tab === k ? 'page' : null }, h('span', { class: 'pill' }, icon(I[i], { size: 22 })), h('span', {}, l));
+  const enc = location.protocol === 'https:' ? 'Encrypted' : 'Encrypted storage';
+  const rail = h('nav', { class: 'rail', 'aria-label': 'Sections' },
+    h('img', { class: 'app-icon rail-logo', src: '/icons/connect.svg', alt: 'Plenty Connect', width: 44, height: 44 }),
+    TABS.map((t) => tabLink(t)),
+    h('div', { class: 'rail-foot' },
+      h('a', { class: 'rail-cog', href: '#settings', title: 'Settings', 'aria-current': tab === 'settings' ? 'page' : null }, icon(I.gear, { size: 24, label: 'Settings' })),
+      h('span', { class: 'rail-lock', title: enc }, icon(I.lock, { size: 16, label: enc }))));
+  const col = column(tab, now);
+  // on a phone the column is its own list page: chosen when an item of it is open
+  const chosen = !['apps', 'people', 'server'].includes(now);
+  const back = col && chosen ? h('a', { href: `#${tab}`, 'aria-label': 'Back' }, icon(I.back, { size: 24 })) : null;
+  const topbar = h('header', { class: 'topbar' }, back ?? h('img', { class: 'app-icon', src: '/icons/connect.svg', alt: '', width: 32, height: 32 }),
+    h('div', { class: 'grow' }, h('strong', {}, label), h('span', {}, o?.house ?? '')),
+    h('a', { href: '#settings', 'aria-label': 'Settings' }, icon(I.gear, { size: 22 })));
+  const bottombar = h('nav', { class: 'bottombar', 'aria-label': 'Sections' }, TABS.map((t) => tabLink(t)));
   const parts = [content].flat().filter(Boolean);
   const hasHead = parts[0]?.classList?.contains('page-head');
   const main = h('main', { id: 'main', tabindex: '-1', class: 'fade' }, hasHead ? null : pageHead(label), parts);
-  $app.replaceChildren(h('div', { class: 'frame' }, nav, main));
+  $app.replaceChildren(h('div', { class: 'frame', 'data-column': col ? 'list' : 'none', 'data-chosen': String(chosen) }, rail, topbar, col, main, bottombar));
   document.title = `${label} · Plenty Connect`;
 }
 
@@ -999,18 +1044,19 @@ function moreMenu(forWhom, items) {
   return wrap;
 }
 
-/** One device (a phone or tablet), with the Plenty apps on it. */
+/** One device (a phone or tablet): its name and a line; it opens to show the Plenty apps on it, Rename and Remove. */
 function deviceItem(d, { actions = false } = {}) {
   const apps = d.apps.map((a) => h('span', { class: 'chip', title: `Synced ${ago(a.synced)}` },
     h('span', { class: `dot ${fresh(a.synced) ? '' : 'warn'}`, 'aria-hidden': 'true' }), `${appName(a.app)}${a.version ? ' ' + a.version : ''}`,
     h('span', { class: 'muted' }, ` · ${ago(a.synced)}`)));
-  const row = h('div', { class: 'item device' },
-    h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.phone, { size: 20 })),
+  const head = h('summary', { class: 'item device' },
+    h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device, { size: 20 })),
     h('div', { class: 'grow' }, h('span', { class: 'name' }, d.name),
-      h('span', { class: 'muted' }, `${plural(d.apps.length, 'app')} · ${fresh(d.synced) ? 'up to date' : 'waiting'} · last sync ${ago(d.synced)}`)),
-    h('div', { class: 'chips' }, apps));
+      h('span', { class: 'muted' }, `${plural(d.apps.length, 'app')} · ${d.synced ? `synced ${ago(d.synced)}` : 'not synced yet'}`)),
+    icon(I.chevron, { size: 18 }));
+  const body = h('div', { class: 'device-body' }, h('div', { class: 'chips' }, apps));
   if (actions) {
-    row.append(h('div', { class: 'actions' },
+    body.append(h('div', { class: 'actions' },
       h('button', { class: 'btn btn-small', onclick: () => askDialog('Rename this device', 'New name', {
         value: d.name, hint: 'Every Plenty app on it shows this name.', save: async (name) => { await api('PATCH', `/api/v1/web/devices/${d.id}`, { name }); await refresh(); },
       }) }, 'Rename', h('span', { class: 'sr' }, ` ${d.name}`)),
@@ -1019,28 +1065,50 @@ function deviceItem(d, { actions = false } = {}) {
         await act(() => api('DELETE', `/api/v1/web/devices/${d.id}`));
       } }, 'Remove', h('span', { class: 'sr' }, ` ${d.name}`))));
   }
-  return row;
+  return h('details', { class: 'device-open' }, head, body);
 }
 
+/** The server's update check, if it answers quickly (Home's Needs you only; Settings has the full check). */
+async function updateWaiting() {
+  try {
+    const u = await Promise.race([api('GET', '/api/v1/web/update'), new Promise((r) => setTimeout(() => r(null), 1500))]);
+    return u?.available ? u.latest : null;
+  } catch {
+    return null;
+  }
+}
+const DAY = 86400000;
 async function homePage() {
   const o = state.overview;
   const devices = o.users.flatMap((u) => u.devices.map((d) => ({ ...d, who: u.name })));
-  const waiting = devices.filter((d) => !fresh(d.synced)).length;
   const on = apps().filter((a) => a.on);
   const is = (k) => on.some((a) => a.key === k);
   const asking = apps().filter((a) => a.wanted);
-  const headline = !devices.length ? 'Add your first device' : waiting ? `${plural(waiting, 'device')} ${waiting === 1 ? 'hasn\'t' : 'haven\'t'} synced lately` : 'Everything is up to date';
-  const line = [on.length ? `${plural(on.length, 'app')} turned on` : 'No apps turned on yet', o.backups?.last ? `Last backup ${ago(o.backups.last)}` : 'No backup yet'].join('. ');
+  const quiet = devices.filter((d) => d.synced && Date.now() - d.synced >= 3 * DAY);
+  const latest = await updateWaiting();
+  const made = o.backups?.last ?? null;
+  const noBackup = made ? Date.now() - made > 2 * DAY : false;
+  const problems = quiet.length + asking.length + (latest ? 1 : 0) + (noBackup ? 1 : 0);
+  const line = !devices.length ? `${o.house} · no devices yet` : problems ? `${o.house} · ${plural(problems, 'thing needs', 'things need')} you` : `${o.house} · everything's in step`;
   const make = [is('calendar') ? ['calendars', 'Calendar'] : null, is('notes') ? ['notes', 'Note'] : null, is('todo') ? ['todo', 'To-do list'] : null, is('talk') ? ['contacts', 'Family contact'] : null].filter(Boolean);
+  const num = (href, big, l) => h('a', { class: 'number', href }, h('span', { class: 'big' }, big), h('span', { class: 'label' }, l));
+  const need = (text, button) => h('div', { class: 'item' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, '!'), h('div', { class: 'grow' }, h('span', {}, text)), button);
+  const needs = [
+    ...asking.map((a) => need(`${a.wanted.name} is asking to sync ${a.name}.`, h('button', { class: 'btn btn-small btn-primary', onclick: () => setApp(a, true) }, 'Turn on', h('span', { class: 'sr' }, ` ${a.name}`)))),
+    ...quiet.map((d) => need(`${d.who}'s ${d.name} hasn't synced for ${Math.floor((Date.now() - d.synced) / DAY)} days.`, h('a', { class: 'btn btn-small', href: `#person=${encodeURIComponent(d.person ?? o.users.find((u) => u.devices.some((x) => x.id === d.id))?.id ?? '')}` }, 'Open', h('span', { class: 'sr' }, ` ${d.name}`)))),
+    latest ? need(`Plenty Connect ${latest} is ready to install.`, h('a', { class: 'btn btn-small', href: '#settings' }, 'Update')) : null,
+    noBackup ? need(`The last backup was ${ago(made)}. Backups run every night after 3 am.`, h('a', { class: 'btn btn-small', href: '#backups' }, 'Backups')) : null,
+  ].filter(Boolean);
+  const recent = [...devices].filter((d) => d.synced).sort((a, b) => b.synced - a.synced).slice(0, 5);
   return [
-    pageHead('Home', o.lastSync ? `Last sync ${ago(o.lastSync)}` : 'Nothing has synced yet', h('button', { class: 'btn btn-primary', onclick: () => addPhone() }, icon(I.plus, { size: 18 }), 'Add a device')),
+    pageHead('Home', line, h('button', { class: 'btn btn-primary', onclick: () => addPhone() }, icon(I.plus, { size: 18 }), 'Add a device')),
     !o.addresses.home && !o.addresses.away ? message('note', 'Add the server\'s address at home and away from home in Settings, so phones can find it.') : null,
-    h('section', { class: 'card status' }, h('span', { class: `ico big${waiting ? ' warn' : ''}`, 'aria-hidden': 'true' }, icon(I.lock, { size: 24 })), h('div', { class: 'grow' }, h('h2', {}, headline), h('p', { class: 'muted' }, `${line}.`)),
-      on.length ? null : h('a', { class: 'btn btn-primary', href: '#more' }, 'Pick your apps')),
-    asking.length ? card('Asking to sync', asking.map((a) => h('div', { class: 'item' }, appIcon(a.key, 36), h('div', { class: 'grow' }, h('span', { class: 'name' }, a.name), h('span', { class: 'muted' }, `On ${a.wanted.name}, ${ago(a.wanted.at)}`)),
-      h('button', { class: 'btn btn-small btn-primary', onclick: () => setApp(a, true) }, 'Turn on', h('span', { class: 'sr' }, ` ${a.name}`))))) : null,
-    make.length ? card('Make something new', h('div', { class: 'card-body' }, h('div', { class: 'actions' }, make.map(([coll, l]) => h('button', { class: 'btn', onclick: () => itemDialog(coll) }, icon(I.plus, { size: 18 }), l))))) : null,
-    card('Devices', devices.length ? devices.map((d) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.phone)), h('div', { class: 'grow' }, h('span', { class: 'name' }, d.name), h('span', { class: 'muted' }, `${d.who} · synced ${ago(d.synced)}`)), h('span', { class: `dot${fresh(d.synced) ? '' : ' warn'}`, 'aria-hidden': 'true' }))) : h('p', { class: 'empty' }, 'None yet. Use Add a device and scan the code with a Plenty app.'), { right: h('a', { href: '#users' }, 'Manage') }),
+    h('div', { class: 'numbers' }, num('#users', o.users.length, o.users.length === 1 ? 'Person' : 'People'), num('#users', devices.length, devices.length === 1 ? 'Device' : 'Devices'),
+      num('#apps', on.length, 'Apps on'), num('#backups', made ? ago(made) : 'None yet', 'Last backup')),
+    make.length ? card('Make something new', h('div', { class: 'card-body' }, h('div', { class: 'actions' }, make.map(([coll, l]) => h('button', { class: 'btn', onclick: () => itemDialog(coll) }, icon(I.plus, { size: 18 }), l)))), { sub: 'Shared with who you choose. Add a public link if you like.' }) : null,
+    needs.length ? h('section', { class: 'card needs' }, h('div', { class: 'card-head' }, h('h2', {}, 'Needs you')), needs) : null,
+    card('Recently synced', recent.length ? recent.map((d) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)), h('div', { class: 'grow' }, h('span', { class: 'name' }, `${d.who}'s ${d.name}`)), h('span', { class: 'muted' }, ago(d.synced))))
+      : h('p', { class: 'empty' }, 'None yet. Use Add a device and scan the code with a Plenty app.')),
   ];
 }
 
@@ -1057,18 +1125,23 @@ async function setApp(a, on) {
     await noticeDialog('That didn\'t work', e.message);
   }
 }
-function morePage() {
-  return [pageHead('More apps', 'Not syncing yet. Open one to turn it on.'),
-    h('div', { class: 'tiles' }, apps().filter((a) => !a.on).map((a) => h('a', { class: 'tile', href: `#${a.key}` }, appIcon(a.key, 64), h('span', {}, a.name), a.wanted ? h('span', { class: 'badge' }, 'ASKING') : null)))];
+/** The Apps page (nothing chosen in the column): On as tiles, then Off, dimmed unless phones are asking. */
+function appsPage() {
+  const on = apps().filter((a) => a.on);
+  const off = apps().filter((a) => !a.on);
+  const tile = (a) => h('a', { class: `tile${a.on ? '' : ' off'}${a.wanted ? ' wanted' : ''}`, href: `#${a.key}` }, appIcon(a.key, 52), h('span', {}, a.name), a.wanted ? h('span', { class: 'asking' }, 'Asking') : null);
+  return [pageHead('Apps', `${on.length} of ${apps().length} on. Open one to see it, or to turn it on.`),
+    on.length ? h('h2', { class: 'label' }, 'On') : null, on.length ? h('div', { class: 'tiles' }, on.map(tile)) : null,
+    off.length ? h('h2', { class: 'label' }, 'Off') : null, off.length ? h('div', { class: 'tiles' }, off.map(tile)) : null,
+    h('p', { class: 'muted' }, 'Nothing from an app is kept here until you turn it on.')];
 }
 const fullName = (a) => (a.key === 'restock' ? 'Restock' : `Plenty ${a.name}`);
 function appOffPage(a) {
-  return [pageHead(a.name, 'Not syncing', null, appIcon(a.key, 56)),
+  return [pageHead(a.name, a.wanted ? `Off · ${a.wanted.name} is asking to sync it` : 'Off', null, appIcon(a.key, 48)),
     h('section', { class: 'card card-body' }, h('h2', {}, `Turn on ${a.name}?`),
       h('p', {}, `${fullName(a)} on your household's phones will keep ${a.syncs} on this server.`),
       a.key === 'talk' ? h('p', {}, 'This covers Plenty Phone, Messages and Contacts too.') : null,
-      h('p', { class: 'muted' }, 'Nothing is sent until you turn it on.'),
-      a.wanted ? message('note', `${a.wanted.name} tried to sync it ${ago(a.wanted.at)}.`) : null,
+      a.wanted ? h('p', { class: 'actions mid' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, '!'), `${a.wanted.name} tried to sync it ${ago(a.wanted.at)}.`) : h('p', { class: 'muted' }, 'Nothing is sent until you turn it on.'),
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: () => setApp(a, true) }, `Turn on ${a.name}`)))];
 }
 const HIDDEN = { calendar: 'Private calendars are', notes: 'Private notes are', todo: 'Private lists are', talk: 'Calls, messages and private contacts are', recipes: 'Private recipes are', plants: 'Private plants are', maps: 'Private places and tracks are', recorder: 'Private recordings are', warranty: 'Private warranties are', clock: 'Private alarms are' };
@@ -1091,67 +1164,146 @@ async function appParts(key) {
     default: return [];
   }
 }
-async function appPage(a) {
-  if (!a.on) return appOffPage(a);
-  if (a.key === 'restock') return restockPage({ h, I, icon, api, card, message, field, modal, cancelButton, confirmDialog, noticeDialog, askDialog, fieldError, clearErrors, newPassField, switchBtn, qrSvg, pageHead, appIcon, ago, size, plural, uid, dateOf, setApp, state, app: a, rerender: () => route() });
-  const mk = MAKES[a.key];
-  const parts = await appParts(a.key);
-  const sub = a.synced ? `On. Last synced ${ago(a.synced)} by ${plural(new Set(a.devices.map((d) => `${d.name}\n${d.person}`)).size, 'device')}.` : 'On. Nothing has synced yet.';
+const tabNow = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('tab');
+/** Public links: each thing shared by a link, what it lets people do, who made it, Copy link and Stop the link. */
+async function publicLinksTab(coll, what) {
+  const { items } = await api('GET', `/api/v1/web/list/${coll}`);
+  const shared = items.filter((it) => it.feed?.on);
+  const path = (it) => `/api/v1/web/public/${coll}/${encodeURIComponent(it.id)}`;
+  return [card('Public links', shared.length ? shared.map((it) => h('div', { class: 'item' },
+    h('div', { class: 'grow' }, h('span', { class: 'name' }, shorten(coll === 'notes' ? noteName(it.label || '') : it.label || '') || '(no name)'),
+      h('span', { class: 'muted' }, `${it.feed.mode === 'write' ? 'Read and write' : 'Read only'} · made by ${it.household ? 'the household' : it.owner}`)),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn btn-small', type: 'button', onclick: safely(async () => {
+        const { link } = await api('GET', path(it));
+        if (!link?.url) return noticeDialog('No address yet', 'Add the server\'s address in Settings first, so the link works.');
+        await navigator.clipboard.writeText(link.url);
+        await noticeDialog('Copied', 'The link is ready to paste.');
+      }) }, icon(I.link, { size: 16 }), 'Copy link', h('span', { class: 'sr' }, ` for ${it.label}`)),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => linkDialog(coll, it, it.label || what) }, 'Change', h('span', { class: 'sr' }, ` the link for ${it.label}`)),
+      h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: async () => {
+        if (!await confirmDialog('Stop the link?', 'Nobody can open it any more. Turn it back on later and the same link works again.', { ok: 'Stop the link', danger: true })) return;
+        await act(() => api('PUT', path(it), { on: false }));
+      } }, 'Stop the link', h('span', { class: 'sr' }, ` for ${it.label}`)))))
+    : h('p', { class: 'empty' }, `No public links yet. Open a ${what} in Shared, or make a new one with a public link.`),
+  { sub: 'Anyone with a link can open it in a browser, with no app and no sign-in. Only what you share this way is shown.' })];
+}
+/** Every app's page in one pattern: its tabs, each [id, name, what it shows]. */
+function appTabs(a) {
+  const k = a.key;
+  const t = [];
+  const shared = { calendar: () => calendarsTab('shared'), notes: () => appParts('notes'), todo: () => todoTab(), talk: () => appParts('talk'), recipes: () => appParts('recipes'), clock: () => appParts('clock'), recorder: () => recordingsTab() }[k];
+  if (shared) t.push(['shared', 'Shared', async () => [...await shared(), hiddenNote(a)]]);
+  if (k === 'calendar') t.push(['links', 'Calendar links', () => calendarsTab('links')]);
+  if (k === 'calendar') t.push(['public', 'Public links', () => publicLinksTab('calendars', 'calendar')]);
+  if (k === 'notes') t.push(['public', 'Public links', () => publicLinksTab('notes', 'note')]);
+  if (k === 'todo') t.push(['public', 'Public links', () => publicLinksTab('todo', 'list')]);
+  if (k === 'music') t.push(['connections', 'Connections and requests', () => musicTab()]);
+  if (k === 'plants') t.push(['identify', 'Identification', () => plantsTab()]);
+  if (k === 'warranty') t.push(['defaults', 'Defaults', () => warrantiesTab()]);
+  if (k === 'maps') t.push(['regions', 'Regions', () => mapsTab()]);
+  if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
+  t.push(['phones', 'Phones', () => phonesTab(a)]);
+  const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' })]]);
+  return t;
+}
+/** Phones: the phones using the app, with their last sync. */
+function phonesTab(a) {
   const seen = new Map();
   for (const d of a.devices) {
-    const k = `${d.name}\n${d.person}`;
-    if (!seen.has(k) || (d.synced ?? 0) > (seen.get(k).synced ?? 0)) seen.set(k, d);
+    const key = `${d.name}\n${d.person}`;
+    if (!seen.has(key) || (d.synced ?? 0) > (seen.get(key).synced ?? 0)) seen.set(key, d);
   }
-  const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(a.key === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
+  return [card('Phones', seen.size ? [...seen.values()].map((d) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)), h('div', { class: 'grow' }, h('span', { class: 'name' }, `${d.person}'s ${d.name}`), h('span', { class: 'muted' }, `${d.app ?? ''} · ${d.synced ? `synced ${ago(d.synced)}` : 'not synced yet'}`))))
+    : h('p', { class: 'empty' }, `No phone has synced ${a.name} yet.`), { sub: a.key === 'talk' ? 'Plenty Talk, and Plenty Phone, Messages and Contacts.' : null })];
+}
+async function appPage(a) {
+  if (!a.on) return appOffPage(a);
+  if (a.key === 'restock') return restockPage({ h, I, icon, api, card, message, field, modal, cancelButton, confirmDialog, noticeDialog, askDialog, fieldError, clearErrors, newPassField, switchBtn, qrSvg, pageHead, appIcon, ago, size, plural, uid, dateOf, setApp, state, app: a, headMenu, headActions, rerender: () => route() });
+  const mk = MAKES[a.key];
+  const sub = a.synced ? `On · last synced ${ago(a.synced)}` : 'On · nothing has synced yet';
+  const tabs = appTabs(a);
+  const now = tabs.find(([id]) => id === tabNow()) ?? tabs[0];
+  const privateOnly = !tabs.some(([id]) => !['phones', 'download'].includes(id));
+  const parts = await now[2]();
   return [
-    pageHead(a.name, a.key === 'talk' ? `${sub} Includes Phone, Messages and Contacts.` : sub, mk ? h('button', { class: 'btn btn-primary', onclick: () => itemDialog(mk[0]) }, icon(I.plus, { size: 18 }), mk[1]) : null, appIcon(a.key, 56)),
-    ...parts, hiddenNote(a),
-    files.length ? card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }) : null,
-    seen.size ? card('Synced by', [...seen.values()].map((d) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.phone)), h('div', { class: 'grow' }, h('span', { class: 'name' }, d.person), h('span', { class: 'muted' }, `${d.name} · synced ${ago(d.synced)}`))))) : null,
-    h('div', { class: 'actions' }, a.colls.length ? h('a', { class: 'btn', href: `#deleted?app=${a.key}` }, icon(I.bin, { size: 18 }), 'Put back deleted') : null, h('button', { class: 'btn btn-danger', onclick: () => setApp(a, false) }, `Turn off ${a.name}`)),
+    pageHead(a.name, a.key === 'talk' ? `${sub} · includes Phone, Messages and Contacts` : sub,
+      headActions(mk ? h('button', { class: 'btn btn-primary', onclick: () => itemDialog(mk[0]) }, icon(I.plus, { size: 18 }), mk[1]) : null,
+        headMenu(a.name, [a.colls.length ? { label: 'Put back deleted things', href: `#deleted?app=${a.key}`, icon: I.bin } : null, { label: `Turn off ${a.name}`, danger: true, onclick: () => setApp(a, false) }])),
+      appIcon(a.key, 48)),
+    privateOnly ? hiddenNote(a) : null,
+    h('nav', { class: 'tabs', 'aria-label': `${a.name}'s parts` }, tabs.map(([id, name]) => h('a', { href: `#${a.key}?tab=${id}`, 'aria-current': id === now[0] ? 'page' : null }, name))),
+    ...parts,
   ];
 }
 
+/** A person's ⋮: Rename, Make admin or Stop being admin, Set a passphrase, Download their data, Remove (red). */
+function personMenu(p, { full = true } = {}) {
+  const you = p.id === state.overview.me?.id;
+  return headMenu(p.name, [
+    { label: 'Rename', onclick: () => askDialog(`Rename ${p.name}`, 'Name', {
+      value: p.name, hint: 'Shown on every phone in the household. Nobody else here can have the same name.', codes: ['name', 'name-taken'], save: async (name) => { await api('PATCH', `/api/v1/web/people/${p.id}`, { name }); await refresh(); },
+    }) },
+    full && !you ? { label: p.admin ? 'Stop being admin' : 'Make admin', onclick: () => toggleAdmin(p) } : null,
+    full && p.admin && !you ? { label: 'Set a passphrase', onclick: () => passphraseDialog(p) } : null,
+    full ? { label: 'Download their data', href: `#download?person=${encodeURIComponent(p.id)}`, icon: I.down } : null,
+    !you ? { label: `Remove ${p.name}`, danger: true, onclick: () => removePerson(p) } : null,
+  ]);
+}
+async function toggleAdmin(p) {
+  if (!p.admin && !await confirmDialog(`Make ${p.name} an admin?`, 'Admins can open this page and change everything on the server, from here or from their phone, and look after the household\'s calendars, notes, lists and contacts.', { ok: 'Make admin' })) return;
+  if (p.admin && !await confirmDialog(`${p.name} stops being an admin?`, 'They can no longer open this page. Their devices keep syncing.', { ok: 'Stop being admin' })) return;
+  await act(() => api('PATCH', `/api/v1/web/people/${p.id}`, { admin: !p.admin }));
+}
+const roleLine = (p) => (p.admin ? 'Admin · can use the Plenty Connect app and this page' : 'Not an admin');
+const addPersonButton = () => h('button', { class: 'btn btn-primary', onclick: () => askDialog('Add a person', 'Their name', {
+  ok: 'Add', hint: 'As the household knows them. You can add their devices next.', codes: ['name', 'name-taken'], save: async (name) => { await api('POST', '/api/v1/web/people', { name }); await refresh(); },
+}) }, icon(I.plus, { size: 18 }), 'Add a person');
+
+/** People: Everyone (each person's card, with their devices). */
 async function usersTab() {
   const o = state.overview;
   const { users, removed } = await api('GET', '/api/v1/web/users');
   const blocks = users.map((p) => {
     const you = p.id === o.me?.id;
-    const acts = h('div', { class: 'actions' },
-      h('button', { class: 'btn btn-small', onclick: () => addPhone(p.id) }, icon(I.plus, { size: 16 }), 'Add a device', h('span', { class: 'sr' }, ` for ${p.name}`)),
-      h('button', { class: 'btn btn-small', onclick: () => askDialog(`Rename ${p.name}`, 'Name', {
-        value: p.name, hint: 'Shown on every phone in the household. Nobody else here can have the same name.', codes: ['name', 'name-taken'], save: async (name) => { await api('PATCH', `/api/v1/web/people/${p.id}`, { name }); await refresh(); },
-      }) }, 'Rename', h('span', { class: 'sr' }, ` ${p.name}`)),
-      moreMenu(p.name, [
-        !you ? { label: p.admin ? 'Stop being admin' : 'Make admin', onclick: async () => {
-          if (!p.admin && !await confirmDialog(`Make ${p.name} an admin?`, 'Admins can open this page and change everything on the server, from here or from their phone, and look after the household\'s calendars, notes, lists and contacts.', { ok: 'Make admin' })) return;
-          if (p.admin && !await confirmDialog(`${p.name} stops being an admin?`, 'They can no longer open this page. Their devices keep syncing.', { ok: 'Stop being admin' })) return;
-          await act(() => api('PATCH', `/api/v1/web/people/${p.id}`, { admin: !p.admin }));
-        } } : null,
-        p.admin && !you ? { label: 'Set passphrase', onclick: () => passphraseDialog(p) } : null,
-        { label: 'Download their data', href: `#download?person=${encodeURIComponent(p.id)}`, icon: I.down },
-        !you ? { label: 'Remove from the server', danger: true, onclick: () => removePerson(p) } : null,
-      ]));
-    // the joining date and a short id tell two people with similar names apart
-    const facts = [p.admin ? 'Admin' : 'Member', p.admin && !p.hasPassphrase ? 'signs in with their phone' : null,
-      p.homeAssistant == null ? null : p.homeAssistant ? 'Home Assistant: yes' : 'Home Assistant: no', `joined ${dateOf(p.added)}`, `ID ${p.id.slice(4)}`].filter(Boolean).join(' · ');
     return h('section', { class: 'card user-card' },
       h('div', { class: 'card-head' },
-        h('div', { class: 'head-title' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.user, { size: 22 })),
-          h('div', {}, h('h2', {}, p.name, you ? ' (you)' : ''), h('p', {}, facts))),
-        acts),
-      p.devices.length ? p.devices.map((d) => deviceItem(d, { actions: true })) : h('p', { class: 'empty' }, `No devices yet. Use Add a device and scan the code on ${p.name}'s phone or tablet.`),
-      personExtras(p));
+        h('div', { class: 'head-title' }, initial(p.name),
+          h('div', {}, h('h2', {}, h('a', { class: 'plain', href: `#person=${encodeURIComponent(p.id)}` }, p.name, you ? ' (you)' : '')), h('p', {}, roleLine(p)))),
+        h('div', { class: 'actions mid' },
+          h('button', { class: 'btn btn-small', onclick: () => addPhone(p.id) }, icon(I.plus, { size: 16 }), 'Add a device', h('span', { class: 'sr' }, ` for ${p.name}`)),
+          personMenu(p))),
+      p.devices.length ? p.devices.map((d) => deviceItem(d, { actions: true })) : h('p', { class: 'empty' }, `No devices yet. Use Add a device and scan the code on ${p.name}'s phone or tablet.`));
   });
   return [
-    h('div', { class: 'bar' },
-      h('p', { class: 'muted grow' }, 'Each person, with each of their phones and tablets once, and the Plenty apps on it. Everyone\'s devices share their things. Admins can open this page and look after the household\'s things.'),
-      h('button', { class: 'btn', onclick: () => askDialog('Add a person', 'Their name', {
-        ok: 'Add', hint: 'As the household knows them. You can add their devices next.', codes: ['name', 'name-taken'], save: async (name) => { await api('POST', '/api/v1/web/people', { name }); await refresh(); },
-      }) }, icon(I.user, { size: 18 }), 'Add a person'),
-      h('button', { class: 'btn btn-primary', onclick: () => addPhone() }, icon(I.plus, { size: 18 }), 'Add a device')),
+    pageHead('People and devices', 'Each person, their phones and tablets, and the Plenty apps on them', addPersonButton()),
     ...blocks,
     recycleBin(removed),
+  ];
+}
+
+/** A person (chosen in the column): their devices, then Access. */
+async function personPage(id) {
+  const o = state.overview;
+  const { users } = await api('GET', '/api/v1/web/users');
+  const p = users.find((u) => u.id === id);
+  if (!p) return [pageHead('People'), message('note', 'That person isn\'t on this server any more.')];
+  const you = p.id === o.me?.id;
+  const aid = uid('admin');
+  const access = [
+    !you ? h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: aid }, 'Admin'), h('span', { class: 'muted', id: `${aid}-d` }, 'Can use the Plenty Connect app and this page')),
+      switchBtn(aid, !!p.admin, () => toggleAdmin(p), { describedby: `${aid}-d` })) : null,
+    p.admin ? h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Passphrase for this page'), h('span', { class: 'muted' }, p.hasPassphrase ? 'Set' : 'Not set: they sign in with their phone')),
+      !you ? h('button', { class: 'btn btn-small', onclick: () => passphraseDialog(p) }, p.hasPassphrase ? 'Change' : 'Set a passphrase') : h('a', { class: 'btn btn-small', href: '#settings' }, 'In Settings')) : null,
+  ].filter(Boolean);
+  return [
+    pageHead(you ? `${p.name} (you)` : p.name, `${p.admin ? 'Admin' : 'Not an admin'} · ${plural(p.devices.length, 'device')}`,
+      headActions(h('button', { class: 'btn btn-primary', onclick: () => addPhone(p.id) }, icon(I.plus, { size: 18 }), 'Add a device'), personMenu(p, { full: false })), initial(p.name, true)),
+    card('Devices', p.devices.length ? p.devices.map((d) => deviceItem(d, { actions: true })) : h('p', { class: 'empty' }, `No devices yet. Use Add a device and scan the code on ${p.name}'s phone or tablet.`),
+      { sub: 'Remove a device and every Plenty app on it stops syncing.' }),
+    card('Access', [...access, personExtras(p)]),
+    h('div', { class: 'actions' }, h('a', { class: 'btn', href: `#download?person=${encodeURIComponent(p.id)}` }, icon(I.down, { size: 18 }), 'Download their data')),
   ];
 }
 
@@ -2217,9 +2369,13 @@ async function recordingsTab() {
 }
 
 // ------------------------------------------------------------------ calendars (with links the server subscribes to)
-async function calendarsTab() {
-  const parts = await listTab('Calendars', [['calendars', 'Shared calendars', 'The household\'s calendars, and any that people share with everyone or by a public link.']], { make: 'calendars', emptyText: 'No shared calendars yet. Use New calendar.' });
-  parts.push(monthCard());
+async function calendarsTab(which = 'shared') {
+  if (which === 'shared') {
+    const parts = await listTab('Calendars', [['calendars', 'Shared calendars', 'The household\'s calendars, and any that people share with everyone or by a public link.']], { make: 'calendars', emptyText: 'No shared calendars yet. Use New calendar.' });
+    parts.push(monthCard());
+    return parts;
+  }
+  const parts = [];
   const err = h('div');
   const f = h('form', { class: 'card-body', novalidate: true },
     h('div', { class: 'form' },
@@ -2397,9 +2553,10 @@ async function route() {
   try {
     if (a) content = await appPage(a);
     else switch (now) {
-      case 'more': content = morePage(); break;
-      case 'users': content = await usersTab(); break;
-      case 'home-assistant': content = await haTab(); break;
+      case 'apps': content = appsPage(); break;
+      case 'people': case 'users': content = await usersTab(); break;
+      case 'person': content = await personPage(personNow()); break;
+      case 'server': case 'home-assistant': content = await haTab(); break;
       case 'deleted': content = await deletedTab(); break;
       case 'backups': content = await backupsTab(); break;
       case 'download': content = downloadTab(); break;
