@@ -99,6 +99,20 @@ test("a phone's apps are one device, with the name it already has", async () => 
   assert.equal(u2.json.users.find((x) => x.name === 'Declan').devices[0].name, 'Work phone');
 });
 
+test("hello gives each app on this phone its last sync, as the web page's phone time (Settings › Plenty Connect)", async () => {
+  // Plenty Connect keeps nothing of its own: its "Last synced" is the newest of these, as the web page's phone line
+  const before = await dCal.call('GET', `/api/v1/hello?app=calendar&version=0.6.0&group=${GROUP_D}`);
+  const pulled = await dTalk.call('GET', '/api/v1/sync?c=calendars&since=0');
+  assert.equal(pulled.status, 200);
+  const h = await dCal.call('GET', `/api/v1/hello?app=calendar&version=0.6.0&group=${GROUP_D}`);
+  const talk = h.json.you.apps.find((a) => a.app === 'talk');
+  assert.ok(talk.synced > 0, "the other app's sync shows in this app's hello");
+  assert.ok(talk.synced >= (before.json.you.apps.find((a) => a.app === 'talk').synced ?? 0));
+  const u = await declan('GET', '/api/v1/web/users');
+  const phone = u.json.users.find((x) => x.name === 'Declan').devices[0];
+  assert.equal(Math.max(...h.json.you.apps.map((a) => a.synced ?? 0)), phone.synced, "the same time as the web page's phone");
+});
+
 test('an older app without a group still shows, as its own device, until it says hello with one', async () => {
   const old = await joinWith(await invite(sarah), { app: 'calendar', devName: 'Old tablet' });
   let s = (await declan('GET', '/api/v1/web/users')).json.users.find((x) => x.name === 'Sarah');
