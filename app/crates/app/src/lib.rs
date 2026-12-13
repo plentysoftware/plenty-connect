@@ -51,10 +51,14 @@ fn icon(name: &str) -> slint::Image {
         .unwrap_or_default()
 }
 
-/// Today's colours (navy bar, green accent), until the redesign.
-pub const BAR: u32 = 0x13233F;
-/// The accent.
-pub const ACCENT: u32 = 0x2FBF71;
+/// The app colour: navy (the redesign, 0.30.0).
+pub const BAR: u32 = 0x0F1F3A;
+/// The accent: the Plenty green (its lighter shade is used for words and icons on dark).
+pub const ACCENT: u32 = 0x0B6E4F;
+/// 0.22.0's colours: anyone still on them moves to the new ones; anyone who chose their own keeps them.
+pub const OLD_BAR: u32 = 0x13233F;
+/// 0.22.0's accent.
+pub const OLD_ACCENT: u32 = 0x2FBF71;
 
 /// What only the phone can do, so the rest runs (and is tested) anywhere. Called from the screen's thread and from
 /// background threads.

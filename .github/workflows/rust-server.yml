@@ -8,6 +8,10 @@ on:
     paths: ['server/**', 'tools/data-summary.mjs', 'Dockerfile.rust', '.github/workflows/rust-server.yml']
 permissions:
   contents: read
+# a newer push replaces a run still waiting or running on the same branch
+concurrency:
+  group: rust-server-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   rust:
     runs-on: ubuntu-latest
