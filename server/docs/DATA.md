@@ -115,6 +115,7 @@ Hashes kept instead of secrets: `feeds.token` is base64url(SHA-256(token)); `inv
 | `house` | The household's settings: its name, addresses, backups' keep choice, app switches, Home Assistant, Music, Plants and the rest (sealed) |
 | `maps` | Map regions: `{ regions: { <name>: { version, added, by, person, admin } }, preferServer }` |
 | `links` | Calendar links' refresh state |
+| `setup_code` | The setup code for a server not set up yet (sealed), unless `PLENTY_SETUP_CODE` gives it |
 | `household-links`, `file-refs`, `file-people`, `parents` | One-time steps done (`true`) |
 
 ### What stays readable in `plenty.db`

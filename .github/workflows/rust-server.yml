@@ -39,3 +39,14 @@ jobs:
           ./target/debug/plenty-connect check filled > rust.txt
           diff node.txt rust.txt
           echo "The same: $(wc -l < rust.txt) lines"
+      - name: A fresh data folder is the one Node makes, and Node opens it
+        run: |
+          mkdir fresh-rust fresh-node
+          DATA_DIR=fresh-rust PORT=18995 ./target/debug/plenty-connect > rust.log 2>&1 &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:18995/api/v1/health > /dev/null && break; sleep 0.2; done
+          kill %1
+          node --disable-warning=ExperimentalWarning -e "import('../src/store.mjs').then(({ openStore }) => openStore('fresh-node', { env: {} }).close?.())"
+          node --disable-warning=ExperimentalWarning tests/schema.mjs fresh-node > schema-node.txt
+          node --disable-warning=ExperimentalWarning tests/schema.mjs fresh-rust > schema-rust.txt
+          diff schema-node.txt schema-rust.txt
+          node --disable-warning=ExperimentalWarning -e "import('../src/server.mjs').then(({ makeServer }) => { const a = makeServer({ dataDir: 'fresh-rust', env: {}, log: () => {}, timers: false }); a.store.close(); console.log('Node opened the folder Rust made'); })"
