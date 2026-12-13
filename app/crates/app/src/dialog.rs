@@ -12,6 +12,9 @@ use crate::{App, ChoiceRow, FormField};
 /// What happens when a dialog is answered.
 type Then = Box<dyn FnOnce(&Rc<App>)>;
 
+/// What a list does with the one picked.
+type Picked = Box<dyn FnOnce(&Rc<App>, usize)>;
+
 /// What a form does with its boxes' words (trimmed, in order).
 type Submit = Box<dyn Fn(&Rc<App>, Vec<String>)>;
 
@@ -60,6 +63,9 @@ pub struct Open {
     codes: Vec<(&'static str, &'static str)>,
     submit: Option<Submit>,
     choices: Vec<Option<Then>>,
+    radio: Option<Picked>,
+    /// The dialog to go back to when the list is cancelled (Add a device's "Whose device is it?").
+    under: i32,
 }
 
 fn set(app: &App, f: impl FnOnce(&mut Open)) {
@@ -290,5 +296,45 @@ pub fn chosen(app: &Rc<App>, i: Option<usize>) {
     *app.dialog.borrow_mut() = Open::default();
     if let Some(f) = then {
         f(app);
+    }
+}
+
+/// A list to pick one from (a choice row's options, "Whose device is it?"): `then` gets the one picked.
+pub fn radio(
+    app: &App,
+    title: String,
+    names: Vec<String>,
+    chosen: Option<usize>,
+    then: impl FnOnce(&Rc<App>, usize) + 'static,
+) {
+    let Some(win) = app.w.upgrade() else { return };
+    let under = win.get_dialog();
+    {
+        let mut o = app.dialog.borrow_mut();
+        o.radio = Some(Box::new(then));
+        o.under = under;
+    }
+    win.set_radio_title(title.into());
+    win.set_radio_names(ModelRc::new(VecModel::from(
+        names
+            .into_iter()
+            .map(SharedString::from)
+            .collect::<Vec<_>>(),
+    )));
+    win.set_radio_chosen(chosen.map_or(-1, |c| c as i32));
+    win.set_dialog(5);
+}
+
+/// One of the list was picked (None: cancelled).
+pub fn radio_picked(app: &Rc<App>, i: Option<usize>) {
+    let (then, under) = {
+        let mut o = app.dialog.borrow_mut();
+        (o.radio.take(), o.under)
+    };
+    if let Some(win) = app.w.upgrade() {
+        win.set_dialog(under);
+    }
+    if let (Some(f), Some(i)) = (then, i) {
+        f(app, i);
     }
 }

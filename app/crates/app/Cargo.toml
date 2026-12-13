@@ -18,7 +18,7 @@ plenty-crypto = { path = "../../plenty-core/crates/plenty-crypto" }
 plenty-model = { path = "../../plenty-core/crates/plenty-model" }
 plenty-store = { path = "../../plenty-core/crates/plenty-store" }
 plenty-sync = { path = "../../plenty-core/crates/plenty-sync", features = ["http"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 slint = { path = "/home/plentydev/plenty/trial-deps/slint-a11y-a7e339888/api/rs/slint", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "accessibility", "renderer-femtovg"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

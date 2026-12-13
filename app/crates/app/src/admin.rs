@@ -26,6 +26,17 @@ pub const BIN: &str = "bin";
 pub const BIN_PERSON: &str = "bin_person:";
 pub const PHONES: &str = "phones";
 pub const PHONE: &str = "phone:";
+pub const SERVER_SETTINGS: &str = "server_settings";
+pub const SESSIONS: &str = "sessions";
+pub const ADDRESSES: &str = "addresses";
+pub const BACKUPS: &str = "backups";
+pub const DELETED: &str = "deleted";
+pub const DOWNLOAD: &str = "download";
+
+const UPDATE_PATH: &str = "/api/v1/web/update";
+const SESSIONS_PATH: &str = "/api/v1/web/sessions";
+const BACKUPS_PATH: &str = "/api/v1/web/backups";
+const DELETED_PATH: &str = "/api/v1/web/deleted";
 
 /// What the admin pages know.
 #[derive(Default)]
@@ -36,6 +47,10 @@ pub struct Admin {
     loading: BTreeSet<String>,
     problems: BTreeMap<String, String>,
     shown: Option<Page>,
+    /// The server is updating (Update server was pressed): the row says so until it's back.
+    updating: bool,
+    /// Whose data Download gets: a person's id, or None for everyone.
+    download_who: Option<String>,
 }
 
 fn now() -> i64 {
@@ -334,6 +349,11 @@ fn value_row(title: String, value: String) -> Row {
 
 /// Opens an admin page over what's showing.
 pub fn open(app: &Rc<App>, id: String) {
+    if id == DOWNLOAD {
+        app.admin.borrow_mut().download_who = None;
+    } else if let Some(p) = id.strip_prefix("download:") {
+        app.admin.borrow_mut().download_who = Some(p.to_string());
+    }
     app.admin.borrow_mut().stack.push(id);
     draw(app);
     if let Some(win) = app.w.upgrade() {
@@ -398,6 +418,18 @@ fn build(app: &App, id: &str) -> Page {
         phones(app)
     } else if let Some(p) = id.strip_prefix(PHONE) {
         phone(app, p)
+    } else if id == SERVER_SETTINGS {
+        server_settings(app)
+    } else if id == SESSIONS {
+        sessions(app)
+    } else if id == ADDRESSES {
+        addresses(app)
+    } else if id == BACKUPS {
+        backups(app)
+    } else if id == DELETED {
+        deleted(app)
+    } else if id == DOWNLOAD || id.starts_with("download:") {
+        download(app, id)
     } else {
         Page {
             id: id.into(),
@@ -422,6 +454,41 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
     match row_at(app, s, r) {
         Some(Row::Page { page, .. }) => open(app, page),
         Some(Row::Action { id, .. }) if !id.is_empty() => act(app, &top(app), id, s, r),
+        Some(Row::Choice {
+            title,
+            key,
+            options,
+            chosen,
+            ..
+        }) => {
+            let names = options.iter().map(|(_, n)| n.clone()).collect();
+            let at = options.iter().position(|(v, _)| *v == chosen);
+            dialog::radio(app, title, names, at, move |app, i| {
+                if let Some((v, _)) = options.get(i) {
+                    chose(app, key, v.clone());
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+/// A choice row's new value.
+fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
+    use plenty_ui::settings::Value as V;
+    match (key, v) {
+        ("keep_months", V::Int(m)) => change(
+            app,
+            "PUT",
+            BACKUPS_PATH.into(),
+            Some(json!({ "keepMonths": m })),
+            &[BACKUPS_PATH],
+            |_, _| {},
+        ),
+        ("download_who", V::Text(t)) => {
+            app.admin.borrow_mut().download_who = (!t.is_empty()).then_some(t);
+            draw(app);
+        }
         _ => {}
     }
 }
@@ -432,6 +499,73 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
         return;
     };
     let page = top(app);
+    if page == SERVER_SETTINGS {
+        let path = "/api/v1/web/two-step".to_string();
+        match key {
+            "two_step" => {
+                let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+                let ts = o
+                    .as_ref()
+                    .and_then(|o| o.get("twoStep"))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                // turning it on needs a Plenty Connect app of your own (where you say yes): this one, once it's joined
+                let can = flag(&ts, "on") || flag(&ts, "yours") || ts.get("yours").is_none();
+                if on && !can {
+                    let me = o
+                        .as_ref()
+                        .and_then(|o| o.pointer("/me/id"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    dialog::ask(
+                        app,
+                        w("cn_ts_setting").into(),
+                        w("cn_ts_needs_app").into(),
+                        w("cn_add_phone").into(),
+                        false,
+                        move |app| add_phone(app, me),
+                        |_| {},
+                    );
+                    draw(app);
+                } else {
+                    change(
+                        app,
+                        "PUT",
+                        path,
+                        Some(json!({ "on": on, "away": true })),
+                        &[OVERVIEW],
+                        |_, _| {},
+                    );
+                }
+            }
+            "two_step_away" => change(
+                app,
+                "PUT",
+                path,
+                Some(json!({ "away": on })),
+                &[OVERVIEW],
+                |_, _| {},
+            ),
+            "two_step_home" => change(
+                app,
+                "PUT",
+                path,
+                Some(json!({ "home": on })),
+                &[OVERVIEW],
+                |_, _| {},
+            ),
+            "signin_away" => change(
+                app,
+                "PUT",
+                "/api/v1/web/signin-away".into(),
+                Some(json!({ "on": on })),
+                &[OVERVIEW],
+                |_, _| {},
+            ),
+            _ => {}
+        }
+        return;
+    }
     if let Some(id) = page.strip_prefix(PERSON) {
         let path = format!("/api/v1/web/people/{id}");
         match key {
@@ -691,6 +825,157 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     if page == PHONES && id == "add_phone" {
         add_phone(app, None);
         return;
+    }
+    if page == SERVER_SETTINGS {
+        match id {
+            "update" => update(app),
+            "your_pass" => {
+                let me = person_me_name(app);
+                form(
+                    app,
+                    w("cn_your_pass").into(),
+                    Some(fill("cn_your_pass_intro", &[&me])),
+                    vec![pass_field()],
+                    w("cn_change_pass").into(),
+                    call("POST", "/api/v1/web/passphrase".into(), &[]),
+                    |v| json!({ "passphrase": v.first() }),
+                    |app, _| say(app, w("cn_pass_changed")),
+                );
+            }
+            _ => {}
+        }
+        return;
+    }
+    if page == SESSIONS && id == "session" {
+        let l = app.admin.borrow().data.get(SESSIONS_PATH).cloned();
+        if let Some(x) = list(l.as_ref(), "sessions").get(r).copied().cloned() {
+            let browser = s(&x, "browser").unwrap_or("?").to_string();
+            let who = s(&x, "person").unwrap_or("").to_string();
+            let sid = s(&x, "id").unwrap_or("").to_string();
+            dialog::ask(
+                app,
+                fill("cn_session_out_title", &[&browser]),
+                fill("cn_session_out_sure", &[&who]),
+                w("cn_sign_out").into(),
+                true,
+                move |app| {
+                    change(
+                        app,
+                        "DELETE",
+                        format!("{SESSIONS_PATH}/{sid}"),
+                        None,
+                        &[SESSIONS_PATH],
+                        |app, _| say(app, w("cn_session_out_done")),
+                    )
+                },
+                |_| {},
+            );
+        }
+        return;
+    }
+    if page == ADDRESSES && (id == "home" || id == "away") {
+        let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+        let a = o
+            .as_ref()
+            .and_then(|o| o.get("addresses"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        form(
+            app,
+            w("cn_addresses").into(),
+            Some(w("cn_addresses_desc").into()),
+            vec![
+                Field {
+                    initial: s(&a, "home").unwrap_or("").into(),
+                    help: w("cn_home_help").into(),
+                    optional: true,
+                    ..Field::new("home", w("cn_home").into())
+                },
+                Field {
+                    initial: s(&a, "away").unwrap_or("").into(),
+                    help: w("cn_away_help").into(),
+                    optional: true,
+                    ..Field::new("away", w("cn_away").into())
+                },
+            ],
+            w("cn_save").into(),
+            call("PUT", "/api/v1/web/addresses".into(), &[OVERVIEW]),
+            |v| json!({ "home": v.first(), "away": v.get(1) }),
+            |app, _| say(app, w("cn_addresses_saved")),
+        );
+        return;
+    }
+    if page == BACKUPS {
+        match id {
+            "backup_now" => change(
+                app,
+                "POST",
+                BACKUPS_PATH.into(),
+                None,
+                &[BACKUPS_PATH],
+                |app, _| say(app, w("cn_backup_made")),
+            ),
+            "restore" => {
+                let b = app.admin.borrow().data.get(BACKUPS_PATH).cloned();
+                if let Some(x) = list(b.as_ref(), "server").get(r).copied() {
+                    let date = s(x, "date").unwrap_or("?").to_string();
+                    dialog::ask(
+                        app,
+                        w("cn_restore").into(),
+                        fill("cn_restore_sure", &[&date]),
+                        w("cn_restore").into(),
+                        true,
+                        move |app| {
+                            change(
+                                app,
+                                "POST",
+                                format!("{BACKUPS_PATH}/restore"),
+                                Some(json!({ "date": date, "confirm": date })),
+                                &[BACKUPS_PATH],
+                                |app, _| dialog::problem(app, w("cn_restore"), w("cn_restoring")),
+                            )
+                        },
+                        |_| {},
+                    );
+                }
+            }
+            _ => {}
+        }
+        return;
+    }
+    if page == DELETED && id == "put_back" {
+        let l = app.admin.borrow().data.get(DELETED_PATH).cloned();
+        if let Some(x) = list(l.as_ref(), "items").get(r).copied().cloned() {
+            let name = deleted_name(&x);
+            let body = json!({ "c": s(&x, "c").unwrap_or(""), "id": s(&x, "id").unwrap_or("") });
+            dialog::ask(
+                app,
+                w("cn_deleted_back").into(),
+                fill("cn_deleted_back_sure", &[&name]),
+                w("cn_deleted_back").into(),
+                false,
+                move |app| {
+                    let done = fill("cn_deleted_back_done", &[&name]);
+                    change(
+                        app,
+                        "POST",
+                        format!("{DELETED_PATH}/restore"),
+                        Some(body),
+                        &[DELETED_PATH],
+                        move |app, _| say(app, &done),
+                    )
+                },
+                |_| {},
+            );
+        }
+        return;
+    }
+    if (page == DOWNLOAD || page.starts_with("download:")) && id == "download_one" {
+        let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+        let colls = collections(o.as_ref());
+        if let Some((coll, name)) = colls.get(r).cloned() {
+            download_one(app, coll, name);
+        }
     }
     if let Some(did) = page.strip_prefix(PHONE) {
         let did = did.to_string();
@@ -1337,6 +1622,591 @@ fn phone(app: &App, id: &str) -> Page {
     }
 }
 
+fn person_me_name(app: &App) -> String {
+    app.admin
+        .borrow()
+        .data
+        .get(OVERVIEW)
+        .and_then(|o| o.pointer("/me/name"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+/// The server's Settings, as on the web page: its addresses and updates, then Privacy and security.
+fn server_settings(app: &App) -> Page {
+    let o = get(app, OVERVIEW);
+    let sections = match &o {
+        None => waiting(app, OVERVIEW),
+        Some(o) => vec![
+            Section {
+                label: Some(w("cn_server_label").into()),
+                rows: vec![
+                    page_row(w("cn_addresses").into(), "globe", ADDRESSES.into(), None),
+                    update_row(app),
+                ],
+            },
+            security(o),
+        ],
+    };
+    Page {
+        id: SERVER_SETTINGS.into(),
+        title: w("cn_server_settings").into(),
+        description: w("cn_server_settings_desc").into(),
+        sections,
+    }
+}
+
+/// Privacy and security: two-step sign-in, signing in with a phone from away from home, and your own passphrase.
+fn security(o: &Value) -> Section {
+    let mut rows = Vec::new();
+    match o.get("twoStep") {
+        None | Some(Value::Null) => rows.push(Row::Note {
+            text: w("cn_ts_old_server").into(),
+        }),
+        Some(ts) => {
+            let on = flag(ts, "on");
+            rows.push(toggle(
+                w("cn_ts_setting"),
+                w("cn_ts_setting_info"),
+                "two_step",
+                on,
+            ));
+            if on {
+                rows.push(toggle(
+                    w("cn_ts_away"),
+                    w("cn_ts_away_info"),
+                    "two_step_away",
+                    flag(ts, "away"),
+                ));
+                rows.push(toggle(
+                    w("cn_ts_home"),
+                    w("cn_ts_home_info"),
+                    "two_step_home",
+                    flag(ts, "home"),
+                ));
+                let without: Vec<&str> = list(Some(ts), "adminsWithout")
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if !without.is_empty() {
+                    rows.push(Row::Note {
+                        text: crate::words::plural_names(
+                            "cn_ts_without",
+                            without.len(),
+                            &without.join(", "),
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    if o.get("signInAway").is_some() {
+        rows.push(toggle(
+            w("cn_signin_away"),
+            w("cn_signin_away_info"),
+            "signin_away",
+            flag(o, "signInAway"),
+        ));
+    }
+    rows.push(page_row(
+        w("cn_sessions").into(),
+        "lock",
+        SESSIONS.into(),
+        None,
+    ));
+    rows.push(action_with(
+        w("cn_your_pass").into(),
+        "your_pass",
+        Some(w("cn_your_pass_info").into()),
+        None,
+        false,
+    ));
+    Section {
+        label: Some(w("cn_security_label").into()),
+        rows,
+    }
+}
+
+fn toggle(title: &str, info: &str, key: &'static str, on: bool) -> Row {
+    Row::Toggle {
+        title: title.into(),
+        info: Some(info.into()),
+        key,
+        on,
+        summary: None,
+    }
+}
+
+fn update_row(app: &App) -> Row {
+    let u = get(app, UPDATE_PATH);
+    let updating = app.admin.borrow().updating;
+    let value = match &u {
+        _ if updating => w("cn_updating").to_string(),
+        None => w("cn_loading").into(),
+        Some(u) => match (flag(u, "available"), s(u, "latest")) {
+            (true, Some(l)) => fill("cn_update_to", &[l]),
+            _ => fill("cn_update_latest", &[s(u, "version").unwrap_or("")]),
+        },
+    };
+    action_with(
+        w("cn_update").into(),
+        "update",
+        Some(w("cn_update_info").into()),
+        Some(value),
+        false,
+    )
+}
+
+/// Update server: asks, then waits for the server to come back (a new version, or the same one restarted).
+fn update(app: &Rc<App>) {
+    if app.admin.borrow().updating {
+        return;
+    }
+    let Some(u) = app.admin.borrow().data.get(UPDATE_PATH).cloned() else {
+        return;
+    };
+    let now_v = s(&u, "version").unwrap_or("").to_string();
+    if !flag(&u, "canUpdate") {
+        dialog::problem(
+            app,
+            w("cn_update"),
+            s(&u, "how").unwrap_or(w("cn_update_no_updater")),
+        );
+        return;
+    }
+    let body = match (flag(&u, "available"), s(&u, "latest")) {
+        (true, Some(l)) => fill("cn_update_sure", &[&now_v, l]),
+        _ => fill("cn_update_sure_same", &[&now_v]),
+    };
+    dialog::ask(
+        app,
+        w("cn_update").into(),
+        body,
+        w("cn_update_now").into(),
+        false,
+        move |app| {
+            change(app, "POST", UPDATE_PATH.into(), None, &[], move |app, _| {
+                app.admin.borrow_mut().updating = true;
+                draw(app);
+                wait_for_server(app, now_v);
+            })
+        },
+        |_| {},
+    );
+}
+
+/// Asks the server for its version every few seconds until it's back.
+fn wait_for_server(app: &App, was: String) {
+    let Some(p) = app.phone.clone() else { return };
+    std::thread::spawn(move || {
+        let since = now();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(4));
+            let v = p
+                .client
+                .call("GET", "/api/v1/health", None)
+                .ok()
+                .and_then(|h| h.get("version").and_then(Value::as_str).map(str::to_string));
+            let gone = now() - since;
+            let done = match &v {
+                Some(v) if *v != was || gone > 60_000 => Some(Some(v.clone())),
+                _ if gone > 5 * 60_000 => Some(None),
+                _ => None,
+            };
+            if let Some(result) = done {
+                let was = was.clone();
+                later(move |app| {
+                    app.admin.borrow_mut().updating = false;
+                    forget(app, &[UPDATE_PATH, OVERVIEW]);
+                    draw(app);
+                    match result {
+                        Some(v) if v != was => {
+                            dialog::problem(app, w("cn_update"), &fill("cn_update_done", &[&v]))
+                        }
+                        Some(v) => {
+                            dialog::problem(app, w("cn_update"), &fill("cn_update_same", &[&v]))
+                        }
+                        None => dialog::problem(app, w("cn_update"), w("cn_update_slow")),
+                    }
+                });
+                return;
+            }
+        }
+    });
+}
+
+/// Where the web page is signed in, with Sign out for each.
+fn sessions(app: &App) -> Page {
+    let l = get(app, SESSIONS_PATH);
+    let sections = match &l {
+        None => waiting(app, SESSIONS_PATH),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "sessions")
+                .into_iter()
+                .map(|x| {
+                    let line = fill(
+                        "cn_session_line",
+                        &[
+                            s(x, "person").unwrap_or(""),
+                            &x.get("made")
+                                .and_then(Value::as_i64)
+                                .map_or_else(String::new, |t| medium_date(t, app.sys.offset(t))),
+                            &ago(x.get("seen").and_then(Value::as_i64)),
+                        ],
+                    );
+                    action_with(
+                        s(x, "browser").unwrap_or("?").into(),
+                        "session",
+                        Some(line),
+                        Some(w("cn_sign_out").into()),
+                        false,
+                    )
+                })
+                .collect();
+            vec![
+                Section {
+                    label: None,
+                    rows: if rows.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_sessions_none").into(),
+                        }]
+                    } else {
+                        rows
+                    },
+                },
+                note(w("cn_sessions_note").into()),
+            ]
+        }
+    };
+    Page {
+        id: SESSIONS.into(),
+        title: w("cn_sessions").into(),
+        description: w("cn_sessions_desc").into(),
+        sections,
+    }
+}
+
+/// The server's addresses: Local (at home) and Public (away from home), the same words as the join code.
+fn addresses(app: &App) -> Page {
+    let o = get(app, OVERVIEW);
+    let a = o
+        .as_ref()
+        .and_then(|o| o.get("addresses"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let sections = match &o {
+        None => waiting(app, OVERVIEW),
+        Some(_) => vec![
+            Section {
+                label: None,
+                rows: vec![
+                    action_with(
+                        w("cn_home").into(),
+                        "home",
+                        None,
+                        Some(s(&a, "home").unwrap_or(w("cn_not_set")).into()),
+                        false,
+                    ),
+                    action_with(
+                        w("cn_away").into(),
+                        "away",
+                        None,
+                        Some(s(&a, "away").unwrap_or(w("cn_not_set")).into()),
+                        false,
+                    ),
+                ],
+            },
+            note(w("cn_addresses_note").into()),
+        ],
+    };
+    Page {
+        id: ADDRESSES.into(),
+        title: w("cn_addresses").into(),
+        description: w("cn_addresses_desc").into(),
+        sections,
+    }
+}
+
+fn backups(app: &App) -> Page {
+    use plenty_ui::settings::Value as V;
+    let b = get(app, BACKUPS_PATH);
+    let sections = match &b {
+        None => waiting(app, BACKUPS_PATH),
+        Some(b) => {
+            let keep = b.get("keepMonths").and_then(Value::as_i64).unwrap_or(3);
+            let server: Vec<Row> = list(Some(b), "server")
+                .into_iter()
+                .map(|x| {
+                    action_with(
+                        s(x, "date").unwrap_or("?").into(),
+                        "restore",
+                        Some(w("cn_restore_info").into()),
+                        Some(size(x.get("size").and_then(Value::as_i64).unwrap_or(0))),
+                        false,
+                    )
+                })
+                .collect();
+            let phones: Vec<Row> = list(Some(b), "phones")
+                .into_iter()
+                .map(|x| Row::Note {
+                    text: format!(
+                        "{} · {} · {} · {}",
+                        s(x, "phone").unwrap_or("?"),
+                        s(x, "app").map(app_name).unwrap_or_default(),
+                        x.get("made")
+                            .and_then(Value::as_i64)
+                            .map_or_else(String::new, |t| medium_date(t, app.sys.offset(t))),
+                        size(x.get("size").and_then(Value::as_i64).unwrap_or(0))
+                    ),
+                })
+                .collect();
+            let none = || {
+                vec![Row::Note {
+                    text: w("cn_backups_none").into(),
+                }]
+            };
+            vec![
+                Section {
+                    label: None,
+                    rows: vec![
+                        Row::Action {
+                            title: w("cn_backup_now").into(),
+                            info: None,
+                            id: "backup_now",
+                            value: None,
+                            danger: false,
+                            icon: Some("backup"),
+                        },
+                        Row::Choice {
+                            title: w("cn_keep").into(),
+                            info: Some(w("cn_keep_info").into()),
+                            key: "keep_months",
+                            options: [1, 3, 6, 12, 0]
+                                .iter()
+                                .map(|m| {
+                                    (
+                                        V::Int(*m),
+                                        if *m == 0 {
+                                            w("cn_forever").to_string()
+                                        } else {
+                                            plural("cn_months_n", *m as usize, &[])
+                                        },
+                                    )
+                                })
+                                .collect(),
+                            chosen: V::Int(keep),
+                        },
+                    ],
+                },
+                Section {
+                    label: Some(w("cn_server_backups").into()),
+                    rows: if server.is_empty() { none() } else { server },
+                },
+                Section {
+                    label: Some(w("cn_phone_backups").into()),
+                    rows: if phones.is_empty() { none() } else { phones },
+                },
+            ]
+        }
+    };
+    Page {
+        id: BACKUPS.into(),
+        title: w("cn_backups").into(),
+        description: w("cn_backups_desc").into(),
+        sections,
+    }
+}
+
+/// A deleted thing's name: private things are never named, here or on the web page.
+fn deleted_name(x: &Value) -> String {
+    if flag(x, "hidden") {
+        w("cn_private_thing").into()
+    } else {
+        s(x, "name").unwrap_or("?").into()
+    }
+}
+
+/// Recently deleted: everything deleted in the last 30 days, each with Put back.
+fn deleted(app: &App) -> Page {
+    let l = get(app, DELETED_PATH);
+    let sections = match &l {
+        None => waiting(app, DELETED_PATH),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "items")
+                .into_iter()
+                .map(|x| {
+                    let by = s(x, "by")
+                        .map(|b| fill("cn_deleted_by", &[b]))
+                        .unwrap_or_default();
+                    let old = if flag(x, "oldInstall") {
+                        format!(" · {}", w("cn_deleted_old"))
+                    } else {
+                        String::new()
+                    };
+                    let line = format!(
+                        "{} · {} · {}{by}{old}",
+                        s(x, "kind").unwrap_or(""),
+                        s(x, "owner").unwrap_or(""),
+                        fill(
+                            "cn_deleted_when",
+                            &[&ago(x.get("deleted").and_then(Value::as_i64))]
+                        )
+                    );
+                    action_with(deleted_name(x), "put_back", Some(line), None, false)
+                })
+                .collect();
+            vec![
+                note(w("cn_deleted_info").into()),
+                Section {
+                    label: None,
+                    rows: if rows.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_deleted_none").into(),
+                        }]
+                    } else {
+                        rows
+                    },
+                },
+            ]
+        }
+    };
+    Page {
+        id: DELETED.into(),
+        title: w("cn_deleted").into(),
+        description: w("cn_deleted_desc").into(),
+        sections,
+    }
+}
+
+/// The collections the server can download, with their names (in the server's order).
+fn collections(o: Option<&Value>) -> Vec<(String, String)> {
+    o.and_then(|o| o.get("collections"))
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or(k).to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn download(app: &App, id: &str) -> Page {
+    use plenty_ui::settings::Value as V;
+    let o = get(app, OVERVIEW);
+    let who = app.admin.borrow().download_who.clone();
+    let sections = match &o {
+        None => waiting(app, OVERVIEW),
+        Some(o) => {
+            let mut options = vec![(
+                V::Text(String::new()),
+                w("cn_download_everyone").to_string(),
+            )];
+            for p in list(Some(o), "people")
+                .into_iter()
+                .chain(list(Some(o), "removed"))
+            {
+                options.push((
+                    V::Text(s(p, "id").unwrap_or("").into()),
+                    s(p, "name").unwrap_or("?").into(),
+                ));
+            }
+            let counts = o.get("counts");
+            vec![
+                Section {
+                    label: None,
+                    rows: vec![Row::Choice {
+                        title: w("cn_download_whose").into(),
+                        info: None,
+                        key: "download_who",
+                        options,
+                        chosen: V::Text(who.clone().unwrap_or_default()),
+                    }],
+                },
+                Section {
+                    label: None,
+                    rows: collections(Some(o))
+                        .into_iter()
+                        .map(|(coll, name)| {
+                            let value = who.is_none().then(|| {
+                                counts
+                                    .and_then(|c| c.get(&coll))
+                                    .and_then(Value::as_i64)
+                                    .unwrap_or(0)
+                                    .to_string()
+                            });
+                            action_with(name, "download_one", None, value, false)
+                        })
+                        .collect(),
+                },
+            ]
+        }
+    };
+    Page {
+        id: id.into(),
+        title: w("cn_download").into(),
+        description: w("cn_download_desc").into(),
+        sections,
+    }
+}
+
+/// Downloads one collection (everyone's, or one person's) and saves it where the person picks.
+fn download_one(app: &Rc<App>, coll: String, name: String) {
+    let Some(p) = app.phone.clone() else { return };
+    say(app, &fill("cn_download_getting", &[&name]));
+    let who = app.admin.borrow().download_who.clone();
+    std::thread::spawn(move || {
+        let path = format!(
+            "/api/v1/web/download/{coll}{}",
+            who.map(|w| format!("?person={}", percent(&w)))
+                .unwrap_or_default()
+        );
+        let r = p.client.download(&path);
+        later(move |app| match r {
+            Err(e) => dialog::problem(app, w("cn_download"), &connect_api::problem(&e).text),
+            Ok(bytes) => {
+                let ext = match coll.as_str() {
+                    "contacts" => "vcf",
+                    "events" => "ics",
+                    "calls" | "todo" => "csv",
+                    "notes" => "zip",
+                    _ => "json",
+                };
+                let day = medium_iso(now() + app.sys.offset(now()));
+                let file = format!("plenty-{coll}-{day}.{ext}");
+                app.sys.save_file(
+                    &file,
+                    bytes,
+                    Box::new(|ok| {
+                        later(move |app| {
+                            if ok {
+                                say(app, w("cn_download_saved"));
+                            } else {
+                                dialog::problem(app, w("cn_download"), w("cn_download_not_saved"));
+                            }
+                        })
+                    }),
+                );
+            }
+        });
+    });
+}
+
+/// "2026-12-13" for a local time in ms.
+fn medium_iso(local_ms: i64) -> String {
+    let days = local_ms.div_euclid(86_400_000);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 // ------------------------------------------------------------------ Add a device (the Kotlin JoinQr)
 
 /// What the Add a device dialog shows.
@@ -1490,23 +2360,24 @@ pub fn add_phone_button(app: &Rc<App>, what: &str) {
     match what {
         "who" => {
             // a choice of who: Someone new, then everyone
-            let a = app.add.borrow();
-            let mut names = vec![w("cn_someone_new").to_string()];
-            names.extend(a.people.iter().map(|(_, n)| n.clone()));
-            let chosen = a
-                .person
-                .as_ref()
-                .and_then(|id| a.people.iter().position(|(i, _)| i == id))
-                .map_or(0, |i| i + 1);
-            drop(a);
-            win.set_who_names(ModelRc::new(VecModel::from(
-                names
-                    .into_iter()
-                    .map(SharedString::from)
-                    .collect::<Vec<_>>(),
-            )));
-            win.set_who_chosen(chosen as i32);
-            win.set_dialog(5);
+            let (names, chosen) = {
+                let a = app.add.borrow();
+                let mut names = vec![w("cn_someone_new").to_string()];
+                names.extend(a.people.iter().map(|(_, n)| n.clone()));
+                let chosen = a
+                    .person
+                    .as_ref()
+                    .and_then(|id| a.people.iter().position(|(i, _)| i == id))
+                    .map_or(0, |i| i + 1);
+                (names, chosen)
+            };
+            dialog::radio(
+                app,
+                w("cn_add_phone_who").into(),
+                names,
+                Some(chosen),
+                |app, i| who_picked(app, Some(i)),
+            );
         }
         "copy" => {
             let link = app.add.borrow().link.clone().unwrap_or_default();
@@ -1516,7 +2387,7 @@ pub fn add_phone_button(app: &Rc<App>, what: &str) {
         "new" => make_code(app),
         "addresses" => {
             win.set_dialog(0);
-            say(app, "Server address comes in a later build.");
+            open(app, ADDRESSES.into());
         }
         _ => {
             win.set_dialog(0);
