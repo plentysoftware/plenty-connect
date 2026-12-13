@@ -347,6 +347,30 @@ impl Routes {
             Kind::Web,
             crate::webpeople::passphrase,
         );
+        r.on(
+            "GET",
+            "/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})",
+            Kind::Phone,
+            crate::weblists::history,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/deleted",
+            Kind::Web,
+            crate::weblists::deleted,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/deleted/restore",
+            Kind::Web,
+            crate::weblists::restore,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/list/([a-z]+)",
+            Kind::Web,
+            crate::weblists::list,
+        );
         r
     }
 
@@ -611,7 +635,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 38);
+        assert_eq!(Routes::new().0.len(), 42);
     }
 
     #[test]

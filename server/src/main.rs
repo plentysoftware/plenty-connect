@@ -10,6 +10,8 @@
 
 // Some pieces are used only by the routes still to come (the outline's steps 3 to 13).
 #![allow(dead_code)]
+// Rows read from SQLite are tuples in the order of their SELECT, so they read beside the Node code
+#![allow(clippy::type_complexity)]
 
 mod addr;
 mod api;
@@ -38,6 +40,7 @@ mod store;
 mod sync;
 mod web;
 mod webitems;
+mod weblists;
 mod webpeople;
 
 use std::process::ExitCode;
