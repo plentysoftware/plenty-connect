@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::error::HttpError;
 use crate::json;
+use crate::people::Person;
 use crate::store::Device;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -52,10 +53,12 @@ pub enum Answer {
     },
 }
 
-/// One request, as a route sees it.
+/// One request, as a route sees it (`ctx`).
 pub struct Ctx {
     /// The server.
     pub app: Arc<App>,
+    /// The method.
+    pub method: String,
     /// The pattern's groups (`m`).
     pub m: Vec<String>,
     /// The JSON body (`{}` when there's none).
@@ -64,12 +67,52 @@ pub struct Ctx {
     pub raw: Vec<u8>,
     /// The query.
     pub query: Vec<(String, String)>,
-    /// Who's asking (address).
+    /// The request's headers (lower-case names).
+    pub headers: Vec<(String, String)>,
+    /// Headers to put on the answer (`res.setHeader`).
+    pub out_headers: Vec<(&'static str, String)>,
+    /// Who's asking (`clientIp`).
     pub ip: String,
+    /// Whether it's from home (`atHome`).
+    pub home: bool,
     /// Whether it came over the encrypted link.
     pub boxed: bool,
+    /// PLENTY_REQUIRE_ENCRYPTION.
+    pub require_box: bool,
     /// The phone, for phone routes (and an admin's phone on web routes).
     pub dev: Option<Device>,
+    /// The signed-in admin, for web routes.
+    pub me: Option<Person>,
+    /// The web sign-in's token.
+    pub token: Option<String>,
+}
+
+impl Ctx {
+    /// A request header (`req.headers[name]`).
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    }
+
+    /// Puts a header on the answer.
+    pub fn set_header(&mut self, name: &'static str, value: String) {
+        self.out_headers.push((name, value));
+    }
+
+    /// A query value (`query.get(name)`): the first, or `None`.
+    pub fn q(&self, name: &str) -> Option<&str> {
+        self.query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// The phone (routes that need one always have one).
+    pub fn device(&self) -> Result<&Device, HttpError> {
+        self.dev.as_ref().ok_or_else(crate::error::server_error)
+    }
 }
 
 type Handler = fn(&mut Ctx) -> Result<Answer, HttpError>;
@@ -97,19 +140,37 @@ pub struct Request<'a> {
     pub path_and_query: &'a str,
     /// The query, decoded.
     pub query: Vec<(String, String)>,
-    /// Header lookup (lower-case names).
-    pub headers: &'a dyn Fn(&str) -> Option<String>,
-    /// Who's asking.
-    pub ip: String,
-    /// Whether the request was boxed, and the header as sent.
+    /// The headers (lower-case names).
+    pub headers: Vec<(String, String)>,
+    /// The address the connection came from.
+    pub direct: String,
+    /// Whether the request was boxed.
     pub boxed: bool,
     /// The X-Plenty-Box header as a phone signs it.
     pub box_header: Option<String>,
-    /// PLENTY_REQUIRE_ENCRYPTION.
-    pub require_box: bool,
 }
 
-const NEED_BOX: &str = "This server only takes encrypted requests. Update the app, or join the server again with a new QR code.";
+/// What a phone without the encrypted link is told.
+pub const NEED_BOX: &str = "This server only takes encrypted requests. Update the app, or join the server again with a new QR code.";
+
+/// What a phone may use even when its app is turned off (`ALWAYS_OPEN`).
+fn always_open(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/api/v1/") else {
+        return false;
+    };
+    [
+        "hello",
+        "leave",
+        "join-codes",
+        "two-step",
+        "qr",
+        "people",
+        "move",
+        "mine",
+    ]
+    .iter()
+    .any(|w| rest == *w || rest.strip_prefix(w).is_some_and(|r| r.starts_with('/')))
+}
 
 impl Routes {
     /// Every route, in the Node server's order.
@@ -118,6 +179,34 @@ impl Routes {
         // ---- anyone ----
         r.on("GET", "/api/v1/health", Kind::Open, health);
         r.on("GET", "/api/v1/box", Kind::Open, box_key);
+        r.on("GET", "/api/v1/about", Kind::Open, crate::join::about);
+        r.on("GET", "/api/v1/apps", Kind::Open, crate::join::apps);
+        r.on("POST", "/api/v1/setup", Kind::Open, crate::join::setup);
+        r.on("POST", "/api/v1/web/login", Kind::Open, crate::join::login);
+        r.on("POST", "/api/v1/join", Kind::Open, crate::join::join);
+        r.on(
+            "POST",
+            "/api/v1/join/preview",
+            Kind::Open,
+            crate::join::preview,
+        );
+        // ---- phones ----
+        r.on("GET", "/api/v1/hello", Kind::Phone, crate::join::hello);
+        r.on(
+            "POST",
+            "/api/v1/join-codes",
+            Kind::Phone,
+            crate::join::join_codes,
+        );
+        r.on("POST", "/api/v1/leave", Kind::Phone, crate::join::leave);
+        // ---- the web page ----
+        r.on("POST", "/api/v1/web/invite", Kind::Web, crate::join::invite);
+        r.on(
+            "PUT",
+            "/api/v1/web/addresses",
+            Kind::Web,
+            crate::join::set_addresses,
+        );
         r
     }
 
@@ -167,15 +256,37 @@ impl Routes {
         })
     }
 
-    /// Runs the request (`handle`), its body already read (and opened).
+    /// Runs the request (`handle`), its body already read (and opened). Gives back the answer and the headers to set.
     pub fn handle(
         &self,
         app: &Arc<App>,
-        req: &Request<'_>,
+        req: Request<'_>,
         raw: Vec<u8>,
-    ) -> Result<Answer, HttpError> {
+    ) -> (Result<Answer, HttpError>, Vec<(&'static str, String)>) {
+        let mut ctx = Ctx {
+            app: Arc::clone(app),
+            method: req.method.to_string(),
+            m: Vec::new(),
+            body: Value::Object(serde_json::Map::new()),
+            raw,
+            query: req.query.clone(),
+            headers: req.headers.clone(),
+            out_headers: Vec::new(),
+            ip: String::new(),
+            home: false,
+            boxed: req.boxed,
+            require_box: app.require_box,
+            dev: None,
+            me: None,
+            token: None,
+        };
+        let r = self.run(app, &req, &mut ctx);
+        (r, std::mem::take(&mut ctx.out_headers))
+    }
+
+    fn run(&self, app: &Arc<App>, req: &Request<'_>, ctx: &mut Ctx) -> Result<Answer, HttpError> {
         let route = self.find(req.method, req.path)?;
-        let m: Vec<String> = route
+        ctx.m = route
             .re
             .captures(req.path)
             .map(|c| {
@@ -185,10 +296,10 @@ impl Routes {
                     .collect()
             })
             .unwrap_or_default();
+        ctx.ip = app.client_ip(req, &ctx.headers);
         let streaming = route.kind.streaming();
-        let mut body = Value::Object(serde_json::Map::new());
-        if route.kind != Kind::PhoneRaw && !streaming && !raw.is_empty() {
-            body = json::parse_body(&raw).map_err(|p| match p {
+        if route.kind != Kind::PhoneRaw && !streaming && !ctx.raw.is_empty() {
+            ctx.body = json::parse_body(&ctx.raw).map_err(|p| match p {
                 json::BodyProblem::NotJson => HttpError::new(400, "json", "That isn't valid JSON."),
                 json::BodyProblem::BadKey => HttpError::new(400, "json", "That has a name in it the server never takes (__proto__, constructor or prototype)."),
             })?;
@@ -200,19 +311,11 @@ impl Routes {
                 "Send big files without the encrypted link: they are checked by their sha256.",
             ));
         }
-        let mut ctx = Ctx {
-            app: Arc::clone(app),
-            m,
-            body,
-            raw,
-            query: req.query.clone(),
-            ip: req.ip.clone(),
-            boxed: req.boxed,
-            dev: None,
-        };
+        ctx.home = app.at_home(req, &ctx.headers, &ctx.ip);
         if route.kind.phone() {
             let s = app.store()?;
-            if s.house()?.is_none() {
+            let house = s.house()?;
+            if house.is_none() {
                 return Err(HttpError::new(
                     409,
                     "not-set-up",
@@ -221,7 +324,7 @@ impl Routes {
             }
             let mut sha = None;
             if streaming {
-                let x = (req.headers)("x-content-sha256").unwrap_or_default();
+                let x = ctx.header("x-content-sha256").unwrap_or_default();
                 if !crate::is_sha256(&x) {
                     return Err(HttpError::new(
                         400,
@@ -231,10 +334,10 @@ impl Routes {
                 }
                 sha = Some(x);
             }
-            if req.require_box && !req.boxed && !streaming && route.kind != Kind::PhoneOut {
+            if app.require_box && !req.boxed && !streaming && route.kind != Kind::PhoneOut {
                 return Err(HttpError::new(400, "box", NEED_BOX));
             }
-            let auth = (req.headers)("authorization");
+            let auth = ctx.header("authorization");
             let dev = app.auth.check(
                 &s,
                 &crate::auth::Signed {
@@ -247,17 +350,90 @@ impl Routes {
                     need_v2: route.v2,
                 },
             )?;
+            s.touch_device(&dev.id, Some(&ctx.ip), None, None, None, None)?;
+            // 0.21.0: an app an admin hasn't turned on can say hello, leave, and look after its joining, and nothing else
+            let app_key = dev.app.clone().unwrap_or_default();
+            if !crate::apps::allowed(house.as_ref(), &app_key) && !always_open(req.path) {
+                let dev_name = if dev.name.is_empty() {
+                    "A phone".to_string()
+                } else {
+                    dev.name.clone()
+                };
+                app.ask(&app_key, &dev_name);
+                let name = crate::apps::entry_for(&app_key)
+                    .map(|e| e.name)
+                    .unwrap_or("That app");
+                return Err(HttpError::new(
+                    403,
+                    "app-off",
+                    format!("{name} isn't turned on for this Plenty Connect server. Ask an admin to turn it on (web page or Plenty Connect app: {name}). Nothing on this phone is lost."),
+                ));
+            }
             ctx.dev = Some(dev);
-            // touching the device and app switches come with joining (step 3)
         } else if matches!(route.kind, Kind::Web | Kind::WebStream) {
-            // the web page's sign-in comes with step 6
-            return Err(HttpError::new(
-                401,
-                "signin",
-                "Sign in with your name and passphrase (admins only).",
-            ));
+            let s = app.store()?;
+            let house = s.house()?;
+            crate::web::same_origin(ctx, house.as_ref())?;
+            if house.is_none() {
+                return Err(HttpError::new(
+                    409,
+                    "not-set-up",
+                    "This server isn't set up yet.",
+                ));
+            }
+            let mut sha = None;
+            if streaming {
+                let x = ctx.header("x-content-sha256").unwrap_or_default();
+                if !x.is_empty() && !crate::is_sha256(&x) {
+                    return Err(HttpError::new(
+                        400,
+                        "checksum",
+                        "That X-Content-SHA256 isn't a sha256.",
+                    ));
+                }
+                sha = (!x.is_empty()).then_some(x);
+            }
+            if let Some(auth) = ctx.header("authorization") {
+                // an admin's phone (the Plenty Connect app) does everything the web page does, with signed requests
+                if app.require_box && !req.boxed && !streaming {
+                    return Err(HttpError::new(400, "box", NEED_BOX));
+                }
+                if streaming && sha.is_none() {
+                    return Err(HttpError::new(
+                        400,
+                        "checksum",
+                        "Send the file's sha256 in X-Content-SHA256.",
+                    ));
+                }
+                let dev = app.auth.check(
+                    &s,
+                    &crate::auth::Signed {
+                        authorization: Some(&auth),
+                        method: req.method,
+                        path: req.path_and_query,
+                        body: &ctx.raw,
+                        body_hash: sha.as_deref(),
+                        box_header: req.box_header.as_deref(),
+                        need_v2: route.v2,
+                    },
+                )?;
+                let p = s.person(&dev.person)?.filter(|p| p.admin).ok_or_else(|| {
+                    HttpError::new(
+                        403,
+                        "admin",
+                        "Only admins can do that. An admin can make you one.",
+                    )
+                })?;
+                s.touch_device(&dev.id, Some(&ctx.ip), None, None, None, None)?;
+                ctx.dev = Some(dev);
+                ctx.me = Some(p);
+            } else {
+                let (token, person) = crate::web::need_web(ctx, &s)?;
+                ctx.token = Some(token);
+                ctx.me = Some(person);
+            }
         }
-        (route.handler)(&mut ctx)
+        (route.handler)(ctx)
     }
 }
 
@@ -295,8 +471,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        let r = Routes::new();
-        assert_eq!(r.0.len(), 2);
+        assert_eq!(Routes::new().0.len(), 13);
     }
 
     #[test]
@@ -313,6 +488,12 @@ mod tests {
         assert!(
             r.find("GET", "/api/v1/health/").is_err(),
             "the whole path, as Node's ^…$"
+        );
+        assert!(
+            always_open("/api/v1/hello")
+                && always_open("/api/v1/mine/x")
+                && !always_open("/api/v1/sync")
+                && !always_open("/api/v1/helloo")
         );
     }
 }

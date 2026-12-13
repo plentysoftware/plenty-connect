@@ -183,12 +183,31 @@ pub async fn serve(
         };
         let answer_key = keys.as_ref().map(|k| k.answer.clone());
         let query: Vec<(String, String)> = parts.uri.query().map(url_pairs).unwrap_or_default();
-        let ip = peer
+        let direct = peer
             .ip()
             .to_string()
             .trim_start_matches("::ffff:")
             .to_string();
-        let result = async {
+        let headers: Vec<(String, String)> = parts
+            .headers
+            .iter()
+            .filter_map(|(k, v)| {
+                v.to_str()
+                    .ok()
+                    .map(|v| (k.as_str().to_string(), v.to_string()))
+            })
+            .fold(Vec::new(), |mut acc: Vec<(String, String)>, (k, v)| {
+                // repeated headers are joined as Node joins them
+                match acc.iter_mut().find(|(n, _)| *n == k) {
+                    Some((_, old)) => {
+                        old.push_str(if k == "cookie" { "; " } else { ", " });
+                        old.push_str(&v);
+                    }
+                    None => acc.push((k, v)),
+                }
+                acc
+            });
+        let (result, set) = match async {
             let limit = app.routes.body_limit(&method, &path)?;
             let declared = header("content-length").and_then(|v| v.parse().ok());
             let mut raw = if limit == 0 {
@@ -205,22 +224,27 @@ pub async fn serve(
                 raw = boxv1::open(&k.request, &raw)
                     .map_err(|_| HttpError::new(400, "box", BOX_WORDS))?;
             }
-            let r = Request {
-                method: &method,
-                path: &path,
-                path_and_query: &path_and_query,
-                query,
-                headers: &header,
-                ip,
-                boxed: keys.is_some(),
-                box_header,
-                require_box: app.require_box,
-            };
-            app.routes.handle(&app, &r, raw)
+            Ok::<_, HttpError>(raw)
         }
-        .await;
+        .await
+        {
+            Err(e) => (Err(e), Vec::new()),
+            Ok(raw) => {
+                let r = Request {
+                    method: &method,
+                    path: &path,
+                    path_and_query: &path_and_query,
+                    query,
+                    headers,
+                    direct,
+                    boxed: keys.is_some(),
+                    box_header,
+                };
+                app.routes.handle(&app, r, raw)
+            }
+        };
         return Ok(match result {
-            Ok(Answer::Json(v)) => send(200, &v, vec![], answer_key.as_ref(), https),
+            Ok(Answer::Json(v)) => send(200, &v, set, answer_key.as_ref(), https),
             Ok(Answer::File {
                 bytes,
                 content_type,
