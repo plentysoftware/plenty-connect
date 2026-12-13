@@ -38,13 +38,14 @@ adb reverse tcp:$PORT tcp:$PORT > /dev/null || fail "adb reverse"
 adb uninstall $PKG > /dev/null 2>&1
 adb install "$KT" > /dev/null || fail "installing 0.22.0"
 adb shell am start -W -a android.intent.action.VIEW -d "'$LINK'" $PKG > /dev/null
-tap() { # tap the first thing on screen whose text is $1
+tap() { # the middle of the first thing on screen whose text is $1 (the last one with $2 = last)
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1
-  python3 - "$1" "$OUT/ui.xml" <<'PY'
+  python3 - "$1" "$OUT/ui.xml" "${2:-first}" <<'PY'
 import re, sys
-want, f = sys.argv[1], sys.argv[2]
+want, f, which = sys.argv[1], sys.argv[2], sys.argv[3]
 x = open(f, encoding="utf-8").read()
+found = []
 for m in re.finditer(r'<node [^>]*>', x):
     n = m.group(0)
     t = re.search(r' text="([^"]*)"', n)
@@ -54,9 +55,10 @@ for m in re.finditer(r'<node [^>]*>', x):
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
         if b:
             a, c, d, e = map(int, b.groups())
-            print((a + d) // 2, (c + e) // 2)
-            sys.exit(0)
-sys.exit(1)
+            found.append(((a + d) // 2, (c + e) // 2))
+if not found:
+    sys.exit(1)
+print(*(found[-1] if which == "last" else found[0]))
 PY
 }
 press() { local xy; for i in $(seq 1 20); do xy=$(tap "$1") && { adb shell input tap $xy; return 0; }; adb shell input swipe 540 1600 540 800 200; sleep 1; done; return 1; }
@@ -93,6 +95,9 @@ xy=$(tap "Add or remove people") && { adb shell input tap $xy; sleep 4; adb exec
 xy=$(tap "Server") && { adb shell input tap $xy; sleep 3; adb exec-out screencap -p > "$OUT/8-rust-server.png"; }
 xy=$(tap "Backups") && { adb shell input tap $xy; sleep 4; adb exec-out screencap -p > "$OUT/9-rust-backups.png"; adb shell input keyevent KEYCODE_BACK; sleep 2; }
 xy=$(tap "Download data") && { adb shell input tap $xy; sleep 4; adb exec-out screencap -p > "$OUT/10-rust-download.png"; adb shell input keyevent KEYCODE_BACK; sleep 2; }
+xy=$(tap "Settings") && { adb shell input tap $xy; sleep 3; adb exec-out screencap -p > "$OUT/11-rust-settings.png"; }
+xy=$(tap "Plenty Connect" last) && { adb shell input tap $xy; sleep 3; adb exec-out screencap -p > "$OUT/12-rust-settings-connect.png"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell run-as $PKG ls files/connect > "$OUT/rust-files.txt" 2>&1
 devices > "$OUT/devices-after.json"
 adb logcat -d -t 400 | grep -iE "plenty|rust|panic" | tail -60 > "$OUT/logcat.txt"

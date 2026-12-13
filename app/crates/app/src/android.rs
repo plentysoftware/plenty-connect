@@ -92,6 +92,58 @@ impl crate::System for Android {
         let size = f.metadata().map(|m| m.len()).unwrap_or(0);
         Some((Box::new(f), size))
     }
+    fn country(&self) -> String {
+        plenty_shell::phone::country(self.0).unwrap_or_else(|| "AU".into())
+    }
+    fn android(&self) -> String {
+        // API level to Android version, for feedback's details
+        match plenty_shell::phone::sdk(self.0) {
+            36 => "16".into(),
+            35 => "15".into(),
+            34 => "14".into(),
+            33 => "13".into(),
+            32 | 31 => "12".into(),
+            30 => "11".into(),
+            29 => "10".into(),
+            28 => "9".into(),
+            27 => "8.1".into(),
+            n => format!("API {n}"),
+        }
+    }
+    fn open_system(&self, page: &str) {
+        let _ = plenty_shell::files::open_system(self.0, page);
+    }
+    fn secure_screen(&self, on: bool) {
+        let _ = plenty_shell::files::secure_screen(self.0, on);
+    }
+    fn has_camera(&self) -> bool {
+        plenty_shell::permission::has(self.0, plenty_shell::permission::CAMERA)
+    }
+    fn ask_camera(&self) {
+        let _ = plenty_shell::permission::ask(self.0, &[plenty_shell::permission::CAMERA]);
+    }
+    fn ask_fingerprint(&self, then: Box<dyn FnOnce(bool) + Send>) {
+        let title = plenty_ui::words::word("plenty_core_lock_fingerprint").to_string();
+        let cancel = plenty_ui::words::word("cancel").to_string();
+        let asked = plenty_shell::biometric::ask(self.0, &title, &cancel, move |a| {
+            then(matches!(a, plenty_shell::biometric::Answer::Yes));
+        });
+        if asked.is_err() {
+            self.0.log("the fingerprint prompt couldn't be opened");
+        }
+    }
+    fn joined_here(&self) -> Option<(String, plenty_sync::family::Status)> {
+        plenty_shell::family::joined_here(self.0)
+    }
+    fn code_from(&self, pkg: &str) -> Result<plenty_sync::link::JoinLink, String> {
+        plenty_sync::family::code_from(
+            plenty_shell::family::ask(self.0, pkg, "code", None, None).as_ref(),
+        )
+    }
+    fn interval_to(&self, pkg: &str, minutes: i32) {
+        let _ =
+            plenty_shell::family::ask(self.0, pkg, "interval", Some(&minutes.to_string()), None);
+    }
     fn open_app(&self, pkg: &str) {
         let _ = plenty_shell::family::open_app(self.0, pkg);
     }

@@ -55,6 +55,17 @@ pub fn take_over(store: &dyn Ledger, shared_prefs: &Path) -> usize {
         .map(|(k, v)| (k, v.plain()))
         .collect();
     let n = plenty_sync::client::take_over(store, &old).unwrap_or(0);
+    // the look, accessibility, region and App lock, under the Kotlin `Prefs` names (plenty-ui reads those)
+    let prefs: serde_json::Map<String, serde_json::Value> = read(OLD_WELCOME)
+        .into_iter()
+        .map(|(k, v)| (k, v.plain()))
+        .collect();
+    if !prefs.is_empty() {
+        let _ = store.put(
+            crate::settings::PREFS,
+            &serde_json::Value::Object(prefs).to_string(),
+        );
+    }
     if matches!(
         read(OLD_WELCOME).get("plenty_welcome_done"),
         Some(Pref::Bool(true))

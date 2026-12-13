@@ -15,6 +15,7 @@ mod dialog;
 pub mod door;
 mod home;
 pub mod phone;
+mod settings;
 mod signin;
 pub mod words;
 mod words_table;
@@ -27,6 +28,7 @@ use words::w;
 slint::include_modules!();
 plenty_ui::slint_glue!(ConnectWindow, app_icon);
 plenty_ui::colour_glue!(ConnectWindow, 6);
+plenty_ui::lock_glue!(ConnectWindow);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -121,6 +123,38 @@ pub trait System: Send + Sync {
     fn open_read(&self, _address: &str) -> Option<(Box<dyn std::io::Read + Send>, u64)> {
         None
     }
+    /// The phone's region ("AU").
+    fn country(&self) -> String {
+        "AU".into()
+    }
+    /// Android's version, for feedback's details ("16").
+    fn android(&self) -> String {
+        String::new()
+    }
+    /// Opens one of Android's own settings pages ("accessibility", "notifications", "app").
+    fn open_system(&self, _page: &str) {}
+    /// Hides the app from screenshots and the recent apps' picture, or not.
+    fn secure_screen(&self, _on: bool) {}
+    /// Whether the camera may be used (for QR codes).
+    fn has_camera(&self) -> bool {
+        false
+    }
+    /// Asks for the camera.
+    fn ask_camera(&self) {}
+    /// Android's fingerprint prompt (App lock); `then` hears whether it worked.
+    fn ask_fingerprint(&self, then: Box<dyn FnOnce(bool) + Send>) {
+        then(false);
+    }
+    /// Another Plenty app on this phone that's joined (its package and status), to join through.
+    fn joined_here(&self) -> Option<(String, plenty_sync::family::Status)> {
+        None
+    }
+    /// A one-time join link from another joined Plenty app here.
+    fn code_from(&self, _pkg: &str) -> Result<JoinLink, String> {
+        Err("This app needs updating first.".into())
+    }
+    /// Tells another app the phone's sync interval (minutes).
+    fn interval_to(&self, _pkg: &str, _minutes: i32) {}
     /// Opens another installed app.
     fn open_app(&self, _pkg: &str) {}
     /// Sync now or resync in another app, through its door; None when it started, or the problem.
@@ -139,6 +173,13 @@ pub trait System: Send + Sync {
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Android's Stop (false) and Start (true), from the app's start-up: App lock's clock.
+pub fn lifecycle(back: bool) {
+    if let Some(app) = APP.with(|a| a.borrow().clone()) {
+        settings::life(&app, back);
+    }
 }
 
 /// Runs `f` with the app, on the screen's thread, from anywhere (an answer from another thread).
@@ -162,6 +203,7 @@ struct App {
     dialog: RefCell<dialog::Open>,
     add: RefCell<admin::AddPhone>,
     two_step: RefCell<signin::TwoStep>,
+    settings: RefCell<settings::Settings>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -191,8 +233,11 @@ pub fn run(
         dialog: RefCell::new(dialog::Open::default()),
         add: RefCell::new(admin::AddPhone::default()),
         two_step: RefCell::new(signin::TwoStep::default()),
+        settings: RefCell::new(settings::Settings::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+    settings::load(&app);
+    settings::wire_lock(&app);
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
         plenty_model::source::Ledger::get(p.store.as_ref(), phone::WELCOME_DONE)
             .ok()
@@ -211,12 +256,7 @@ pub fn run(
     });
     win.on_open_settings({
         let app = app.clone();
-        move || {
-            // M4 brings Settings; for now, say so
-            if let Some(win) = app.w.upgrade() {
-                win.set_message("Settings come in a later build.".into());
-            }
-        }
+        move || settings::open(&app)
     });
     win.on_app_tapped({
         let app = app.clone();
@@ -238,7 +278,9 @@ pub fn run(
     win.on_settings_tapped({
         let app = app.clone();
         move |s, r| {
-            if admin::showing(&app) {
+            if settings::showing(&app) {
+                settings::tapped(&app, s as usize, r as usize);
+            } else if admin::showing(&app) {
                 admin::tapped(&app, s as usize, r as usize);
             } else {
                 apps::page_tapped(&app, s as usize, r as usize);
@@ -248,7 +290,9 @@ pub fn run(
     win.on_settings_toggled({
         let app = app.clone();
         move |s, r, on| {
-            if admin::showing(&app) {
+            if settings::showing(&app) {
+                settings::toggled(&app, s as usize, r as usize, on);
+            } else if admin::showing(&app) {
                 admin::toggled(&app, s as usize, r as usize, on);
             } else {
                 apps::page_toggled(&app, s as usize, r as usize, on);
@@ -258,10 +302,20 @@ pub fn run(
     win.on_settings_back({
         let app = app.clone();
         move || {
-            if admin::showing(&app) {
+            if settings::showing(&app) {
+                settings::back(&app);
+            } else if admin::showing(&app) {
                 admin::back(&app);
             } else {
                 apps::close(&app);
+            }
+        }
+    });
+    win.on_settings_searched({
+        let app = app.clone();
+        move |text| {
+            if settings::showing(&app) {
+                settings::searched(&app, &text);
             }
         }
     });
@@ -312,7 +366,11 @@ pub fn run(
     {
         let app = app.clone();
         wire_colour(win, move |key, colour| {
-            admin::colour_used(&app, key, colour)
+            if settings::showing(&app) {
+                settings::colour_used(&app, key, colour);
+            } else {
+                admin::colour_used(&app, key, colour);
+            }
         });
     }
     win.on_main_row({
@@ -328,7 +386,7 @@ pub fn run(
         move || join_pressed(&app)
     });
     if let Some(text) = opened {
-        open_link(&app, &text, false);
+        open_join_link(&app, &text, false);
     }
     if welcome_done {
         refresh(&app);
@@ -441,13 +499,13 @@ fn finish_first_open(app: &Rc<App>) {
     refresh(app);
 }
 
-fn scan(app: &Rc<App>) {
+pub(crate) fn scan(app: &Rc<App>) {
     let prompt = plenty_ui::words::word("plenty_scan_join_prompt");
     app.sys.scan(
         prompt,
         Box::new(move |got| {
             if let Some(text) = got {
-                later(move |app| open_link(app, &text, true));
+                later(move |app| open_join_link(app, &text, true));
             }
         }),
     );
@@ -492,7 +550,7 @@ fn show_join(
 
 /// A join link, scanned (`inside`) or handed in by another app or a web page. Already joined: says so. Otherwise
 /// the join screen, checking the code with the server straight away only when it came from inside the app.
-fn open_link(app: &Rc<App>, text: &str, inside: bool) {
+pub(crate) fn open_join_link(app: &Rc<App>, text: &str, inside: bool) {
     let Some(win) = app.w.upgrade() else { return };
     let Some(link) = JoinLink::parse(text) else {
         let what = if inside {
