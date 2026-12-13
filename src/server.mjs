@@ -198,24 +198,30 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
       let over = false;
       const tooBig = () => {
         // answered with 413 { error: "too-big" } (not a dropped connection, which a phone reads as "unreachable"):
-        // what's still coming is read and thrown away so the phone gets the answer, up to a point
+        // what's still coming is read and thrown away first, up to a point, and only then answered, so the phone
+        // has finished sending and reads the answer (answering at once and closing could reset the connection
+        // under the phone while it was still sending; the Rust server reads on the same way)
         over = true;
         chunks.length = 0;
-        reject(new HttpError(413, 'too-big', 'That is too big to send in one go.'));
       };
+      const refuse = () => reject(new HttpError(413, 'too-big', 'That is too big to send in one go.'));
       const declared = Number(req.headers['content-length']);
       if (Number.isFinite(declared) && declared > limit) tooBig();
       req.on('data', (c) => {
         size += c.length;
         if (over) {
-          if (size > limit + 64 * 1024 * 1024) req.destroy();
+          if (size > limit + 64 * 1024 * 1024) {
+            req.destroy();
+            refuse();
+          }
           return;
         }
         if (size > limit) tooBig();
         else chunks.push(c);
       });
       req.on('end', () => {
-        if (!over) resolve(Buffer.concat(chunks));
+        if (over) refuse();
+        else resolve(Buffer.concat(chunks));
       });
       req.on('error', reject);
     });
