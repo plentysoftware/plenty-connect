@@ -30,6 +30,12 @@ pub struct App {
     proxies: crate::net::Proxies,
     /// The brakes on wrong tries (in memory, as Node's).
     pub brakes: Mutex<crate::web::Brakes>,
+    /// PLENTY_STORAGE_PER_PERSON_GB in bytes (0: no limit).
+    pub storage_limit: i64,
+    /// PLENTY_MIN_FREE_MB in bytes (0: off).
+    pub min_free: i64,
+    /// The free space last seen on the data disk, and when (`diskRoom`'s 30 seconds).
+    free: Mutex<(i64, f64)>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
     pub wanted: Mutex<std::collections::BTreeMap<String, (String, i64)>>,
 }
@@ -70,6 +76,27 @@ impl App {
                     .unwrap_or(crate::net::DEFAULT_PROXIES),
             ),
             brakes: Mutex::new(crate::web::Brakes::default()),
+            storage_limit: {
+                let gb = env
+                    .number("PLENTY_STORAGE_PER_PERSON_GB", 20.0)
+                    .unwrap_or(f64::NAN);
+                #[allow(clippy::cast_possible_truncation)]
+                if gb.is_finite() && gb > 0.0 {
+                    (gb * 1024f64.powi(3)).round() as i64
+                } else {
+                    0
+                }
+            },
+            min_free: {
+                let mb = env.number("PLENTY_MIN_FREE_MB", 512.0).unwrap_or(f64::NAN);
+                #[allow(clippy::cast_possible_truncation)]
+                if mb.is_finite() && mb > 0.0 {
+                    (mb * 1024.0 * 1024.0) as i64
+                } else {
+                    0
+                }
+            },
+            free: Mutex::new((0, f64::INFINITY)),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
             store: Mutex::new(store),
             env,
@@ -142,6 +169,47 @@ impl App {
             }
         }
         crate::web::at_home(forwarded, via, ip)
+    }
+
+    /// Nothing new while the disk is nearly full (`diskRoom`): 507 `disk-full` below PLENTY_MIN_FREE_MB.
+    pub fn disk_room(&self, dir: &Path, more: i64) -> Result<(), HttpError> {
+        if self.min_free == 0 {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        let mut f = self.free.lock().map_err(|_| server_error())?;
+        if now - f.0 > 30_000 || more > 64 * 1024 * 1024 {
+            f.1 = rustix::fs::statvfs(dir)
+                .map_or(f64::INFINITY, |st| st.f_bavail as f64 * st.f_bsize as f64);
+            f.0 = now;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        if f.1 - (more as f64) < self.min_free as f64 {
+            return Err(HttpError::new(507, "disk-full", "The server's disk is nearly full, so it can't take anything new. An admin needs to free some space."));
+        }
+        Ok(())
+    }
+
+    /// What a person has put on the server (`usedNow`): their things, and the map regions they added.
+    pub fn used_now(&self, s: &Store, person: &str) -> Result<i64, HttpError> {
+        // (map regions come with step 9)
+        Ok(s.used_by(person)?)
+    }
+
+    /// What a phone shows when someone's space is full (`FULL_WORDS`).
+    pub fn full_words(&self, used: i64) -> String {
+        #[allow(clippy::cast_precision_loss)]
+        let gb = |n: i64| {
+            format!(
+                "{} GB",
+                crate::json::js_double((n as f64 / 1024f64.powi(3) * 10.0).round() / 10.0)
+            )
+        };
+        format!(
+            "Your space on the server is full ({} of {}). Delete some recordings, pictures or files waiting to be picked up, or ask whoever runs the server to give everyone more room.",
+            gb(used),
+            gb(self.storage_limit)
+        )
     }
 
     /// Notes that a phone asked for an app that's off (`apps.ask`).
