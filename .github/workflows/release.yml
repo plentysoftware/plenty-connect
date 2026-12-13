@@ -1,10 +1,10 @@
 name: Release
 # Publishes the image to ghcr.io/plentysoftware/plenty-connect for amd64 and arm64: when a version tag is pushed, or
 # when the version in package.json changes on main and that version hasn't been released yet.
-# From 0.30.0 the image is the Rust server (Dockerfile.rust). While Plenty Connect is in beta and Declan's own server
-# hasn't switched, a Rust release is a GitHub pre-release and its image is tagged <version> and <major.minor> only:
-# :latest stays on the last Node release (0.22.0), so no Update button or "pull latest" switches a server by itself.
-# :node is the last Node release too, kept to go back to. promote.yml (run by hand) moves :latest when it's time.
+# From 0.30.0 the image is the Rust server (Dockerfile.rust). 0.30.0 and 0.30.1 went out as pre-releases, off :latest,
+# until Declan's own server had switched (14 December 2026). From 0.30.2 every release is :latest again, and GitHub's
+# latest release, which servers read to offer an update. :node is the last Node release (0.22.0), kept to go back to.
+# promote.yml (run by hand) can still point :latest at an earlier release if one has to be taken back.
 on:
   push:
     tags: ['v*']
@@ -51,7 +51,7 @@ jobs:
             type=semver,pattern={{version}},value=${{ steps.v.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.v.outputs.tag }}
           flavor: |
-            latest=false
+            latest=true
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         if: steps.v.outputs.go == 'true'
         with:
@@ -84,9 +84,9 @@ jobs:
           generate_release_notes: false
           body_path: notes.md
           name: Plenty Connect ${{ steps.v.outputs.tag }} (beta)
-          # a beta stays out of GitHub's "latest", which older servers read to offer an update
-          prerelease: true
-          make_latest: false
+          # GitHub's "latest" release is what servers read to offer an update (the Update button)
+          prerelease: false
+          make_latest: true
       - name: The last Node server as :node (to go back to)
         if: steps.v.outputs.go == 'true'
         run: |

@@ -1,6 +1,6 @@
 # Plenty Connect: status
 ## Version
-**0.30.2 (beta), 14 December 2026** (Rust server and Rust app, the redesign): image `0.30.2`/`0.30` (a pre-release; `:latest` and `:node` stay Node 0.22.0 until `promote.yml`), app `android-v0.30.2`. **Declan's server runs `:0.30` since 14 Dec** (his data copied first to `data-before-0.30.0`; way back `:node`). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
+**0.30.2 (beta), 14 December 2026** (Rust server and Rust app, the redesign): image `0.30.2`/`0.30` (**`:latest` from 0.30.2**, Declan's go 14 Dec; `:node` = Node 0.22.0 to go back), app `android-v0.30.2`. **Declan's server runs `:0.30` since 14 Dec** (his data copied first to `data-before-0.30.0`; way back `:node`). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
 
 ## What it does now
 
@@ -20,7 +20,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Held (waiting for Declan's go)
 
-- **After his switch (done 14 Dec, all well):** `promote.yml` moves `latest` to Rust for every household (his call); then the history rewrite. A 0.30 server's Update button reads GitHub's latest (0.22.0), so betas come with Dockge's Update on the stack (`:0.30`).
+- **After his switch (done 14 Dec, all well):** his go (14 Dec) to put the newest release on `latest`: `release.yml` makes every release `:latest` and GitHub's latest again from 0.30.2 (servers on `:latest` and their Update buttons move to Rust). Next: the history rewrite (his go).
 - Restock's "Couldn't find the household's other phones" (9 Dec): check it's gone on his phone. Price Tracker on the website and F-Droid once 0.1.0 is out.
 - **Step 16 (optional now):** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
 - New app-switch rule, decided 13 Dec: anyone's first sync switches an undecided app on (apps unticked at setup count as undecided; Restock too); admin-off stays off: "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." No new feature switches (per-person refusals get matching words). One beta, 0.30.0: Rust server, Rust app and redesign together; Node stays as `:node`.

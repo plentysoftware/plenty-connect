@@ -9,4 +9,4 @@
 
 Everything in 0.30.0 still holds: the server and the phone app in Rust, the redesign, and apps switching on at their first sync.
 
-**Trying it on your server:** this beta isn't `latest` yet. Copy your data folder first, then change the image to `ghcr.io/plentysoftware/plenty-connect:0.30` and restart. To go back, change it to `ghcr.io/plentysoftware/plenty-connect:node` (the last Node server, 0.22.0) and restart: it opens the same data folder. Server and app: 0.30.2.
+**This is the first Rust release on `:latest`.** A server on `:latest` (and its Update button) moves to the Rust server, which opens the same data folder. Copy your `data` folder first. To go back, change the image to `ghcr.io/plentysoftware/plenty-connect:node` (the last Node server, 0.22.0) and restart. Server and app: 0.30.2.
