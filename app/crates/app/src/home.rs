@@ -127,6 +127,19 @@ fn key(app: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
 }
 
+/// When the app with the short key `app` ("restock") last synced on this phone, by its own door (0: not known).
+/// Restock syncs with the Restock inside the server, so the server never sees it sync: only the phone knows.
+pub(crate) fn last_sync_here(app: &App, short: &str) -> i64 {
+    app.home
+        .borrow()
+        .status
+        .iter()
+        .filter(|(pkg, _)| key(pkg) == short)
+        .filter_map(|(_, s)| s.as_ref().map(|s| s.last_sync))
+        .max()
+        .unwrap_or(0)
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -216,27 +229,29 @@ pub fn draw(app: &App) {
         .apps
         .iter()
         .map(|(pkg, name)| {
-            let (words, state) = h.app_state.get(pkg).cloned().unwrap_or_else(|| {
-                if h.is_joined(pkg, &here) {
-                    let last = h
-                        .status
-                        .get(pkg)
-                        .cloned()
-                        .flatten()
-                        .map_or(0, |s| s.last_sync);
-                    let words = if last > 0 {
-                        fill(
-                            "cn_app_synced_when",
-                            &[&plenty_ui::settings::ago(last, now())],
-                        )
-                    } else {
-                        w("cn_app_already").to_string()
-                    };
-                    (words, State::Joined)
-                } else {
-                    (w("cn_app_waiting").to_string(), State::Waiting)
-                }
+            // a joined app says when it last synced, whether it was joined just now or before ("Already joined"
+            // only until its first sync), so every row on the list reads the same way
+            let last = h
+                .status
+                .get(pkg)
+                .cloned()
+                .flatten()
+                .map_or(0, |s| s.last_sync);
+            let synced = (last > 0).then(|| {
+                fill(
+                    "cn_app_synced_when",
+                    &[&plenty_ui::settings::ago(last, now())],
+                )
             });
+            let (words, state) = match h.app_state.get(pkg).cloned() {
+                Some((_, State::Joined)) if synced.is_some() => (synced.unwrap(), State::Joined),
+                Some(given) => given,
+                None if h.is_joined(pkg, &here) => (
+                    synced.unwrap_or_else(|| w("cn_app_already").to_string()),
+                    State::Joined,
+                ),
+                None => (w("cn_app_waiting").to_string(), State::Waiting),
+            };
             let icon = h.icons.get(pkg).cloned();
             AppRow {
                 has_icon: icon.is_some(),
