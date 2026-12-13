@@ -17,6 +17,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## The move to Rust (branch `core-black-box`, PR #2 draft)
 
 - 13 Dec: **Go given** on `docs/20261213 Plenty Connect Rust outline 1.1.0.md`; carrying on by itself (a loop in the build session). Server first (`server/`, branch `rust-server`), then the phone app (`rust-app`). Node stays the released server until 0.30.0.
+- 13 Dec, **step 0 done**: every test file on the black-box helpers (`npm test` 298 pass; one separate server 292 pass, 6 Node-only skipped, each with its reason). New fixtures for the Rust server too: `/__test/data-list`, `data-mode`, `record`. Plenty Core branch `connect-server`: protocol vectors 688 calls (was 162). Next: step 1, `server/docs/DATA.md` (branch `rust-server`).
 - Decisions made for Declan (13 Dec): no data move (going back = the old tag); the phone app in this job, after the server; Plenty Core needs on its branch `connect-server`; no "newer server" refusal (Node has none); the preview on this computer on a copy of a nightly backup, not the NAS (Declan's wish); nobody runs apps older than 0.20.0, but v1 signatures stay as they are until Phase 7.
 
 ## Held (waiting for Declan's go)
