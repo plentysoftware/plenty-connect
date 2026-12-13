@@ -664,7 +664,12 @@ fn read(s: &Store, token: &str, from: Option<&str>, to: Option<&str>) -> Result<
     Ok(out)
 }
 
-fn read_thing(s: &Store, token: &str, from: Option<&str>, to: Option<&str>) -> Result<Value, HttpError> {
+fn read_thing(
+    s: &Store,
+    token: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<Value, HttpError> {
     let o = open_link(s, token)?;
     let d = &o.d;
     if o.f.coll == "notes" {
