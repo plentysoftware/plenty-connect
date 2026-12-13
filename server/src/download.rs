@@ -524,7 +524,8 @@ pub fn zip(files: &[(String, Vec<u8>)], password: Option<&str>) -> Vec<u8> {
         le32(&mut central, bl);
         le16(&mut central, nl);
         le16(&mut central, el);
-        central.extend_from_slice(&[0; 12]);
+        // comment length, disk number, internal and external attributes: 10 bytes (it was 12, so the name sat two bytes late)
+        central.extend_from_slice(&[0; 10]);
         le32(&mut central, offset);
         central.extend_from_slice(nb);
         central.extend_from_slice(&ex);
@@ -1729,6 +1730,25 @@ pub fn mine_post(c: &mut Ctx) -> Result<Answer, HttpError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+
+    #[test]
+    fn a_zip_is_byte_for_byte_the_one_node_makes() {
+        // from src/download.mjs zip() with the same two files: unzip opens it, and the Rust one must be the same
+        let want = "504b030414000008000000000000169c26bc040000000400000015000000486f757365686f6c642f53686f7070696e672e6d646d696c6b504b0304140000080000000000004f4897d313000000130000000e000000436166c3a92069646561732e6d64232049646561730a666c61742077686974650a504b0102140014000008000000000000169c26bc0400000004000000150000000000000000000000000000000000486f757365686f6c642f53686f7070696e672e6d64504b01021400140000080000000000004f4897d313000000130000000e0000000000000000000000000037000000436166c3a92069646561732e6d64504b050600000000020002007f000000760000000000";
+        let got = zip(
+            &[
+                ("Household/Shopping.md".to_string(), b"milk".to_vec()),
+                (
+                    "Caf\u{e9} ideas.md".to_string(),
+                    b"# Ideas\nflat white\n".to_vec(),
+                ),
+            ],
+            None,
+        );
+        let hex: String = got.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, want);
+    }
+
     use super::*;
 
     #[test]
