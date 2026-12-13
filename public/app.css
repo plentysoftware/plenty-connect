@@ -567,3 +567,11 @@ fieldset.who legend { font-size: 0.8rem; font-weight: 700; color: var(--faint); 
 .swatches input[type='color'] { width: 48px; min-height: 40px; }
 .field.wide > .seg { align-self: flex-start; }
 div.field > span:first-child { font-size: 0.8rem; font-weight: 700; color: var(--faint); }
+.stat { background: var(--card); }
+.stat .big { color: var(--deep); font-weight: 700; }
+@media (max-width: 760px) {
+  .frame, .frame[data-column='none'] { align-content: start; }
+  .item.cols, .item.cols.with-acts { grid-template-columns: minmax(0, 1fr); }
+  .item.cols > .actions { justify-content: flex-start; }
+  .page-head h1 { display: none; }
+}
