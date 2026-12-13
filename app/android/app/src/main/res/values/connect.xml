@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the launcher's name and the name under the icon, as 0.22.0 -->
+    <string name="app_name">Plenty Connect</string>
+    <string name="app_home_name">Connect</string>
+</resources>

@@ -1,0 +1,41 @@
+# The Plenty Connect phone app in Rust (outline Part B, step 3). Its own workspace, as Plenty Calculator's: it builds
+# against Slint's screen-reader branch (the pinned tarball in ~/plenty/trial-deps) until those changes are released.
+[package]
+name = "plenty-connect-app"
+version = "0.30.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "plenty_connect"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+connect-api = { path = "../api" }
+plenty-ui = { path = "../../plenty-core/crates/plenty-ui" }
+plenty-crypto = { path = "../../plenty-core/crates/plenty-crypto" }
+plenty-model = { path = "../../plenty-core/crates/plenty-model" }
+plenty-store = { path = "../../plenty-core/crates/plenty-store" }
+plenty-sync = { path = "../../plenty-core/crates/plenty-sync", features = ["http"] }
+serde_json = "1"
+slint = { path = "/home/dev/plenty/trial-deps/slint-a11y-a7e339888/api/rs/slint", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "accessibility", "renderer-femtovg"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+plenty-shell = { path = "../../plenty-core/crates/plenty-shell" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[build-dependencies]
+slint-build = { path = "/home/dev/plenty/trial-deps/slint-a11y-a7e339888/api/rs/build" }
+plenty-ui = { path = "../../plenty-core/crates/plenty-ui" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

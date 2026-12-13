@@ -3,7 +3,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/api"]
-exclude = ["plenty-core"]
+exclude = ["plenty-core", "crates/app"]
 
 [workspace.package]
 version = "0.30.0"

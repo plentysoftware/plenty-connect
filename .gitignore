@@ -2,3 +2,9 @@ node_modules/
 data/
 *.log
 app/target/
+app/crates/app/target/
+app/crates/app/jniLibs/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/.kotlin/
