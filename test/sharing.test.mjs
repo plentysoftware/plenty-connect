@@ -1,13 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox); the updater answers through the pretend web.
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, server, base, declan, sarah, dad, mum, fetched = [];
+let T, base, declan, sarah, dad, mum, fetched = [];
 const req = async (method, path, { body, headers = {} } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const type = r.headers.get('content-type') ?? '';
@@ -40,14 +37,12 @@ const invite = async (person) => (await declan('POST', '/api/v1/web/invite', { p
 
 let d, s, da, mu;
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-share-'));
   const fetchFn = async (url, opts) => {
     fetched.push({ url, opts });
     return new Response('{"status":"started"}', { status: 200 });
   };
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_UPDATE_TOKEN: 'a-long-enough-update-token-1234' }, log: () => {}, timers: false, fetchFn }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0', PLENTY_UPDATE_TOKEN: 'a-long-enough-update-token-1234' }, setup: false, fetchFn });
+  base = T.base;
   const st = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Plenty House', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
   declan = as(st.cookie);
   await declan('PUT', '/api/v1/web/addresses', { home: '192.168.1.20:8787', away: 'connect.example.com' });
@@ -60,9 +55,8 @@ before(async () => {
   da = await joinWith(await invite(dad), { app: 'calendar', group: 'ccccddddeeeeffff' });
   mu = await joinWith(await invite(mum), { app: 'calendar', group: 'ddddeeeeffff0000' });
 });
-after(() => {
-  server.close();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  await T.close();
 });
 
 const sync = (p, changes) => p.call('POST', '/api/v1/sync', { lastWins: true, changes });
