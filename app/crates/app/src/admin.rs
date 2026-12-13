@@ -46,6 +46,9 @@ pub const PUBLIC: &str = "public:";
 
 const RESTOCK_PATH: &str = "/api/v1/web/restock/api/phones";
 pub const FEED: &str = "feed:";
+pub const MINE_DELETED: &str = "mine:deleted";
+pub const MINE_DOWNLOAD: &str = "mine:download";
+const MINE_DELETED_PATH: &str = "/api/v1/mine/deleted";
 pub const LINKS: &str = "links";
 pub const LINK: &str = "link:";
 const LINKS_PATH: &str = "/api/v1/web/links";
@@ -506,6 +509,25 @@ fn build(app: &App, id: &str) -> Page {
         feed(app, r)
     } else if id == LINKS {
         links(app)
+    } else if id == MINE_DELETED {
+        mine_deleted(app)
+    } else if id == MINE_DOWNLOAD {
+        Page {
+            id: MINE_DOWNLOAD.into(),
+            title: w("cn_download").into(),
+            description: w("cn_download_yours_desc").into(),
+            sections: vec![Section {
+                label: None,
+                rows: vec![Row::Action {
+                    title: w("cn_download_everything").into(),
+                    info: Some(w("cn_download_yours_info").into()),
+                    id: "mine_download",
+                    value: None,
+                    danger: false,
+                    icon: Some("download"),
+                }],
+            }],
+        }
     } else if let Some(r) = id.strip_prefix(LINK) {
         link(app, r)
     } else {
@@ -1073,6 +1095,14 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page.starts_with(ITEM) {
         item_act(app, id);
+        return;
+    }
+    if page == MINE_DELETED && id == "mine_put_back" {
+        mine_put_back(app, r);
+        return;
+    }
+    if page == MINE_DOWNLOAD && id == "mine_download" {
+        mine_download(app);
         return;
     }
     if page.starts_with(PUBLIC) || page.starts_with(FEED) || page == LINKS || page.starts_with(LINK)
@@ -4267,6 +4297,123 @@ pub fn sheet(app: &Rc<App>, what: &str, i: i32, right: i32) {
     }
 }
 
+// ---- your own things, for people who aren't admins (the Kotlin MineActivity)
+
+fn mine_deleted(app: &App) -> Page {
+    let l = get(app, MINE_DELETED_PATH);
+    let sections = match &l {
+        None => waiting(app, MINE_DELETED_PATH),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "items")
+                .into_iter()
+                .map(|x| {
+                    let deleted = x.get("deleted").and_then(Value::as_i64).unwrap_or(0);
+                    let left = ((deleted + 30 * 86_400_000 - now()).max(0) / 86_400_000) as usize;
+                    action_with(
+                        deleted_name(x),
+                        "mine_put_back",
+                        None,
+                        Some(format!(
+                            "{} · {}",
+                            s(x, "kind").unwrap_or(""),
+                            plural("cn_days_left", left, &[])
+                        )),
+                        false,
+                    )
+                })
+                .collect();
+            vec![
+                note(w("cn_deleted_yours_info").into()),
+                Section {
+                    label: None,
+                    rows: if rows.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_deleted_none").into(),
+                        }]
+                    } else {
+                        rows
+                    },
+                },
+            ]
+        }
+    };
+    Page {
+        id: MINE_DELETED.into(),
+        title: w("cn_deleted").into(),
+        description: w("cn_deleted_yours_desc").into(),
+        sections,
+    }
+}
+
+/// Puts back one of your own deleted things (row `r`).
+fn mine_put_back(app: &Rc<App>, r: usize) {
+    let l = app.admin.borrow().data.get(MINE_DELETED_PATH).cloned();
+    let Some(x) = list(l.as_ref(), "items").get(r).copied().cloned() else {
+        return;
+    };
+    let name = deleted_name(&x);
+    let body = json!({ "c": s(&x, "c").unwrap_or(""), "id": s(&x, "id").unwrap_or("") });
+    dialog::ask(
+        app,
+        w("cn_deleted_back").into(),
+        fill("cn_deleted_back_sure", &[&name]),
+        w("cn_deleted_back").into(),
+        false,
+        move |app| {
+            let Some(p) = app.phone.clone() else { return };
+            let name = name.clone();
+            let body = body.clone();
+            std::thread::spawn(move || {
+                let r = p
+                    .client
+                    .call("POST", "/api/v1/mine/deleted/restore", Some(&body));
+                later(move |app| {
+                    match r {
+                        Err(e) => {
+                            dialog::problem(app, w("cn_deleted"), &connect_api::problem(&e).text)
+                        }
+                        Ok(_) => say(app, &fill("cn_deleted_back_done", &[&name])),
+                    }
+                    forget(app, &[MINE_DELETED_PATH]);
+                    draw(app);
+                });
+            });
+        },
+        |_| {},
+    );
+}
+
+/// Everything that's yours, as a zip saved where you pick.
+fn mine_download(app: &Rc<App>) {
+    let Some(p) = app.phone.clone() else { return };
+    say(
+        app,
+        &fill("cn_download_getting", &[w("cn_download_everything")]),
+    );
+    std::thread::spawn(move || {
+        let r = p.client.download("/api/v1/mine/download/all");
+        later(move |app| match r {
+            Err(e) => dialog::problem(app, w("cn_download"), &connect_api::problem(&e).text),
+            Ok(bytes) => {
+                let day = medium_iso(now() + app.sys.offset(now()));
+                app.sys.save_file(
+                    &format!("plenty-mine-{day}.zip"),
+                    bytes,
+                    Box::new(|ok| {
+                        later(move |app| {
+                            if ok {
+                                say(app, w("cn_download_saved"));
+                            } else {
+                                dialog::problem(app, w("cn_download"), w("cn_download_not_saved"));
+                            }
+                        })
+                    }),
+                );
+            }
+        });
+    });
+}
+
 /// Sending files (Plenty Files and Plenty Gallery): how big, and how much may wait.
 fn parcels(app: &App) -> Page {
     use plenty_ui::settings::Value as V;
@@ -6094,8 +6241,7 @@ pub fn draw_tabs(app: &App) {
 pub fn tab_row(app: &Rc<App>, id: &str) {
     match id {
         "" => {}
-        "scan_signin" => say(app, "Signing in to the web page comes in a later build."),
-        id if id.starts_with("mine:") => say(app, "Your own things come in a later build."),
+        "scan_signin" => crate::signin::scan(app),
         id => open(app, id.to_string()),
     }
 }

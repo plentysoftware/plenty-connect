@@ -114,7 +114,20 @@ impl crate::System for Android {
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     let app2 = app.clone();
-    if slint::android::init(app).is_err() {
+    // Android's Stop and Start: two-step asks only while the app is in front
+    let listened = slint::android::init_with_event_listener(app, |e| {
+        use slint::android::android_activity::{MainEvent, PollEvent};
+        match e {
+            PollEvent::Main(MainEvent::Stop) => {
+                crate::signin::FOREGROUND.store(false, std::sync::atomic::Ordering::Relaxed)
+            }
+            PollEvent::Main(MainEvent::Start) => {
+                crate::signin::FOREGROUND.store(true, std::sync::atomic::Ordering::Relaxed)
+            }
+            _ => {}
+        }
+    });
+    if listened.is_err() {
         return;
     }
     let Ok(made) = ShellPhone::from_app(&app2) else {
