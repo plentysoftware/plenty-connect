@@ -124,6 +124,8 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
     assert.equal(r.status, 200, `the server under test has no /__test/data-file fixture: ${r.status}`);
     return r.buf;
   };
+  /** The names in a folder inside the data folder ('' for the folder itself), sorted; [] if there's no such folder. */
+  T.dataList = async (name = '') => (await fixture('GET', `data-list?name=${encodeURIComponent(name)}`)).names;
   /**
    * The pretend web: handler(url, { method, headers, body }) answers every outgoing request the server makes with
    * a Response (or something Response can be made from). Returns the list of requests it saw.
