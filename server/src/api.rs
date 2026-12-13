@@ -192,6 +192,8 @@ impl Routes {
         );
         // ---- phones ----
         r.on("GET", "/api/v1/hello", Kind::Phone, crate::join::hello);
+        r.on("GET", "/api/v1/sync", Kind::Phone, crate::sync::get);
+        r.on("POST", "/api/v1/sync", Kind::Phone, crate::sync::post);
         r.on(
             "POST",
             "/api/v1/join-codes",
@@ -471,7 +473,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 13);
+        assert_eq!(Routes::new().0.len(), 15);
     }
 
     #[test]

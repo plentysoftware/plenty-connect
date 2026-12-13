@@ -80,6 +80,30 @@ pub fn js_string(v: Option<&serde_json::Value>) -> String {
     }
 }
 
+/// `Number(v)` for a JSON value (NaN for what JavaScript can't read as one).
+pub fn js_number(v: &serde_json::Value) -> f64 {
+    use serde_json::Value;
+    match v {
+        Value::Null => 0.0,
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::String(s) => {
+            let t = js_trim(s);
+            if t.is_empty() {
+                0.0
+            } else {
+                t.parse::<f64>()
+                    .ok()
+                    .filter(|f| f.is_finite() || t.contains("Infinity"))
+                    .unwrap_or(f64::NAN)
+            }
+        }
+        Value::Array(a) if a.is_empty() => 0.0,
+        Value::Array(a) if a.len() == 1 => a.first().map_or(f64::NAN, js_number),
+        _ => f64::NAN,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
