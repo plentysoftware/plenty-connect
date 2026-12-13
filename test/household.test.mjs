@@ -3,14 +3,11 @@
 // it off their phones; the last change wins (and what it replaced is kept); leave on every app at once.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, server, base, declan, emily, jess;
+let T, base, declan, emily, jess;
 const req = async (method, path, { body, headers = {} } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const type = r.headers.get('content-type') ?? '';
@@ -45,18 +42,15 @@ const GROUP_D = 'a1b2c3d4e5f60718';
 const GROUP_S = 'ffee00112233aabb';
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'pc-house-'));
-  ({ server } = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, timers: false }));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false });
+  base = T.base;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'ABCD-EFGH-IJKL', houseName: 'Plenty House', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
   declan = as(s.cookie);
   await declan('PUT', '/api/v1/web/addresses', { home: '192.168.1.20:8787' });
   emily = (await declan('POST', '/api/v1/web/people', { name: 'Emily' })).json.person.id;
 });
-after(() => {
-  server.close();
-  rmSync(dir, { recursive: true, force: true });
+after(async () => {
+  await T.close();
 });
 
 test('the join screen learns who a code is for, without using it up', async () => {

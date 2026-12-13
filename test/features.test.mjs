@@ -3,15 +3,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
-import { parseIcs } from '../src/links.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox). The pretend Home Assistant and calendar website
+// below is a real local server: the server under test reaches its HTTP through the pretend web (passed on to it),
+// and its WebSocket directly, as Home Assistant's address says.
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, app, base, cookie, fake, fakeBase;
+let T, base, cookie, fake, fakeBase;
 let clock = Date.UTC(2026, 11, 1, 5, 0, 0); // 3 pm in Brisbane, so a backup is due
 
 // ---- pretend Home Assistant + calendar website ----
@@ -114,6 +112,25 @@ const req = async (method, path, { body, headers = {}, raw } = {}) => {
   return { status: r.status, json: type.includes('json') ? await r.json() : null, buf: type.includes('json') ? null : Buffer.from(await r.arrayBuffer()) };
 };
 const web = (method, path, body) => req(method, path, { body, headers: { Cookie: cookie } });
+const login = async () => {
+  const r = await fetch(base + '/api/v1/web/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Declan', passphrase: 'bin night kettle reef' }) });
+  cookie = r.headers.get('set-cookie').split(';')[0];
+};
+/** Moves the server's clock (and the phones' with it) to [ms]. */
+const setClock = async (ms) => {
+  clock = ms;
+  await T.setNow(ms);
+};
+/** Nothing in the database or its write-ahead log holds [text] in plain. */
+const sealedOnDisk = async (text) => {
+  for (const name of ['plenty.db', 'plenty.db-wal']) {
+    const bytes = await T.dataFile(name);
+    if (bytes && bytes.includes(Buffer.from(text))) return false;
+  }
+  return true;
+};
+/** The pretend web passes every request on to the pretend Home Assistant and calendar website. */
+const passOn = async (url, call) => fetch(url, { method: call.method, headers: call.headers, body: call.body.length ? call.body : undefined, redirect: 'manual' });
 function phone() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const p = { pub: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url') };
@@ -135,21 +152,18 @@ before(async () => {
   fake.on('upgrade', haSocket);
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
   fakeBase = `http://127.0.0.1:${fake.address().port}`;
-  dir = mkdtempSync(join(tmpdir(), 'pcf-'));
-  app = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, now: () => clock, timers: false });
-  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${app.server.address().port}`;
+  T = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false, now: clock });
+  await T.fakeWeb(passOn);
+  base = T.base;
   const s = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
-  const r = await fetch(base + '/api/v1/web/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Declan', passphrase: 'bin night kettle reef' }) });
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  await login();
   const inv = await web('POST', '/api/v1/web/invite', { person: s.json.person.id });
   me = phone();
   me.id = (await req('POST', '/api/v1/join', { body: { code: inv.json.code, device: { name: 'Phone', pub: me.pub, app: 'todo', version: '0.1.0' } } })).json.deviceId;
 });
-after(() => {
-  app.server.close();
+after(async () => {
+  await T.close();
   fake.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('Home Assistant: a wrong token is refused in plain words', async () => {
@@ -162,17 +176,17 @@ test('Home Assistant: connects, finds only to-do lists, and keeps the token seal
   const r = await web('PUT', '/api/v1/web/ha', { url: fakeBase + '/', token: ha.token });
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.lists.map((l) => l.entity).sort(), ['todo.house', 'todo.jess']);
-  assert.equal(JSON.stringify(app.store.house()).includes(ha.token), false, 'token never stored in plain text');
+  assert.ok(await sealedOnDisk(ha.token), 'token never stored in plain text');
   const hello = await me.call('GET', '/api/v1/hello');
   assert.equal(hello.json.homeAssistant.connected, true);
 });
 
 test('Home Assistant: calendars, when turned on, come to phones view-only and follow changes', async () => {
-  await app.ha.cycle();
+  await T.work();
   let got = (await me.call('GET', '/api/v1/sync?c=calendars,events&since=0')).json.changes;
   assert.ok(!got.some((c) => c.owner === 'ha'), 'off by default');
   await web('PATCH', '/api/v1/web/ha', { calendarSync: true });
-  await app.ha.cycle();
+  await T.work();
   got = (await me.call('GET', '/api/v1/sync?c=calendars,events&since=0')).json.changes;
   const cal = got.find((c) => c.c === 'calendars' && c.owner === 'ha' && c.data.name === 'Family');
   assert.equal(cal.data.canChange, false, 'Home Assistant can only read this one');
@@ -193,7 +207,7 @@ test('Home Assistant: calendars, when turned on, come to phones view-only and fo
   assert.ok(JSON.stringify(r.json).match(/conflict|refused|view|denied|rejected/i) || r.status >= 400, 'refused');
   // gone in Home Assistant -> gone on phones
   ha.calendars['calendar.family'].events = ha.calendars['calendar.family'].events.filter((e) => e.uid !== 'e1');
-  await app.ha.cycle();
+  await T.work();
   got = (await me.call('GET', '/api/v1/sync?c=events&since=0')).json.changes;
   assert.ok(got.find((c) => c.id === dentist.id).deleted);
   // turned off -> the calendar goes from phones
@@ -204,7 +218,7 @@ test('Home Assistant: calendars, when turned on, come to phones view-only and fo
 
 test('Home Assistant: calendars it can change can be changed from a phone too', async () => {
   await web('PATCH', '/api/v1/web/ha', { calendarSync: true });
-  await app.ha.cycle();
+  await T.work();
   let got = (await me.call('GET', '/api/v1/sync?c=calendars,events&since=0')).json.changes;
   const home = got.find((c) => c.c === 'calendars' && c.owner === 'ha' && c.data.name === 'Home' && !c.deleted);
   const family = got.find((c) => c.c === 'calendars' && c.owner === 'ha' && c.data.name === 'Family' && !c.deleted);
@@ -246,7 +260,7 @@ test('Home Assistant: calendars it can change can be changed from a phone too', 
 });
 
 test('Home Assistant: its items come to phones, phone changes go back, both ways', async () => {
-  await app.ha.cycle();
+  await T.work();
   let got = (await me.call('GET', '/api/v1/sync?c=todo&since=0')).json.changes;
   const bins = got.find((c) => c.data.title === 'Put the bins out');
   assert.ok(bins, 'HA item synced to the phone');
@@ -257,7 +271,7 @@ test('Home Assistant: its items come to phones, phone changes go back, both ways
     { c: 'todo', id: 'phone-1', share: 'household', data: { list: 'Jess', title: 'Pick up parcel', done: false, dueDate: '2026-12-02' } },
   ] });
   assert.ok(put.json.results.every((r) => r.ok));
-  await app.ha.cycle();
+  await T.work();
   assert.equal(ha.lists['todo.house'].items[0].status, 'completed');
   const parcel = ha.lists['todo.jess'].items.find((x) => x.summary === 'Pick up parcel');
   assert.ok(parcel, 'added in Home Assistant');
@@ -265,19 +279,19 @@ test('Home Assistant: its items come to phones, phone changes go back, both ways
   // changed in Home Assistant (by voice, say) -> comes back to the phone, same record
   parcel.summary = 'Pick up the parcel';
   ha.lists['todo.house'].items.push({ uid: 'u99', summary: 'Water the garden', status: 'needs_action' });
-  await app.ha.cycle();
+  await T.work();
   got = (await me.call('GET', '/api/v1/sync?c=todo&since=0')).json.changes;
   assert.equal(got.find((c) => c.id === 'phone-1').data.title, 'Pick up the parcel');
   assert.ok(got.find((c) => c.data?.title === 'Water the garden'));
   // removed in Home Assistant -> removed on phones
   ha.lists['todo.house'].items = ha.lists['todo.house'].items.filter((x) => x.uid !== 'u99');
-  await app.ha.cycle();
+  await T.work();
   got = (await me.call('GET', '/api/v1/sync?c=todo&since=0')).json.changes;
   assert.ok(!got.some((c) => c.data?.title === 'Water the garden'));
   // deleted on the phone -> removed in Home Assistant
   const cur = got.find((c) => c.id === 'phone-1');
   await me.call('POST', '/api/v1/sync', { changes: [{ c: 'todo', id: 'phone-1', base: cur.rev, deleted: true }] });
-  await app.ha.cycle();
+  await T.work();
   assert.ok(!ha.lists['todo.jess'].items.some((x) => x.summary === 'Pick up the parcel'));
 });
 
@@ -287,7 +301,7 @@ test('Home Assistant: a list can be turned off', async () => {
 });
 
 test('Home Assistant: only the people picked get it; new people get it when that is on', async () => {
-  await app.ha.cycle();
+  await T.work();
   const p = (await web('POST', '/api/v1/web/people', { name: 'Lodger' })).json.person;
   const inv = await web('POST', '/api/v1/web/invite', { person: p.id });
   const them = phone();
@@ -317,15 +331,6 @@ test('Home Assistant: only the people picked get it; new people get it when that
   await web('DELETE', `/api/v1/web/people/${n.id}`);
 });
 
-test('calendar links: reads .ics properly (dates, time zones, escapes, alarms skipped)', () => {
-  const ev = parseIcs(ICS);
-  assert.equal(ev.length, 2);
-  assert.equal(ev[0].allDay, true);
-  assert.equal(new Date(ev[0].start).toISOString(), '2027-01-27T00:00:00.000Z');
-  assert.equal(ev[1].title, 'Parent, teacher night');
-  assert.equal(new Date(ev[1].start).toISOString(), '2027-02-10T08:00:00.000Z', '6 pm Brisbane is 8 am UTC');
-});
-
 test('calendar links: added on the web page, fetched by the server, shared view-only', async () => {
   const bad = await web('POST', '/api/v1/web/links', { name: 'Nope', url: fakeBase + '/missing.ics' });
   assert.ok(bad.status >= 400);
@@ -340,6 +345,11 @@ test('calendar links: added on the web page, fetched by the server, shared view-
   const term = ev.find((e) => e.data.title === 'Term 1 starts');
   assert.equal(term.data.allDay, true);
   assert.equal(term.data.end, term.data.start);
+  // the .ics read properly: dates, time zones, escapes, alarms skipped
+  assert.equal(new Date(term.data.start).toISOString(), '2027-01-27T00:00:00.000Z');
+  const night = ev.find((e) => e.data.title === 'Parent, teacher night');
+  assert.ok(night, 'escaped commas read');
+  assert.equal(new Date(night.data.start).toISOString(), '2027-02-10T08:00:00.000Z', '6 pm Brisbane is 8 am UTC');
   const edit = await me.call('POST', '/api/v1/sync', { changes: [{ c: 'events', id: ev[0].id, base: ev[0].rev, data: { title: 'x' } }] });
   assert.equal(edit.json.results[0].ok, true, 'the owner (who added it) can still edit; others are view-only');
 });
@@ -353,17 +363,17 @@ test('note history: old versions are kept and can be read back', async () => {
 });
 
 test('backups: one a day after 3 am, kept as long as chosen, restorable', async () => {
-  const d = app.backups.tick();
-  assert.equal(d, '2026-12-01');
-  assert.equal(app.backups.tick(), null, 'only once a day');
-  assert.ok(existsSync(join(dir, 'backups', '2026-12-01', 'plenty.db')));
+  // the every-minute work makes it (it may already have, with Home Assistant's), once a day
+  await T.work();
+  await T.work();
+  assert.deepEqual((await web('GET', '/api/v1/web/backups')).json.server.map((b) => b.date), ['2026-12-01'], 'only once a day');
+  assert.ok(await T.dataFile('backups/2026-12-01/plenty.db'));
   assert.equal((await web('PUT', '/api/v1/web/backups', { keepMonths: 5 })).status, 400);
   assert.equal((await web('PUT', '/api/v1/web/backups', { keepMonths: 1 })).status, 200);
-  clock += 40 * 86400_000;
-  app.backups.tick();
+  await setClock(clock + 40 * 86400_000);
+  await T.work();
   assert.equal((await web('GET', '/api/v1/web/backups')).status, 401, 'a sign-in lasts 30 days');
-  const r = await fetch(base + '/api/v1/web/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Declan', passphrase: 'bin night kettle reef' }) });
-  cookie = r.headers.get('set-cookie').split(';')[0];
+  await login();
   const list = (await web('GET', '/api/v1/web/backups')).json.server.map((b) => b.date);
   assert.deepEqual(list, [new Date(clock).toISOString().slice(0, 10)], 'the 40-day-old one is gone with 1 month kept');
 });
@@ -391,7 +401,7 @@ test('maps: a region streams up (checksum checked) and back down', async () => {
   const down = await me.call('GET', '/api/v1/maps/Australia_Queensland.mwm');
   assert.deepEqual(down.buf, bytes);
   assert.equal((await me.call('GET', '/api/v1/maps/..%2F..%2Fkeys.json')).status, 400, 'no paths outside the maps folder');
-  assert.equal(readdirSync(join(dir, 'tmp')).filter((f) => f.startsWith('map-')).length, 0, 'no half files left behind');
+  assert.equal((await T.dataList('tmp')).filter((f) => f.startsWith('map-')).length, 0, 'no half files left behind');
 });
 
 test('people: removing someone keeps their data (recycle bin); deleting it waits 30 days or an admin', async () => {
@@ -435,10 +445,11 @@ test('people: removing someone keeps their data (recycle bin); deleting it waits
   assert.equal((await again.call('GET', '/api/v1/hello')).status, 401);
   assert.equal((await web('POST', `/api/v1/web/people/${p.id}/keep`)).json.person.deleteAt, null, 'an admin can keep it');
   assert.ok((await web('POST', `/api/v1/web/people/${p.id}/delete-later`)).json.person.deleteAt > clock);
-  await app.work();
+  await T.work();
   assert.ok((await web('GET', '/api/v1/web/overview')).json.removed.some((x) => x.id === p.id), 'still there before the 30 days are up');
-  app.store.setLeaving(p.id, clock - 1); // (the 30 days, without moving the clock past everyone's sign-ins)
-  await app.work();
+  await setClock(clock + 31 * 86_400_000); // the 30 days pass (the web page signs in again: a sign-in lasts 30 days)
+  await T.work();
+  await login();
   assert.ok(!(await web('GET', '/api/v1/web/overview')).json.removed.some((x) => x.id === p.id), 'gone after 30');
   seen = (await me.call('GET', '/api/v1/sync?c=notes&since=0')).json.changes;
   assert.ok(seen.filter((c) => c.id.endsWith('v1')).every((c) => c.deleted), 'and so is what they owned');
@@ -488,33 +499,35 @@ test('maps: a region can be added from the web page too', async () => {
   assert.equal((await req('PUT', '/api/v1/web/maps/..%2Fkeys.json', { raw: bytes, headers: { Cookie: cookie } })).status, 400);
 });
 
+// This one starts a fresh server of its own. Against one separately started server (PLENTY_TEST_URL) that resets
+// it, so it comes last in this file.
 test('backups: putting one back from the web page restarts the server into it', async () => {
-  const d2 = mkdtempSync(join(tmpdir(), 'pcr-'));
-  let restarted = 0;
-  const open = () => makeServer({ dataDir: d2, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' }, log: () => {}, now: () => clock, timers: false, restart: () => restarted++ });
-  let a = open();
-  await new Promise((r) => a.server.listen(0, '127.0.0.1', r));
-  const b2 = `http://127.0.0.1:${a.server.address().port}`;
-  const call = async (method, path, body, ck) => {
-    const r = await fetch(b2 + path, { method, headers: { 'Content-Type': 'application/json', ...(ck ? { Cookie: ck } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    return { status: r.status, json: await r.json().catch(() => null), cookie: r.headers.get('set-cookie')?.split(';')[0] };
-  };
-  await call('POST', '/api/v1/setup', { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' });
-  const ck = (await call('POST', '/api/v1/web/login', { name: 'Declan', passphrase: 'bin night kettle reef' })).cookie;
-  const date = a.backups.backUp();
-  await call('POST', '/api/v1/web/people', { name: 'After the backup' }, ck);
-  assert.equal((await call('POST', '/api/v1/web/backups/restore', { date }, ck)).status, 400, 'has to be confirmed');
-  assert.equal((await call('POST', '/api/v1/web/backups/restore', { date: '2001-01-01', confirm: '2001-01-01' }, ck)).status, 404);
-  const r = await call('POST', '/api/v1/web/backups/restore', { date, confirm: date }, ck);
-  assert.equal(r.status, 200, JSON.stringify(r.json));
-  await new Promise((res) => setTimeout(res, 400));
-  assert.equal(restarted, 1);
-  a.server.close();
-  a.store.close();
-  a = open(); // what Docker does
-  assert.ok(!a.store.people().some((p) => p.name === 'After the backup'), 'back to how it was');
-  assert.ok(readdirSync(d2).some((f) => f.startsWith('before-restore-')), 'what was there is kept aside');
-  assert.ok(!existsSync(join(d2, 'restore-pending.json')), 'only once');
-  a.store.close();
-  rmSync(d2, { recursive: true, force: true });
+  const U = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' }, setup: false, now: clock });
+  try {
+    const call = async (method, path, body, ck) => {
+      const r = await fetch(U.base + path, { method, headers: { 'Content-Type': 'application/json', ...(ck ? { Cookie: ck } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, json: await r.json().catch(() => null), cookie: r.headers.get('set-cookie')?.split(';')[0] };
+    };
+    await call('POST', '/api/v1/setup', { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' });
+    const ck = (await call('POST', '/api/v1/web/login', { name: 'Declan', passphrase: 'bin night kettle reef' })).cookie;
+    const date = (await call('POST', '/api/v1/web/backups', {}, ck)).json.date;
+    await call('POST', '/api/v1/web/people', { name: 'After the backup' }, ck);
+    assert.equal((await call('POST', '/api/v1/web/backups/restore', { date }, ck)).status, 400, 'has to be confirmed');
+    assert.equal((await call('POST', '/api/v1/web/backups/restore', { date: '2001-01-01', confirm: '2001-01-01' }, ck)).status, 404);
+    const r = await call('POST', '/api/v1/web/backups/restore', { date, confirm: date }, ck);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.restarting, true, 'the server restarts to do it');
+    await U.restart(); // what Docker does
+    assert.equal((await call('GET', '/api/v1/web/overview', null, ck)).status, 401, 'putting a backup back signs everyone out');
+    const ck2 = (await call('POST', '/api/v1/web/login', { name: 'Declan', passphrase: 'bin night kettle reef' })).cookie;
+    const ov = await call('GET', '/api/v1/web/overview', null, ck2);
+    assert.equal(ov.status, 200, JSON.stringify(ov.json));
+    const people = ov.json.people;
+    assert.ok(!people.some((p) => p.name === 'After the backup'), 'back to how it was');
+    const aside = (await U.dataList()).find((f) => f.startsWith('before-restore-'));
+    assert.ok(aside && (await U.dataFile(`${aside}/plenty.db`)), 'what was there is kept aside');
+    assert.equal(await U.dataFile('restore-pending.json'), null, 'only once');
+  } finally {
+    await U.close();
+  }
 });
