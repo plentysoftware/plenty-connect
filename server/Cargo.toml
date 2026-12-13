@@ -27,6 +27,11 @@ http-body-util = "0.1"
 bytes = "1"
 # route patterns, written as the Node server writes them
 regex = "1"
+# web addresses read as Node's URL reads them (the WHATWG standard)
+url = "2"
+# passphrases: scrypt (N 2^15, r 8, p 1, 32 bytes) over the NFKC form, as auth.mjs hashes them
+scrypt = { version = "0.11", default-features = false }
+unicode-normalization = "0.1"
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone
@@ -45,3 +50,13 @@ indexing_slicing = "deny"
 lto = true
 codegen-units = 1
 strip = true
+
+# passphrase hashing is slow unoptimised (every sign-in in the tests waits on it)
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
