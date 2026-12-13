@@ -38,6 +38,13 @@ pub const PLANTS: &str = "plants";
 pub const WARRANTIES: &str = "warranties";
 pub const MAPS: &str = "maps";
 pub const MUSIC: &str = "music";
+pub const RESTOCK: &str = "restock";
+pub const RESTOCK_PHONE: &str = "restockphone:";
+pub const HOUSE: &str = "house:";
+pub const ITEM: &str = "item:";
+pub const PUBLIC: &str = "public:";
+
+const RESTOCK_PATH: &str = "/api/v1/web/restock/api/phones";
 
 const MUSIC_PATH: &str = "/api/v1/web/music";
 
@@ -211,6 +218,14 @@ fn get(app: &App, key: &str) -> Option<Value> {
     None
 }
 
+fn forget_all(app: &App, keys: &[String]) {
+    let mut a = app.admin.borrow_mut();
+    for k in keys {
+        a.data.remove(k);
+        a.problems.remove(k);
+    }
+}
+
 fn forget(app: &App, keys: &[&str]) {
     let mut a = app.admin.borrow_mut();
     for k in keys {
@@ -225,9 +240,10 @@ fn change(
     method: &'static str,
     path: String,
     body: Option<Value>,
-    reload: &'static [&'static str],
+    reload: &[&str],
     then: impl FnOnce(&Rc<App>, Value) + Send + 'static,
 ) {
+    let reload: Vec<String> = reload.iter().map(|k| k.to_string()).collect();
     let Some(p) = app.phone.clone() else { return };
     std::thread::spawn(move || {
         let r = p.client.call(method, &path, body.as_ref());
@@ -237,7 +253,7 @@ fn change(
                 Err(words) => dialog::problem(app, w("cn_admin"), &words),
                 Ok(v) => then(app, v),
             }
-            forget(app, reload);
+            forget_all(app, &reload);
             draw(app);
         });
     });
@@ -247,15 +263,15 @@ fn change(
 struct Call {
     method: &'static str,
     path: String,
-    reload: &'static [&'static str],
+    reload: Vec<String>,
     codes: Vec<(&'static str, &'static str)>,
 }
 
-fn call(method: &'static str, path: String, reload: &'static [&'static str]) -> Call {
+fn call(method: &'static str, path: String, reload: &[&str]) -> Call {
     Call {
         method,
         path,
-        reload,
+        reload: reload.iter().map(|k| k.to_string()).collect(),
         codes: Vec::new(),
     }
 }
@@ -292,12 +308,13 @@ fn form(
         let body = body(&values);
         let path = path.clone();
         let then = then.clone();
+        let reload = reload.clone();
         std::thread::spawn(move || {
             let r = p.client.call(method, &path, Some(&body));
             later(move |app| match r {
                 Ok(v) => {
                     dialog::form_done(app, None);
-                    forget(app, reload);
+                    forget_all(app, &reload);
                     draw(app);
                     then(app, v);
                 }
@@ -464,6 +481,14 @@ fn build(app: &App, id: &str) -> Page {
         maps(app)
     } else if id == MUSIC {
         music(app)
+    } else if id == RESTOCK {
+        restock(app)
+    } else if let Some(p) = id.strip_prefix(RESTOCK_PHONE) {
+        restock_phone(app, p)
+    } else if let Some(c) = id.strip_prefix(HOUSE) {
+        house(app, c)
+    } else if let Some(r) = id.strip_prefix(ITEM) {
+        item(app, r)
     } else {
         Page {
             id: id.into(),
@@ -488,6 +513,17 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
     match row_at(app, s, r) {
         Some(Row::Page { page, .. }) => open(app, page),
         Some(Row::Action { id, .. }) if !id.is_empty() => act(app, &top(app), id, s, r),
+        Some(Row::Colour {
+            title,
+            key,
+            palette,
+            chosen,
+            ..
+        }) => {
+            if let Some(win) = app.w.upgrade() {
+                crate::open_colour(&win, &title, key, &palette, chosen);
+            }
+        }
         Some(Row::Choice {
             title,
             key: "music_link",
@@ -561,6 +597,7 @@ fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
                 |_, _| {},
             );
         }
+        ("item_share", V::Text(v)) => item_patch(app, json!({ "share": v })),
         ("lidarr_root", V::Text(v)) => music_patch(app, json!({ "rootFolder": v })),
         ("lidarr_quality", V::Int(v)) => music_patch(app, json!({ "qualityProfileId": v })),
         ("lidarr_metadata", V::Int(v)) => music_patch(app, json!({ "metadataProfileId": v })),
@@ -618,6 +655,17 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     }
     if page == MUSIC {
         music_toggled(app, key, s, r, on);
+        return;
+    }
+    if let (Some(id), "restock_admin") = (page.strip_prefix(RESTOCK_PHONE), key) {
+        change(
+            app,
+            "PATCH",
+            format!("{RESTOCK_PATH}/{id}"),
+            Some(json!({ "role": if on { "admin" } else { "user" } })),
+            &[RESTOCK_PATH],
+            |_, _| {},
+        );
         return;
     }
     if page == MAPS && key == "maps_prefer" {
@@ -964,6 +1012,24 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page == MUSIC {
         music_act(app, id, s_, r);
+        return;
+    }
+    if page == RESTOCK && id == "restock_add" {
+        restock_add(app);
+        return;
+    }
+    if let Some(pid) = page.strip_prefix(RESTOCK_PHONE) {
+        restock_phone_act(app, pid.to_string(), id);
+        return;
+    }
+    if let Some(coll) = page.strip_prefix(HOUSE) {
+        if id == "house_new" {
+            house_new(app, coll.to_string());
+        }
+        return;
+    }
+    if page.starts_with(ITEM) {
+        item_act(app, id);
         return;
     }
     if page == MAPS {
@@ -2695,6 +2761,762 @@ fn music_server_form(app: &Rc<App>, x: Option<Value>, kind: &str) {
         move |v| json!({ "id": id, "kind": kind, "name": v.first(), "url": v.get(1), "awayUrl": v.get(2), "key": v.get(3) }),
         |_, _| {},
     );
+}
+
+// ---- Restock: its phones (the rest, shop data, settings and moving, is on the web page)
+
+fn restock_name(p: &Value) -> String {
+    s(p, "label")
+        .filter(|l| !l.trim().is_empty())
+        .or_else(|| s(p, "name"))
+        .unwrap_or("?")
+        .to_string()
+}
+
+fn restock_phones(l: Option<&Value>) -> Vec<Value> {
+    list(l, "phones")
+        .into_iter()
+        .filter(|p| s(p, "status").unwrap_or("active") == "active")
+        .cloned()
+        .collect()
+}
+
+/// "2026-12-09T01:02:03.000Z" as "5 minutes ago".
+fn ago_iso(iso: Option<&str>) -> String {
+    let ms = iso.and_then(|t| {
+        let b = t.as_bytes();
+        let num = |a: usize, z: usize| t.get(a..z).and_then(|x| x.parse::<i64>().ok());
+        if b.len() < 19 {
+            return None;
+        }
+        let (y, mo, d, h, mi, se) = (
+            num(0, 4)?,
+            num(5, 7)?,
+            num(8, 10)?,
+            num(11, 13)?,
+            num(14, 16)?,
+            num(17, 19)?,
+        );
+        // days from civil (Howard Hinnant's)
+        let yy = if mo <= 2 { y - 1 } else { y };
+        let era = yy.div_euclid(400);
+        let yoe = yy - era * 400;
+        let mp = (mo + 9) % 12;
+        let doy = (153 * mp + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146_097 + doe - 719_468;
+        Some(((days * 24 + h) * 60 + mi) * 60_000 + se * 1000)
+    });
+    ago(ms)
+}
+
+fn restock(app: &App) -> Page {
+    let l = get(app, RESTOCK_PATH);
+    let sections = match &l {
+        None => waiting(app, RESTOCK_PATH),
+        Some(l) => {
+            let phones: Vec<Row> = restock_phones(Some(l))
+                .iter()
+                .map(|p| {
+                    let mut parts = Vec::new();
+                    if s(p, "role") == Some("admin") {
+                        parts.push(w("cn_admin_yes").to_string());
+                    }
+                    parts.push(ago_iso(s(p, "lastSeen")));
+                    page_row(
+                        restock_name(p),
+                        "device",
+                        format!("{RESTOCK_PHONE}{}", s(p, "device").unwrap_or("")),
+                        Some(parts.join(" · ")),
+                    )
+                })
+                .collect();
+            vec![
+                Section {
+                    label: Some(w("cn_restock_phones").into()),
+                    rows: if phones.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_house_none").into(),
+                        }]
+                    } else {
+                        phones
+                    },
+                },
+                Section {
+                    label: None,
+                    rows: vec![Row::Action {
+                        title: w("cn_restock_add").into(),
+                        info: None,
+                        id: "restock_add",
+                        value: None,
+                        danger: false,
+                        icon: Some("qr"),
+                    }],
+                },
+                note(w("cn_restock_note").into()),
+            ]
+        }
+    };
+    Page {
+        id: RESTOCK.into(),
+        title: w("cn_restock").into(),
+        description: w("cn_restock_desc").into(),
+        sections,
+    }
+}
+
+/// Add a phone to Restock: its name, then its code as a QR code with the steps.
+fn restock_add(app: &Rc<App>) {
+    dialog::form(
+        app,
+        w("cn_restock_add").into(),
+        None,
+        vec![Field {
+            help: w("cn_restock_add_help").into(),
+            ..Field::new("label", w("cn_name_hint").into())
+        }],
+        w("cn_restock_code").into(),
+        Vec::new(),
+        |app, values| {
+            let Some(p) = app.phone.clone() else { return };
+            let label = values.first().cloned().unwrap_or_default();
+            std::thread::spawn(move || {
+                let r = p
+                    .client
+                    .call("POST", RESTOCK_PATH, Some(&json!({ "label": label })));
+                later(move |app| match r {
+                    Err(e) => dialog::form_done(app, Some(connect_api::problem(&e))),
+                    Ok(out) => {
+                        dialog::form_done(app, None);
+                        if let Some(code) = s(&out, "code") {
+                            show_text_code(
+                                app,
+                                &fill("cn_restock_scan", &[&label]),
+                                code,
+                                w("cn_restock_steps"),
+                            );
+                        }
+                    }
+                });
+            });
+        },
+    );
+}
+
+/// A code shown as a QR code with its steps under it (the Kotlin `JoinQr.showText`).
+fn show_text_code(app: &App, title: &str, code: &str, steps: &str) {
+    let Some(win) = app.w.upgrade() else { return };
+    if let Some((wd, ht, px)) = plenty_ui::qr::rgba(code, 8) {
+        let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, wd, ht);
+        win.set_code_image(Image::from_rgba8(buf));
+    }
+    win.set_code_title(title.into());
+    win.set_code_steps(steps.into());
+    win.set_code_text(code.into());
+    win.set_code_done(w("cn_done").into());
+    win.set_dialog(7);
+}
+
+/// The code dialog's Done.
+pub fn code_done(app: &Rc<App>) {
+    if let Some(win) = app.w.upgrade() {
+        win.set_dialog(0);
+    }
+    forget(app, &[RESTOCK_PATH]);
+    draw(app);
+}
+
+fn restock_phone(app: &App, id: &str) -> Page {
+    let l = get(app, RESTOCK_PATH);
+    let all = restock_phones(l.as_ref());
+    let p = all.iter().find(|p| s(p, "device") == Some(id)).cloned();
+    let name = p.as_ref().map_or_else(|| "?".to_string(), restock_name);
+    let admin = p.as_ref().is_some_and(|p| s(p, "role") == Some("admin"));
+    let only = admin && all.iter().filter(|p| s(p, "role") == Some("admin")).count() == 1;
+    let sections = match (&l, &p) {
+        (None, _) => waiting(app, RESTOCK_PATH),
+        (Some(_), None) => vec![note(w("cn_gone").into())],
+        (Some(_), Some(p)) => {
+            let mut first = vec![action_with(
+                w("cn_rename").into(),
+                "restock_rename",
+                None,
+                Some(name.clone()),
+                false,
+            )];
+            if only {
+                first.push(Row::Note {
+                    text: w("cn_restock_only_admin").into(),
+                });
+            } else {
+                first.push(toggle(
+                    w("cn_restock_admin"),
+                    w("cn_restock_admin_info"),
+                    "restock_admin",
+                    admin,
+                ));
+            }
+            let mut line = Vec::new();
+            if let Some(v) = s(p, "version") {
+                line.push(format!("Restock {v}"));
+            }
+            line.push(fill("cn_app_last", &[&ago_iso(s(p, "lastSeen"))]));
+            first.push(Row::Note {
+                text: line.join(" · "),
+            });
+            let mut out = vec![Section {
+                label: None,
+                rows: first,
+            }];
+            if !only {
+                out.push(Section {
+                    label: None,
+                    rows: vec![action_with(
+                        w("cn_restock_remove").into(),
+                        "restock_remove",
+                        None,
+                        None,
+                        true,
+                    )],
+                });
+            }
+            out
+        }
+    };
+    Page {
+        id: format!("{RESTOCK_PHONE}{id}"),
+        title: name,
+        description: w("cn_restock").into(),
+        sections,
+    }
+}
+
+fn restock_phone_act(app: &Rc<App>, id: String, what: &str) {
+    let path = format!("{RESTOCK_PATH}/{id}");
+    let name = {
+        let l = app.admin.borrow().data.get(RESTOCK_PATH).cloned();
+        restock_phones(l.as_ref())
+            .iter()
+            .find(|p| s(p, "device") == Some(id.as_str()))
+            .map_or_else(|| "?".to_string(), restock_name)
+    };
+    match what {
+        "restock_rename" => form(
+            app,
+            w("cn_rename").into(),
+            None,
+            vec![Field {
+                initial: name,
+                ..Field::new("label", w("cn_name_hint").into())
+            }],
+            w("cn_save").into(),
+            call("PATCH", path, &[RESTOCK_PATH]),
+            |v| json!({ "label": v.first() }),
+            |_, _| {},
+        ),
+        "restock_remove" => dialog::ask(
+            app,
+            w("cn_restock_remove").into(),
+            fill("cn_restock_remove_sure", &[&name]),
+            w("cn_restock_remove").into(),
+            true,
+            move |app| {
+                change(
+                    app,
+                    "DELETE",
+                    path,
+                    Some(json!({})),
+                    &[RESTOCK_PATH],
+                    |app, _| finish_page(app),
+                )
+            },
+            |_| {},
+        ),
+        _ => {}
+    }
+}
+
+// ---- the household's own things: calendars, notes, to-do lists, family contacts
+
+fn house_title(coll: &str) -> &'static str {
+    w(match coll {
+        "calendars" => "cn_house_calendars",
+        "notes" => "cn_house_notes",
+        "todo" => "cn_house_lists",
+        _ => "cn_house_contacts",
+    })
+}
+
+fn house_icon(coll: &str) -> &'static str {
+    match coll {
+        "todo" => "checklist",
+        "contacts" => "people",
+        _ => "",
+    }
+}
+
+fn house(app: &App, coll: &str) -> Page {
+    let key = format!("/api/v1/web/list/{coll}");
+    let l = get(app, &key);
+    let sections = match &l {
+        None => waiting(app, &key),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "items")
+                .into_iter()
+                .filter(|x| {
+                    flag(x, "household")
+                        && (coll != "todo" || s(x, "kind") == Some("list"))
+                        && s(x, "kind") != Some("link")
+                })
+                .map(|x| {
+                    page_row(
+                        s(x, "label").unwrap_or("?").into(),
+                        house_icon(coll),
+                        format!("{ITEM}{coll}:{}", s(x, "id").unwrap_or("")),
+                        s(x, "share").map(str::to_string),
+                    )
+                })
+                .collect();
+            vec![
+                Section {
+                    label: None,
+                    rows: if rows.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_house_none").into(),
+                        }]
+                    } else {
+                        rows
+                    },
+                },
+                note(w("cn_hidden_note").into()),
+                Section {
+                    label: None,
+                    rows: vec![action(w("cn_house_new").into(), "house_new")],
+                },
+            ]
+        }
+    };
+    Page {
+        id: format!("{HOUSE}{coll}"),
+        title: house_title(coll).into(),
+        description: w("cn_house_desc").into(),
+        sections,
+    }
+}
+
+fn house_new(app: &Rc<App>, coll: String) {
+    let notes = coll == "notes";
+    let key = format!("/api/v1/web/list/{coll}");
+    let c2 = coll.clone();
+    form(
+        app,
+        w("cn_house_new").into(),
+        Some(w("cn_house_desc").into()),
+        vec![Field::new(
+            if notes { "title" } else { "name" },
+            w(if notes {
+                "cn_house_title"
+            } else {
+                "cn_house_name"
+            })
+            .into(),
+        )],
+        w("cn_make_it").into(),
+        call("POST", format!("/api/v1/web/items/{coll}"), &[key.as_str()]).codes(if notes {
+            vec![("name", "title")]
+        } else {
+            Vec::new()
+        }),
+        move |v| match coll.as_str() {
+            "notes" => json!({ "title": v.first(), "text": "", "share": "household" }),
+            "calendars" => {
+                json!({ "name": v.first(), "color": "#3A8F5C", "share": "household:view" })
+            }
+            "todo" => json!({ "name": v.first(), "color": "#2FBF71", "share": "household" }),
+            _ => json!({ "name": v.first(), "share": "household:view" }),
+        },
+        move |app, out| {
+            if let Some(id) = s(&out, "id") {
+                open(app, format!("{ITEM}{c2}:{id}"));
+            }
+        },
+    );
+}
+
+/// The item open: (collection, id, its path).
+fn item_ref(app: &App) -> Option<(String, String, String)> {
+    let page = top(app);
+    let r = page.strip_prefix(ITEM)?;
+    let (coll, id) = r.split_once(':')?;
+    Some((
+        coll.into(),
+        id.into(),
+        format!("/api/v1/web/items/{coll}/{id}"),
+    ))
+}
+
+fn item_patch(app: &Rc<App>, body: Value) {
+    let Some((coll, _, key)) = item_ref(app) else {
+        return;
+    };
+    let list_key = format!("/api/v1/web/list/{coll}");
+    let p = app.phone.clone();
+    let Some(p) = p else { return };
+    std::thread::spawn(move || {
+        let r = p.client.call("PATCH", &key, Some(&body));
+        later(move |app| {
+            if let Err(e) = r {
+                dialog::problem(app, w("cn_admin"), &connect_api::problem(&e).text);
+            }
+            forget(app, &[key.as_str(), list_key.as_str()]);
+            draw(app);
+        });
+    });
+}
+
+fn share_choices() -> Vec<(plenty_ui::settings::Value, String)> {
+    use plenty_ui::settings::Value as V;
+    vec![
+        (V::Text("private".into()), w("cn_share_private").into()),
+        (V::Text("household:view".into()), w("cn_share_view").into()),
+        (V::Text("household".into()), w("cn_share_edit").into()),
+    ]
+}
+
+/// The household's colours to start from (the web page's default first), and the family's accent colours.
+fn colours() -> Vec<u32> {
+    let mut out = vec![0x3A8F5C];
+    for (c, _) in plenty_ui::theme::ACCENT_COLOURS {
+        if !out.contains(c) {
+            out.push(*c);
+        }
+    }
+    out
+}
+
+fn parse_colour(text: Option<&str>) -> Option<u32> {
+    let t = text?.trim().trim_start_matches('#');
+    if t.len() != 6 {
+        return None;
+    }
+    u32::from_str_radix(t, 16).ok()
+}
+
+fn item(app: &App, r: &str) -> Page {
+    use plenty_ui::settings::Value as V;
+    let (coll, id) = r.split_once(':').unwrap_or((r, ""));
+    let key = format!("/api/v1/web/items/{coll}/{id}");
+    let it0 = get(app, &key);
+    let d = it0
+        .as_ref()
+        .and_then(|x| x.get("data"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let label = s(&d, "name")
+        .or_else(|| s(&d, "title"))
+        .unwrap_or("?")
+        .to_string();
+    let sections = match &it0 {
+        None => waiting(app, &key),
+        Some(it0) => {
+            let notes = coll == "notes";
+            let mut rows = vec![action_with(
+                w(if notes {
+                    "cn_house_title"
+                } else {
+                    "cn_house_name"
+                })
+                .into(),
+                "item_rename",
+                None,
+                Some(label.clone()),
+                false,
+            )];
+            if coll == "calendars" || coll == "todo" {
+                rows.push(Row::Colour {
+                    title: w("cn_house_colour").into(),
+                    info: Some(w("cn_house_colour_info").into()),
+                    key: "item_colour",
+                    palette: colours(),
+                    chosen: parse_colour(s(&d, "color")).unwrap_or(0x3A8F5C),
+                });
+            }
+            // 0.21.0 servers: a public link, to read, or to read and change. Older ones: a calendar's view-only link.
+            let linkable = coll == "calendars" || coll == "todo" || (notes && !flag(&d, "locked"));
+            let has_apps = get(app, OVERVIEW).is_some_and(|o| o.get("apps").is_some());
+            if has_apps {
+                if linkable {
+                    rows.push(page_row(
+                        w("cn_public").into(),
+                        "",
+                        format!("{PUBLIC}{coll}:{id}"),
+                        None,
+                    ));
+                }
+            } else if coll == "calendars" {
+                let feed_on = app
+                    .admin
+                    .borrow()
+                    .data
+                    .get("/api/v1/web/list/calendars")
+                    .map(|l| {
+                        list(Some(l), "items").into_iter().any(|c| {
+                            s(c, "id") == Some(id) && c.get("feed").is_some_and(|f| !f.is_null())
+                        })
+                    })
+                    .unwrap_or(false);
+                rows.push(page_row(
+                    w("cn_feed").into(),
+                    "",
+                    format!("feed:{id}"),
+                    Some(
+                        w(if feed_on {
+                            "cn_feed_on"
+                        } else {
+                            "cn_feed_none"
+                        })
+                        .into(),
+                    ),
+                ));
+            }
+            if notes {
+                rows.push(action_with(
+                    w("cn_house_text").into(),
+                    "item_text",
+                    None,
+                    s(&d, "text").map(|t| t.chars().take(40).collect()),
+                    false,
+                ));
+            }
+            if coll == "contacts" {
+                let joined = |k: &str| {
+                    list(Some(&d), k)
+                        .into_iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let phones = joined("phones");
+                let emails = joined("emails");
+                rows.push(action_with(
+                    w("cn_house_phones").into(),
+                    "item_phones",
+                    None,
+                    (!phones.is_empty()).then_some(phones),
+                    false,
+                ));
+                rows.push(action_with(
+                    w("cn_house_emails").into(),
+                    "item_emails",
+                    None,
+                    (!emails.is_empty()).then_some(emails),
+                    false,
+                ));
+                rows.push(action_with(
+                    w("cn_house_contact_notes").into(),
+                    "item_notes",
+                    None,
+                    s(&d, "notes").map(|t| t.chars().take(40).collect()),
+                    false,
+                ));
+            }
+            let share = s(it0, "share")
+                .filter(|sh| {
+                    share_choices()
+                        .iter()
+                        .any(|(v, _)| *v == V::Text((*sh).into()))
+                })
+                .unwrap_or("household:view");
+            rows.push(Row::Choice {
+                title: w("cn_house_share").into(),
+                info: None,
+                key: "item_share",
+                options: share_choices(),
+                chosen: V::Text(share.into()),
+            });
+            vec![
+                Section { label: None, rows },
+                note(w("cn_house_desc").into()),
+                Section {
+                    label: None,
+                    rows: vec![action_with(
+                        w("cn_house_delete").into(),
+                        "item_delete",
+                        None,
+                        None,
+                        true,
+                    )],
+                },
+            ]
+        }
+    };
+    Page {
+        id: format!("{ITEM}{r}"),
+        title: label,
+        description: house_title(coll).into(),
+        sections,
+    }
+}
+
+/// A box's words as a list (phones, emails), split at commas.
+fn commas(v: &str) -> Vec<String> {
+    v.split(',')
+        .map(|x| x.trim().to_string())
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+
+fn item_act(app: &Rc<App>, what: &str) {
+    let Some((coll, _, key)) = item_ref(app) else {
+        return;
+    };
+    let it0 = app
+        .admin
+        .borrow()
+        .data
+        .get(&key)
+        .cloned()
+        .unwrap_or(Value::Null);
+    let d = it0.get("data").cloned().unwrap_or(Value::Null);
+    let label = s(&d, "name")
+        .or_else(|| s(&d, "title"))
+        .unwrap_or("?")
+        .to_string();
+    let lk = format!("/api/v1/web/list/{coll}");
+    let reload = [key.as_str(), lk.as_str()];
+    let edit = |app: &Rc<App>,
+                title: String,
+                field: Field,
+                codes: Vec<(&'static str, &'static str)>,
+                body: fn(&str) -> Value| {
+        form(
+            app,
+            title,
+            None,
+            vec![field],
+            w("cn_save").into(),
+            call("PATCH", key.clone(), &reload).codes(codes),
+            move |v| body(v.first().map_or("", String::as_str)),
+            |_, _| {},
+        );
+    };
+    let notes = coll == "notes";
+    match what {
+        "item_rename" => {
+            if notes {
+                edit(
+                    app,
+                    w("cn_rename").into(),
+                    Field {
+                        initial: label,
+                        ..Field::new("title", w("cn_house_title").into())
+                    },
+                    vec![("name", "title")],
+                    |v| json!({ "title": v }),
+                );
+            } else {
+                edit(
+                    app,
+                    w("cn_rename").into(),
+                    Field {
+                        initial: label,
+                        ..Field::new("name", w("cn_house_name").into())
+                    },
+                    Vec::new(),
+                    |v| json!({ "name": v }),
+                );
+            }
+        }
+        "item_text" => edit(
+            app,
+            w("cn_house_text").into(),
+            Field {
+                initial: s(&d, "text").unwrap_or("").into(),
+                optional: true,
+                long: true,
+                ..Field::new("text", w("cn_house_text").into())
+            },
+            Vec::new(),
+            |v| json!({ "text": v }),
+        ),
+        "item_phones" | "item_emails" => {
+            let k = if what == "item_phones" {
+                "phones"
+            } else {
+                "emails"
+            };
+            let initial = list(Some(&d), k)
+                .into_iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let title = w(if what == "item_phones" {
+                "cn_house_phones"
+            } else {
+                "cn_house_emails"
+            });
+            edit(
+                app,
+                title.into(),
+                Field {
+                    initial,
+                    help: w("cn_commas").into(),
+                    optional: true,
+                    ..Field::new(k, title.into())
+                },
+                Vec::new(),
+                if what == "item_phones" {
+                    |v| json!({ "phones": commas(v) })
+                } else {
+                    |v| json!({ "emails": commas(v) })
+                },
+            );
+        }
+        "item_notes" => edit(
+            app,
+            w("cn_house_contact_notes").into(),
+            Field {
+                initial: s(&d, "notes").unwrap_or("").into(),
+                optional: true,
+                long: true,
+                ..Field::new("notes", w("cn_house_contact_notes").into())
+            },
+            Vec::new(),
+            |v| json!({ "notes": v }),
+        ),
+        "item_delete" => dialog::ask(
+            app,
+            w("cn_house_delete").into(),
+            fill("cn_house_delete_sure", &[&label]),
+            w("cn_house_delete").into(),
+            true,
+            {
+                let (key, lk) = (key.clone(), lk.clone());
+                move |app| {
+                    change(
+                        app,
+                        "DELETE",
+                        key.clone(),
+                        None,
+                        &[key.as_str(), lk.as_str()],
+                        |app, _| finish_page(app),
+                    )
+                }
+            },
+            |_| {},
+        ),
+        _ => {}
+    }
+}
+
+/// The colour picker's Use, on an item's colour row.
+pub fn colour_used(app: &Rc<App>, key: &str, colour: u32) {
+    if key == "item_colour" {
+        item_patch(
+            app,
+            json!({ "color": format!("#{:06X}", colour & 0xFF_FFFF) }),
+        );
+    }
 }
 
 /// Sending files (Plenty Files and Plenty Gallery): how big, and how much may wait.

@@ -25,6 +25,7 @@ use words::w;
 
 slint::include_modules!();
 plenty_ui::slint_glue!(ConnectWindow, app_icon);
+plenty_ui::colour_glue!(ConnectWindow, 6);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -289,6 +290,16 @@ pub fn run(
         let app = app.clone();
         move |i| dialog::radio_picked(&app, (i >= 0).then_some(i as usize))
     });
+    win.on_code_done_pressed({
+        let app = app.clone();
+        move || admin::code_done(&app)
+    });
+    {
+        let app = app.clone();
+        wire_colour(win, move |key, colour| {
+            admin::colour_used(&app, key, colour)
+        });
+    }
     win.on_main_row({
         let app = app.clone();
         move |id| admin::tab_row(&app, &id)

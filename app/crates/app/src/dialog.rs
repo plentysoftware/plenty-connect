@@ -30,6 +30,8 @@ pub struct Field {
     pub initial: String,
     /// A passphrase (hidden as it's typed).
     pub secret: bool,
+    /// Several lines (a note's text).
+    pub long: bool,
     /// It may be left empty.
     pub optional: bool,
     /// Shorter than this (when typed) is refused before anything is sent, with these words.
@@ -47,6 +49,7 @@ impl Field {
             help: String::new(),
             initial: String::new(),
             secret: false,
+            long: false,
             optional: false,
             min: 0,
             too_short: None,
@@ -146,6 +149,7 @@ pub fn form(
             help: f.help.as_str().into(),
             text: f.initial.as_str().into(),
             secret: f.secret,
+            long: f.long,
             problem: SharedString::new(),
         })
         .collect();
