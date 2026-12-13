@@ -519,3 +519,23 @@ a.plain:hover { text-decoration: underline; color: inherit; }
 .person-extra { border-top: 0; }
 .device-open:last-child > summary.item, .device-open[open] > summary.item { border-bottom: 0; }
 .device-open:last-child[open] .device-body { border-bottom: 0; }
+.note.gold { background: transparent; color: var(--text); border: 1px solid var(--gold); border-left-width: 4px; }
+:root[data-theme='light'] .note.gold { border-color: var(--warn-dot); }
+.dl { justify-content: flex-start; }
+.dl .dl-text { flex: 1; }
+.dl-head { margin-top: 10px; }
+/* Settings */
+.settings-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 18px; text-align: center; }
+.gear-tile { width: 52px; height: 52px; border-radius: 16px; background: var(--fill); color: var(--on-deep); display: grid; place-items: center; }
+input.search { min-height: 48px; border-radius: 24px; border: 1px solid var(--field-line); background: var(--card); color: var(--text); padding: 0 20px; font: inherit; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }
+/* accents: the fill (white on it) and its shade for text and icons on dark */
+:root[data-accent='blue'] { --fill: #1f5fbf; --fill-hover: #2a6fd6; --deep: #79a8ff; --deep-hover: #a2c2ff; --tint: #0f2140; --badge: #79a8ff; --focus: #79a8ff; }
+:root[data-accent='purple'] { --fill: #6a3fb5; --fill-hover: #7a4ec7; --deep: #b89af5; --deep-hover: #cdb6f8; --tint: #241640; --badge: #b89af5; --focus: #b89af5; }
+:root[data-accent='teal'] { --fill: #0e6b77; --fill-hover: #127d8a; --deep: #3fc1d1; --deep-hover: #77d4df; --tint: #08282d; --badge: #3fc1d1; --focus: #3fc1d1; }
+:root[data-accent='orange'] { --fill: #a3440c; --fill-hover: #b84f12; --deep: #ff9d5c; --deep-hover: #ffb98a; --tint: #331607; --badge: #ff9d5c; --focus: #ff9d5c; }
+:root[data-theme='light'][data-accent='blue'] { --deep: #1f5fbf; --badge: #1f5fbf; --tint: #e5eefb; --focus: #1f5fbf; }
+:root[data-theme='light'][data-accent='purple'] { --deep: #6a3fb5; --badge: #6a3fb5; --tint: #efe8fa; --focus: #6a3fb5; }
+:root[data-theme='light'][data-accent='teal'] { --deep: #0e6b77; --badge: #0e6b77; --tint: #e2f3f5; --focus: #0e6b77; }
+:root[data-theme='light'][data-accent='orange'] { --deep: #a3440c; --badge: #a3440c; --tint: #fbeadf; --focus: #a3440c; }

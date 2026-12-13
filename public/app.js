@@ -109,13 +109,31 @@ function logo(size = 34, color = 'currentColor') {
   return s;
 }
 
+/**
+ * 0.30: dates and times always in Australian form, whatever the browser's language (web page handover §12):
+ * "13 December 2026", "Sunday 13 December 2026, 3:02 am", "3:02 pm".
+ */
+const au = (when, { weekday = false, day = true, month = 'long', year = true, time = false, timeZone } = {}) => {
+  const d = when instanceof Date ? when : new Date(when);
+  const o = { hour12: true, ...(timeZone ? { timeZone } : {}) };
+  if (weekday) o.weekday = 'long';
+  if (day) o.day = 'numeric';
+  if (month) o.month = month;
+  if (year) o.year = 'numeric';
+  if (time) Object.assign(o, { hour: 'numeric', minute: '2-digit' });
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-AU', o).formatToParts(d).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+  const date = [p.weekday, p.day, p.month, p.year].filter(Boolean).join(' ');
+  const clock = time ? `${p.hour}:${p.minute} ${(p.dayPeriod ?? '').toLowerCase()}`.trim() : '';
+  return [date, clock].filter(Boolean).join(', ');
+};
 const ago = (ms) => {
   if (!ms) return 'never';
   const s = Math.round((Date.now() - ms) / 1000);
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} hr ago`;
-  return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  if (s < 2 * 86400) return 'yesterday';
+  return au(ms, { year: new Date(ms).getFullYear() !== new Date().getFullYear() });
 };
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
 // The app keys phones send (the last part of each app's ID, org.plentysoftware.<key>), as people know the apps.
@@ -138,8 +156,12 @@ const prefs = (() => {
     return {};
   }
 })();
+/** Accent choices: [key, name]. Each has its fill and its shade for text on dark in app.css ([data-accent]). */
+const ACCENTS = [['green', 'Plenty green'], ['blue', 'Blue'], ['purple', 'Purple'], ['teal', 'Teal'], ['orange', 'Orange']];
 function applyPrefs() {
   const r = document.documentElement;
+  if (prefs.accent && prefs.accent !== 'green') r.dataset.accent = prefs.accent;
+  else delete r.dataset.accent;
   r.style.setProperty('--scale', String(prefs.scale ?? 1));
   if (prefs.theme && prefs.theme !== 'system') r.dataset.theme = prefs.theme;
   else delete r.dataset.theme;
@@ -738,7 +760,7 @@ function choose(title, text, options) {
     dlg.showModal();
   });
 }
-const dateOf = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+const dateOf = (t) => au(t);
 const daysTo = (t) => Math.max(0, Math.ceil((t - Date.now()) / 86400_000));
 
 /** Taking someone off the server: keep their data, or have it deleted in 30 days (with a last warning). */
@@ -1538,7 +1560,7 @@ function downloadTab() {
     h('span', { class: 'hint', id: 'dl-pass-hint' }, 'At least 8 characters; 12 or more (a few words) is much harder to guess. The file comes as an encrypted .zip: open it with this password in 7-Zip, a phone\'s file manager, or the zip tools on a Mac or Linux. Windows\' own File Explorer can\'t open it: use 7-Zip.'));
   const out = h('div');
   const form = h('form', { class: 'card-body', novalidate: true });
-  const passProblem = () => (protect.checked && pass.value.length < 8 ? 'Choose a password of at least 8 characters, or untick Protect with a password.' : null);
+  const passProblem = () => (protect.checked && pass.value.length < 8 ? 'Choose a password of at least 8 characters, or untick Lock the file with a password.' : null);
   protect.addEventListener('change', () => {
     passField.hidden = !protect.checked;
     clearErrors(form);
@@ -1596,19 +1618,23 @@ function downloadTab() {
     if (e.submitter?.value) go(e.submitter.value);
   });
   // Mail's backups are locked with each person's passphrase: there's nothing readable to download
+  const appOf = (coll) => (coll === 'all' ? 'connect' : coll === 'music' ? 'music' : apps().find((x) => x.colls.includes(coll))?.key ?? 'connect');
   const buttons = [['all', 'Everything'], ...Object.entries(o.collections).filter(([coll]) => coll !== 'mailsettings'), ['music', 'Music: song finds, requests and what\'s playing']].map(([coll, name]) => h('button', { class: `dl${coll === 'all' ? ' dl-all' : ''}`, type: 'submit', name: 'coll', value: coll },
+    appIcon(appOf(coll), 32),
     h('span', { class: 'dl-text' }, h('span', { class: 'dl-name' }, name), h('span', { class: 'sr' }, ', '), h('span', { class: 'muted' }, coll === 'all' ? 'Every kind below in one .zip' : COLL_FILE[coll] ?? '.json file')),
     icon(I.down, { size: 20 })));
   form.append(
-    h('label', { class: 'field wide', for: 'dl-who' }, 'Whose data', who),
-    h('label', { class: 'check', for: 'dl-protect' }, protect, ' Protect with a password (recommended)'),
+    h('h2', {}, 'Whose data'),
+    h('label', { class: 'field wide fit', for: 'dl-who' }, 'Whose', who),
+    h('label', { class: 'check', for: 'dl-protect' }, protect, ' Lock the file with a password (recommended)'),
     passField,
     out,
-    h('div', { class: 'downloads', role: 'group', 'aria-label': 'Download' }, buttons),
+    h('h2', { class: 'dl-head' }, 'Choose what to download'),
+    h('div', { class: 'downloads', role: 'group', 'aria-label': 'Choose what to download' }, buttons),
     h('p', { class: 'muted' }, 'Files go straight to this computer. Locked notes stay locked (Plenty Notes opens them with their password). Mail settings backups aren\'t here: only Plenty Mail can open them.'));
   const one = new URLSearchParams(location.hash.split('?')[1] ?? '').get('coll');
   if (one) queueMicrotask(() => { const b = form.querySelector(`.dl[value="${CSS.escape(one)}"]`); b?.classList.add('dl-all'); b?.scrollIntoView({ block: 'center' }); });
-  return [pageHead('Download data', 'The only way to see private things outside their apps.'), card('Download your data', form)];
+  return [pageHead('Download data', 'The only way to see private things outside their apps'), h('section', { class: 'card' }, form)];
 }
 
 function settingsTab() {
@@ -1671,17 +1697,31 @@ function settingsTab() {
       route();
     }, { describedby: `t-${key}-d` }));
   };
+  const look = h('div', {},
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Theme'), h('span', { class: 'muted' }, 'True black is easiest on the eyes at night')),
+      seg('Theme', [['black', 'True black'], ['dark', 'Dark'], ['light', 'Light']], ['dark', 'light'].includes(prefs.theme) ? prefs.theme : 'black', (v) => { prefs.theme = v; })),
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Accent'), h('span', { class: 'muted' }, 'Buttons, switches and chosen things')),
+      seg('Accent', ACCENTS.map(([k, l]) => [k, l]), prefs.accent ?? 'green', (v) => { prefs.accent = v; })));
   const access = h('div', {},
     h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Text size'), h('span', { class: 'muted' }, 'Bigger text on this page')),
       seg('Text size', [[1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']], prefs.scale ?? 1, (v) => { prefs.scale = v; })),
-    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Dark mode'), h('span', { class: 'muted' }, 'True black, easy on the eyes at night')),
-      seg('Dark mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], prefs.theme ?? 'system', (v) => { prefs.theme = v; })),
     toggle('Bold text', 'Heavier text that\'s easier to read', 'bold'),
-    toggle('High contrast', 'Darker text and stronger borders', 'contrast'),
-    toggle('Animations', 'Turn off to stop things moving', 'motion', true));
+    toggle('High contrast', 'Stronger text and borders', 'contrast'),
+    row('t-less-motion', 'Less motion', 'Stops things sliding and fading', switchBtn('t-less-motion', prefs.motion === false, () => {
+      prefs.motion = prefs.motion === false;
+      savePrefs();
+      route();
+    }, { describedby: 't-less-motion-d' })));
 
   // updating the server, from here (the updater container does the work)
   const upd = h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Checking for a newer version…'));
+  // Keep server backups for (the same as on Backups)
+  const keepRow = h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 's-keep' }, 'Keep server backups for')));
+  api('GET', '/api/v1/web/backups').then((b) => {
+    const keep = h('select', { class: 'fit', 'aria-labelledby': 's-keep' }, b.choices.map((m) => h('option', { value: m, selected: m === b.keepMonths ? true : null }, m ? plural(m, 'month') : 'Until deleted')));
+    keep.addEventListener('change', () => act(() => api('PUT', '/api/v1/web/backups', { keepMonths: Number(keep.value) })));
+    keepRow.append(keep);
+  }).catch(() => {});
   api('GET', '/api/v1/web/update').then((u) => {
     const line = u.available ? `Version ${u.latest} is out. This server is on ${u.version}.` : u.latest ? `Up to date (${u.version}).` : `This server is on ${u.version}. Couldn't check for a newer one just now.`;
     const out = h('div');
@@ -1707,10 +1747,7 @@ function settingsTab() {
         out.replaceChildren(h('p', { class: 'error' }, e.message));
       }
     } }, u.available ? `Update to ${u.latest}` : 'Update now');
-    upd.replaceChildren(h('p', {}, line), u.canUpdate ? null : h('p', { class: 'muted' }, u.how), h('div', { class: 'actions' }, btn), out,
-      h('p', { class: 'muted' }, `Plenty Connect ${o.version} · Made by Plenty Software · Free and open source (GPL-3.0) · `,
-        h('a', { href: 'https://github.com/plentysoftware/plenty-connect', rel: 'noopener', target: '_blank' }, 'Source code'), ' · ',
-        h('a', { href: 'https://github.com/plentysoftware/plenty-connect/releases', rel: 'noopener', target: '_blank' }, 'What\'s new')));
+    upd.replaceChildren(h('div', { class: 'setting flat' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Updates'), h('span', { class: 'muted' }, line), u.canUpdate ? null : h('span', { class: 'muted' }, u.how)), btn), out);
   }).catch((e) => upd.replaceChildren(h('p', { class: 'error' }, e.message)));
 
   // Privacy and security: two-step sign-in, signing in with a phone, your passphrase
@@ -1735,14 +1772,39 @@ function settingsTab() {
     passForm,
     h('p', { class: 'muted setting-note' }, 'Locked out? See "Forgot your passphrase?" on the sign-in page.'));
 
-  // the same order as every Plenty app's settings: connecting first, then the look, privacy and security, then About
+  const link = (href, text) => h('a', { href, rel: 'noopener', target: '_blank' }, text);
+  const about = h('div', {},
+    row('s-help', 'Help', 'How to set up and look after the server', link('https://github.com/plentysoftware/plenty-connect/blob/main/docs/guide.md', 'Open help')),
+    row('s-feedback', 'Send feedback', 'Something wrong, or an idea? Tell us on GitHub', link('https://github.com/plentysoftware/plenty-connect/issues/new', 'Send feedback')),
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'About'),
+      h('span', { class: 'muted' }, `Plenty Connect ${o.version} · Made by Plenty Software · Free and open source (GPL-3.0)`),
+      h('span', { class: 'muted' }, link('https://github.com/plentysoftware/plenty-connect', 'Source code'), ' · ', link('https://github.com/plentysoftware/plenty-connect/releases', 'What\'s new')),
+      h('span', { class: 'muted' }, 'Credits: the Inter typeface by Rasmus Andersson (', link('/fonts/Inter-LICENSE.txt', 'SIL Open Font Licence 1.1'), ')'))),
+    row('s-privacy', 'Privacy', 'Nothing leaves your server. No ads, no tracking, no account with us', link('https://apps.plentysoftware.org/privacy/', 'Privacy policy')));
+  // the family order: Server, Make it yours, Accessibility, Privacy and security, Help and About
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', oninput: () => {
+    const q = search.value.trim().toLowerCase();
+    for (const c of grid.querySelectorAll('.card')) {
+      let any = false;
+      for (const r of c.querySelectorAll('.setting, .card-body > .form > .field, .card-body > .form > label')) {
+        const hit = !q || r.textContent.toLowerCase().includes(q) || c.querySelector('h2').textContent.toLowerCase().includes(q);
+        r.hidden = !hit;
+        any ||= hit;
+      }
+      c.hidden = !any && !!q;
+    }
+  } });
+  const grid = h('div', { class: 'settings-grid' },
+    card('Server', h('div', {}, addrForm, upd, keepRow), { sub: 'Phones try the local address first, then the public one.' }),
+    card('Make it yours', look, { sub: 'Saved in this browser only.' }),
+    card('Accessibility', access, { sub: 'Saved in this browser only.' }),
+    card('Privacy and security', h('div', {}, security, h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
+    card('Help and About', about));
   return [
-    card('Server address', addrForm, { sub: 'Phones try the local address first, then the public one. Same as Restock.' }),
-    card('Accessibility', access, { sub: 'These are saved in this browser only.' }),
-    card('Privacy and security', security, { sub: 'How admins sign in to this page.' }),
-    card('Sending files', parcelLimits(), { sub: 'Plenty Files can send a file, and Plenty Gallery photos and videos, to someone in the household through this server, sealed so only their phone can open it. It waits here up to 7 days, and counts toward the sender\'s space. Phones can read these limits, so they say no before they start a big send.' }),
-    card('About and updates', upd, { sub: 'Updating pulls the newest Plenty Connect and restarts it. Your data stays as it is.' }),
-    card('Where this page is signed in', sessionsList(o), { sub: 'Every browser signed in to this page, newest first. Sign out any you don\'t know or don\'t use any more.' }),
+    h('section', { class: 'card page-head settings-head' }, h('span', { class: 'gear-tile', 'aria-hidden': 'true' }, icon(I.gear, { size: 28 })), h('h1', {}, 'Settings'),
+      h('p', { class: 'muted' }, 'The server\'s addresses and updates, how this page looks, and who can sign in')),
+    search,
+    grid,
   ];
 }
 
@@ -1817,7 +1879,7 @@ async function warrantiesTab() {
   // badge colours by state: amber when it's ending soon, grey once it's over, green while it covers
   const BADGE = { 'Ending soon': 'warn', Ended: 'off', Archived: 'off', 'No end date': 'off' };
   const order = { 'Ending soon': 0, Covered: 1, 'For life': 2, 'No end date': 3, Ended: 4, Archived: 5 };
-  const show = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const show = (iso) => au(new Date(`${iso}T00:00:00`), { month: 'short' });
   items.sort((a, b) => order[stateOf(a)] - order[stateOf(b)] || String(a.ends || '9').localeCompare(String(b.ends || '9')) || a.label.localeCompare(b.label));
   const rows = items.map((it) => {
     const st = stateOf(it);
@@ -1843,7 +1905,7 @@ async function warrantiesTab() {
     return h('div', { class: 'setting flat' }, h('label', { class: 'grow name', for: id }, label),
       h('select', { id, name, class: 'fit' }, opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(val) ? true : null }, t))));
   };
-  const hours = Array.from({ length: 16 }, (_, i) => i + 6).map((x) => [x, new Date(2000, 0, 1, x).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })]);
+  const hours = Array.from({ length: 16 }, (_, i) => i + 6).map((x) => [x, au(new Date(2000, 0, 1, x), { day: false, month: false, year: false, time: true })]);
   const f = h('form', { class: 'card-body', novalidate: true },
     h('fieldset', { class: 'plain' }, h('legend', { class: 'name' }, 'Remind people before a warranty ends'), h('div', { class: 'checks grid-checks' }, checks)),
     select('At about', 'hour', hours, d.hour),
@@ -1946,7 +2008,7 @@ async function haTab() {
         showError(f, err, ex);
       }
     });
-    return [card('Home Assistant', f, { sub: 'The server talks to Home Assistant for the whole household, so phones don\'t each need a token, and lists keep syncing when you\'re away from home.' })];
+    return [pageHead('Home Assistant', 'Not linked'), card('Link Home Assistant', f, { sub: 'The server talks to Home Assistant for the whole household, so phones don\'t each need a token, and lists keep syncing when you\'re away from home.' })];
   }
   const lists = st.lists.map((l) => h('div', { class: 'setting' },
     h('div', { class: 'grow' }, h('span', { class: 'name', id: `ha-${l.entity}` }, l.name), h('span', { class: 'muted' }, l.entity)),
@@ -1955,26 +2017,32 @@ async function haTab() {
       route();
     }))));
   const out = h('div');
-  return [
-    card('Home Assistant', h('div', { class: 'card-body' },
+  const syncNow = h('button', { class: 'btn btn-primary', onclick: async () => {
+    out.replaceChildren(message('note', 'Syncing…'));
+    try {
+      const r = await api('POST', '/api/v1/web/ha/sync');
+      out.replaceChildren(r.result?.error ? message('error', r.result.error) : message('good', `Done: ${r.result?.sent ?? 0} sent to Home Assistant, ${r.result?.read ?? 0} read back.`));
+    } catch (e) {
+      out.replaceChildren(message('error', e.message));
+    }
+  } }, 'Sync now');
+  const unlink = { label: 'Unlink Home Assistant', danger: true, onclick: async () => {
+    if (!await confirmDialog('Unlink Home Assistant?', 'To-dos already on phones stay there.', { ok: 'Unlink', danger: true })) return;
+    try { await api('DELETE', '/api/v1/web/ha'); route(); } catch (e) { out.replaceChildren(message('error', e.message)); }
+  } };
+  const HA_TABS = [['apps', 'What apps can use'], ['lists', 'To-do lists'], ['calendars', 'Calendars'], ['connection', 'Connection']];
+  const tab = HA_TABS.find(([k]) => k === tabNow())?.[0] ?? 'apps';
+  const page = location.hash.replace(/^#/, '').split('?')[0] || 'home-assistant';
+  const parts = {
+    connection: () => [card('Connection', h('div', { class: 'card-body' },
       st.error ? message('error', st.error) : message('good', `Connected to ${st.url} · last synced ${ago(st.lastOk)}`),
-      out,
-      h('div', { class: 'actions' },
-        h('button', { class: 'btn btn-primary', onclick: async () => {
-          out.replaceChildren(message('note', 'Syncing…'));
-          try {
-            const r = await api('POST', '/api/v1/web/ha/sync');
-            out.replaceChildren(r.result?.error ? message('error', r.result.error) : message('good', `Done: ${r.result?.sent ?? 0} sent to Home Assistant, ${r.result?.read ?? 0} read back.`));
-          } catch (e) {
-            out.replaceChildren(message('error', e.message));
-          }
-        } }, 'Sync now'),
-        h('button', { class: 'btn btn-danger', onclick: async () => {
-          if (!await confirmDialog('Disconnect Home Assistant?', 'To-dos already on phones stay there.', { ok: 'Disconnect', danger: true })) return;
-          try { await api('DELETE', '/api/v1/web/ha'); route(); } catch (e) { out.replaceChildren(message('error', e.message)); }
-        } }, 'Disconnect'))), { sub: 'Syncs every minute. Due dates sync; reminders and repeats stay on each phone.' }),
-    haAccessCard(st),
-    await haAppsCard(),
+      h('p', { class: 'muted' }, 'Syncs every minute. Due dates sync; reminders and repeats stay on each phone. The token never leaves the server. To use a new address or token, unlink and link again.')))],
+    apps: async () => [message('note', 'Only what you tick here shows in the apps, like Clock\'s alarms. The token never leaves the server.'), haAccessCard(st), await haAppsCard()],
+  };
+  const chosen = tab === 'connection' || tab === 'apps' ? await parts[tab]() : null;
+  const all = [
+    null,
+    null,
     card('To-do lists', h('div', {},
       h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ha-auto' }, 'Add new lists by themselves'), h('span', { class: 'muted' }, 'New Home Assistant to-do lists appear in Plenty To Do')),
         switchBtn('ha-auto', st.auto, safely(async () => {
@@ -1996,6 +2064,12 @@ async function haTab() {
           route();
         })))) : [h('p', { class: 'empty' }, 'No calendars yet: press Sync now.')]) : [])),
       { sub: 'A month back to a year ahead, read every minute. Calendars Home Assistant can change (Local Calendar, CalDAV) can be changed from Plenty Calendar too; the ones it can only read (holidays, Google and others) stay view-only. Notes don\'t sync with Home Assistant: it has no notes.' }),
+  ];
+  return [
+    pageHead('Home Assistant', st.error ? 'Linked · it isn\'t answering' : 'Linked · the server talks to it for the whole household', headActions(syncNow, headMenu('Home Assistant', [unlink]))),
+    out,
+    h('nav', { class: 'tabs', 'aria-label': 'Home Assistant\'s parts' }, HA_TABS.map(([k, l]) => h('a', { href: `#${page}?tab=${k}`, 'aria-current': k === tab ? 'page' : null }, l))),
+    ...(chosen ?? (tab === 'lists' ? [all[2]] : [all[3]])),
   ];
 }
 
@@ -2052,33 +2126,41 @@ function haAccessCard(st) {
 /** Recently deleted (0.11.1): everything deleted in the last 30 days, with Put back. */
 async function deletedTab() {
   const d = await api('GET', '/api/v1/web/deleted');
-  const only = apps().find((a) => a.key === new URLSearchParams(location.hash.split('?')[1] ?? '').get('app'));
-  const items = only ? d.items.filter((it) => only.colls.includes(it.c)) : d.items;
-  const day = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  // private things are never named: they're gathered by day, kind and whose, and put back together
-  const groups = new Map();
-  for (const it of items) {
-    const k = day(it.deleted);
-    if (!groups.has(k)) groups.set(k, new Map());
-    const g = groups.get(k);
-    const key = it.hidden ? `${it.kind}\n${it.owner}\n${it.by ?? ''}` : `${it.c}\n${it.id}`;
-    if (!g.has(key)) g.set(key, { ...it, all: [] });
-    g.get(key).all.push(it);
+  const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const only = apps().find((a) => a.key === q.get('app'));
+  const who = q.get('who');
+  const inApp = only ? d.items.filter((it) => only.colls.includes(it.c)) : d.items;
+  const owners = [...new Set(inApp.map((it) => it.owner))].sort((a, b) => (a === 'The household') - (b === 'The household') || a.localeCompare(b));
+  const items = who ? inApp.filter((it) => it.owner === who) : inApp;
+  const left = (it) => Math.max(0, d.days - Math.floor((Date.now() - it.deleted) / DAY));
+  const base = `#deleted?${only ? `app=${only.key}&` : ''}`;
+  const chips = owners.length > 1 ? h('nav', { class: 'tabs', 'aria-label': 'Whose things' },
+    h('a', { href: base, 'aria-current': !who ? 'page' : null }, 'Everyone'),
+    owners.map((o) => h('a', { href: `${base}who=${encodeURIComponent(o)}`, 'aria-current': who === o ? 'page' : null }, o))) : null;
+  const putBack = async (all, what) => {
+    if (all.length > 1 && !await confirmDialog(`Put back ${all.length} things?`, what, { ok: 'Put back' })) return;
+    await act(async () => { for (const x of all) await api('POST', '/api/v1/web/deleted/restore', { c: x.c, id: x.id }); });
+  };
+  const shared = items.filter((it) => !it.hidden);
+  // private things are never named: counted by whose and what kind, and put back together
+  const priv = new Map();
+  for (const it of items.filter((x) => x.hidden)) {
+    const k = `${it.owner}\n${it.kind}`;
+    if (!priv.has(k)) priv.set(k, { owner: it.owner, kind: it.kind, all: [] });
+    priv.get(k).all.push(it);
   }
-  const sub = `Anything deleted is kept for ${d.days} days. Putting it back brings it back on every phone it was on. Private things aren't named here.`;
-  const head = pageHead(only ? `Recently deleted: ${only.name}` : 'Recently deleted', sub, only ? h('a', { class: 'btn', href: '#deleted' }, 'Show everything') : null);
-  if (!items.length) return [head, h('section', { class: 'card' }, h('p', { class: 'empty' }, `Nothing deleted in the last ${d.days} days.`))];
-  return [head, h('section', { class: 'card' }, [...groups].map(([k, g]) => h('div', { class: 'day-group' }, h('h3', { class: 'day-head' }, k),
-    [...g.values()].map((it) => {
-      const name = it.hidden ? `${it.all.length} private: ${it.kind}` : shorten(it.name);
-      return h('div', { class: 'item cols with-acts' },
-        h('div', { class: 'grow' }, h('span', { class: 'name' }, it.hidden ? icon(I.lock, { size: 16 }) : null, name, it.oldInstall ? h('span', { class: 'badge warn' }, 'OLD INSTALL') : null), it.hidden ? null : h('span', { class: 'muted' }, it.kind)),
-        h('div', { class: 'grow' }, h('span', {}, it.owner), h('span', { class: 'muted' }, `deleted ${ago(it.deleted)}${it.by ? ` by ${it.by}` : ''}`)),
-        h('div', { class: 'actions' }, h('button', { class: 'btn btn-small btn-primary', onclick: async () => {
-          if (it.all.length > 1 && !await confirmDialog(`Put back ${it.all.length} things?`, `${it.kind}, from ${it.owner}.`, { ok: 'Put back' })) return;
-          await act(async () => { for (const x of it.all) await api('POST', '/api/v1/web/deleted/restore', { c: x.c, id: x.id }); });
-        } }, 'Put back', h('span', { class: 'sr' }, ` ${name}`))));
-    }))))];
+  const head = pageHead(only ? `Recently deleted: ${only.name}` : 'Recently deleted', `Kept for ${d.days} days. Putting something back brings it back on every phone it was on.`, only ? h('a', { class: 'btn', href: '#deleted' }, 'Show everything') : null);
+  if (!items.length) return [head, chips, h('section', { class: 'card' }, h('p', { class: 'empty' }, `Nothing deleted in the last ${d.days} days.`))];
+  return [head, chips,
+    shared.length ? card('Shared things', shared.map((it) => h('div', { class: 'item' },
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, shorten(it.name), it.oldInstall ? h('span', { class: 'badge warn' }, 'OLD INSTALL') : null),
+        h('span', { class: 'muted' }, `${it.kind} · ${it.owner} · deleted ${ago(it.deleted)}${it.by ? ` by ${it.by}` : ''} · ${plural(left(it), 'day')} left`)),
+      h('button', { class: 'btn btn-small btn-primary', onclick: () => putBack([it]) }, 'Put back', h('span', { class: 'sr' }, ` ${it.name}`))))) : null,
+    priv.size ? card('Private things', [...priv.values()].map((g) => h('div', { class: 'item' },
+      h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.lock, { size: 18 })),
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, `${g.owner} · ${g.kind}`), h('span', { class: 'muted' }, `${plural(g.all.length, 'thing')} · names aren't shown`)),
+      h('button', { class: 'btn btn-small btn-primary', onclick: () => putBack(g.all, `${g.kind}, from ${g.owner}.`) }, g.all.length > 1 ? `Put back all ${g.all.length}` : 'Put back', h('span', { class: 'sr' }, ` (${g.owner}, ${g.kind})`)))),
+    { sub: 'Private things are counted, never named.' }) : null];
 }
 
 async function backupsTab() {
@@ -2092,24 +2174,36 @@ async function backupsTab() {
   const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const whenOf = (x) => {
     const ms = x.made ?? (b.last && utcDay(b.last) === x.date ? b.last : null);
-    if (ms) return new Date(ms).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    return new Date(`${x.date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    if (ms) return au(ms, { weekday: true, time: true });
+    return au(new Date(`${x.date}T12:00:00Z`), { weekday: true, timeZone: 'UTC' });
   };
+  const backUp = h('button', { class: 'btn btn-primary', onclick: async () => {
+    out.replaceChildren(message('note', 'Backing up…'));
+    try {
+      await api('POST', '/api/v1/web/backups');
+      route();
+    } catch (e) {
+      out.replaceChildren(message('error', e.message));
+    }
+  } }, 'Back up now');
+  const today = b.last && new Date(b.last).toDateString() === new Date().toDateString();
+  const lastWords = !b.last ? 'no backup yet' : `last one ${au(b.last, today ? { day: false, month: false, year: false, time: true } : { time: true })}${today ? ' today' : ''}`;
+  // phone backups: each phone, how many files, the newest
+  const phones = new Map();
+  for (const x of b.phones) {
+    if (!phones.has(x.phone)) phones.set(x.phone, { phone: x.phone, n: 0, newest: 0, apps: new Set() });
+    const g = phones.get(x.phone);
+    g.n += 1;
+    g.newest = Math.max(g.newest, x.made ?? 0);
+    g.apps.add(appName(x.app));
+  }
   return [
+    pageHead('Backups', `A copy of everything every night after 3 am · ${lastWords}`, backUp),
+    h('p', { class: 'note gold' }, 'Backups don\'t include data/keys.json, the key that unlocks them. Keep a copy of it somewhere safe, away from the server.'),
+    out,
     card('Server backups', h('div', {},
       h('div', { class: 'card-body' },
-        message('note', 'Backups don\'t include data/keys.json, the key that unlocks them. Keep a copy of keys.json somewhere safe, away from the server.'),
-        h('label', { class: 'field', for: 'keep' }, 'Keep server backups for', keep),
-        out,
-        h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: async () => {
-          out.replaceChildren(message('note', 'Backing up…'));
-          try {
-            await api('POST', '/api/v1/web/backups');
-            route();
-          } catch (e) {
-            out.replaceChildren(message('error', e.message));
-          }
-        } }, 'Back up now'))),
+        h('label', { class: 'field', for: 'keep' }, 'Keep server backups for', keep)),
       b.server.length ? b.server.map((x) => {
         const when = whenOf(x);
         return h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, when), h('span', { class: 'muted' }, size(x.size))),
@@ -2132,9 +2226,9 @@ async function backupsTab() {
             }
           } }, 'Put back', h('span', { class: 'sr' }, ` the backup from ${when}`)));
       }) : h('p', { class: 'empty' }, 'No backups yet. The first one runs tonight after 3 am, or use Back up now.')),
-      { sub: `A copy of everything every night after 3 am. Last backup: ${ago(b.last)}. Put back puts the server back to that night (the server restarts itself to do it; with Docker it comes straight back).` }),
-    card('Phone backups', b.phones.length ? b.phones.map((x) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, x.phone), h('span', { class: 'muted' }, `${appName(x.app)} · ${size(x.size)}`)), h('span', { class: 'muted' }, ago(x.made)))) : h('p', { class: 'empty' }, 'No phone backups yet.'),
-      { sub: 'Backup files phones keep here (the last 10 for each app on each phone).' }),
+      { sub: 'Put back puts the server back to that night (the server restarts itself to do it; with Docker it comes straight back).' }),
+    card('Phone backups', phones.size ? [...phones.values()].map((g) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)), h('div', { class: 'grow' }, h('span', { class: 'name' }, g.phone), h('span', { class: 'muted' }, `${plural(g.n, 'file')} · ${[...g.apps].join(', ')}`)), h('span', { class: 'muted' }, g.newest ? ago(g.newest) : ''))) : h('p', { class: 'empty' }, 'No phone backups yet.'),
+      { sub: 'Locked copies the phones keep here (the last 10 for each app on each phone). The server can\'t open them.' }),
   ];
 }
 
@@ -2409,7 +2503,7 @@ function monthCard(at = new Date()) {
   const go = async (by) => {
     shown = new Date(shown.getFullYear(), shown.getMonth() + by, 1);
     const mine = shown;
-    title.textContent = shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    title.textContent = au(shown, { day: false });
     const first = new Date(shown.getFullYear(), shown.getMonth(), 1 - ((shown.getDay() + 6) % 7));
     const weeks = Math.ceil((((shown.getDay() + 6) % 7) + new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate()) / 7);
     const end = new Date(first.getFullYear(), first.getMonth(), first.getDate() + weeks * 7);
@@ -2436,10 +2530,10 @@ function monthCard(at = new Date()) {
     const cells = Array.from({ length: weeks * 7 }, (_, i) => {
       const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
       const list = days.get(key(d)) ?? [];
-      return h('div', { class: `day${d.getMonth() === shown.getMonth() ? '' : ' out'}${key(d) === today ? ' today' : ''}`, role: 'listitem', 'aria-label': d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) },
+      return h('div', { class: `day${d.getMonth() === shown.getMonth() ? '' : ' out'}${key(d) === today ? ' today' : ''}`, role: 'listitem', 'aria-label': au(d, { weekday: true, year: false }) },
         h('span', { class: 'num', 'aria-hidden': 'true' }, d.getDate()),
         list.slice(0, 4).map((e) => {
-          const time = e.allDay ? '' : new Date(e.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+          const time = e.allDay ? '' : au(e.start, { day: false, month: false, year: false, time: true });
           const el = h('span', { class: 'ev', title: [time, e.title, e.location, e.calendar].filter(Boolean).join(' · ') }, e.title || '(no name)', h('span', { class: 'sr' }, ` ${time}, ${e.calendar}`));
           el.style.borderInlineStartColor = e.color;
           return el;
