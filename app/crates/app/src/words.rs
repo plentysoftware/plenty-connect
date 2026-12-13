@@ -8,6 +8,7 @@ pub fn w(name: &str) -> &'static str {
         "" => match name {
             "cancel" => "Cancel",
             "ok" => "OK",
+            "delete" => "Delete",
             _ => "",
         },
         s => s,

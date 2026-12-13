@@ -33,6 +33,18 @@ pub const BACKUPS: &str = "backups";
 pub const DELETED: &str = "deleted";
 pub const DOWNLOAD: &str = "download";
 pub const HA: &str = "ha";
+pub const PARCELS: &str = "parcels";
+pub const PLANTS: &str = "plants";
+pub const WARRANTIES: &str = "warranties";
+pub const MAPS: &str = "maps";
+
+const PARCELS_PATH: &str = "/api/v1/web/parcels";
+const PLANTS_PATH: &str = "/api/v1/web/plants";
+const WARRANTY_PATH: &str = "/api/v1/web/warranty-defaults";
+const MAPS_PATH: &str = "/api/v1/web/maps";
+const MB: i64 = 1024 * 1024;
+const GB: i64 = 1024 * MB;
+const MAX_REMINDERS: usize = 6;
 
 const HA_PATH: &str = "/api/v1/web/ha";
 const HA_ENTITIES: &str = "/api/v1/web/ha/entities";
@@ -233,6 +245,7 @@ struct Call {
     method: &'static str,
     path: String,
     reload: &'static [&'static str],
+    codes: Vec<(&'static str, &'static str)>,
 }
 
 fn call(method: &'static str, path: String, reload: &'static [&'static str]) -> Call {
@@ -240,6 +253,15 @@ fn call(method: &'static str, path: String, reload: &'static [&'static str]) -> 
         method,
         path,
         reload,
+        codes: Vec::new(),
+    }
+}
+
+impl Call {
+    /// The server's error codes that name a box by another name.
+    fn codes(mut self, codes: Vec<(&'static str, &'static str)>) -> Call {
+        self.codes = codes;
+        self
     }
 }
 
@@ -260,33 +282,26 @@ fn form(
         method,
         path,
         reload,
+        codes,
     } = call;
-    dialog::form(
-        app,
-        title,
-        intro,
-        fields,
-        yes,
-        Vec::new(),
-        move |app, values| {
-            let Some(p) = app.phone.clone() else { return };
-            let body = body(&values);
-            let path = path.clone();
-            let then = then.clone();
-            std::thread::spawn(move || {
-                let r = p.client.call(method, &path, Some(&body));
-                later(move |app| match r {
-                    Ok(v) => {
-                        dialog::form_done(app, None);
-                        forget(app, reload);
-                        draw(app);
-                        then(app, v);
-                    }
-                    Err(e) => dialog::form_done(app, Some(connect_api::problem(&e))),
-                });
+    dialog::form(app, title, intro, fields, yes, codes, move |app, values| {
+        let Some(p) = app.phone.clone() else { return };
+        let body = body(&values);
+        let path = path.clone();
+        let then = then.clone();
+        std::thread::spawn(move || {
+            let r = p.client.call(method, &path, Some(&body));
+            later(move |app| match r {
+                Ok(v) => {
+                    dialog::form_done(app, None);
+                    forget(app, reload);
+                    draw(app);
+                    then(app, v);
+                }
+                Err(e) => dialog::form_done(app, Some(connect_api::problem(&e))),
             });
-        },
-    );
+        });
+    });
 }
 
 /// A note while a page waits for the server, or what went wrong.
@@ -436,6 +451,14 @@ fn build(app: &App, id: &str) -> Page {
         download(app, id)
     } else if id == HA {
         ha(app)
+    } else if id == PARCELS {
+        parcels(app)
+    } else if id == PLANTS {
+        plants(app)
+    } else if id == WARRANTIES {
+        warranties(app)
+    } else if id == MAPS {
+        maps(app)
     } else {
         Page {
             id: id.into(),
@@ -491,6 +514,38 @@ fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
             &[BACKUPS_PATH],
             |_, _| {},
         ),
+        ("parcels_max", V::Int(v)) | ("parcels_person", V::Int(v)) => {
+            let l = app
+                .admin
+                .borrow()
+                .data
+                .get(PARCELS_PATH)
+                .and_then(|p| p.get("limits").cloned())
+                .unwrap_or(Value::Null);
+            let mut max = l.get("maxBytes").and_then(Value::as_i64).unwrap_or(2 * GB);
+            let mut person = l
+                .get("perPersonBytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(10 * GB);
+            if key == "parcels_max" {
+                max = v;
+            } else {
+                person = v;
+            }
+            change(
+                app,
+                "PUT",
+                PARCELS_PATH.into(),
+                Some(json!({ "maxBytes": max, "perPersonBytes": person })),
+                &[PARCELS_PATH],
+                |_, _| {},
+            );
+        }
+        ("warranty_months", V::Int(v)) => warranty_save(app, "defaultMonths", json!(v)),
+        ("warranty_hour", V::Int(v)) => warranty_save(app, "hour", json!(v)),
+        ("warranty_soon", V::Int(v)) => warranty_save(app, "soonDays", json!(v)),
+        ("warranty_claims", V::Int(v)) => warranty_save(app, "claimDays", json!(v)),
+        ("warranty_new", V::Text(v)) => warranty_save(app, "newPlace", json!(v)),
         ("download_who", V::Text(t)) => {
             app.admin.borrow_mut().download_who = (!t.is_empty()).then_some(t);
             draw(app);
@@ -507,6 +562,46 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     let page = top(app);
     if page == HA {
         ha_toggled(app, key, s, r, on);
+        return;
+    }
+    if page == WARRANTIES {
+        match key {
+            "warranty_day" => {
+                let remind = warranty_remind(app);
+                let Some(n) = WARRANTY_DAYS.get(r).copied() else {
+                    return;
+                };
+                let mut want: Vec<i64> = remind.into_iter().filter(|d| *d != n).collect();
+                if on {
+                    want.push(n);
+                }
+                want.sort_unstable_by(|a, b| b.cmp(a));
+                want.dedup();
+                if want.len() > MAX_REMINDERS {
+                    dialog::problem(
+                        app,
+                        w("cn_warranty_remind"),
+                        &fill("cn_warranty_too_many", &[&MAX_REMINDERS.to_string()]),
+                    );
+                    draw(app);
+                } else {
+                    warranty_save(app, "remind", json!(want));
+                }
+            }
+            "warranty_expired" => warranty_save(app, "expired", json!(on)),
+            _ => {}
+        }
+        return;
+    }
+    if page == MAPS && key == "maps_prefer" {
+        change(
+            app,
+            "PUT",
+            MAPS_PATH.into(),
+            Some(json!({ "preferServer": on })),
+            &[MAPS_PATH],
+            |_, _| {},
+        );
         return;
     }
     if page == SERVER_SETTINGS {
@@ -834,6 +929,41 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page == PHONES && id == "add_phone" {
         add_phone(app, None);
+        return;
+    }
+    if page == PLANTS {
+        plants_act(app, id);
+        return;
+    }
+    if page == MAPS {
+        match id {
+            "map_add" => map_add(app),
+            "map_remove" => {
+                let m = app.admin.borrow().data.get(MAPS_PATH).cloned();
+                if let Some(x) = list(m.as_ref(), "regions").get(r).copied() {
+                    let name = s(x, "name").unwrap_or("?").to_string();
+                    dialog::ask(
+                        app,
+                        name.clone(),
+                        fill("cn_map_remove_sure", &[&name]),
+                        w("delete").into(),
+                        true,
+                        move |app| {
+                            change(
+                                app,
+                                "DELETE",
+                                format!("{MAPS_PATH}/{}", percent(&name)),
+                                None,
+                                &[MAPS_PATH],
+                                |_, _| {},
+                            )
+                        },
+                        |_| {},
+                    );
+                }
+            }
+            _ => {}
+        }
         return;
     }
     if page == HA {
@@ -1710,6 +1840,568 @@ fn person_me_name(app: &App) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string()
+}
+
+/// Sending files (Plenty Files and Plenty Gallery): how big, and how much may wait.
+fn parcels(app: &App) -> Page {
+    use plenty_ui::settings::Value as V;
+    let p = get(app, PARCELS_PATH);
+    let l = p.as_ref().and_then(|p| p.get("limits")).cloned();
+    let sections = match &l {
+        None => waiting(app, PARCELS_PATH),
+        Some(l) => {
+            let max = l.get("maxBytes").and_then(Value::as_i64).unwrap_or(2 * GB);
+            let person = l
+                .get("perPersonBytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(10 * GB);
+            let sizes = |list: &[i64], now: i64| {
+                let mut all: Vec<i64> = list.to_vec();
+                all.push(now);
+                all.sort_unstable();
+                all.dedup();
+                all.into_iter()
+                    .map(|b| (V::Int(b), size(b)))
+                    .collect::<Vec<_>>()
+            };
+            vec![
+                note(w("cn_parcels_intro").into()),
+                Section {
+                    label: None,
+                    rows: vec![
+                        Row::Choice {
+                            title: w("cn_parcels_max").into(),
+                            info: None,
+                            key: "parcels_max",
+                            options: sizes(&[256 * MB, GB / 2, GB, 2 * GB, 4 * GB, 8 * GB], max),
+                            chosen: V::Int(max),
+                        },
+                        Row::Choice {
+                            title: w("cn_parcels_person").into(),
+                            info: Some(w("cn_parcels_person_info").into()),
+                            key: "parcels_person",
+                            options: sizes(
+                                &[GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB],
+                                person,
+                            ),
+                            chosen: V::Int(person),
+                        },
+                    ],
+                },
+                note(w("cn_parcels_note").into()),
+            ]
+        }
+    };
+    Page {
+        id: PARCELS.into(),
+        title: w("cn_parcels").into(),
+        description: w("cn_parcels_desc").into(),
+        sections,
+    }
+}
+
+fn plants(app: &App) -> Page {
+    let p = get(app, PLANTS_PATH);
+    let sections = match &p {
+        None => waiting(app, PLANTS_PATH),
+        Some(p) => {
+            let id_set = p.get("identify").is_some_and(|i| flag(i, "set"));
+            let ai = p.get("ai").cloned().unwrap_or(Value::Null);
+            let ai_set = flag(&ai, "set");
+            let mut identify = vec![
+                Row::Note {
+                    text: w(if id_set {
+                        "cn_identify_on"
+                    } else {
+                        "cn_identify_desc"
+                    })
+                    .into(),
+                },
+                action_with(
+                    w("cn_plantnet_key").into(),
+                    "plantnet_key",
+                    None,
+                    Some(
+                        w(if id_set {
+                            "cn_key_set"
+                        } else {
+                            "cn_key_not_set"
+                        })
+                        .into(),
+                    ),
+                    false,
+                ),
+            ];
+            if id_set {
+                identify.push(action_with(
+                    w("cn_identify_stop").into(),
+                    "identify_stop",
+                    None,
+                    None,
+                    true,
+                ));
+            }
+            let mut ai_rows = vec![
+                Row::Note {
+                    text: if ai_set {
+                        fill(
+                            "cn_ai_using",
+                            &[s(&ai, "model").unwrap_or(""), s(&ai, "url").unwrap_or("")],
+                        )
+                    } else {
+                        w("cn_ai_desc").into()
+                    },
+                },
+                action(
+                    w(if ai_set {
+                        "cn_ai_change"
+                    } else {
+                        "cn_ai_connect"
+                    })
+                    .into(),
+                    "ai_connect",
+                ),
+            ];
+            if ai_set {
+                ai_rows.push(action_with(
+                    w("cn_ai_stop").into(),
+                    "ai_stop",
+                    None,
+                    None,
+                    true,
+                ));
+            }
+            let sensors = p.get("sensors").is_some_and(|x| flag(x, "haConnected"));
+            vec![
+                Section {
+                    label: Some(w("cn_identify").into()),
+                    rows: identify,
+                },
+                Section {
+                    label: Some(w("cn_ai").into()),
+                    rows: ai_rows,
+                },
+                Section {
+                    label: Some(w("cn_sensors").into()),
+                    rows: vec![Row::Note {
+                        text: w(if sensors {
+                            "cn_sensors_on"
+                        } else {
+                            "cn_sensors_off"
+                        })
+                        .into(),
+                    }],
+                },
+            ]
+        }
+    };
+    Page {
+        id: PLANTS.into(),
+        title: w("cn_plants").into(),
+        description: w("cn_plants_desc").into(),
+        sections,
+    }
+}
+
+fn plants_act(app: &Rc<App>, id: &str) {
+    let p = app
+        .admin
+        .borrow()
+        .data
+        .get(PLANTS_PATH)
+        .cloned()
+        .unwrap_or(Value::Null);
+    let ai = p.get("ai").cloned().unwrap_or(Value::Null);
+    let ai_set = flag(&ai, "set");
+    match id {
+        "plantnet_key" => form(
+            app,
+            w("cn_plantnet_key").into(),
+            None,
+            vec![Field {
+                help: w("cn_plantnet_help").into(),
+                secret: true,
+                ..Field::new("key", w("cn_plantnet_key").into())
+            }],
+            w("cn_save").into(),
+            call("PUT", format!("{PLANTS_PATH}/identify"), &[PLANTS_PATH])
+                .codes(vec![("plantnetKey", "key")]),
+            |v| json!({ "plantnetKey": v.first() }),
+            |_, _| {},
+        ),
+        "identify_stop" => dialog::ask(
+            app,
+            w("cn_identify_stop_title").into(),
+            w("cn_identify_stop_sure").into(),
+            w("cn_stop").into(),
+            true,
+            |app| {
+                change(
+                    app,
+                    "PUT",
+                    format!("{PLANTS_PATH}/identify"),
+                    Some(json!({ "plantnetKey": "" })),
+                    &[PLANTS_PATH],
+                    |_, _| {},
+                )
+            },
+            |_| {},
+        ),
+        "ai_connect" => form(
+            app,
+            w(if ai_set {
+                "cn_ai_change"
+            } else {
+                "cn_ai_connect"
+            })
+            .into(),
+            None,
+            vec![
+                Field {
+                    initial: s(&ai, "url").unwrap_or("").into(),
+                    help: w("cn_ai_url_help").into(),
+                    ..Field::new("url", w("cn_ai_url").into())
+                },
+                Field {
+                    initial: s(&ai, "model").unwrap_or("").into(),
+                    help: w("cn_ai_model_help").into(),
+                    ..Field::new("model", w("cn_ai_model").into())
+                },
+                Field {
+                    help: w(if ai_set {
+                        "cn_ai_key_keep"
+                    } else {
+                        "cn_ai_key_help"
+                    })
+                    .into(),
+                    secret: true,
+                    optional: true,
+                    ..Field::new("key", w("cn_ai_key").into())
+                },
+            ],
+            w(if ai_set { "cn_save" } else { "cn_connect" }).into(),
+            call("PUT", format!("{PLANTS_PATH}/ai"), &[PLANTS_PATH]),
+            |v| json!({ "url": v.first(), "model": v.get(1), "key": v.get(2) }),
+            |_, _| {},
+        ),
+        "ai_stop" => dialog::ask(
+            app,
+            w("cn_ai_stop_title").into(),
+            w("cn_ai_stop_sure").into(),
+            w("cn_stop").into(),
+            true,
+            |app| {
+                change(
+                    app,
+                    "PUT",
+                    format!("{PLANTS_PATH}/ai"),
+                    Some(json!({ "url": "" })),
+                    &[PLANTS_PATH],
+                    |_, _| {},
+                )
+            },
+            |_| {},
+        ),
+        _ => {}
+    }
+}
+
+/// The reminder days on offer, in order (0: on the day).
+const WARRANTY_DAYS: [i64; 8] = [90, 60, 30, 14, 7, 3, 1, 0];
+
+fn warranty_defaults(app: &App) -> Value {
+    app.admin
+        .borrow()
+        .data
+        .get(WARRANTY_PATH)
+        .and_then(|w| w.get("defaults").cloned())
+        .unwrap_or(Value::Null)
+}
+
+fn warranty_remind(app: &App) -> Vec<i64> {
+    list(Some(&warranty_defaults(app)), "remind")
+        .into_iter()
+        .filter_map(|x| {
+            x.as_i64()
+                .or_else(|| x.as_str().and_then(|t| t.parse().ok()))
+        })
+        .collect()
+}
+
+/// The whole set goes back each time (the server keeps one record for the household), with `key` changed.
+fn warranty_save(app: &Rc<App>, key: &str, v: Value) {
+    let d = warranty_defaults(app);
+    let int = |k: &str, or: i64| d.get(k).and_then(Value::as_i64).unwrap_or(or);
+    let mut now = serde_json::Map::new();
+    now.insert("remind".into(), json!(warranty_remind(app)));
+    now.insert("hour".into(), json!(int("hour", 9)));
+    now.insert("soonDays".into(), json!(int("soonDays", 30)));
+    now.insert(
+        "expired".into(),
+        json!(d
+            .get("expired")
+            .is_none_or(|e| e.as_bool().unwrap_or(false))),
+    );
+    now.insert("claimDays".into(), json!(int("claimDays", 14)));
+    now.insert(
+        "newPlace".into(),
+        json!(s(&d, "newPlace").unwrap_or("private")),
+    );
+    now.insert("defaultMonths".into(), json!(int("defaultMonths", 12)));
+    now.insert(key.into(), v);
+    change(
+        app,
+        "PUT",
+        WARRANTY_PATH.into(),
+        Some(Value::Object(now)),
+        &[WARRANTY_PATH],
+        |_, _| {},
+    );
+}
+
+/// An hour of the day as this phone shows times ("9:00 am" or "09:00").
+fn hour_name(app: &App, hour: i64) -> String {
+    if app.sys.h24() {
+        format!("{hour:02}:00")
+    } else {
+        let h12 = if hour % 12 == 0 { 12 } else { hour % 12 };
+        format!("{h12}:00 {}", if hour < 12 { "am" } else { "pm" })
+    }
+}
+
+/// Warranties (Plenty Warranty): reminders for everyone, until each person picks their own.
+fn warranties(app: &App) -> Page {
+    use plenty_ui::settings::Value as V;
+    let wv = get(app, WARRANTY_PATH);
+    let d = wv.as_ref().and_then(|x| x.get("defaults")).cloned();
+    let sections = match &d {
+        None => waiting(app, WARRANTY_PATH),
+        Some(d) => {
+            let int = |k: &str, or: i64| d.get(k).and_then(Value::as_i64).unwrap_or(or);
+            let remind = warranty_remind(app);
+            let months = int("defaultMonths", 12);
+            let mut month_opts = vec![3, 6, 12, 24, 36, 60, months];
+            month_opts.sort_unstable();
+            month_opts.dedup();
+            vec![
+                note(w("cn_warranty_intro").into()),
+                Section {
+                    label: None,
+                    rows: vec![Row::Choice {
+                        title: w("cn_warranty_months").into(),
+                        info: Some(w("cn_warranty_months_info").into()),
+                        key: "warranty_months",
+                        options: month_opts
+                            .into_iter()
+                            .map(|m| (V::Int(m), plural("cn_months_n", m as usize, &[])))
+                            .collect(),
+                        chosen: V::Int(months),
+                    }],
+                },
+                Section {
+                    label: Some(w("cn_warranty_remind").into()),
+                    rows: WARRANTY_DAYS
+                        .iter()
+                        .map(|n| Row::Toggle {
+                            title: if *n == 0 {
+                                w("cn_warranty_on_day").into()
+                            } else {
+                                plural("cn_days_before", *n as usize, &[])
+                            },
+                            info: None,
+                            key: "warranty_day",
+                            on: remind.contains(n),
+                            summary: None,
+                        })
+                        .collect(),
+                },
+                Section {
+                    label: None,
+                    rows: vec![
+                        Row::Choice {
+                            title: w("cn_warranty_hour").into(),
+                            info: None,
+                            key: "warranty_hour",
+                            options: (6..=21).map(|h| (V::Int(h), hour_name(app, h))).collect(),
+                            chosen: V::Int(int("hour", 9)),
+                        },
+                        Row::Choice {
+                            title: w("cn_warranty_soon").into(),
+                            info: Some(w("cn_warranty_soon_info").into()),
+                            key: "warranty_soon",
+                            options: [7, 14, 30, 60, 90]
+                                .iter()
+                                .map(|n| (V::Int(*n), fill("cn_days_or_less", &[&n.to_string()])))
+                                .collect(),
+                            chosen: V::Int(int("soonDays", 30)),
+                        },
+                        Row::Toggle {
+                            title: w("cn_warranty_expired").into(),
+                            info: None,
+                            key: "warranty_expired",
+                            on: d
+                                .get("expired")
+                                .is_none_or(|e| e.as_bool().unwrap_or(false)),
+                            summary: None,
+                        },
+                        Row::Choice {
+                            title: w("cn_warranty_claims").into(),
+                            info: None,
+                            key: "warranty_claims",
+                            options: std::iter::once((V::Int(0), w("cn_never_nudge").to_string()))
+                                .chain([7, 14, 30].iter().map(|n| {
+                                    (V::Int(*n), fill("cn_every_days", &[&n.to_string()]))
+                                }))
+                                .collect(),
+                            chosen: V::Int(int("claimDays", 14)),
+                        },
+                        Row::Choice {
+                            title: w("cn_warranty_new").into(),
+                            info: None,
+                            key: "warranty_new",
+                            options: vec![
+                                (
+                                    V::Text("private".into()),
+                                    w("cn_warranty_new_private").into(),
+                                ),
+                                (
+                                    V::Text("household".into()),
+                                    w("cn_warranty_new_household").into(),
+                                ),
+                            ],
+                            chosen: V::Text(s(d, "newPlace").unwrap_or("private").into()),
+                        },
+                    ],
+                },
+            ]
+        }
+    };
+    Page {
+        id: WARRANTIES.into(),
+        title: w("cn_warranties").into(),
+        description: w("cn_warranties_desc").into(),
+        sections,
+    }
+}
+
+fn maps(app: &App) -> Page {
+    let m = get(app, MAPS_PATH);
+    let sections = match &m {
+        None => waiting(app, MAPS_PATH),
+        Some(m) => {
+            let regions: Vec<Row> = list(Some(m), "regions")
+                .into_iter()
+                .map(|r| {
+                    let name = s(r, "name").unwrap_or("?");
+                    action_with(
+                        name.strip_suffix(".mwm").unwrap_or(name).into(),
+                        "map_remove",
+                        None,
+                        Some(size(r.get("size").and_then(Value::as_i64).unwrap_or(0))),
+                        false,
+                    )
+                })
+                .collect();
+            vec![
+                Section {
+                    label: None,
+                    rows: vec![toggle(
+                        w("cn_maps_prefer"),
+                        w("cn_maps_prefer_info"),
+                        "maps_prefer",
+                        flag(m, "preferServer"),
+                    )],
+                },
+                Section {
+                    label: Some(w("cn_maps_on_server").into()),
+                    rows: if regions.is_empty() {
+                        vec![Row::Note {
+                            text: w("cn_maps_none").into(),
+                        }]
+                    } else {
+                        regions
+                    },
+                },
+                Section {
+                    label: None,
+                    rows: vec![action_with(
+                        w("cn_map_add").into(),
+                        "map_add",
+                        Some(w("cn_map_add_info").into()),
+                        None,
+                        false,
+                    )],
+                },
+            ]
+        }
+    };
+    Page {
+        id: MAPS.into(),
+        title: w("cn_maps").into(),
+        description: w("cn_maps_desc").into(),
+        sections,
+    }
+}
+
+/// Sends a map region file (.mwm) to the server, streamed, checked by its sha256.
+fn map_add(app: &Rc<App>) {
+    app.sys.pick_file(Box::new(|address| {
+        let Some(address) = address else { return };
+        later(move |app| map_send(app, address));
+    }));
+}
+
+fn map_send(app: &Rc<App>, address: String) {
+    let name = app
+        .sys
+        .display_name(&address)
+        .unwrap_or_default()
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_string();
+    let good = name.len() > 4
+        && name.ends_with(".mwm")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
+    if !good {
+        dialog::problem(app, w("cn_map_add"), w("cn_map_not_map"));
+        return;
+    }
+    say(app, &fill("cn_map_sending", &[&name]));
+    let Some(phone) = app.phone.clone() else {
+        return;
+    };
+    let sys = app.sys.clone();
+    std::thread::spawn(move || {
+        // read once for the checksum, then again to send
+        let result = (|| -> Result<(), String> {
+            let unreadable = || w("cn_map_not_map").to_string();
+            let (mut first, _) = sys.open_read(&address).ok_or_else(unreadable)?;
+            let sha = plenty_sync::files::sha256_of(&mut first).map_err(|e| e.to_string())?;
+            let (mut again, size) = sys.open_read(&address).ok_or_else(unreadable)?;
+            phone
+                .client
+                .upload_stream(
+                    &format!("{MAPS_PATH}/{}", percent(&name)),
+                    &mut again,
+                    size,
+                    &sha,
+                    "application/octet-stream",
+                )
+                .map(|_| ())
+                .map_err(|e| connect_api::problem(&e).text)
+        })();
+        later(move |app| {
+            match result {
+                Err(p) => dialog::problem(app, w("cn_map_add"), &p),
+                Ok(()) => say(app, &fill("cn_map_sent", &[&name])),
+            }
+            forget(app, &[MAPS_PATH]);
+            draw(app);
+        });
+    });
 }
 
 /// Home Assistant: connect it, then what it syncs, who gets it, and what apps may turn on and off.

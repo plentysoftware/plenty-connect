@@ -103,6 +103,22 @@ pub trait System: Send + Sync {
     fn save_file(&self, _name: &str, _bytes: Vec<u8>, then: Box<dyn FnOnce(bool) + Send>) {
         then(false);
     }
+    /// Whether the phone shows times on the 24-hour clock.
+    fn h24(&self) -> bool {
+        true
+    }
+    /// Picks a file to open; `then` gets its address, or None.
+    fn pick_file(&self, then: Box<dyn FnOnce(Option<String>) + Send>) {
+        then(None);
+    }
+    /// The name a picked file shows.
+    fn display_name(&self, _address: &str) -> Option<String> {
+        None
+    }
+    /// A picked file to read from as a stream, and its size.
+    fn open_read(&self, _address: &str) -> Option<(Box<dyn std::io::Read + Send>, u64)> {
+        None
+    }
     /// Opens another installed app.
     fn open_app(&self, _pkg: &str) {}
     /// Sync now or resync in another app, through its door; None when it started, or the problem.
