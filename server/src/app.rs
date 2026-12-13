@@ -40,6 +40,10 @@ pub struct App {
     pub signins: Mutex<crate::signin::SignIns>,
     /// PLENTY_DOWNLOAD_MAX_GB in bytes (2 GB unless set).
     pub download_max: f64,
+    /// What each person did recently, for `perPerson` (`used`).
+    pub used: Mutex<std::collections::HashMap<String, Vec<i64>>>,
+    /// Public links' requests by address and link (`hits`): how many, since when.
+    pub hits: Mutex<std::collections::HashMap<String, (u32, i64)>>,
     /// The newest release's version and when it was asked (`latestCache`).
     pub latest: Mutex<(i64, Option<String>)>,
     /// Where requests to the world go (the tests' pretend web, in the test server).
@@ -128,6 +132,8 @@ impl App {
             web,
             exits_to_restore,
             latest: Mutex::new((0, None)),
+            hits: Mutex::new(std::collections::HashMap::new()),
+            used: Mutex::new(std::collections::HashMap::new()),
             download_max: {
                 let gb = env
                     .number("PLENTY_DOWNLOAD_MAX_GB", 2.0)
@@ -278,6 +284,36 @@ impl App {
         if let (Some(e), Ok(mut w)) = (crate::apps::entry_for(app), self.wanted.lock()) {
             w.insert(e.key.to_string(), (name.to_string(), self.clock.now()));
         }
+    }
+
+    /// One person may do one thing only so many times in a while (`perPerson`).
+    pub fn per_person(
+        &self,
+        person: &str,
+        what: &str,
+        max: usize,
+        window: i64,
+    ) -> Result<(), HttpError> {
+        let k = format!("{person}\n{what}");
+        let t = self.clock.now();
+        let mut used = self.used.lock().map_err(|_| server_error())?;
+        let mut list: Vec<i64> = used
+            .get(&k)
+            .map(|l| l.iter().copied().filter(|x| *x > t - window).collect())
+            .unwrap_or_default();
+        if list.len() >= max {
+            return Err(HttpError::new(
+                429,
+                "slow",
+                "You've done that a lot just now. Try again in a little while.",
+            ));
+        }
+        list.push(t);
+        used.insert(k, list);
+        if used.len() > 20_000 {
+            used.retain(|_, v| v.iter().any(|y| *y > t - 86_400_000));
+        }
+        Ok(())
     }
 
     /// The store, for a short piece of work (never held across a wait, so requests take turns as in Node).

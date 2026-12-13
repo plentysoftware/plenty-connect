@@ -335,6 +335,8 @@ impl App {
 
     fn work_inner(&self) -> Result<(), HttpError> {
         self.check_reset()?;
+        // calendar links when due (fetched without holding the store)
+        crate::links::tick(self)?;
         let mut s = self.store()?;
         let now = self.clock.now();
         // (Restock's backup goes with the nightly one from step 13)

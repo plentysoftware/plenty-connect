@@ -168,7 +168,7 @@ fn with_words(mut r: Value) -> Value {
 }
 
 /// The tidy form of a share someone asked for, its people checked (`checkShare`); the error's code on a refusal.
-fn check_share(s: &Store, share: &Value) -> Result<String, String> {
+pub fn check_share(s: &Store, share: &Value) -> Result<String, String> {
     let text = crate::jsstr::js_string(Some(share));
     let parsed = Share::parse(Some(&text));
     if parsed.kind == Kind::People && parsed.people.is_empty() {
@@ -183,7 +183,7 @@ fn check_share(s: &Store, share: &Value) -> Result<String, String> {
 }
 
 /// A calendar link someone who isn't an admin adds on a phone: a web address, and not one on this network (`linkProblem`).
-fn link_problem(data: &Value) -> Option<&'static str> {
+pub fn link_problem(data: &Value) -> Option<&'static str> {
     let raw = crate::jsstr::js_string(data.get("url"));
     let raw = crate::jsstr::js_trim(&raw);
     let lower = raw.to_ascii_lowercase();

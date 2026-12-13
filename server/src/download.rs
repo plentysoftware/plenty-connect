@@ -143,7 +143,7 @@ fn iso(v: Option<&Value>) -> Value {
 }
 
 /// An all-day event's day as midnight UTC that day (`allDayDay`).
-fn all_day_day(ms: f64, tz: Option<&str>) -> f64 {
+pub fn all_day_day(ms: f64, tz: Option<&str>) -> f64 {
     if !ms.is_finite() {
         return ms;
     }
