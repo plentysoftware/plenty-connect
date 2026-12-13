@@ -1,0 +1,151 @@
+name: Rust app
+# The Plenty Connect phone app in Rust (app/): its calls against both test servers, the app's own tests and lints,
+# a signed release build for each phone processor, and Plenty Core's screens check on an emulator (first open, every
+# tab and every Settings page and button). Runs on the Rust work branches; today's Kotlin app has android-build.yml.
+on:
+  push:
+    branches: [rust-app, 'rust-app-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SLINT_COMMIT: a7e339888d0b4067f283789df3dc60b3f446e124
+  SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23'
+      - name: Slint with its screen-reader changes
+        run: |
+          curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
+          echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
+          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+      - name: Fontconfig for Slint's fonts
+        run: sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev > /dev/null
+      - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            server
+            app
+            app/crates/app
+      - name: The Rust test server (for the calls test)
+        working-directory: server
+        run: cargo build
+      - name: The app's calls, the same on Node and Rust
+        working-directory: app
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: The app's own tests and lints
+        working-directory: app/crates/app
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Slint with its screen-reader changes
+        run: |
+          curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
+          echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
+          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+      - name: Android's platform 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
+      - name: Rust for Android
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: The app's library, for each phone processor
+        working-directory: app/crates/app
+        run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release
+      - uses: gradle/actions/setup-gradle@v4
+      - name: The release APKs, signed with the Plenty Apps key
+        env:
+          KEYSTORE_B64: ${{ secrets.PLENTY_KEYSTORE_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.PLENTY_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/plenty.jks"
+            export SIGNING_STORE_FILE="$RUNNER_TEMP/plenty.jks"
+          fi
+          android/gradlew --no-daemon -p app/android assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plenty-connect-rust-release
+          path: app/android/app/build/outputs/apk/release/*.apk
+
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Slint with its screen-reader changes
+        run: |
+          curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
+          echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
+          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+      - name: Android's platform 36 and the emulator's KVM
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Rust for Android
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: The app's library (the emulator's x86_64)
+        working-directory: app/crates/app
+        run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk --platform 26 -t x86_64 -o jniLibs build --release
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Package the app
+        run: android/gradlew --no-daemon -p app/android assembleDebug
+      - name: The screens check on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r app/android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+            PLENTY_SCREEN_VARIANTS=normal python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-app-screens
+          path: screens-out
