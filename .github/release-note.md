@@ -1,7 +1,10 @@
-**Plenty Connect 0.22.0 (beta)**
+**Plenty Connect 0.30.0 (beta): rewritten in Rust, with a new look**
 
-- **Restock joins like every Plenty app.** On a phone that's already on Plenty Connect, Restock joins with no QR code, as you, and shows as the same phone. The Plenty Connect app lists it, Join all my apps joins it, and leaving Plenty Connect leaves Restock too. Needs Restock 1.4.0.
-- **A page for each app.** In the Plenty Connect app, tap an app for how it's doing (joined as whom, when it last synced, what it keeps), Sync now, Resync (fetches everything again and sends what the phone has, nothing doubled or deleted), Open, and Leave for this app only. Apps need their next update for Sync now and Resync.
-- **The Plenty Connect app in the web page's shape:** Home, Apps, People and Server, with the same names and order as the web page. People who aren't admins see their own: what they deleted (and Put back), a download of their own things, and whether Home Assistant is linked.
-- **Restock uses your Home Assistant.** With Home Assistant connected, the Restock inside uses it too: pick Restock's list on its page.
-- The Restock inside is 1.4.0. Server and app: 0.22.0.
+- **The server and the phone app are rewritten in Rust** (on Plenty Core). Same protocol, same answers, same data folder: apps that haven't moved to Rust keep syncing exactly as before, and the phone app updates in place and stays joined. The server uses far less memory (about 32 MB instead of about 190 MB).
+- **A new look for the app and the web page:** navy and Plenty green, the same in both. The app has Home (everything's in step, the numbers, what needs you), Apps (each app's own icon, search), a page for each app (Sync now and Resync side by side, what's shared with the household, its server pages), People and Server. The web page has the same four tabs down the side, a second column, and every app's page in one pattern with tabs.
+- **Apps switch on by themselves.** The first time anyone's phone syncs an app nobody has decided on, it switches on. An app an admin has turned off stays off, and the phone says so in plain words: "Can't sync Notes. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost."
+- **People who aren't admins** see a simple joined screen in the app: their apps, and who looks after the server.
+- **Two-step sign-in** asks "Is this you signing in?" with big number buttons and It's not me.
+- **Dates on the web page** are always Australian ("Sunday 13 December 2026, 3:02 am"), whatever the browser's language.
+
+**Trying it on your server:** this beta isn't `latest` yet. Copy your data folder first, then change the image to `ghcr.io/plentysoftware/plenty-connect:0.30` and restart. To go back, change it to `ghcr.io/plentysoftware/plenty-connect:node` (the last Node server, 0.22.0) and restart: it opens the same data folder. Server and app: 0.30.0.

@@ -36,7 +36,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 ## What it does
 
 - **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals, with the photos of receipts if you keep them (only ever yours), what you watch in Plenty Price Tracker, and Plenty Files' settings and saved clouds (never your files or passwords).
-- **Only the apps you pick**: Turn on what your household uses, and leave the rest off.
+- **Apps switch on as you use them**: The first time anyone's phone syncs an app, it switches on. Turn off any you don't want, and phones are told in plain words.
 - **Private stays private**: The web page shows only what's shared with everyone. Anything else stays in its own app.
 - **Public links**: Share a calendar, note or to-do list with anyone, to read or to change, with no app needed.
 - **Restock too**: Everything a Restock server does, in the same place.
@@ -46,7 +46,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 - **Encrypted**: Data is encrypted on the server's disk, and the link between phone and server is encrypted too, even at home.
 - **Home and away**: Phones try the home address first, then the away address (Cloudflare Tunnel, a reverse proxy or Tailscale).
 - **Share in the household**: Keep things to yourself, share with everyone (view only or can change), or with picked people. Taking a share away takes it off their phones.
-- **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone, and sign in to the web page by scanning its code.
+- **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone (Home, Apps, People and Server, the same as the web page), and sign in to the web page by scanning its code. Everyone else sees a simple joined screen.
 - **Everyone their own passphrase**: Each person has their own. Admins (you pick them) open the web page; everyone else just syncs.
 - **Two-step sign-in**: Signing in to the web page can also need a yes in the Plenty Connect app: tap the number the page shows. Off until you turn it on; then away from home, and at home too if you like. Locked out? A one-time recovery code from the server.
 - **Home Assistant**: Household to-do lists in step with Home Assistant, both ways, and Home Assistant's calendars in Plenty Calendar (two-way where Home Assistant can change them).
@@ -54,9 +54,15 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 - **Nightly backups**: A copy of everything every night, kept as long as you choose, and put back from the web page or the app in a tap.
 - **Leaving and removing**: Leave keeping your data, or have it deleted after 30 days. People an admin takes off wait in a recycle bin for 30 days, their data kept or deleted.
 - **Updates in a tap**: Update the server from its web page or the app, with the small updater container beside it.
+- **Small and quick**: Written in Rust, on Plenty Core. The server uses about 32 MB of memory.
 - **Careful by default**: Downloads protected by a password, phone sign-in to the web page only at home unless you allow it, each person their own space, and calendar link addresses only shown to admins.
 
 ## Run it
+
+> **0.30.0, the Rust server, is a beta that isn't `latest` yet.** `:latest` is still the Node server (0.22.0). To try
+> 0.30.0, copy your `data` folder first, then use `ghcr.io/plentysoftware/plenty-connect:0.30` as the image and restart.
+> To go back, use `ghcr.io/plentysoftware/plenty-connect:node` (the last Node server) and restart: it opens the same
+> data folder.
 
 Plenty Connect runs in Docker. Add this to Dockge, Portainer or a `compose.yaml` and start it:
 
@@ -253,13 +259,20 @@ Still stuck? [Open an issue](https://github.com/plentysoftware/plenty-connect/is
 
 ## Develop
 
-Node 22.13 or newer, no npm packages. `npm test` runs the tests; [docs/protocol.md](docs/protocol.md) is what the apps
-and the server agree on, including the encrypted link. Raising the version in `package.json` on `main` makes a release
-and a new image.
-
-The phone app is in [`android/`](android) and builds like the other Plenty apps (`cd android && ./gradlew
-:app:assembleFossDebug`, with the shared code in the `plenty-apps` submodule). Raising `VERSION_NAME` in
-`android/gradle.properties` makes a release tagged `android-v<version>`, which the F-Droid repo picks up.
+- **The server** is in [`server/`](server), in Rust (`cd server && cargo build`, then `cargo test`). It serves the web
+  page from [`public/`](public): HTML, CSS and JavaScript, no outside code. The Node server it replaces (`src/`) stays
+  for the tests and to go back to, until 1.0.
+- **The tests** are black-box: `npm test` runs them against the Node server (Node 22.13 or newer, no npm packages);
+  with `PLENTY_TEST_URL` set, against any server, like the Rust one (`PLENTY_TEST_FIXTURES=1
+  server/target/debug/plenty-connect test-server 18990`). [docs/protocol.md](docs/protocol.md) is what the apps and the
+  server agree on, including the encrypted link.
+- **The phone app** is in [`app/`](app), in Rust on [Plenty Core](https://github.com/plentysoftware/plenty-core) (the
+  `app/plenty-core` submodule): `cd app/crates/app && cargo test`, and for a phone `cargo ndk --platform 26 -t arm64-v8a
+  -o jniLibs build --release`, then `android/gradlew -p app/android assembleDebug`. `android/` is the Kotlin app it
+  replaced.
+- **Releases:** raising the version in `package.json` on `main` makes a server release and image; raising
+  `VERSION_NAME` in `android/gradle.properties` makes an app release tagged `android-v<version>`, which the F-Droid
+  repo picks up. Both always share one version number.
 
 ## Credits
 

@@ -1,23 +1,24 @@
 name: Android app (release)
-# The Plenty Connect phone app (android/). Tagged android-v<version>, so its releases don't mix with the
-# server's (v<version>, see release.yml). Tag one (git tag android-v0.1.0 && git push origin android-v0.1.0) to build a signed APK, publish it as a GitHub
-# release (Obtainium reads these). The Plenty F-Droid repo (plentysoftware/plenty-fdroid) picks it up within the hour.
+# The Plenty Connect phone app. From 0.30.0 it's the Rust app (app/, on Plenty Core); android/ is today's Kotlin app,
+# kept for its history. Tagged android-v<version>, so its releases don't mix with the server's (v<version>, see
+# release.yml). One signed APK per phone processor (arm64, armv7, x86_64), each with its own version code, as Plenty
+# Calculator. The Plenty F-Droid repo (plentysoftware/plenty-fdroid) picks them up; Obtainium reads the release.
 # Needs these repository secrets: PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS (the app key,
-# shared by all Plenty apps).
-# Run it by hand (Actions > Release > Run workflow) to make a signed APK without publishing anything.
-# It also runs when the version in gradle.properties changes on main: if that version hasn't been released
-# yet, it's released (tagged v<version>) straight away. Bumping VERSION_NAME is how a release is made.
+# shared by all Plenty apps). Optional: PLENTY_FDROID_DISPATCH, to tell the F-Droid repo straight away.
+# Run it by hand (Actions > Android app (release) > Run workflow) to make signed APKs without publishing anything.
+# It also runs when the version in android/gradle.properties changes on main: if that version hasn't been released
+# yet, it's released straight away. Raising VERSION_NAME is how a release is made.
 on:
   push:
     tags: ['android-v*']
     branches: [main]
     paths: ['android/gradle.properties']
   workflow_dispatch:
-defaults:
-  run:
-    working-directory: android
 permissions:
   contents: write
+env:
+  SLINT_COMMIT: a7e339888d0b4067f283789df3dc60b3f446e124
+  SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -33,7 +34,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            v=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+            v=$(grep '^VERSION_NAME=' android/gradle.properties | cut -d= -f2)
             echo "tag=android-v$v" >> "$GITHUB_OUTPUT"
             if [ "$GITHUB_EVENT_NAME" = push ] && ! gh release view "android-v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "publish=true" >> "$GITHUB_OUTPUT"
@@ -45,6 +46,23 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Slint with its screen-reader changes (fidderr/slint@a7e3398, the same download as on Declan's computer)
+        run: |
+          curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
+          echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
+          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+      - name: Android's platform 36, and Rust for Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: The app's library (all in Rust), for each phone processor
+        working-directory: app/crates/app
+        run: |
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Signing key
         env:
@@ -55,7 +73,7 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/plenty.jks"
-      - name: Build the release APK
+      - name: Build the release APKs
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/plenty.jks
           SIGNING_STORE_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
@@ -63,16 +81,20 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          ./gradlew --no-daemon :app:assembleFossRelease
+          android/gradlew --no-daemon -p app/android assembleRelease
           mkdir -p out
-          cp app/build/outputs/apk/foss/release/*.apk "out/plenty-connect-${TAG#android-v}.apk"
-          # check it's signed with the Plenty key (fingerprint in the README)
+          d=app/android/app/build/outputs/apk/release
+          v="${TAG#android-v}"
+          cp "$d/app-arm64-v8a-release.apk" "out/plenty-connect-$v-arm64.apk"
+          cp "$d/app-armeabi-v7a-release.apk" "out/plenty-connect-$v-armv7.apk"
+          cp "$d/app-x86_64-release.apk" "out/plenty-connect-$v-x86_64.apk"
+          # check each is signed with the Plenty key (fingerprint in the README)
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$APKSIGNER" verify --print-certs out/*.apk | grep -i "SHA-256"
+          for apk in out/*.apk; do echo "$apk"; "$APKSIGNER" verify --print-certs "$apk" | grep -i "SHA-256"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plenty-connect-android-release
-          path: android/out/*.apk
+          path: out/*.apk
       - name: GitHub release
         if: steps.version.outputs.publish == 'true'
         env:
@@ -83,7 +105,7 @@ jobs:
           # 0.x versions are beta releases: say so on the release page
           if [ "${v%%.*}" = "0" ]; then
             title="Plenty Connect (Android app) $v (beta)"
-            notes="Beta release: it may not have been tried on a phone yet. Please report anything wrong in Issues."
+            notes="Beta release. Please report anything wrong in Issues. One APK per phone processor: most phones want the arm64 one."
             pre="--prerelease"
           else
             pre=""
@@ -94,3 +116,13 @@ jobs:
           # a note for this release only (.github/release-note.md), when there is one
           if [ -f .github/release-note.md ]; then notes="$notes"$'\n\n'"$(cat .github/release-note.md)"; fi
           gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "$title" --notes "$notes" --generate-notes --latest=false $pre
+      - name: Tell the F-Droid repo straight away
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PLENTY_FDROID_DISPATCH }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No PLENTY_FDROID_DISPATCH secret: F-Droid picks this release up on its own schedule (or run its workflow by hand)."
+            exit 0
+          fi
+          gh api repos/plentysoftware/plenty-fdroid/dispatches -f event_type=app-released && echo "F-Droid repo told to rebuild"
