@@ -9,6 +9,7 @@ use std::sync::Arc;
 use plenty_sync::link::JoinLink;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
+mod apps;
 pub mod door;
 mod home;
 pub mod phone;
@@ -66,6 +67,16 @@ pub trait System: Send + Sync {
     ) {
         then(None);
     }
+    /// Opens another installed app.
+    fn open_app(&self, _pkg: &str) {}
+    /// Sync now or resync in another app, through its door; None when it started, or the problem.
+    fn sync_through(&self, _pkg: &str, _method: &str) -> Option<String> {
+        Some("This app needs updating first.".into())
+    }
+    /// Another app leaves Plenty Connect, through its door; whether it did.
+    fn leave_app(&self, _pkg: &str) -> bool {
+        false
+    }
     /// Joins another app through its door (Restock); None when it joined, or the problem.
     fn join_door(&self, _pkg: &str, _link: &str, _device: &str, _interval: i32) -> Option<String> {
         Some("This app needs updating first.".into())
@@ -91,6 +102,9 @@ struct App {
     sys: Arc<dyn System>,
     link: RefCell<Option<JoinLink>>,
     home: RefCell<home::Home>,
+    apps: RefCell<apps::Tab>,
+    page: RefCell<Option<apps::AppPage>>,
+    confirm: RefCell<Option<apps::Confirm>>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -114,6 +128,9 @@ pub fn run(
         sys,
         link: RefCell::new(None),
         home: RefCell::new(home::Home::default()),
+        apps: RefCell::new(apps::Tab::default()),
+        page: RefCell::new(None),
+        confirm: RefCell::new(None),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
@@ -140,6 +157,39 @@ pub fn run(
                 win.set_message("Settings come in a later build.".into());
             }
         }
+    });
+    win.on_app_tapped({
+        let app = app.clone();
+        move |i| apps::tapped_home(&app, i as usize)
+    });
+    win.on_apps_tapped({
+        let app = app.clone();
+        move |on, i| apps::tapped(&app, on, i as usize)
+    });
+    win.on_tab_chosen({
+        let app = app.clone();
+        move |t| {
+            apps::draw(&app);
+            if t != 0 {
+                apps::load_server(&app);
+            }
+        }
+    });
+    win.on_settings_tapped({
+        let app = app.clone();
+        move |s, r| apps::page_tapped(&app, s as usize, r as usize)
+    });
+    win.on_settings_toggled({
+        let app = app.clone();
+        move |s, r, on| apps::page_toggled(&app, s as usize, r as usize, on)
+    });
+    win.on_settings_back({
+        let app = app.clone();
+        move || apps::close(&app)
+    });
+    win.on_dialog_answer({
+        let app = app.clone();
+        move |yes| apps::confirmed(&app, yes)
     });
     win.on_join_all({
         let app = app.clone();
