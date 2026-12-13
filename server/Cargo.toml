@@ -37,6 +37,11 @@ unicode-normalization = "0.1"
 sha2 = "0.10"
 # local time in TZ for the nightly backup (after 3 am) and repeat rules, from the system's zoneinfo
 jiff = "0.2"
+# downloads with a password: WinZip AES-256 (AES-256-CTR, PBKDF2-HMAC-SHA1, HMAC-SHA1), as download.mjs makes them
+aes = "0.8"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+hmac = "0.12"
+sha1 = "0.10"
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone

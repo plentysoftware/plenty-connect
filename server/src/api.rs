@@ -483,6 +483,42 @@ impl Routes {
             Kind::Web,
             crate::weblists::list,
         );
+        r.on(
+            "GET",
+            "/api/v1/web/download/([a-z]+)",
+            Kind::Web,
+            crate::download::web_get,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/download/([a-z]+)",
+            Kind::Web,
+            crate::download::web_post,
+        );
+        r.on(
+            "GET",
+            "/api/v1/mine/deleted",
+            Kind::Phone,
+            crate::download::mine_deleted,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/deleted/restore",
+            Kind::Phone,
+            crate::download::mine_restore,
+        );
+        r.on(
+            "GET",
+            "/api/v1/mine/download/([a-z]+)",
+            Kind::Phone,
+            crate::download::mine_get,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/download/([a-z]+)",
+            Kind::Phone,
+            crate::download::mine_post,
+        );
         r
     }
 
@@ -747,7 +783,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 64);
+        assert_eq!(Routes::new().0.len(), 70);
     }
 
     #[test]
