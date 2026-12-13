@@ -104,6 +104,34 @@ pub fn js_number(v: &serde_json::Value) -> f64 {
     }
 }
 
+/// `a.localeCompare(b)` as Node's ICU root collation orders plain names: spaces, then punctuation and symbols, then
+/// digits, then letters; letters by their lower-case form first, lower case before upper case only to break a tie.
+pub fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn class(c: char) -> u8 {
+        if c.is_whitespace() {
+            0
+        } else if c.is_ascii_digit() {
+            3
+        } else if c.is_alphabetic() {
+            4
+        } else if c.is_ascii_punctuation() && !"$+<=>^`|~".contains(c) {
+            1
+        } else {
+            2
+        }
+    }
+    let primary = |s: &str| -> Vec<(u8, String)> {
+        s.chars()
+            .map(|c| (class(c), c.to_lowercase().collect()))
+            .collect()
+    };
+    primary(a).cmp(&primary(b)).then_with(|| {
+        // the same letters: lower case first (ICU's tertiary difference)
+        let t = |s: &str| -> Vec<bool> { s.chars().map(char::is_uppercase).collect() };
+        t(a).cmp(&t(b))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

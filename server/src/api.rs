@@ -533,6 +533,69 @@ impl Routes {
             Kind::Web,
             crate::weblists::list,
         );
+        r.on("GET", "/api/v1/maps", Kind::Phone, crate::maps::get_list);
+        r.on(
+            "GET",
+            "/api/v1/maps/([^/]+)",
+            Kind::PhoneOut,
+            crate::maps::send,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/maps/([^/]+)",
+            Kind::PhoneStream,
+            crate::maps::phone_put,
+        );
+        r.on(
+            "GET",
+            "/api/v1/plants/sensors",
+            Kind::Phone,
+            crate::plants::sensors,
+        );
+        r.on(
+            "POST",
+            "/api/v1/plants/identify",
+            Kind::Phone,
+            crate::plants::identify,
+        );
+        r.on("POST", "/api/v1/plants/ai", Kind::Phone, crate::plants::ai);
+        r.on(
+            "GET",
+            "/api/v1/web/plants",
+            Kind::Web,
+            crate::plants::web_status,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/plants/identify",
+            Kind::Web,
+            crate::plants::web_identify,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/plants/ai",
+            Kind::Web,
+            crate::plants::web_ai,
+        );
+        r.on("GET", "/api/v1/web/maps", Kind::Web, crate::maps::get_list);
+        r.on(
+            "PUT",
+            "/api/v1/web/maps",
+            Kind::Web,
+            crate::maps::web_prefer,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/maps/([^/]+)",
+            Kind::WebStream,
+            crate::maps::web_put,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/maps/([^/]+)",
+            Kind::Web,
+            crate::maps::web_delete,
+        );
         r.on(
             "PUT",
             "/api/v1/inbox-key",
@@ -1053,7 +1116,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 115);
+        assert_eq!(Routes::new().0.len(), 128);
     }
 
     #[test]
