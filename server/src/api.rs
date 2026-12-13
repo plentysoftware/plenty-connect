@@ -202,12 +202,108 @@ impl Routes {
         );
         r.on("POST", "/api/v1/leave", Kind::Phone, crate::join::leave);
         // ---- the web page ----
+        r.on(
+            "POST",
+            "/api/v1/web/logout",
+            Kind::Web,
+            crate::webpeople::logout,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/overview",
+            Kind::Web,
+            crate::webpeople::overview,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/apps",
+            Kind::Web,
+            crate::webpeople::apps_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/apps/([a-z]+)",
+            Kind::Web,
+            crate::webpeople::apps_put,
+        );
         r.on("POST", "/api/v1/web/invite", Kind::Web, crate::join::invite);
         r.on(
             "PUT",
             "/api/v1/web/addresses",
             Kind::Web,
             crate::join::set_addresses,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/two-step",
+            Kind::Web,
+            crate::webpeople::two_step,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/signin-away",
+            Kind::Web,
+            crate::webpeople::signin_away,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::webpeople::phone_rename,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::webpeople::phone_remove,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/people",
+            Kind::Web,
+            crate::webpeople::person_add,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/users",
+            Kind::Web,
+            crate::webpeople::users,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/devices/(dev_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::webpeople::device_rename,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/devices/(dev_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::webpeople::device_remove,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::webpeople::person_edit,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::webpeople::person_remove,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/(keep|back|delete-later)",
+            Kind::Web,
+            crate::webpeople::person_bin,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/passphrase",
+            Kind::Web,
+            crate::webpeople::passphrase,
         );
         r
     }
@@ -473,7 +569,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 15);
+        assert_eq!(Routes::new().0.len(), 31);
     }
 
     #[test]
