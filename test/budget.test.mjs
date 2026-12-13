@@ -2,7 +2,8 @@
 // cents, no receipt pictures, the sizes it's held to, and what the web page shows (names, never amounts).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, sync, webOf, phoneOf } from './secure-lib.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox).
+import { startServer, joinAs, sync, webOf, phoneOf } from './blackbox/lib.mjs';
 
 let T;
 let web;
@@ -208,9 +209,16 @@ test('downloads: one person\'s Budget as json with the ids Budget uses; it\'s in
 test('leaving: a person who goes has their Budget deleted with the rest of what they owned', async () => {
   const p = await joinAs(T, 'Bunty', { app: 'budget' });
   await put(p, 'account.a_savings', account());
-  assert.equal(T.S.ownedCount(p.person) >= 1, true);
-  T.S.removePerson(p.person);
-  assert.equal(T.S.db.prepare("SELECT COUNT(*) AS n FROM records WHERE coll = 'budget' AND owner = ? AND deleted = 0").get(p.person).n, 0);
+  const before = await web('GET', `/api/v1/web/download/budget?person=${p.person}`);
+  assert.equal(JSON.parse(before.buf).length, 1, 'their account is there');
+  // removed with their data, as the web page does it (delete what they own, then remove them now)
+  assert.equal((await web('DELETE', `/api/v1/web/people/${p.person}?data=delete`)).status, 200);
+  assert.equal((await web('DELETE', `/api/v1/web/people/${p.person}?now=1`)).status, 200);
+  const after = await web('GET', `/api/v1/web/download/budget?person=${p.person}`);
+  assert.ok(after.status !== 200 || JSON.parse(after.buf).length === 0, 'their Budget went with them');
+  // and nobody else can still see it
+  const other = await joinAs(T, 'Stayer', { app: 'budget' });
+  assert.equal((await other.call('GET', '/api/v1/sync?c=budget&since=0')).json.changes.filter((c) => !c.deleted && c.owner === p.person).length, 0);
 });
 
 test('a collection this server doesn\'t have is said so (unknown-collection), for reads and for sends', async () => {
