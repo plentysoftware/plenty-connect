@@ -165,6 +165,61 @@ pub fn js_double(f: f64) -> String {
     s
 }
 
+/// `JSON.stringify(v, null, 2)`: two spaces, keys in order, JavaScript's numbers, `{}` and `[]` when empty.
+pub fn stringify_pretty(v: &Value) -> String {
+    let mut out = String::new();
+    pretty(&mut out, v, 0);
+    out
+}
+
+fn pretty(out: &mut String, v: &Value, depth: usize) {
+    let pad = |n: usize| "  ".repeat(n);
+    match v {
+        Value::Array(a) if !a.is_empty() => {
+            out.push_str("[\n");
+            for (i, x) in a.iter().enumerate() {
+                out.push_str(&pad(depth + 1));
+                pretty(out, x, depth + 1);
+                if i + 1 < a.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str(&pad(depth));
+            out.push(']');
+        }
+        Value::Object(m) if !m.is_empty() => {
+            out.push_str("{\n");
+            for (i, (k, x)) in m.iter().enumerate() {
+                out.push_str(&pad(depth + 1));
+                out.push_str(&serde_json::to_string(k).unwrap_or_else(|_| "\"\"".into()));
+                out.push_str(": ");
+                pretty(out, x, depth + 1);
+                if i + 1 < m.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str(&pad(depth));
+            out.push('}');
+        }
+        other => write_value(out, other),
+    }
+}
+
+/// `{ id, ...data }`: the id first, then the data's keys (a key `id` in the data keeps the first place, its value
+/// the data's), as a JavaScript spread makes it.
+pub fn with_first(key: &str, first: Value, data: &Value) -> Value {
+    let mut m = Map::new();
+    m.insert(key.to_string(), first);
+    if let Some(d) = data.as_object() {
+        for (k, v) in d {
+            m.insert(k.clone(), v.clone());
+        }
+    }
+    Value::Object(m)
+}
+
 /// `obj[key] = v` for an object (anything else is left as it is: never a panic).
 pub fn set(obj: &mut Value, key: &str, v: Value) {
     if let Value::Object(m) = obj {

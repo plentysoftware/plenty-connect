@@ -793,12 +793,15 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plenty-connect"
 version = "0.22.0"
 dependencies = [
+ "aes",
  "bytes",
+ "hmac",
  "http-body-util",
  "hyper",
  "hyper-util",
  "jiff",
  "p256",
+ "pbkdf2",
  "plenty-crypto",
  "plenty-model",
  "regex",
@@ -806,6 +809,7 @@ dependencies = [
  "rustix",
  "scrypt",
  "serde_json",
+ "sha1",
  "sha2",
  "thiserror",
  "tokio",
@@ -1065,6 +1069,17 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

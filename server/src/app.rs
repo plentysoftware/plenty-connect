@@ -38,6 +38,8 @@ pub struct App {
     free: Mutex<(i64, f64)>,
     /// Sign-ins waiting for a phone's yes, and sign-in QR codes (in memory, as Node's).
     pub signins: Mutex<crate::signin::SignIns>,
+    /// PLENTY_DOWNLOAD_MAX_GB in bytes (2 GB unless set).
+    pub download_max: f64,
     /// The recovery code waiting (its hash, and when it runs out).
     pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
@@ -102,6 +104,13 @@ impl App {
             },
             free: Mutex::new((0, f64::INFINITY)),
             recovery: Mutex::new(None),
+            download_max: {
+                let gb = env
+                    .number("PLENTY_DOWNLOAD_MAX_GB", 2.0)
+                    .filter(|g| *g != 0.0)
+                    .unwrap_or(2.0);
+                (gb * 1024f64.powi(3)).round()
+            },
             signins: Mutex::new(crate::signin::SignIns::default()),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
             store: Mutex::new(store),

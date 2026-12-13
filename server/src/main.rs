@@ -23,6 +23,7 @@ mod budget;
 mod check;
 mod clock;
 mod config;
+mod download;
 mod error;
 mod fetchable;
 mod files;
