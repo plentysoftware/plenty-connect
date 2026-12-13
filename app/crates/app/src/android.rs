@@ -1,6 +1,6 @@
 //! On Android: the app's start, the shell's hooks (the door), and the phone's side of [`crate::System`].
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use plenty_shell::phone::Phone as ShellPhone;
 
@@ -34,6 +34,37 @@ impl crate::System for Android {
     fn log(&self, line: &str) {
         self.0.log(line);
     }
+    fn others(&self) -> Vec<String> {
+        plenty_shell::family::others(self.0)
+    }
+    fn status(&self, pkg: &str) -> Option<plenty_sync::family::Status> {
+        plenty_shell::family::ask(self.0, pkg, "status", None, None)
+            .map(|b| plenty_sync::family::Status::from_bundle(&b))
+    }
+    fn label(&self, pkg: &str) -> Option<String> {
+        plenty_shell::family::app_label(self.0, pkg)
+    }
+    fn icon(&self, pkg: &str, size: i32) -> Option<Vec<u8>> {
+        plenty_shell::family::app_icon(self.0, pkg, size)
+    }
+    fn join_once(
+        &self,
+        pkg: &str,
+        link: &str,
+        device: &str,
+        then: Box<dyn FnOnce(Option<String>) + Send>,
+    ) {
+        let pick = plenty_shell::files::Pick::JoinOnce(pkg.into(), link.into(), device.into());
+        if let Err(e) = plenty_shell::files::pick(self.0, &pick, then) {
+            self.0.log(&format!("join-once couldn't start ({e})"));
+        }
+    }
+    fn join_door(&self, pkg: &str, link: &str, device: &str, interval: i32) -> Option<String> {
+        let group = plenty_shell::phone::group(self.0);
+        let extras = plenty_sync::family::join_extras(link, device, interval, group.as_deref());
+        let answer = plenty_shell::family::ask(self.0, pkg, "join", None, Some(&extras));
+        plenty_sync::family::said(answer.as_ref(), "Couldn't join.")
+    }
 }
 
 #[no_mangle]
@@ -54,7 +85,7 @@ fn android_main(app: slint::android::AndroidApp) {
     }
     let opened = plenty_shell::widget::opened_link(phone, "plentyconnect");
     if let Ok(w) = ConnectWindow::new() {
-        crate::run(&w, client, Rc::new(Android(phone)), opened);
+        crate::run(&w, client, Arc::new(Android(phone)), opened);
         let _ = slint::ComponentHandle::run(&w);
     }
 }

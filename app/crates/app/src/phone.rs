@@ -20,6 +20,9 @@ pub const OLD_PREFS: &str = "plenty_connect.xml";
 /// The Kotlin preferences file that says the welcome was done (`plenty_welcome_done` in `Prefs`).
 pub const OLD_WELCOME: &str = "Prefs.xml";
 
+/// The Kotlin app's own preferences (`sync_minutes`).
+pub const OLD_APP: &str = "plenty_connect_app.xml";
+
 /// Set once the takeover has been tried, so it never runs over newer details.
 const TAKEN: &str = "connect_app.takeover_done";
 
@@ -57,6 +60,10 @@ pub fn take_over(store: &dyn Ledger, shared_prefs: &Path) -> usize {
         Some(Pref::Bool(true))
     ) {
         let _ = store.put(WELCOME_DONE, "1");
+    }
+    // the phone's sync interval for its Plenty apps (the Kotlin app's own preferences)
+    if let Some(Pref::Int(m)) = read(OLD_APP).get("sync_minutes") {
+        let _ = store.put(crate::home::SYNC_MINUTES, &m.to_string());
     }
     let _ = store.put(TAKEN, "1");
     n
@@ -124,6 +131,11 @@ mod tests {
         std::fs::create_dir_all(&prefs).unwrap();
         std::fs::write(prefs.join(OLD_PREFS), PREFS).unwrap();
         std::fs::write(
+            prefs.join(OLD_APP),
+            "<map><int name=\"sync_minutes\" value=\"60\" /></map>",
+        )
+        .unwrap();
+        std::fs::write(
             prefs.join(OLD_WELCOME),
             "<map><boolean name=\"plenty_welcome_done\" value=\"true\" /></map>",
         )
@@ -143,6 +155,12 @@ mod tests {
         );
         assert_eq!(Ledger::get(&s, "connect.someone_elses").unwrap(), None);
         assert_eq!(Ledger::get(&s, WELCOME_DONE).unwrap().as_deref(), Some("1"));
+        assert_eq!(
+            Ledger::get(&s, crate::home::SYNC_MINUTES)
+                .unwrap()
+                .as_deref(),
+            Some("60")
+        );
         // the old files are left as they were
         assert_eq!(
             std::fs::read_to_string(prefs.join(OLD_PREFS)).unwrap(),

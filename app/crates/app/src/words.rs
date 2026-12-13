@@ -21,6 +21,23 @@ pub fn w(name: &str) -> &'static str {
         "cn_top_you" => "%1$s · you're %2$s",
         "cn_home_connected" => "Connected",
         "cn_home_problem" => "Can't reach the server",
+        "cn_status_ok_short" => "Connected · Plenty Connect %1$s",
+        "cn_status_problem" => "Can't reach the server: %1$s",
+        "cn_status_encrypted" => "Encrypted link",
+        "cn_home_line" => "Local (at home): %1$s",
+        "cn_away_line" => "Public (away from home): %1$s",
+        "cn_home_apps" => "Apps on this phone",
+        "cn_apps_none" => "No other Plenty apps on this phone yet. Install them from F-Droid or GitHub, then come back.",
+        "cn_app_synced_when" => "Synced %1$s",
+        "cn_app_waiting" => "Not joined yet",
+        "cn_app_joining" => "Joining…",
+        "cn_app_joined" => "Joined",
+        "cn_app_already" => "Already joined",
+        "cn_app_failed" => "Didn't join: %1$s",
+        "cn_app_old" => "Update this app to join it from here",
+        "cn_apps_join" => "Join all my apps",
+        "cn_apps_join_one" => "Join %1$s",
+        "cn_apps_done" => "Done: %1$d joined, %2$d already were.",
         _ => "",
     }
 }
@@ -40,7 +57,12 @@ mod tests {
 
     #[test]
     fn every_word_used_is_there() {
-        let src = [include_str!("lib.rs"), include_str!("words.rs")].concat();
+        let src = [
+            include_str!("lib.rs"),
+            include_str!("home.rs"),
+            include_str!("words.rs"),
+        ]
+        .concat();
         // every w("…") and fill("…", …) in the app's code
         for part in src
             .split("w(\"")
