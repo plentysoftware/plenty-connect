@@ -311,10 +311,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/09/2026](shots/062-settings-format-date-format-region-default-12-09-2026.png)  
-Settings > Format > Date format, Region default: 12/09/2026
+![Settings > Format > Date format, Region default: 12/13/2026](shots/062-settings-format-date-format-region-default-12-13-2026.png)  
+Settings > Format > Date format, Region default: 12/13/2026
 
-- Settings > Format > Date format, Region default: 12/09/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/13/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/063-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -373,10 +373,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.22.0 (30): changed something on the page
+- Settings > About > Version, 0.30.0 (31): changed something on the page
 
-![Settings > About > Version, 0.22.0 (30) (changed)](shots/074-settings-about-version-0-22-0-30-changed.png)  
-Settings > About > Version, 0.22.0 (30) (changed)
+![Settings > About > Version, 0.30.0 (31) (changed)](shots/074-settings-about-version-0-30-0-31-changed.png)  
+Settings > About > Version, 0.30.0 (31) (changed)
 
 ![Settings > About > About Version](shots/075-settings-about-about-version.png)  
 Settings > About > About Version
