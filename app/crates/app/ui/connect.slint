@@ -134,7 +134,7 @@ export component ConnectWindow inherits PlentyWindow {
                 current <=> root.tab;
             }
         }
-        Message {
+        if root.message != "": Message {
             text: root.message;
             stays: root.long-messages ? 10s : 4s;
             gone => { root.message = ""; }
