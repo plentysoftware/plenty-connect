@@ -1,9 +1,9 @@
 # household: success
 
-- commit: 9baf26386cec77b80b9819e4c26e9b3b3f458198
+- commit: 8cc1fe6876d325f3c3521a44dc8621f05968ca77
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49166070464
-- time: 2026-12-13T21:57:53Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49169741500
+- time: 2026-12-13T22:30:11Z
 
 ## Errors
 ```
@@ -18,7 +18,7 @@
 > Task :app:packageFossDebug
 > Task :app:createFossDebugApkListingFileRedirect
 > Task :app:assembleFossDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797197247003.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797199334275.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -28,7 +28,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 19s
+BUILD SUCCESSFUL in 1m 54s
 62 actionable tasks: 62 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
@@ -127,7 +127,7 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > About > Privacy: opened another app (com.android.chrome)
 - Settings > About > About Privacy: opened a dialog
 - Settings > About > What's new: opened another app (com.android.chrome)
-- Settings > About > Fossify: opened another app (com.android.chrome)
+- Settings > About > Fossify: opened a web page in the browser
 - Settings > About > About Fossify: opened a dialog
 0 problems
 ```
