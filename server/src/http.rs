@@ -1,0 +1,466 @@
+//! Each request, as the Node server wraps it (`server.mjs`): `/api/` over the encrypted link when the phone uses it
+//! (the answer, refusals included, encrypted too), bodies read only up to the route's limit (413 `too-big`, not a
+//! dropped connection), the same headers, and the web page's own files.
+
+use crate::api::{Answer, Request};
+use crate::app::App;
+use crate::error::{server_error, HttpError};
+use crate::json;
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::Incoming;
+use hyper::header::{HeaderName, HeaderValue};
+use hyper::{Response, StatusCode};
+use plenty_crypto::boxv1;
+use plenty_crypto::keys::Key;
+use serde_json::Value;
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+/// The headers on every answer (`server.mjs` `SECURITY`).
+const SECURITY: [(&str, &str); 8] = [
+    ("x-content-type-options", "nosniff"),
+    ("referrer-policy", "no-referrer"),
+    ("x-robots-tag", "noindex, nofollow"),
+    ("x-frame-options", "DENY"),
+    ("cross-origin-opener-policy", "same-origin"),
+    ("cross-origin-resource-policy", "same-origin"),
+    ("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"),
+    ("content-security-policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+];
+
+const BOX_WORDS: &str =
+    "That request's encryption couldn't be read. Update the app, or join the server again.";
+
+type Out = Response<Full<Bytes>>;
+
+fn respond(status: u16, headers: Vec<(&'static str, String)>, body: Vec<u8>, https: bool) -> Out {
+    let mut r = Response::new(Full::new(Bytes::from(body)));
+    *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let h = r.headers_mut();
+    for (k, v) in SECURITY {
+        h.insert(HeaderName::from_static(k), HeaderValue::from_static(v));
+    }
+    if https {
+        h.insert(
+            HeaderName::from_static("strict-transport-security"),
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
+    for (k, v) in headers {
+        if let Ok(v) = HeaderValue::from_str(&v) {
+            h.insert(HeaderName::from_static(k), v);
+        }
+    }
+    r
+}
+
+/// A JSON answer, encrypted with `box_key` when the request was (`send`).
+fn send(
+    status: u16,
+    obj: &Value,
+    extra: Vec<(&'static str, String)>,
+    box_key: Option<&Key>,
+    https: bool,
+) -> Out {
+    let mut body = json::stringify(obj).into_bytes();
+    let mut headers = vec![
+        (
+            "content-type",
+            "application/json; charset=utf-8".to_string(),
+        ),
+        ("cache-control", "no-store".to_string()),
+    ];
+    headers.extend(extra);
+    if let Some(k) = box_key {
+        body = boxv1::seal(k, &body);
+        headers.push(("x-plenty-box", "v1".into()));
+        headers.retain(|(n, _)| *n != "content-type");
+        headers.insert(0, ("content-type", "application/octet-stream".into()));
+    }
+    headers.push(("content-length", body.len().to_string()));
+    respond(status, headers, body, https)
+}
+
+fn refusal(e: &HttpError, box_key: Option<&Key>, https: bool) -> Out {
+    let extra = if e.code == "too-big" {
+        vec![("connection", "close".to_string())]
+    } else {
+        vec![]
+    };
+    send(e.status, &e.body(), extra, box_key, https)
+}
+
+/// Reads a body up to `limit` bytes; over it, Node's 413 `too-big`.
+async fn read_body(
+    body: Incoming,
+    declared: Option<usize>,
+    limit: usize,
+) -> Result<Vec<u8>, HttpError> {
+    let too_big = || HttpError::new(413, "too-big", "That is too big to send in one go.");
+    if declared.is_some_and(|d| d > limit) {
+        return Err(too_big());
+    }
+    match Limited::new(body, limit).collect().await {
+        Ok(c) => Ok(c.to_bytes().to_vec()),
+        Err(e)
+            if e.downcast_ref::<http_body_util::LengthLimitError>()
+                .is_some() =>
+        {
+            Err(too_big())
+        }
+        Err(_) => Err(HttpError::new(
+            400,
+            "body",
+            "The request didn't arrive whole.",
+        )),
+    }
+}
+
+/// One request.
+pub async fn serve(
+    holder: Arc<crate::fixtures::Holder>,
+    req: hyper::Request<Incoming>,
+    peer: SocketAddr,
+) -> Result<Out, std::convert::Infallible> {
+    let (parts, body) = req.into_parts();
+    let Some(app) = holder.app() else {
+        return Ok(send(500, &server_error().body(), vec![], None, false));
+    };
+    let header = |name: &str| {
+        parts
+            .headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    let https = header("x-forwarded-proto").is_some_and(|p| p.eq_ignore_ascii_case("https"));
+    let path = parts.uri.path().to_string();
+    let path_and_query = parts
+        .uri
+        .path_and_query()
+        .map(|p| p.as_str().to_string())
+        .unwrap_or_else(|| path.clone());
+    let method = parts.method.as_str().to_string();
+
+    if path.starts_with("/__test/") {
+        if let Some(out) =
+            crate::fixtures::handle(&holder, &method, &path, parts.uri.query(), body).await
+        {
+            return Ok(out);
+        }
+        // (a real server has no fixtures: it carries on and answers as for any other path)
+        return Ok(page(&app, &method, &path, https));
+    }
+    if path.starts_with("/api/") {
+        // an encrypted request: open the body, and encrypt the answer
+        let (keys, box_header) = match boxv1::parse_box_header(header("x-plenty-box").as_deref()) {
+            Ok(None) => (None, None),
+            Ok(Some(phone_key)) => match app
+                .store()
+                .map(|s| boxv1::server_keys(&s.box_key.secret, &s.box_key.spki, &phone_key))
+            {
+                Ok(Ok(k)) => (Some(k), Some(format!("v1 {phone_key}"))),
+                _ => {
+                    return Ok(send(
+                        400,
+                        &serde_json::json!({ "error": "box", "message": BOX_WORDS }),
+                        vec![],
+                        None,
+                        https,
+                    ))
+                }
+            },
+            Err(_) => {
+                return Ok(send(
+                    400,
+                    &serde_json::json!({ "error": "box", "message": BOX_WORDS }),
+                    vec![],
+                    None,
+                    https,
+                ))
+            }
+        };
+        let answer_key = keys.as_ref().map(|k| k.answer.clone());
+        let query: Vec<(String, String)> = parts.uri.query().map(url_pairs).unwrap_or_default();
+        let ip = peer
+            .ip()
+            .to_string()
+            .trim_start_matches("::ffff:")
+            .to_string();
+        let result = async {
+            let limit = app.routes.body_limit(&method, &path)?;
+            let declared = header("content-length").and_then(|v| v.parse().ok());
+            let mut raw = if limit == 0 {
+                Vec::new()
+            } else {
+                read_body(
+                    body,
+                    declared,
+                    if keys.is_some() { limit + 28 } else { limit },
+                )
+                .await?
+            };
+            if let (Some(k), false) = (&keys, raw.is_empty()) {
+                raw = boxv1::open(&k.request, &raw)
+                    .map_err(|_| HttpError::new(400, "box", BOX_WORDS))?;
+            }
+            let r = Request {
+                method: &method,
+                path: &path,
+                path_and_query: &path_and_query,
+                query,
+                headers: &header,
+                ip,
+                boxed: keys.is_some(),
+                box_header,
+                require_box: app.require_box,
+            };
+            app.routes.handle(&app, &r, raw)
+        }
+        .await;
+        return Ok(match result {
+            Ok(Answer::Json(v)) => send(200, &v, vec![], answer_key.as_ref(), https),
+            Ok(Answer::File {
+                bytes,
+                content_type,
+                name,
+            }) => {
+                let (body, ty) = match &answer_key {
+                    Some(k) => (
+                        boxv1::seal(k, &bytes),
+                        "application/octet-stream".to_string(),
+                    ),
+                    None => (bytes, content_type),
+                };
+                let mut h = vec![
+                    ("content-type", ty),
+                    ("content-length", body.len().to_string()),
+                    ("cache-control", "no-store".to_string()),
+                ];
+                if answer_key.is_some() {
+                    h.push(("x-plenty-box", "v1".into()));
+                }
+                if let Some(n) = name {
+                    let safe: String = n
+                        .chars()
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                                c
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect();
+                    h.push((
+                        "content-disposition",
+                        format!("attachment; filename=\"{safe}\""),
+                    ));
+                }
+                respond(200, h, body, https)
+            }
+            Err(e) => refusal(&e, answer_key.as_ref(), https),
+        });
+    }
+    Ok(page(&app, &method, &path, https))
+}
+
+/// `a=1&b=x%20y` as URLSearchParams reads it.
+fn url_pairs(q: &str) -> Vec<(String, String)> {
+    q.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (decode(k), decode(v))
+        })
+        .collect()
+}
+
+/// Percent-decoding with `+` as a space (URLSearchParams); bytes that aren't UTF-8 become U+FFFD.
+fn decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b.get(i) {
+            Some(b'+') => out.push(b' '),
+            Some(b'%') => match (
+                b.get(i + 1).and_then(|c| (*c as char).to_digit(16)),
+                b.get(i + 2).and_then(|c| (*c as char).to_digit(16)),
+            ) {
+                (Some(h), Some(l)) => {
+                    out.push((h * 16 + l) as u8);
+                    i += 2;
+                }
+                _ => out.push(b'%'),
+            },
+            Some(c) => out.push(*c),
+            None => {}
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The web page: files from `public/`, and index.html for everything else.
+fn page(app: &App, method: &str, path: &str, https: bool) -> Out {
+    if method != "GET" && method != "HEAD" {
+        return send(
+            405,
+            &serde_json::json!({ "error": "method", "message": "Not allowed." }),
+            vec![],
+            None,
+            https,
+        );
+    }
+    let Some(decoded) = percent_decode_strict(path) else {
+        return send(
+            400,
+            &serde_json::json!({ "error": "bad-url", "message": "That address isn't valid." }),
+            vec![],
+            None,
+            https,
+        );
+    };
+    let public = &app.public;
+    let wanted = if decoded == "/link" || decoded == "/link/" {
+        "/link.html".to_string()
+    } else {
+        decoded
+    };
+    let mut file = safe_join(public, &wanted);
+    if !file.as_ref().is_some_and(|f| f.is_file()) {
+        file = Some(public.join("index.html"));
+    }
+    let Some(file) = file.filter(|f| f.is_file()) else {
+        return send(
+            404,
+            &serde_json::json!({ "error": "not-found", "message": "Nothing here." }),
+            vec![],
+            None,
+            https,
+        );
+    };
+    let Ok(mut body) = std::fs::read(&file) else {
+        return send(500, &server_error().body(), vec![], None, https);
+    };
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default();
+    let version = crate::VERSION;
+    if ext == ".html" {
+        let text = String::from_utf8_lossy(&body).into_owned();
+        body = crate::page_versions(&text, version).into_bytes();
+    }
+    if file == public.join("app.js") {
+        let text = String::from_utf8_lossy(&body).into_owned();
+        body = text
+            .replace("'./qr.js'", &format!("'./qr.js?v={version}'"))
+            .replace("'./restock.js'", &format!("'./restock.js?v={version}'"))
+            .into_bytes();
+    }
+    let ty = match ext.as_str() {
+        ".html" => "text/html; charset=utf-8",
+        ".js" | ".mjs" => "text/javascript; charset=utf-8",
+        ".css" => "text/css; charset=utf-8",
+        ".svg" => "image/svg+xml",
+        ".png" => "image/png",
+        ".json" => "application/json",
+        ".webmanifest" => "application/manifest+json",
+        ".woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    };
+    let cache = if ext == ".html" {
+        "no-cache"
+    } else {
+        "public, max-age=3600"
+    };
+    let len = body.len();
+    respond(
+        200,
+        vec![
+            ("content-type", ty.into()),
+            ("content-length", len.to_string()),
+            ("cache-control", cache.into()),
+        ],
+        if method == "HEAD" { Vec::new() } else { body },
+        https,
+    )
+}
+
+/// `decodeURIComponent`: `None` where it would throw (a bad `%` or bytes that aren't UTF-8).
+fn percent_decode_strict(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = *b.get(i)?;
+        if c == b'%' {
+            let h = (*b.get(i + 1)? as char).to_digit(16)?;
+            let l = (*b.get(i + 2)? as char).to_digit(16)?;
+            out.push((h * 16 + l) as u8);
+            i += 3;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// `public/` + the path, never outside it (`normalize` then the `startsWith(PUBLIC + '/')` check).
+fn safe_join(public: &std::path::Path, path: &str) -> Option<std::path::PathBuf> {
+    let mut parts: Vec<&str> = Vec::new();
+    for p in path.split(['/', '\\']) {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            x => parts.push(x),
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(
+        parts
+            .iter()
+            .fold(public.to_path_buf(), |acc, p| acc.join(p)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queries_decode_as_url_search_params() {
+        assert_eq!(
+            url_pairs("c=notes,todo&since=0&x=a+b%2Fc&e"),
+            vec![
+                ("c".into(), "notes,todo".into()),
+                ("since".into(), "0".into()),
+                ("x".into(), "a b/c".into()),
+                ("e".into(), String::new())
+            ]
+        );
+        assert_eq!(percent_decode_strict("/a%2"), None);
+        assert_eq!(
+            percent_decode_strict("/caf%C3%A9").as_deref(),
+            Some("/café")
+        );
+    }
+
+    #[test]
+    fn the_web_page_never_reaches_outside_public() {
+        let p = std::path::Path::new("/srv/public");
+        assert_eq!(
+            safe_join(p, "/../../etc/passwd"),
+            Some(p.join("etc").join("passwd"))
+        );
+        assert_eq!(safe_join(p, "/"), None);
+    }
+}

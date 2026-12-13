@@ -3,22 +3,65 @@
 //! the Node server is the one people run.
 //!
 //! ```text
+//! plenty-connect                       the server (PORT, DATA_DIR and the rest, as docs/configuration.md says)
 //! plenty-connect check [data folder]   a read-only summary of a data folder (the same as tools/data-summary.mjs)
+//! plenty-connect test-server [port]    the black-box tests' server (PLENTY_TEST_FIXTURES=1; never in production)
 //! ```
 
+// Some pieces are used only by the routes still to come (the outline's steps 3 to 13).
+#![allow(dead_code)]
+
+mod api;
+mod app;
+mod auth;
 mod check;
+mod clock;
+mod config;
+mod error;
+mod fixtures;
+mod http;
+mod json;
 mod keys;
+mod log;
+mod store;
 
 use std::process::ExitCode;
+use std::sync::Arc;
+
+/// The server's version, the same as the Node server's (`VERSION` in src/api.mjs).
+pub const VERSION: &str = "0.22.0";
+
+/// Lower-case hex.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A SHA-256 in base64url (43 characters), as the server checks X-Content-SHA256.
+pub fn is_sha256(s: &str) -> bool {
+    s.len() == 43
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The web page's script and styles carry the server's version (`/app.js"` becomes `/app.js?v=0.22.0"`).
+pub fn page_versions(html: &str, version: &str) -> String {
+    let mut out = html.to_string();
+    for f in ["/app.js\"", "/app.css\"", "/link.js\"", "/link.css\""] {
+        let file = f.trim_end_matches('"');
+        out = out.replace(f, &format!("{file}?v={version}\""));
+    }
+    out
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let env = config::Env::from_process();
     match args.first().map(String::as_str) {
         Some("check") => {
             let dir = args
                 .get(1)
                 .cloned()
-                .or_else(|| std::env::var("DATA_DIR").ok())
+                .or_else(|| env.get("DATA_DIR").map(str::to_string))
                 .unwrap_or_else(|| "/data".to_string());
             match check::summary(std::path::Path::new(&dir)) {
                 Ok(text) => {
@@ -31,9 +74,119 @@ fn main() -> ExitCode {
                 }
             }
         }
-        _ => {
+        Some("test-server") => {
+            if !matches!(
+                env.get("PLENTY_TEST_FIXTURES")
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .as_deref(),
+                Some("1" | "true" | "yes")
+            ) {
+                eprintln!("Start this with PLENTY_TEST_FIXTURES=1: it is the black-box tests' server, never a real one.");
+                return ExitCode::from(78);
+            }
+            if let Some(why) = config::test_fixtures_refusal(&env) {
+                eprintln!("{why}");
+                return ExitCode::from(78);
+            }
+            let port: u16 = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(0);
+            let holder = match fixtures::Holder::test() {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("plenty-connect: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            run(holder, ([127, 0, 0, 1], port).into(), true)
+        }
+        None | Some("serve") => {
+            // the real server never offers the test switch
+            if matches!(
+                env.get("PLENTY_TEST_FIXTURES")
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .as_deref(),
+                Some("1" | "true" | "yes")
+            ) {
+                eprintln!(
+                    "{}",
+                    config::test_fixtures_refusal(&env).unwrap_or("PLENTY_TEST_FIXTURES is for tests only: the server itself never uses it. Remove it, or start plenty-connect test-server.")
+                );
+                return ExitCode::from(78);
+            }
+            // everything the server writes is its own user's alone (0.20.0)
+            rustix::process::umask(rustix::fs::Mode::from_bits_truncate(0o077));
+            let port: u16 = env
+                .get("PORT")
+                .and_then(|p| p.trim().parse().ok())
+                .unwrap_or(8787);
+            let dir = env.get("DATA_DIR").unwrap_or("/data").to_string();
+            let app = match app::App::start(
+                std::path::Path::new(&dir),
+                env.clone(),
+                clock::Clock::default(),
+            ) {
+                Ok(a) => a,
+                Err(e) => {
+                    eprintln!("plenty-connect: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            log::line(&format!(
+                "Plenty Connect {VERSION} on port {port}, data in {dir}"
+            ));
+            run(
+                fixtures::Holder::real(app),
+                ([0, 0, 0, 0], port).into(),
+                false,
+            )
+        }
+        Some(_) => {
             eprintln!("Say what to do, like: plenty-connect check /data");
             ExitCode::from(2)
         }
     }
+}
+
+fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> ExitCode {
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("plenty-connect: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    rt.block_on(async move {
+        let listener = match tokio::net::TcpListener::bind(addr).await {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("plenty-connect: can't listen on {addr}: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if announce {
+            if let Ok(a) = listener.local_addr() {
+                println!("listening http://{a}");
+            }
+        }
+        let holder = Arc::new(holder);
+        loop {
+            tokio::select! {
+                acc = listener.accept() => {
+                    let Ok((stream, peer)) = acc else { continue };
+                    let holder = Arc::clone(&holder);
+                    tokio::spawn(async move {
+                        let svc = hyper::service::service_fn(move |req| http::serve(Arc::clone(&holder), req, peer));
+                        let conn = hyper::server::conn::http1::Builder::new()
+                            .timer(hyper_util::rt::TokioTimer::new())
+                            .header_read_timeout(std::time::Duration::from_secs(120))
+                            .serve_connection(hyper_util::rt::TokioIo::new(stream), svc);
+                        let _ = conn.await;
+                    });
+                }
+                _ = tokio::signal::ctrl_c() => return ExitCode::SUCCESS,
+            }
+        }
+    })
 }

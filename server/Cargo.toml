@@ -13,11 +13,24 @@ path = "src/main.rs"
 
 [dependencies]
 # Plenty Core, pinned to an exact commit (branch connect-server until it's in a released version)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "4b72675" }
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "4489e7d" }
 # the database: SQLite bundled (3.55, newer than Node 22.23's 3.51.2; the file format is the same)
 rusqlite = { version = "0.44", features = ["bundled"] }
-serde_json = "1"
+# JSON keeps keys in the order they were added, as JavaScript does (answers must be the same, byte for byte)
+serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
+# the HTTP server: hyper directly (routes are matched as the Node server matches them, in order, by pattern)
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+# route patterns, written as the Node server writes them
+regex = "1"
+# the same P-256 types as plenty-crypto (the server's own key)
+p256 = "0.13"
+# umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone
+rustix = { version = "1", features = ["process", "fs"] }
 
 [lints.rust]
 unsafe_code = "forbid"

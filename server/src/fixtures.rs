@@ -1,0 +1,331 @@
+//! The black-box tests' fixtures (`test/blackbox/README.md`): only in `plenty-connect test-server`, which refuses to
+//! run in production or inside a container, exactly as `test/blackbox/start-node.mjs` does. The real server never
+//! has them.
+
+use crate::app::App;
+use crate::clock::Clock;
+use crate::config::Env;
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::{Response, StatusCode};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
+
+/// The server now, swapped by a reset or a restart.
+pub struct Holder {
+    app: RwLock<Arc<App>>,
+    test: Option<Test>,
+}
+
+/// The test server's own state.
+struct Test {
+    dir: Mutex<PathBuf>,
+    env: Mutex<Env>,
+    clock: Clock,
+    /// Where outgoing web requests go (the suite's pretend web); `None`: no network.
+    pub web: Mutex<Option<String>>,
+}
+
+impl Holder {
+    /// The real server: one App, no fixtures.
+    pub fn real(app: App) -> Holder {
+        Holder {
+            app: RwLock::new(Arc::new(app)),
+            test: None,
+        }
+    }
+
+    /// The tests' server: a fresh data folder, the setup code ABCD-EFGH-IJKL.
+    pub fn test() -> Result<Holder, String> {
+        crate::log::keep();
+        let clock = Clock::default();
+        let dir = new_dir().map_err(|e| e.to_string())?;
+        let env = test_env(&Value::Null);
+        let app = App::start(&dir, env.clone(), clock.clone()).map_err(|e| e.to_string())?;
+        Ok(Holder {
+            app: RwLock::new(Arc::new(app)),
+            test: Some(Test {
+                dir: Mutex::new(dir),
+                env: Mutex::new(env),
+                clock,
+                web: Mutex::new(None),
+            }),
+        })
+    }
+
+    /// The server for this request.
+    pub fn app(&self) -> Option<Arc<App>> {
+        self.app.read().ok().map(|a| Arc::clone(&a))
+    }
+
+    fn swap(&self, app: App) {
+        if let Ok(mut a) = self.app.write() {
+            *a = Arc::new(app);
+        }
+    }
+}
+
+fn new_dir() -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let d = std::env::temp_dir().join(format!(
+        "pc-blackbox-{}",
+        crate::hex(&plenty_crypto::keys::random_bytes(4))
+    ));
+    std::fs::DirBuilder::new().mode(0o700).create(&d)?;
+    Ok(d)
+}
+
+fn test_env(extra: &Value) -> Env {
+    let mut env = Env::default();
+    env.set("PLENTY_SETUP_CODE", "ABCD-EFGH-IJKL");
+    if let Some(m) = extra.as_object() {
+        for (k, v) in m {
+            let s = match v {
+                Value::String(s) => s.clone(),
+                Value::Null => continue,
+                other => crate::json::stringify(other),
+            };
+            env.set(k, &s);
+        }
+    }
+    env
+}
+
+type Out = Response<Full<Bytes>>;
+
+fn answer(status: u16, body: &Value) -> Out {
+    let mut r = Response::new(Full::new(Bytes::from(crate::json::stringify(body))));
+    *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    if let Ok(v) = "application/json".parse() {
+        r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
+    }
+    r
+}
+
+async fn read_json(body: Incoming) -> Value {
+    let bytes = body
+        .collect()
+        .await
+        .map(|c| c.to_bytes())
+        .unwrap_or_default();
+    if bytes.is_empty() {
+        return json!({});
+    }
+    serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}))
+}
+
+/// Only plain names inside the data folder (the same check as start-node.mjs).
+fn plain_name(name: &str, allow_empty: bool) -> bool {
+    if name.is_empty() {
+        return allow_empty;
+    }
+    let ok_part = |p: &str| {
+        let mut c = p.chars();
+        c.next()
+            .is_some_and(|f| f.is_ascii_alphanumeric() || f == '_' || f == '-')
+            && p.chars()
+                .all(|x| x.is_ascii_alphanumeric() || "._-".contains(x))
+    };
+    name.split('/').all(|p| ok_part(p) && p != "..")
+}
+
+fn query_name(query: Option<&str>) -> String {
+    query
+        .unwrap_or("")
+        .split('&')
+        .find_map(|p| p.strip_prefix("name="))
+        .map(|v| {
+            let v = v.replace('+', " ");
+            percent(&v)
+        })
+        .unwrap_or_default()
+}
+
+fn percent(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match (
+            b.get(i),
+            b.get(i + 1).and_then(|c| (*c as char).to_digit(16)),
+            b.get(i + 2).and_then(|c| (*c as char).to_digit(16)),
+        ) {
+            (Some(b'%'), Some(h), Some(l)) => {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+            }
+            (Some(c), _, _) => {
+                out.push(*c);
+                i += 1;
+            }
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// A fixture's answer, or `None` when this isn't the tests' server (the request then goes on as any other).
+pub async fn handle(
+    holder: &Holder,
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    body: Incoming,
+) -> Option<Out> {
+    let t = holder.test.as_ref()?;
+    let bad_name = || {
+        answer(
+            400,
+            &json!({ "error": "name", "message": "A plain name inside the data folder." }),
+        )
+    };
+    Some(match (method, path) {
+        ("POST", "/__test/reset") => {
+            let b = read_json(body).await;
+            let env = test_env(b.get("env").unwrap_or(&Value::Null));
+            let old = t.dir.lock().ok().map(|d| d.clone());
+            let dir = match new_dir() {
+                Ok(d) => d,
+                Err(e) => {
+                    return Some(answer(
+                        500,
+                        &json!({ "error": "reset", "message": e.to_string() }),
+                    ))
+                }
+            };
+            crate::log::keep();
+            t.clock.reset();
+            if let Ok(mut w) = t.web.lock() {
+                *w = None;
+            }
+            match App::start(&dir, env.clone(), t.clock.clone()) {
+                Ok(app) => {
+                    holder.swap(app);
+                    if let Some(old) = old {
+                        let _ = std::fs::remove_dir_all(old);
+                    }
+                    if let (Ok(mut d), Ok(mut e)) = (t.dir.lock(), t.env.lock()) {
+                        *d = dir;
+                        *e = env;
+                    }
+                    answer(200, &json!({ "ok": true }))
+                }
+                Err(e) => answer(500, &json!({ "error": "reset", "message": e.to_string() })),
+            }
+        }
+        ("POST", "/__test/restart") => {
+            let b = read_json(body).await;
+            let dir = t.dir.lock().map(|d| d.clone()).unwrap_or_default();
+            let before = t.env.lock().map(|e| e.clone()).unwrap_or_default();
+            let env = match b.get("env") {
+                Some(e) if !e.is_null() => test_env(e),
+                _ => before.clone(),
+            };
+            match App::start(&dir, env.clone(), t.clock.clone()) {
+                Ok(app) => {
+                    holder.swap(app);
+                    if let Ok(mut e) = t.env.lock() {
+                        *e = env;
+                    }
+                    answer(200, &json!({ "ok": true }))
+                }
+                Err(e) => {
+                    // it refused to start with those settings: say why, and come back up as it was
+                    if let Ok(app) = App::start(&dir, before, t.clock.clone()) {
+                        holder.swap(app);
+                    }
+                    answer(409, &json!({ "error": "start", "message": e.to_string() }))
+                }
+            }
+        }
+        ("GET", "/__test/clock") => answer(200, &json!({ "now": t.clock.now() })),
+        ("POST", "/__test/clock") => {
+            let b = read_json(body).await;
+            if let Some(n) = b.get("now").and_then(Value::as_f64) {
+                #[allow(clippy::cast_possible_truncation)]
+                t.clock.set(n as i64);
+            }
+            if let Some(a) = b.get("advance").and_then(Value::as_f64) {
+                #[allow(clippy::cast_possible_truncation)]
+                t.clock.advance(a as i64);
+            }
+            answer(200, &json!({ "now": t.clock.now() }))
+        }
+        ("POST", "/__test/web") => {
+            let b = read_json(body).await;
+            if let Ok(mut w) = t.web.lock() {
+                *w = b.get("url").and_then(Value::as_str).map(str::to_string);
+            }
+            answer(200, &json!({ "ok": true }))
+        }
+        ("GET", "/__test/logs") => answer(200, &json!({ "logs": crate::log::kept() })),
+        ("GET" | "PUT", "/__test/data-file") => {
+            let name = query_name(query);
+            if !plain_name(&name, false) {
+                return Some(bad_name());
+            }
+            let file = t.dir.lock().map(|d| d.join(&name)).unwrap_or_default();
+            if method == "PUT" {
+                let bytes = body
+                    .collect()
+                    .await
+                    .map(|c| c.to_bytes())
+                    .unwrap_or_default();
+                return Some(match std::fs::write(&file, &bytes) {
+                    Ok(()) => answer(200, &json!({ "ok": true })),
+                    Err(e) => answer(500, &json!({ "error": "write", "message": e.to_string() })),
+                });
+            }
+            match std::fs::read(&file) {
+                Ok(bytes) if file.is_file() => {
+                    let mut r = Response::new(Full::new(Bytes::from(bytes)));
+                    if let Ok(v) = "application/octet-stream".parse() {
+                        r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
+                    }
+                    r
+                }
+                _ => answer(
+                    404,
+                    &json!({ "error": "not-found", "message": "No such file." }),
+                ),
+            }
+        }
+        ("GET", "/__test/data-list") => {
+            let name = query_name(query);
+            if !plain_name(&name, true) {
+                return Some(bad_name());
+            }
+            let dir = t.dir.lock().map(|d| d.join(&name)).unwrap_or_default();
+            let mut names: Vec<String> = std::fs::read_dir(&dir)
+                .map(|it| {
+                    it.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            names.sort();
+            answer(200, &json!({ "names": names }))
+        }
+        ("GET", "/__test/data-mode") => {
+            use std::os::unix::fs::PermissionsExt;
+            let name = query_name(query);
+            if !plain_name(&name, false) {
+                return Some(bad_name());
+            }
+            let file = t.dir.lock().map(|d| d.join(&name)).unwrap_or_default();
+            match std::fs::metadata(&file) {
+                Ok(m) => answer(200, &json!({ "mode": m.permissions().mode() & 0o777 })),
+                Err(_) => answer(
+                    404,
+                    &json!({ "error": "not-found", "message": "No such file." }),
+                ),
+            }
+        }
+        _ => answer(
+            404,
+            &json!({ "error": "fixture", "message": "The Rust server doesn't have this fixture yet." }),
+        ),
+    })
+}
