@@ -16,8 +16,8 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## The move to Rust (branch `core-black-box`, PR #2 draft)
 
-- 13 Dec: **Outline waiting for Declan's go**: `docs/20261213 Plenty Connect Rust outline 1.0.0.md`. Server first (`server/`, branch `rust-server`), then the phone app (`rust-app`). Node stays the released server until 0.30.0.
-- Decisions made for Declan (13 Dec): no data move (going back = the old tag); the phone app in this job, after the server; Plenty Core needs on its branch `connect-server`; no "newer server" refusal (Node has none); preview only as `:rust-preview`.
+- 13 Dec: **Go given** on `docs/20261213 Plenty Connect Rust outline 1.1.0.md`; carrying on by itself (a loop in Claude Code). Server first (`server/`, branch `rust-server`), then the phone app (`rust-app`). Node stays the released server until 0.30.0.
+- Decisions made for Declan (13 Dec): no data move (going back = the old tag); the phone app in this job, after the server; Plenty Core needs on its branch `connect-server`; no "newer server" refusal (Node has none); the preview on this computer on a copy of a nightly backup, not the NAS (Declan's wish); nobody runs apps older than 0.20.0, but v1 signatures stay as they are until Phase 7.
 
 ## Held (waiting for Declan's go)
 

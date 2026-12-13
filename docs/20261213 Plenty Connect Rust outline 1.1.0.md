@@ -1,8 +1,8 @@
-20261213 · Plenty Connect Rust outline · 1.0.0
+20261213 · Plenty Connect Rust outline · 1.1.0
 
 # Plenty Connect in Rust: the outline
 
-**For:** Declan. **From:** the Plenty Connect session in Claude Code, 13 December 2026. **Waiting for:** your go. Nothing is built until you say so.
+**For:** Declan. **From:** the Plenty Connect session in Claude Code, 13 December 2026. **Go given** 13 December 2026. **What's new in 1.1.0:** your answers (nobody runs apps older than 0.20.0; the preview off the NAS), the preview now runs on this Fedora computer (step 16), and the work carries on by itself (§10).
 
 **The job:** the Plenty Connect server and the Plenty Connect phone app, rewritten in Rust on Plenty Core. No new features, no design changes. Both must work exactly as they do today.
 
@@ -55,8 +55,8 @@ Each step ends with its black-box tests passing against **both** servers, then o
 | 13 | Restock inside, as agreed: Restock's own server runs as a **helper program** (`node vendor/restock/...`) on a local socket inside the container; the Rust server passes `/api/v3` and its pages through, and stops it when Restock is off | Restock's own tests through the Rust server |
 | 14 | The Docker image: the same labels, user, volume, port and health check (`plenty-connect health`, no Node needed for it); Alpine, x86_64 and arm64; Node stays in the image only for the Restock helper | An image test: read-only root, uid 1000, `0600` files; `compose.yaml` runs it unchanged |
 | 15 | **The comparison tool** (`plenty-core/tools/compare`, on a Plenty Core branch): the same calls to both servers from one copy of the data, ignoring times and random values | No differences on test data and on Plenty Core's backup vector |
-| 16 | **The preview on your NAS** (your go, your hands): `:rust-preview` on another port, against a **copy** of `/data`, and the comparison run there | Two weeks, no differences (the plan's "done when") |
-| 17 | **The switch, 0.30.0** (your go): backup first, then the normal image becomes the Rust server; the Node image stays as `:node` for one more release | Every phone in the house syncs; the way back written in the release note |
+| 16 | **The preview, on this Fedora computer, not the NAS** (your wish, 13 Dec): you copy last night's server backup (`backups/<date>/` and `keys.json`) to this computer once (I'll give you the exact commands; it only reads files the server already made, nothing on the NAS changes or restarts). Here, in Podman, today's Node image and the Rust image each start on their own copy; the comparison tool sends both the same calls (joining its own test phones identically on both, then syncing, sharing, the web page's calls, downloads, backups). The emulator and the test phone, with today's released apps, also sync against the Rust copy (over USB with `adb reverse`). A fresh copy every few days, if you're happy to make one | Two weeks, no differences. Your data never leaves your machines, and the copies are deleted at the end |
+| 17 | **The switch, 0.30.0** (your go): backup first, then the normal image becomes the Rust server; the Node image stays as `:node` for one more release | Every phone in the house syncs (the first time real phones meet the Rust server, so it's done when you're home to watch, with the way back written in the release note: change the tag back) |
 
 Between steps 14 and 16 the Rust server also runs the family's **household check** (`plenty-apps/tools/household.mjs`) with today's released Kotlin apps, and a **load check** (20 people, 200,000 records, a 2 GB parcel; memory stays small).
 
@@ -112,7 +112,7 @@ Honest guesses, in working sessions on this computer. The calendar time is mostl
 | Steps 5 to 13 (everything else, Restock helper) | 5 to 8 days |
 | Steps 14 and 15 (image, comparison tool, household and load checks) | 2 to 3 days |
 | **Server ready for the preview** | **about 2 to 3 weeks** |
-| Preview on the NAS | 2 weeks (needs you) |
+| Preview on this computer | 2 weeks (one copy from you to start) |
 | Phone app (inventory to takeover test), overlapping the server from step 6 | 1 to 2 weeks |
 | **The switch (0.30.0)** | **about 5 to 6 weeks from your go** |
 
@@ -124,14 +124,13 @@ The handover estimated 6 to 10 weeks for the server. Plenty Core's pace so far s
 |---|---|
 | Now | **Your go** on this outline |
 | Step 0 | Reviewing PR #2 once all the files are moved (it's yours to merge, rule 13) |
-| Step 14 | Your go to publish `:rust-preview` to GitHub's registry (it doesn't touch `:latest` or your NAS) |
-| Step 16 | The preview on your NAS: I'll give you exact Dockge lines (another port, a copied data folder) and comparison commands to run there. I never reach into the NAS |
+| Step 16 | One copy of last night's backup and `keys.json` onto this computer (exact commands given then). Nothing runs on the NAS. I never reach into it |
 | Phone app | A test install on your Pixel 9a (emulator first), and your click-test |
 | Step 17 | Your go on the switch, after a backup of `/data` (I'll give you the exact commands) and with the way back written down |
 
-**Two questions from the handover.** I've gone with the answer in brackets unless you say otherwise:
-1. Which machine and port for the preview? (The NAS itself, port 8788, a copy of the data in its own folder.)
-2. Does anyone in the household still run apps older than 0.20.0? (Doesn't change the work: version 1 signatures stay exactly as today, either way.)
+**The handover's two questions, answered (13 Dec):**
+1. The preview: **not on the NAS** (it might sign you out or do odd things). It runs on this computer, on a copy (step 16).
+2. **Nobody runs apps older than 0.20.0.** Version 1 signatures still stay exactly as today (no behaviour change); `PLENTY_ALLOW_OLD_SIGNATURES` can be turned off later, in Phase 7, not now.
 
 ## 8. The stop list, and where decisions go
 
@@ -147,4 +146,9 @@ The handover estimated 6 to 10 weeks for the server. Plenty Core's pace so far s
 - 13 Dec: **The phone app comes in this job, after the server** (ahead of Clock and To Do in the plan), because you asked for it here and it needs nothing Clock or To Do would prove first.
 - 13 Dec: **Branches:** `rust-server` (from `core-black-box`) and `rust-app` in this repo; `connect-server` in plenty-core.
 - 13 Dec: **No "newer server" refusal**, since today's Node has none (a new behaviour otherwise).
-- 13 Dec: The preview is published only as `:rust-preview`, never `:latest`, until 0.30.0.
+- 13 Dec: The preview is published only as `:rust-preview`, never `:latest`, until 0.30.0. Because the preview now runs here, publishing `:rust-preview` isn't needed for it; it's built locally with Podman, and the registry only sees the Rust image at 0.30.0.
+- 13 Dec: **Preview on this computer, on a copy of a nightly backup**, instead of the NAS (Declan's wish). The plan's "every phone in the house syncs against it" becomes: the test phone and emulator with today's released apps on the copy, then the real phones at the switch.
+
+## 10. Carrying on by itself
+
+You asked for this to keep going on its own. It runs as a self-pacing loop in this Claude Code session: after each step it picks up the next one from this outline, pushes each batch, and writes each decision in `docs/STATUS.md` under "Decisions made for Declan". It only stops for the stop list (anything you must do yourself, merging into `main`, a release, deleting what can't be got back, Node and Kotlin disagreeing, anything people would see change). Those go under Held, and it carries on with whatever else it can. The loop ends when this session is closed; to start it again, open Claude Code in `~/plenty/plenty-connect` and paste the line at the bottom of the app's card.
