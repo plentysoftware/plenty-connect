@@ -246,6 +246,11 @@ fn get(app: &App, key: &str) -> Option<Value> {
     None
 }
 
+/// Home's check (Sync now, or the screen coming back): the Server tab asks Home Assistant's page again.
+pub fn tabs_stale(app: &App) {
+    forget(app, &[HA_PATH]);
+}
+
 fn forget_all(app: &App, keys: &[String]) {
     let mut a = app.admin.borrow_mut();
     for k in keys {
