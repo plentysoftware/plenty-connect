@@ -81,6 +81,8 @@ pub struct BoxKey {
 
 /// The open data folder.
 pub struct Store {
+    /// Phones removed since the last request finished, with their app (`onDeviceRemoved`'s hooks run then).
+    pub removed: Vec<(String, Option<String>)>,
     /// The folder.
     pub dir: PathBuf,
     /// The database.
@@ -173,6 +175,7 @@ impl Store {
             clock,
             setup_code_env: env.get("PLENTY_SETUP_CODE").map(str::to_string),
             notes: 0,
+            removed: Vec::new(),
         };
         s.add_columns()?;
         s.one_time_steps()?;
@@ -429,6 +432,16 @@ impl Store {
     }
 
     /// The data key (for the modules that seal).
+    pub fn secret_for(&self, what: &str) -> String {
+        use hmac::Mac;
+        let Ok(mut m) = hmac::Hmac::<sha2::Sha256>::new_from_slice(self.key.bytes()) else {
+            return String::new();
+        };
+        m.update(format!("plenty-connect {what}").as_bytes());
+        plenty_crypto::encoding::b64u(&m.finalize().into_bytes())
+    }
+
+    /// The data key.
     pub fn key(&self) -> &Key {
         &self.key
     }

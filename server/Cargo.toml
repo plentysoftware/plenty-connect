@@ -22,7 +22,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 # the HTTP server: hyper directly (routes are matched as the Node server matches them, in order, by pattern)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
-hyper = { version = "1", features = ["server", "http1"] }
+hyper = { version = "1", features = ["server", "client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 bytes = "1"

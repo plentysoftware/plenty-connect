@@ -182,6 +182,7 @@ pub fn setup(c: &mut Ctx) -> Result<Answer, HttpError> {
         .ok_or_else(crate::error::server_error)?;
     s.set_pass(&p.id, &crate::pass::hash(&pass))?;
     crate::web::learn_address(c, &s)?;
+    crate::restock::apply_later(&c.app);
     s.note("set-up", &json!({ "by": p.id }))?;
     crate::web::new_session(c, &s, &p.id)?;
     json(json!({ "ok": true, "house": name, "person": p.out() }))
@@ -308,12 +309,13 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
                 "Restock is turned off on your Plenty Connect server. An admin can turn it on.",
             ));
         }
-        // (Restock inside comes with step 13)
-        return Err(HttpError::new(
-            409,
-            "no-restock",
-            "Restock isn't running on your Plenty Connect server. An admin can check its page.",
-        ));
+        if !crate::restock::running(&app) {
+            return Err(HttpError::new(
+                409,
+                "no-restock",
+                "Restock isn't running on your Plenty Connect server. An admin can check its page.",
+            ));
+        }
     }
     let server_id = s.server_id.clone();
     let body = c.body.clone();
@@ -403,10 +405,24 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         },
         &detail,
     )?;
+    // 0.22.0: a Restock joins the Restock inside with a code made here, or comes off again (nothing half-joined)
+    let mut restock_out = None;
+    if for_restock {
+        drop(s);
+        let code = crate::restock::join_code(&app, &d.name, &d.id, back);
+        s = app.store()?;
+        match code {
+            Ok(code) => restock_out = Some(json!({ "code": code })),
+            Err(e) => {
+                s.remove_device(&d.id)?;
+                return Err(e);
+            }
+        }
+    }
     let person = s
         .person(&person_id)?
         .ok_or_else(crate::error::server_error)?;
-    json(json!({
+    let mut out = json!({
         "ok": true,
         "serverId": s.server_id,
         "deviceId": d.id,
@@ -416,7 +432,11 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         "addresses": addresses(Some(&h)),
         "box": s.box_key.pub_b64u,
         "restore": s.restore_out(&d.id)?,
-    }))
+    });
+    if let Some(r) = restock_out {
+        crate::json::set(&mut out, "restock", r);
+    }
+    json(out)
 }
 
 /// A phone's public key as it joins: P-256 SPKI, base64url (`checkPublicKey`).
@@ -706,6 +726,7 @@ pub fn set_addresses(c: &mut Ctx) -> Result<Answer, HttpError> {
     crate::json::set(&mut h, "away", away.map_or(Value::Null, Value::String));
     s.meta_set("house", &h)?;
     // (Restock inside learns them too: step 13)
+    crate::restock::sync_addresses_later(&c.app);
     json(json!({ "ok": true, "addresses": addresses(Some(&h)) }))
 }
 

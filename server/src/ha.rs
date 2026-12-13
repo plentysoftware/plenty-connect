@@ -531,7 +531,11 @@ pub fn connect(c: &mut Ctx) -> Result<Answer, HttpError> {
     let mut s = app.store()?;
     s.note("ha-connected", &json!({ "lists": found.len() }))?;
     apply_access(&s)?;
-    Ok(Answer::Json(status(&s)?))
+    let out = status(&s)?;
+    drop(s);
+    // Restock (inside) uses the household's Home Assistant too, unless it has its own
+    crate::restock::share_ha_later(&app);
+    Ok(Answer::Json(out))
 }
 
 /// `DELETE /api/v1/web/ha`.
@@ -1930,6 +1934,14 @@ pub fn states(app: &App) -> Result<Option<Vec<Value>>, HttpError> {
         None,
         None,
     )?)))
+}
+
+/// The address and token, for the Restock inside (`linkForRestock`): never sent anywhere else.
+pub fn link_for_restock(s: &Store) -> Option<Value> {
+    let ha = cfg_s(s).ok().flatten()?;
+    let url = ha.get("url").filter(|v| crate::web::truthy(v))?.clone();
+    let t = token(s, &ha).filter(|t| !t.is_empty())?;
+    Some(json!({ "url": url, "token": t }))
 }
 
 /// Whether Home Assistant is connected (`status().connected`).

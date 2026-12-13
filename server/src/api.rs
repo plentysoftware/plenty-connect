@@ -56,6 +56,8 @@ pub enum Answer {
         path: std::path::PathBuf,
         len: u64,
         headers: Vec<(&'static str, String)>,
+        /// Whether the file goes once it's sent (a file made for this answer).
+        remove: bool,
     },
 }
 
@@ -752,6 +754,56 @@ impl Routes {
         );
         r.on("DELETE", "/api/v1/web/ha", Kind::Web, crate::ha::disconnect);
         r.on(
+            "GET",
+            "/api/v1/web/restock",
+            Kind::Web,
+            crate::restock::view,
+        );
+        for m in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            r.on(
+                m,
+                "/api/v1/web/restock/api/([a-z/-]+|phones/[A-Za-z0-9_-]{1,64})",
+                Kind::Web,
+                crate::restock::api,
+            );
+        }
+        r.on(
+            "POST",
+            "/api/v1/web/restock/passphrase",
+            Kind::Web,
+            crate::restock::passphrase,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/restock/phone-backup/([A-Za-z0-9_-]{1,64})",
+            Kind::Web,
+            crate::restock::phone_backup,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/restock/backup",
+            Kind::Web,
+            crate::restock::backup_file,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/restock/move",
+            Kind::WebStream,
+            crate::restock::receive,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/restock/move",
+            Kind::Web,
+            crate::restock::finish_move,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/restock/put-back",
+            Kind::Web,
+            crate::restock::put_back,
+        );
+        r.on(
             "PUT",
             "/api/v1/inbox-key",
             Kind::Phone,
@@ -1081,6 +1133,12 @@ impl Routes {
             stream,
         };
         let r = self.run(app, &req, &mut ctx);
+        // phones removed by this request: their Restock phones inside go too (`onDeviceRemoved`)
+        let removed = app
+            .store()
+            .map(|mut s| std::mem::take(&mut s.removed))
+            .unwrap_or_default();
+        crate::restock::devices_removed(app, removed);
         (r, std::mem::take(&mut ctx.out_headers))
     }
 
@@ -1271,7 +1329,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 158);
+        assert_eq!(Routes::new().0.len(), 170);
     }
 
     #[test]

@@ -50,6 +50,7 @@ mod plants;
 mod publiclinks;
 mod records;
 mod repeat;
+mod restock;
 mod restore;
 mod signin;
 mod store;
@@ -222,6 +223,11 @@ fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> 
                 }
             });
         }
+        // Docker stops the server with SIGTERM: Restock inside is closed first (its last changes written), as Node does
+        let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else {
+            eprintln!("plenty-connect: can't listen for SIGTERM");
+            return ExitCode::FAILURE;
+        };
         loop {
             tokio::select! {
                 acc = listener.accept() => {
@@ -236,8 +242,22 @@ fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> 
                         let _ = conn.await;
                     });
                 }
-                _ = tokio::signal::ctrl_c() => return ExitCode::SUCCESS,
+                _ = tokio::signal::ctrl_c() => {
+                    stop_restock(&holder).await;
+                    return ExitCode::SUCCESS;
+                }
+                _ = terminate.recv() => {
+                    stop_restock(&holder).await;
+                    return ExitCode::SUCCESS;
+                }
             }
         }
     })
+}
+
+/// Closes the Restock inside before the server goes.
+async fn stop_restock(holder: &Arc<fixtures::Holder>) {
+    if let Some(app) = holder.app() {
+        let _ = tokio::task::spawn_blocking(move || restock::close(&app)).await;
+    }
 }

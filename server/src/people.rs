@@ -418,7 +418,16 @@ impl Store {
         )?;
         self.db
             .execute("DELETE FROM inbox_keys WHERE device = ?", params![id])?;
-        // (Restock's phone inside goes too: step 13)
+        // Restock's phone inside goes too, once the request is done (`onDeviceRemoved`)
+        if n > 0 {
+            let app: Option<String> = self
+                .db
+                .query_row("SELECT app FROM devices WHERE id = ?", params![id], |r| {
+                    r.get(0)
+                })
+                .unwrap_or(None);
+            self.removed.push((id.to_string(), app));
+        }
         Ok(n > 0)
     }
 

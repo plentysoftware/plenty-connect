@@ -135,6 +135,7 @@ pub fn send(c: &mut Ctx) -> Result<Answer, HttpError> {
             ("cache-control", "no-store".into()),
             ("x-content-type-options", "nosniff".into()),
         ],
+        remove: false,
     })
 }
 

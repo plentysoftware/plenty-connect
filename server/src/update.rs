@@ -210,8 +210,11 @@ pub fn restore(c: &mut Ctx) -> Result<Answer, HttpError> {
     crate::restore::ask_restore(&s.dir, &date).map_err(|_| server_error())?;
     if app.exits_to_restore {
         // Docker (restart: unless-stopped) starts it again straight away, and the backup goes back first
-        std::thread::spawn(|| {
+        let a = app.clone();
+        std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
+            // Restock inside is closed first (its last changes written), as Node's stop(75) does
+            crate::restock::close(&a);
             std::process::exit(75);
         });
     }

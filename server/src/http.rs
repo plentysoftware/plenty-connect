@@ -152,6 +152,15 @@ pub async fn serve(
         // (a real server has no fixtures: it carries on and answers as for any other path)
         return Ok(page(&app, &method, &path, https));
     }
+    // Restock's phones (their own protocol, at this same address)
+    if crate::restock::is_path(&path) {
+        let direct = peer
+            .ip()
+            .to_string()
+            .trim_start_matches("::ffff:")
+            .to_string();
+        return Ok(crate::restock::serve(app, parts, body, direct).await);
+    }
     if path.starts_with("/api/") {
         // an encrypted request: open the body, and encrypt the answer
         let (keys, box_header) = match boxv1::parse_box_header(header("x-plenty-box").as_deref()) {
@@ -261,8 +270,13 @@ pub async fn serve(
                 path: file,
                 len,
                 headers: mut hs,
+                remove,
             }) => match tokio::fs::File::open(&file).await {
                 Ok(f) => {
+                    // a file made for this answer goes now (it stays readable while it's open)
+                    if remove {
+                        let _ = std::fs::remove_file(&file);
+                    }
                     hs.extend(set);
                     hs.push(("content-length", len.to_string()));
                     let mut r = respond(200, hs, Vec::new(), https);

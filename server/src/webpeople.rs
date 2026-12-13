@@ -353,7 +353,12 @@ pub fn apps_put(c: &mut Ctx) -> Result<Answer, HttpError> {
     if let Ok(mut w) = app.wanted.lock() {
         w.remove(&key);
     }
-    // (Restock inside starts or stops with step 13)
+    if key == "restock" {
+        // Restock inside starts or stops to match (`await restock.apply()`)
+        drop(s);
+        crate::restock::apply(&app);
+        s = app.store()?;
+    }
     let by = me(c)?.id;
     s.note(
         if on { "app-on" } else { "app-off" },

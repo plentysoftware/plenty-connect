@@ -488,6 +488,7 @@ pub fn send(c: &mut Ctx) -> Result<Answer, HttpError> {
             ("x-content-type-options", "nosniff".into()),
             ("x-content-sha256", p.sha),
         ],
+        remove: false,
     })
 }
 
