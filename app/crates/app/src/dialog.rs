@@ -10,7 +10,10 @@ use crate::words::{fill, w};
 use crate::{App, ChoiceRow, FormField};
 
 /// What happens when a dialog is answered.
-type Then = Box<dyn FnOnce(&Rc<App>)>;
+pub type Then = Box<dyn FnOnce(&Rc<App>)>;
+
+/// One of the ways in a choice: its words, what it means, red or not, and what it does.
+pub type Way = (String, String, bool, Then);
 
 /// What a list does with the one picked.
 type Picked = Box<dyn FnOnce(&Rc<App>, usize)>;
@@ -97,6 +100,21 @@ pub fn ask(
     win.set_dialog_cancel(w("cancel").into());
     win.set_dialog_danger(danger);
     win.set_dialog(1);
+}
+
+/// A question whose Cancel has its own words (Kotlin's `no`): `yes` when the main button is pressed.
+pub fn ask_with_no(
+    app: &App,
+    title: String,
+    body: String,
+    yes_words: String,
+    no_words: String,
+    yes: impl FnOnce(&Rc<App>) + 'static,
+) {
+    ask(app, title, body, yes_words, false, yes, |_| {});
+    if let Some(win) = app.w.upgrade() {
+        win.set_dialog_cancel(no_words.into());
+    }
 }
 
 /// A dialog with `title` and what went wrong.
@@ -285,18 +303,32 @@ pub fn choose(app: &App, title: String, body: String, choices: Vec<(String, Stri
     win.set_dialog(3);
 }
 
+/// A choice, with what happens when it's closed without one.
+pub fn choose_or(
+    app: &App,
+    title: String,
+    body: String,
+    choices: Vec<(String, String, bool, Then)>,
+    cancelled: impl FnOnce(&Rc<App>) + 'static,
+) {
+    choose(app, title, body, choices);
+    app.dialog.borrow_mut().no = Some(Box::new(cancelled));
+}
+
 /// One of the ways was picked (or None: cancelled).
 pub fn chosen(app: &Rc<App>, i: Option<usize>) {
     if let Some(win) = app.w.upgrade() {
         win.set_dialog(0);
     }
-    let then = i.and_then(|i| {
-        app.dialog
+    let then = match i {
+        Some(i) => app
+            .dialog
             .borrow_mut()
             .choices
             .get_mut(i)
-            .and_then(Option::take)
-    });
+            .and_then(Option::take),
+        None => app.dialog.borrow_mut().no.take(),
+    };
     *app.dialog.borrow_mut() = Open::default();
     if let Some(f) = then {
         f(app);

@@ -55,6 +55,7 @@ mod tests {
             include_str!("home.rs"),
             include_str!("apps.rs"),
             include_str!("admin.rs"),
+            include_str!("signin.rs"),
             include_str!("words.rs"),
         ]
         .concat();

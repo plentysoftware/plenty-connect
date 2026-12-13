@@ -15,6 +15,7 @@ mod dialog;
 pub mod door;
 mod home;
 pub mod phone;
+mod signin;
 pub mod words;
 mod words_table;
 
@@ -160,6 +161,7 @@ struct App {
     admin: RefCell<admin::Admin>,
     dialog: RefCell<dialog::Open>,
     add: RefCell<admin::AddPhone>,
+    two_step: RefCell<signin::TwoStep>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -188,6 +190,7 @@ pub fn run(
         admin: RefCell::new(admin::Admin::default()),
         dialog: RefCell::new(dialog::Open::default()),
         add: RefCell::new(admin::AddPhone::default()),
+        two_step: RefCell::new(signin::TwoStep::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
@@ -330,6 +333,7 @@ pub fn run(
     if welcome_done {
         refresh(&app);
     }
+    signin::start(&app);
 }
 
 fn words_on(win: &ConnectWindow) {
