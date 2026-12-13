@@ -18,6 +18,7 @@ mod api;
 mod app;
 mod apps;
 mod auth;
+mod backups;
 mod budget;
 mod check;
 mod clock;

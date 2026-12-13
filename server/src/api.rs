@@ -391,6 +391,19 @@ impl Routes {
             crate::weblists::history,
         );
         r.on(
+            "PUT",
+            "/api/v1/backups",
+            Kind::PhoneRaw,
+            crate::backups::put,
+        );
+        r.on("GET", "/api/v1/backups", Kind::Phone, crate::backups::list);
+        r.on(
+            "GET",
+            "/api/v1/backups/(bak_[A-Za-z0-9_-]{12})",
+            Kind::Phone,
+            crate::backups::get,
+        );
+        r.on(
             "GET",
             "/api/v1/web/deleted",
             Kind::Web,
@@ -672,7 +685,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 49);
+        assert_eq!(Routes::new().0.len(), 52);
     }
 
     #[test]
