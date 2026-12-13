@@ -1,9 +1,9 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
-export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson }
+export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string }
@@ -18,7 +18,7 @@ export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
-    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 ? 1 : 0);
+    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 ? 1 : 0);
     go-back => {
         if (root.lock-shown) { root.lock-cancel(); }
         else if (root.dialog == 2) { root.form-cancel(); }
@@ -31,7 +31,7 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
     }
-    in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 5 join
+    in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 5 join
     in-out property <string> message;
     in property <bool> long-messages;
 
@@ -64,6 +64,22 @@ export component ConnectWindow inherits PlentyWindow {
     callback join-all();
     callback app-tapped(int);
     callback tab-chosen(int);
+    // the redesign: Home at a glance (admins) and the joined screen (everyone else)
+    in property <bool> is-admin;
+    in property <bool> step-ok: true;
+    in property <string> step-title;
+    in property <string> step-line;
+    in property <[NumberItem]> numbers;
+    in property <string> needs-title;
+    in property <[NeedRow]> needs;
+    in property <string> this-phone-title;
+    in property <string> this-phone-line;
+    in property <string> joined-title;
+    in property <string> joined-line;
+    in property <string> your-apps-label;
+    in property <string> admins-line;
+    callback number-chosen(int);
+    callback need-acted(int);
     // the Apps tab
     in property <string> apps-info;
     in property <string> apps-on-label;
@@ -245,7 +261,7 @@ export component ConnectWindow inherits PlentyWindow {
         VerticalLayout {
             TopBar {
                 // each tab's own title, as 0.22.0 (Home keeps the app's name)
-                title: !root.joined || root.tab == 0 ? root.bar-title : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
+                title: !root.joined || !root.is-admin ? root.bar-title : root.tab == 0 ? root.w-home : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
                 subtitle: root.subtitle;
                 if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
                 IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/gear.svg"); label: root.w-settings; clicked => { root.open-settings(); } }
@@ -266,16 +282,51 @@ export component ConnectWindow inherits PlentyWindow {
                             Text { text: root.nj-small; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                         }
                     }
-                    if root.joined && root.tab == 0: Card {
-                        VerticalLayout {
+                    // admins: Home at a glance
+                    if root.joined && root.is-admin && root.tab == 0: Rectangle {
+                        background: root.step-ok ? #0C2A20 : PlentyTheme.card;
+                        border-radius: 20px * PlentyTheme.corner;
+                        accessible-role: text;
+                        accessible-label: root.step-title + ". " + root.step-line;
+                        HorizontalLayout {
                             padding: 16px;
-                            spacing: 6px;
-                            Text { text: root.home-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: text; }
-                            for l in root.home-lines: Text { text: l; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+                            spacing: 12px;
+                            Image { source: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); colorize: root.step-ok ? PlentyTheme.text-accent : PlentyTheme.danger; width: 28px; height: 28px; y: 4px; accessible-role: none; }
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text { text: root.step-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: none; }
+                                if root.step-line != "": Text { text: root.step-line; color: PlentyTheme.quiet; font-size: 0.95rem; wrap: word-wrap; accessible-role: none; }
+                            }
                         }
                     }
-                    if root.joined && root.tab == 0: SectionTitle { text: root.w-home-apps; letter-spacing: 1.5px; }
-                    if root.joined && root.tab == 0: Card {
+                    if root.joined && root.is-admin && root.tab == 0: NumbersRow { items: root.numbers; chosen(i) => { root.number-chosen(i); } }
+                    if root.joined && root.is-admin && root.tab == 0: NeedsYou { title: root.needs-title; rows: root.needs; acted(i) => { root.need-acted(i); } }
+                    if root.joined && root.is-admin && root.tab == 0: SectionTitle { text: root.this-phone-title; }
+                    if root.joined && root.is-admin && root.tab == 0: Card {
+                        Row { icon: @image-url("icons/device.svg"); has-icon: true; label: root.this-phone-title; line: root.this-phone-line; opens: true; clicked => { root.screen = 3; } }
+                    }
+                    // everyone else: the joined screen
+                    if root.joined && !root.is-admin: Card {
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+                            Rectangle {
+                                width: 44px;
+                                height: 44px;
+                                border-radius: 22px;
+                                background: PlentyTheme.accent;
+                                y: 2px;
+                                Image { source: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); colorize: PlentyTheme.on-accent; width: 24px; height: 24px; accessible-role: none; }
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text { text: root.joined-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: text; }
+                                Text { text: root.joined-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
+                            }
+                        }
+                    }
+                    if root.joined && !root.is-admin: SectionTitle { text: root.your-apps-label; letter-spacing: 1.5px; }
+                    if root.joined && !root.is-admin: Card {
                         VerticalLayout {
                             if root.apps-here.length == 0: HorizontalLayout {
                                 padding: 16px;
@@ -295,6 +346,12 @@ export component ConnectWindow inherits PlentyWindow {
                                 padding: 16px;
                                 Button { label: root.join-label; main: true; clicked => { root.join-all(); } }
                             }
+                        }
+                    }
+                    if root.joined && !root.is-admin: Card {
+                        HorizontalLayout {
+                            padding: 16px;
+                            Text { text: root.admins-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
                         }
                     }
                     if root.joined && root.tab == 1: Text { text: root.apps-info; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
@@ -354,7 +411,7 @@ export component ConnectWindow inherits PlentyWindow {
                     if root.joined && root.tab == 3: Text { text: root.server-footer; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                 }
             }
-            if root.joined: BottomBar {
+            if root.joined && root.is-admin: BottomBar {
                 tabs: [{ label: root.w-home, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/home.svg") }, { label: root.w-apps, icon: @image-url("icons/apps.svg") }, { label: root.w-people, icon: @image-url("icons/people.svg") }, { label: root.w-server, icon: @image-url("icons/server.svg") }];
                 current <=> root.tab;
                 chosen(i) => { root.tab-chosen(i); }
@@ -588,5 +645,42 @@ export component ConnectWindow inherits PlentyWindow {
         dot-touch(x, y, s, up) => { root.lock-dot-touch(x, y, s, up); }
         fingerprint => { root.lock-fingerprint(); }
         cancel => { root.lock-cancel(); }
+    }
+
+    if root.screen == 3: Rectangle {
+        background: PlentyTheme.page;
+        VerticalLayout {
+            TopBar { title: root.this-phone-title; back: true; go-back => { root.screen = 0; } }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding: PlentyTheme.gap;
+                    spacing: PlentyTheme.gap;
+                    Card {
+                        VerticalLayout {
+                            if root.apps-here.length == 0: HorizontalLayout {
+                                padding: 16px;
+                                Text { text: root.apps-none; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
+                            }
+                            for a[i] in root.apps-here: Row {
+                                icon: a.icon;
+                                has-icon: a.has-icon;
+                                icon-own-colours: true;
+                                label: a.name;
+                                line: a.line;
+                                line-danger: a.problem;
+                                opens: true;
+                                clicked => { root.app-tapped(i); }
+                            }
+                            if root.join-label != "": HorizontalLayout {
+                                padding: 16px;
+                                Button { label: root.join-label; main: true; clicked => { root.join-all(); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

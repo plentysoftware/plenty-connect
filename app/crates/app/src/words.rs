@@ -26,6 +26,32 @@ const NEW: &[(&str, &str)] = &[
     ("rd_fo_backup", "Bring in a backup"),
     ("rd_fo_footer", "No server yet? It runs on your own computer or NAS."),
     ("rd_fo_footer_link", "How to set one up"),
+    ("rd_home", "Home"),
+    ("rd_in_step", "Everything's in step"),
+    ("rd_last_backup", "last backup %1$s"),
+    ("rd_you_admin", "you're an admin"),
+    ("rd_apps_on", "Apps on"),
+    ("rd_needs_you", "Needs you"),
+    ("rd_need_join", "%1$s isn't joined on this phone yet"),
+    ("rd_need_asking", "%1$s's phone is asking to turn on %2$s"),
+    ("rd_join", "Join"),
+    ("rd_this_phone", "This phone"),
+    ("rd_joined_title", "This phone is joined"),
+    ("rd_joined_line", "You're %1$s, in %2$s. Your Plenty apps keep their things on your household's server."),
+    ("rd_your_apps", "Your Plenty apps"),
+    ("rd_an_admin", "An admin"),
+    ("rd_admins_look_after", "%1$s looks after the server. Ask an admin to add people, turn apps on or change the server."),
+    ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
+];
+
+/// The redesign's new plurals ("one" and "other", with `%d`).
+const NEW_PLURALS: &[(&str, &str, &str)] = &[
+    (
+        "rd_need_quiet",
+        "%2$s hasn't synced for %d day",
+        "%2$s hasn't synced for %d days",
+    ),
+    ("rd_apps_joined", "%d app joined", "%d apps joined"),
 ];
 
 /// `w(name)` with `%1$s`, `%2$s`... (and `%1$d`...) filled in.
@@ -47,7 +73,10 @@ pub fn plural_names(name: &str, n: usize, names: &str) -> String {
 
 /// The plural called `name` for `n` ("1 person", "3 people"); `more` fills `%2$s`... after the count.
 pub fn plural(name: &str, n: usize, more: &[&str]) -> String {
-    let (one, other) = crate::words_table::plural(name);
+    let (one, other) = NEW_PLURALS
+        .iter()
+        .find(|(k, _, _)| *k == name)
+        .map_or_else(|| crate::words_table::plural(name), |(_, o, m)| (*o, *m));
     let mut s = if n == 1 { one } else { other }
         .replace("%1$d", &n.to_string())
         .replace("%d", &n.to_string());
@@ -106,7 +135,8 @@ mod tests {
         for part in src.split("plural(\"").skip(1) {
             let name = part.split('"').next().unwrap_or_default();
             assert!(
-                !crate::words_table::plural(name).1.is_empty(),
+                !crate::words_table::plural(name).1.is_empty()
+                    || NEW_PLURALS.iter().any(|(k, _, _)| *k == name),
                 "no plural {name}"
             );
         }
