@@ -77,7 +77,7 @@ test('an app that is off can say hello, but not sync; turning it on starts it; n
   const no = await p.call('GET', '/api/v1/sync?c=wallet&since=0');
   assert.equal(no.status, 403);
   assert.equal(no.json.error, 'app-off');
-  assert.match(no.json.message, /Wallet isn't turned on/);
+  assert.match(no.json.message, /^Can't sync Wallet\. Your admin has turned it off on this server\. Ask them to turn it on\. Nothing on this phone is lost\.$/);
   const hi = await p.call('GET', '/api/v1/hello?app=wallet');
   assert.equal(hi.status, 200);
   assert.equal(hi.json.apps.wallet, false);
@@ -86,6 +86,15 @@ test('an app that is off can say hello, but not sync; turning it on starts it; n
   assert.equal((await pull(p, 'wallet')).length, 1);
   assert.equal((await web('PUT', '/api/v1/web/apps/nonsense', { on: true })).status, 404);
   assert.equal((await web('PUT', '/api/v1/web/apps/connect', { on: false })).status, 404, 'Plenty Connect is always on');
+});
+test('0.30.0: an app an admin turned off stays off for every phone, in the same words', async () => {
+  await web('PUT', '/api/v1/web/apps/recorder', { on: false });
+  const p = await joinAs(T, 'Ruby Recorder', { app: 'recorder' });
+  const r = await p.call('GET', '/api/v1/sync?c=recordings&since=0');
+  assert.equal(r.status, 403);
+  assert.equal(r.json.error, 'app-off');
+  assert.equal(r.json.message, "Can't sync Voice Recorder. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost.");
+  await web('PUT', '/api/v1/web/apps/recorder', { on: true });
 });
 test('Talk covers Phone, Messages and Contacts; only admins switch', async () => {
   await web('PUT', '/api/v1/web/apps/talk', { on: false });

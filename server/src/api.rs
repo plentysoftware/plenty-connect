@@ -1171,7 +1171,7 @@ impl Routes {
         }
         ctx.home = app.at_home(req, &ctx.headers, &ctx.ip);
         if route.kind.phone() {
-            let s = app.store()?;
+            let mut s = app.store()?;
             let house = s.house()?;
             if house.is_none() {
                 return Err(HttpError::new(
@@ -1211,7 +1211,16 @@ impl Routes {
             s.touch_device(&dev.id, Some(&ctx.ip), None, None, None, None)?;
             // 0.21.0: an app an admin hasn't turned on can say hello, leave, and look after its joining, and nothing else
             let app_key = dev.app.clone().unwrap_or_default();
-            if !crate::apps::allowed(house.as_ref(), &app_key) && !always_open(req.path) {
+            // 0.30.0: an undecided app is switched on by its first sync; one an admin turned off stays off
+            let may = if always_open(req.path) {
+                crate::apps::May::Yes
+            } else {
+                crate::apps::allowed(house.as_ref(), &app_key)
+            };
+            if let crate::apps::May::SwitchOn(key) = may {
+                crate::apps::switch_on(&mut s, key, Some(&dev.id))?;
+            }
+            if may == crate::apps::May::Off {
                 let dev_name = if dev.name.is_empty() {
                     "A phone".to_string()
                 } else {
@@ -1221,11 +1230,7 @@ impl Routes {
                 let name = crate::apps::entry_for(&app_key)
                     .map(|e| e.name)
                     .unwrap_or("That app");
-                return Err(HttpError::new(
-                    403,
-                    "app-off",
-                    format!("{name} isn't turned on for this Plenty Connect server. Ask an admin to turn it on (web page or Plenty Connect app: {name}). Nothing on this phone is lost."),
-                ));
+                return Err(HttpError::new(403, "app-off", crate::apps::off_words(name)));
             }
             ctx.dev = Some(dev);
         } else if matches!(route.kind, Kind::Web | Kind::WebStream) {

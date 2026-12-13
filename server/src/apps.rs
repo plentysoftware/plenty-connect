@@ -175,9 +175,65 @@ pub fn is_on(house: Option<&serde_json::Value>, key: &str) -> bool {
         == Some(&serde_json::Value::Bool(true))
 }
 
-/// Whether a phone's app may sync: Plenty Connect, apps the list doesn't have, and a server with no list may (`allowed`).
-pub fn allowed(house: Option<&serde_json::Value>, app: &str) -> bool {
-    let Some(e) = entry_for(app) else { return true };
+/// On (`Some(true)`), off (`Some(false)`: an admin turned it off) or not decided yet (`None`), as `state` (0.30.0).
+pub fn state(house: Option<&serde_json::Value>, key: &str) -> Option<bool> {
+    house
+        .and_then(|h| h.get("apps"))
+        .and_then(|a| a.get(key))
+        .and_then(serde_json::Value::as_bool)
+}
+
+/// What a phone may do with its app (`allowed`): sync, be refused (an admin turned it off), or switch an undecided app
+/// on by syncing it (0.30.0: anyone's phone switches an app on the first time it syncs it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum May {
+    /// It may sync.
+    Yes,
+    /// An admin turned it off.
+    Off,
+    /// Nobody has decided: this sync switches it on.
+    SwitchOn(&'static str),
+}
+
+/// Whether a phone's app may sync: Plenty Connect, apps the list doesn't have, and a server with no list may.
+pub fn allowed(house: Option<&serde_json::Value>, app: &str) -> May {
+    let Some(e) = entry_for(app) else {
+        return May::Yes;
+    };
     let map = house.and_then(|h| h.get("apps")).filter(|a| !a.is_null());
-    map.is_none() || is_on(house, e.key)
+    if map.is_none() {
+        return May::Yes;
+    }
+    match state(house, e.key) {
+        Some(true) => May::Yes,
+        Some(false) => May::Off,
+        None => May::SwitchOn(e.key),
+    }
+}
+
+/// What a phone is told when an admin has turned its app off (0.30.0).
+pub fn off_words(name: &str) -> String {
+    format!("Can't sync {name}. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost.")
+}
+
+/// Switches an undecided app on, as its first sync does, with the audit log's note (`device`: which phone, if known).
+pub fn switch_on(
+    s: &mut crate::store::Store,
+    key: &str,
+    device: Option<&str>,
+) -> Result<(), crate::error::HttpError> {
+    let mut h = s.house()?.unwrap_or_else(|| serde_json::json!({}));
+    let mut apps = h
+        .get("apps")
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    apps.insert(key.to_string(), serde_json::Value::Bool(true));
+    crate::json::set(&mut h, "apps", serde_json::Value::Object(apps));
+    s.meta_set("house", &h)?;
+    s.note(
+        "app-on",
+        &serde_json::json!({ "app": key, "device": device, "first": true }),
+    )?;
+    Ok(())
 }

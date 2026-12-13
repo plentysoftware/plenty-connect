@@ -21,7 +21,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | POST | `/api/v1/qr/peek` | An admin's phone (signed) | What's asking to sign in (browser, at home or not, address), shown before saying yes. |
 | POST | `/api/v1/qr/approve` | An admin's phone (signed) | Say yes to a sign-in QR code it scanned. |
 | PUT | `/api/v1/web/signin-away` | The web page (signed in) | Allow signing in with a phone from away from home (`{ on }`). |
-| POST | `/api/v1/join` | Anyone | Join with a code from a QR code. 0.22.0: Restock (`device.app` `org.plentysoftware.restock`) gets `restock: { code }` too, a one-time code for the Restock inside, tied to its device (403 `app-off` while Restock is off). |
+| POST | `/api/v1/join` | Anyone | Join with a code from a QR code. 0.22.0: Restock (`device.app` `org.plentysoftware.restock`) gets `restock: { code }` too, a one-time code for the Restock inside, tied to its device (403 `app-off` while Restock is off; 0.30.0: an undecided Restock is switched on by joining). |
 | POST | `/api/v1/join/preview` | Anyone | Before joining: the household and who the code is for (the name is filled in and locked), without using the code. |
 | GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). 0.20.3: `limits.parcels`. |
 | GET | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
@@ -142,7 +142,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/apps` | Anyone | 0.21.0: `{ apps: [{ key, name }] }`, what the setup page offers. |
 | POST | `/api/v1/setup` | Anyone with the setup code | 0.21.0: takes `apps: [keys]`, the apps to turn on (left out: every app but Restock). |
 | GET | `/api/v1/web/apps` | The web page (signed in) | 0.21.0: `{ apps: [{ key, name, syncs, on, colls, synced, devices, wanted }] }` (also in `/web/overview`). |
-| PUT | `/api/v1/web/apps/<key>` | The web page (signed in) | 0.21.0: `{ on }`. While off, that app's phones get 403 `app-off` for everything but hello, leaving and joining. |
+| PUT | `/api/v1/web/apps/<key>` | The web page (signed in) | 0.21.0: `{ on }`. While off, that app's phones get 403 `app-off` for everything but hello, leaving and joining. 0.30.0: an app nobody has decided on (unticked at setup) is switched on by the first phone that syncs it; off stays off. |
 | GET/PUT/DELETE | `/api/v1/web/public/(calendars\|notes\|todo)/<id>` | The web page (signed in) | 0.21.0: a public link. PUT `{ on?, mode?: read\|write, expiresDays?: 1\|7\|30\|90\|365\|null, renew? }` → `{ link: { url, subscribe, mode, on, made, used, expires, outside } \| null }`. |
 | GET/PUT/DELETE | `/api/v1/public-links/(calendars\|notes\|todo)/<id>` | Its owner's phone (signed) | 0.21.0: the same, for a person's own things. |
 | GET, POST | `/api/v1/public` | Anyone with a link (`X-Plenty-Link: <token>`) | 0.21.0: what the link opens (`?from=&to=` for a calendar, up to 100 days), and changes to it when it's read and write: `{ op: save\|add\|set\|remove, … }`. |
