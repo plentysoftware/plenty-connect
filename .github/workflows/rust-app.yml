@@ -33,7 +33,6 @@ jobs:
           sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
       - name: Fontconfig for Slint's fonts
         run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev > /dev/null
-      - run: npm ci
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
