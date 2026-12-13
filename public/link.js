@@ -97,8 +97,25 @@ let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 const next = (n) => new Date(month.getFullYear(), month.getMonth() + n, 1);
 // all-day events are days (kept as midnight UTC), not times
 const dayOf = (e, ms) => (e.allDay ? new Date(new Date(ms).getUTCFullYear(), new Date(ms).getUTCMonth(), new Date(ms).getUTCDate()) : new Date(ms));
-const time = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-const longDay = (x) => x.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+/**
+ * 0.30: dates and times always in Australian form, whatever the browser's language (web page handover §12):
+ * "13 December 2026", "Sunday 13 December 2026, 3:02 am", "3:02 pm".
+ */
+const au = (when, { weekday = false, day = true, month = 'long', year = true, time = false, timeZone } = {}) => {
+  const d = when instanceof Date ? when : new Date(when);
+  const o = { hour12: true, ...(timeZone ? { timeZone } : {}) };
+  if (weekday) o.weekday = 'long';
+  if (day) o.day = 'numeric';
+  if (month) o.month = month;
+  if (year) o.year = 'numeric';
+  if (time) Object.assign(o, { hour: 'numeric', minute: '2-digit' });
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-AU', o).formatToParts(d).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+  const date = [p.weekday, p.day, p.month, p.year].filter(Boolean).join(' ');
+  const clock = time ? `${p.hour}:${p.minute} ${(p.dayPeriod ?? '').toLowerCase()}`.trim() : '';
+  return [date, clock].filter(Boolean).join(', ');
+};
+const time = (ms) => au(ms, { day: false, month: false, year: false, time: true });
+const longDay = (x) => au(x, { weekday: true, year: false });
 function calendar(d) {
   const inMonth = d.events.filter((e) => dayOf(e, e.end) >= month && dayOf(e, e.start) < next(1));
   const days = new Map();
@@ -120,7 +137,7 @@ function calendar(d) {
   };
   const step = (n, label, word) => h('button', { class: 'btn btn-small', type: 'button', 'aria-label': label, onclick: () => { month = next(n); void load(); } }, word);
   main.replaceChildren(...top(d, d.write ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => eventBox(null) }, 'Add an event') : null),
-    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), h('div', { class: 'actions' }, step(-1, 'Month before', '‹'), step(1, 'Month after', '›'))),
+    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, au(month, { day: false })), h('div', { class: 'actions' }, step(-1, 'Month before', '‹'), step(1, 'Month after', '›'))),
       groups.length ? groups.map((g) => h('div', { class: 'day-group' }, h('h3', { class: 'day-head' }, longDay(g.at)), g.events.map(item))) : h('p', { class: 'empty' }, 'Nothing this month.')), foot());
 }
 function eventBox(e) {

@@ -4,7 +4,7 @@
 
 const TABS = [['phones', 'Phones'], ['data', 'Shop data'], ['settings', 'Settings'], ['ha', 'Home Assistant'], ['move', 'Moving']];
 const tools = () => import('./restock-tools.js');
-const num = (n) => Number(n || 0).toLocaleString();
+const num = (n) => Number(n || 0).toLocaleString('en-AU');
 const listOf = (v, k) => (Array.isArray(v) ? v : v?.[k] ?? []);
 
 export async function restockPage(ui) {
@@ -351,7 +351,7 @@ export async function restockPage(ui) {
       try {
         const r = await ra('POST', 'data/delete', { kinds, before, dryRun: true });
         dlg.close();
-        await check('Delete it?', `That deletes ${kinds.map((k) => `${num(r.counts[k])} ${T.KIND_NAME[k].toLowerCase()}`).join(', ')}${before ? ` from before ${new Date(before).toLocaleDateString()}` : ''}. It can't be undone.`, { word: T.WORD, ok: 'Delete', danger: true, go: (f, connectPass) => ra('POST', 'data/delete', { kinds, before, typed: T.WORD, connectPass }) });
+        await check('Delete it?', `That deletes ${kinds.map((k) => `${num(r.counts[k])} ${T.KIND_NAME[k].toLowerCase()}`).join(', ')}${before ? ` from before ${new Date(before).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. It can't be undone.`, { word: T.WORD, ok: 'Delete', danger: true, go: (f, connectPass) => ra('POST', 'data/delete', { kinds, before, typed: T.WORD, connectPass }) });
       } catch (ex) {
         err.replaceChildren(message('error', ex.message));
       }
@@ -595,7 +595,7 @@ export async function restockPage(ui) {
       location.hash = 'restock';
     });
     return [card('Move from a Restock server', form),
-      card('Nightly copies', st.copies.length ? st.copies.map((date) => row(new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }), null, btn('Put back', () => check('Put Restock back to that day?', 'Anything newer on the server is set aside. Phones send what they have again.', { ok: 'Put back', danger: true, go: (f, connectPass) => api('POST', '/api/v1/web/restock/put-back', { date, connectPass }) }), 'btn-small'))) : h('p', { class: 'empty' }, 'None yet. One is made each night with the server backup.')),
+      card('Nightly copies', st.copies.length ? st.copies.map((date) => row(new Date(`${date}T12:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', ''), null, btn('Put back', () => check('Put Restock back to that day?', 'Anything newer on the server is set aside. Phones send what they have again.', { ok: 'Put back', danger: true, go: (f, connectPass) => api('POST', '/api/v1/web/restock/put-back', { date, connectPass }) }), 'btn-small'))) : h('p', { class: 'empty' }, 'None yet. One is made each night with the server backup.')),
       card('Move to a Restock server', body(p('Download a backup, then restore it on the Restock server (its Updates and moving page says how). Phones carry on if the address stays the same.'), h('div', { class: 'actions' }, btn('Download a backup', backupDialog))))];
   }
 }
