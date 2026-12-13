@@ -384,6 +384,14 @@ pub fn run(
         let app = app.clone();
         move |id| admin::tab_row(&app, &id)
     });
+    win.on_apps_searched({
+        let app = app.clone();
+        move |t| apps::searched(&app, &t)
+    });
+    win.on_apps_info_pressed({
+        let app = app.clone();
+        move || apps::info(&app)
+    });
     win.on_number_chosen({
         let app = app.clone();
         move |i| match i {
