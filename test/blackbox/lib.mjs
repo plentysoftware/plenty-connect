@@ -148,6 +148,18 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
       rmSync(dir, { recursive: true, force: true });
     }
   };
+  /**
+   * Writes a record as an older server or app left it ({ coll, id, owner, share, deleted, data, by }), as the store
+   * writes one, past the rules today's API keeps: for checking what today's server does with old data.
+   */
+  T.putRecord = (r) => fixture('POST', 'record', r);
+  /** A file's or folder's permission bits in the data folder (0o600), or null if there's none. */
+  T.dataMode = async (name) => {
+    const r = await T.req('GET', `/__test/data-mode?name=${encodeURIComponent(name)}`);
+    if (r.status === 404) return null;
+    assert.equal(r.status, 200, `the server under test has no /__test/data-mode fixture: ${r.status}`);
+    return r.json.mode;
+  };
   /** The names in a folder inside the data folder ('' for the folder itself), sorted; [] if there's no such folder. */
   T.dataList = async (name = '') => (await fixture('GET', `data-list?name=${encodeURIComponent(name)}`)).names;
   /**
