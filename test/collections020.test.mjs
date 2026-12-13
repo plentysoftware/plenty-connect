@@ -2,8 +2,14 @@
 // record sizes and full spaces, and hello's features. Phones sign and encrypt as the 0.20.0 apps do.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, sync, webOf } from './secure-lib.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox). (unzipStored only reads a download's zip here.)
+import { startServer, joinAs, sync, webOf, recordAs } from './blackbox/lib.mjs';
 import { unzipStored } from '../src/download.mjs';
+
+/** Whether the record is deleted, as its owner's phone [p] sees it. */
+const isDeleted = async (p, c, id) => !!(await recordAs(p, c, id))?.deleted;
+/** Whether the record is deleted on disk (for what no API shows: a mail backup once its owner has gone). */
+const deletedOnDisk = async (c, id) => (await T.query('SELECT deleted FROM records WHERE coll = ? AND id = ?', c, id))[0]?.deleted === 1;
 
 let T;
 let web;
@@ -144,15 +150,17 @@ test('Mail: backups go with the person when they are deleted (now, or after thei
   await sync(m, { c: 'mailsettings', id, data: { v: 1, at: 1, accounts: 1, box: 'eA' } });
   await web('DELETE', `/api/v1/web/people/${m.person}?data=delete`);
   assert.equal((await web('DELETE', `/api/v1/web/people/${m.person}?now=1`)).status, 200);
-  const r = T.S.getRecord('mailsettings', id);
-  assert.equal(r.deleted, 1);
+  assert.ok(await deletedOnDisk('mailsettings', id), 'deleted with them');
   // and after the 30 days (the server's own clean-up)
   const n = await joinAs(T, 'Nell', { app: 'mail' });
   await sync(n, { c: 'mailsettings', id: `${pre(n)}backup`, data: { v: 1, box: 'eQ' } });
-  T.S.setGone(n.person, Date.now() - 1);
-  await T.app.work();
-  assert.equal(T.S.getRecord('mailsettings', `${pre(n)}backup`).deleted, 1);
-  assert.equal(T.S.person(n.person), null);
+  assert.equal((await web('DELETE', `/api/v1/web/people/${n.person}?data=delete`)).status, 200);
+  assert.ok(!(await deletedOnDisk('mailsettings', `${pre(n)}backup`)), 'not yet');
+  await T.advance(31 * 86_400_000);
+  await T.work();
+  await T.signIn(); // (a sign-in lasts 30 days)
+  assert.ok(await deletedOnDisk('mailsettings', `${pre(n)}backup`), 'deleted after their 30 days');
+  assert.ok(!(await web('GET', '/api/v1/web/overview')).json.removed.some((x) => x.id === n.person), 'and they are gone');
 });
 
 // ---------------------------------------------------------------- call notes
@@ -221,34 +229,15 @@ test('a recording\'s place is only ever its owner\'s: not for people it\'s share
 });
 
 // ---------------------------------------------------------------- sizes and space
-test('a recording record of 3 MB (a long transcript) is kept; the clear "full" message comes with the error', async () => {
-  const v = await joinAs(T, 'Rowan', { app: 'recorder' });
-  const transcript = Array.from({ length: 30000 }, (_, i) => [i * 1000, i * 1000 + 900, 'words '.repeat(16)]);
-  const big = await sync(v, { c: 'recordings', id: 'rec-big', data: { name: 'Long', transcript } });
-  assert.ok(JSON.stringify(transcript).length > 2.5 * 1024 * 1024);
-  assert.equal(big.ok, true, JSON.stringify(big));
-  const U = await startServer({ env: { PLENTY_STORAGE_PER_PERSON_GB: String(1 / 1024 / 1024) } });
-  try {
-    const p = await joinAs(U, 'Fuller');
-    const r = await sync(p, { c: 'notes', id: `${pre(p)}1`, data: { title: 'x', text: 'y'.repeat(4000) } });
-    assert.equal(r.error, 'full');
-    assert.match(r.message, /Your space on the server is full/);
-    const f = await p.call('PUT', '/api/v1/files', null, { box: true, raw: Buffer.alloc(2_000_000, 1) });
-    assert.equal(f.status, 507);
-    assert.match(f.json.message, /Your space on the server is full/);
-  } finally {
-    await U.close();
-  }
-});
-
 test('unfinished uploads go after 7 days', async () => {
   const p = await joinAs(T, 'Uma', { app: 'recorder' });
   const up = await p.call('POST', '/api/v1/uploads', { size: 10 * 1024 * 1024, sha: 'A'.repeat(43), type: 'audio/wav' });
   assert.equal(up.status, 200);
-  assert.ok(T.S.upload(up.json.id));
-  T.S.db.prepare('UPDATE uploads SET updated = ? WHERE id = ?').run(Date.now() - 8 * 86_400_000, up.json.id);
-  await T.app.work();
-  assert.equal(T.S.upload(up.json.id), null);
+  const where = async () => (await p.call('GET', `/api/v1/uploads/${up.json.id}`)).status;
+  assert.equal(await where(), 200, 'the upload is waiting');
+  await T.advance(8 * 86_400_000);
+  await T.work();
+  assert.equal(await where(), 404, 'gone after 7 days');
 });
 
 // ---------------------------------------------------------------- deleting a container takes its contents along
@@ -260,7 +249,7 @@ test('deleting a calendar takes the events still in it to Recently deleted, and 
   await sync(c, { c: 'events', id: ev, data: { calendar: cal, title: 'Stand-up', start: 1, end: 2 } });
   const gone = await sync(c, { c: 'calendars', id: cal, base: r1.rev, deleted: true });
   assert.equal(gone.ok, true);
-  assert.equal(T.S.getRecord('events', ev).deleted, 1);
+  assert.equal(await isDeleted(c, 'events', ev), true);
   const list = (await web('GET', '/api/v1/web/deleted')).json.items;
   assert.ok(list.some((x) => x.id === ev && x.name === 'Private' && x.hidden));
   // the phone deleting the event too, after the calendar: fine (it's already gone)
@@ -268,7 +257,7 @@ test('deleting a calendar takes the events still in it to Recently deleted, and 
   assert.equal(again.ok, true);
   const back = (await web('POST', '/api/v1/web/deleted/restore', { c: 'calendars', id: cal })).json.back;
   assert.deepEqual(back.map((b) => b.c).sort(), ['calendars', 'events']);
-  assert.equal(T.S.getRecord('events', ev).deleted, 0);
+  assert.equal(await isDeleted(c, 'events', ev), false);
 });
 
 test('to-do lists, note folders and lists of places take what\'s in them too; someone who can only view can\'t delete', async () => {
@@ -279,20 +268,20 @@ test('to-do lists, note folders and lists of places take what\'s in them too; so
   await sync(o, [{ c: 'todo', id: `${pre(o)}t1`, data: { listId: list, title: 'Mow' } }, { c: 'todo', id: `${pre(o)}t2`, data: { listId: list, title: 'Sweep' } }]);
   // view only: refused, and nothing on it goes
   assert.equal((await sync(v, { c: 'todo', id: list, base: l.rev, deleted: true })).error, 'view-only');
-  assert.equal(T.S.getRecord('todo', `${pre(o)}t1`).deleted, 0);
+  assert.equal(await isDeleted(o, 'todo', `${pre(o)}t1`), false);
   await sync(o, { c: 'todo', id: list, base: l.rev, deleted: true });
-  assert.equal(T.S.getRecord('todo', `${pre(o)}t1`).deleted, 1);
-  assert.equal(T.S.getRecord('todo', `${pre(o)}t2`).deleted, 1);
+  assert.equal(await isDeleted(o, 'todo', `${pre(o)}t1`), true);
+  assert.equal(await isDeleted(o, 'todo', `${pre(o)}t2`), true);
   // a notes folder
   const f = await sync(o, { c: 'notes', id: `${pre(o)}f1`, data: { kind: 'folder', name: 'Trip', path: 'Trip' } });
   await sync(o, { c: 'notes', id: `${pre(o)}n1`, data: { folder: `${pre(o)}f1`, path: 'Trip/Plan.md', text: 'x' } });
   await sync(o, { c: 'notes', id: `${pre(o)}f1`, base: f.rev, deleted: true });
-  assert.equal(T.S.getRecord('notes', `${pre(o)}n1`).deleted, 1);
+  assert.equal(await isDeleted(o, 'notes', `${pre(o)}n1`), true);
   // a list of places
   const pl = await sync(o, { c: 'places', id: `${pre(o)}pl`, data: { kind: 'list', name: 'Cafes' } });
   await sync(o, { c: 'places', id: `${pre(o)}p1`, data: { listId: `${pre(o)}pl`, name: 'Corner cafe', lat: 1, lon: 2 } });
   await sync(o, { c: 'places', id: `${pre(o)}pl`, base: pl.rev, deleted: true });
-  assert.equal(T.S.getRecord('places', `${pre(o)}p1`).deleted, 1);
+  assert.equal(await isDeleted(o, 'places', `${pre(o)}p1`), true);
   // putting the list back brings its to-dos back
   const back = (await web('POST', '/api/v1/web/deleted/restore', { c: 'todo', id: list })).json.back;
   assert.equal(back.length, 3);
@@ -318,4 +307,26 @@ test('Recipes can write the household\'s shopping to-dos (todo is open to every 
   const it = (await web('GET', '/api/v1/web/list/todo')).json.items.find((x) => x.id === id);
   assert.equal(it.shopping, true);
   assert.equal(it.done, false);
+});
+
+// This one starts a fresh server of its own. Against one separately started server (PLENTY_TEST_URL) that resets it,
+// so it comes last in this file.
+test('a recording record of 3 MB (a long transcript) is kept; the clear "full" message comes with the error', async () => {
+  const v = await joinAs(T, 'Rowan', { app: 'recorder' });
+  const transcript = Array.from({ length: 30000 }, (_, i) => [i * 1000, i * 1000 + 900, 'words '.repeat(16)]);
+  const big = await sync(v, { c: 'recordings', id: 'rec-big', data: { name: 'Long', transcript } });
+  assert.ok(JSON.stringify(transcript).length > 2.5 * 1024 * 1024);
+  assert.equal(big.ok, true, JSON.stringify(big));
+  const U = await startServer({ env: { PLENTY_STORAGE_PER_PERSON_GB: String(1 / 1024 / 1024) } });
+  try {
+    const p = await joinAs(U, 'Fuller');
+    const r = await sync(p, { c: 'notes', id: `${pre(p)}1`, data: { title: 'x', text: 'y'.repeat(4000) } });
+    assert.equal(r.error, 'full');
+    assert.match(r.message, /Your space on the server is full/);
+    const f = await p.call('PUT', '/api/v1/files', null, { box: true, raw: Buffer.alloc(2_000_000, 1) });
+    assert.equal(f.status, 507);
+    assert.match(f.json.message, /Your space on the server is full/);
+  } finally {
+    await U.close();
+  }
 });
