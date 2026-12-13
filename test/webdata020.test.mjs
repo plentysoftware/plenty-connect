@@ -3,7 +3,8 @@
 // sessions, backups' times, download everything, Warranty's usual length, and wording.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, sync, webOf, PASS } from './secure-lib.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox). (unzipStored only reads a download's zip here.)
+import { startServer, joinAs, sync, webOf, PASS, recordAs } from './blackbox/lib.mjs';
 import { unzipStored } from '../src/download.mjs';
 
 let T;
@@ -23,9 +24,9 @@ test('Notes: a locked household note is never shown or changed on the web page',
   const n = (await web('POST', '/api/v1/web/items/notes', { title: 'Codes', text: 'plain' })).json.id;
   const p = await joinAs(T, 'Locker', { app: 'notes' });
   await web('PATCH', `/api/v1/web/people/${p.person}`, { admin: true });
-  const r = T.S.getRecord('notes', n);
+  const r = await recordAs(p, 'notes', n);
   const sealed = 'Locked note\n<!-- plenty-lock v1 600000 c2FsdA aXY c2VhbGVkLXRleHQ -->';
-  await sync(p, { c: 'notes', id: n, base: r.rev, data: { ...T.S.readData(r), text: sealed, locked: true } });
+  await sync(p, { c: 'notes', id: n, base: r.rev, data: { ...r.data, text: sealed, locked: true } });
   const one = (await web('GET', `/api/v1/web/items/notes/${n}`)).json;
   assert.equal(one.locked, true);
   assert.equal(one.data.text, null);
@@ -33,7 +34,7 @@ test('Notes: a locked household note is never shown or changed on the web page',
   const patch = await web('PATCH', `/api/v1/web/items/notes/${n}`, { title: 'Codes', text: 'overwritten' });
   assert.equal(patch.status, 409);
   assert.equal(patch.json.error, 'locked');
-  assert.equal(T.S.readData(T.S.getRecord('notes', n)).text, sealed, 'the sealed text is untouched');
+  assert.equal((await recordAs(p, 'notes', n)).data.text, sealed, 'the sealed text is untouched');
   assert.equal((await web('GET', '/api/v1/web/list/notes')).json.items.find((x) => x.id === n).locked, true);
 });
 
@@ -224,7 +225,8 @@ test('Warranty: the usual length of a new warranty (12 months unless an admin ch
   assert.equal((await web('GET', '/api/v1/web/warranty-defaults')).json.defaults.defaultMonths, 12);
   const r = await web('PUT', '/api/v1/web/warranty-defaults', { remind: [30], defaultMonths: 24 });
   assert.equal(r.json.defaults.defaultMonths, 24);
-  assert.equal(T.S.readData(T.S.getRecord('warranties', 'household.warranty-defaults')).defaultMonths, 24);
+  const w = await joinAs(T, 'Wanda', { app: 'warranty' });
+  assert.equal((await recordAs(w, 'warranties', 'household.warranty-defaults')).data.defaultMonths, 24, 'phones get it');
   assert.equal((await web('PUT', '/api/v1/web/warranty-defaults', { defaultMonths: 5000 })).json.defaults.defaultMonths, 12);
 });
 
