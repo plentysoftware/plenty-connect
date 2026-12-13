@@ -26,6 +26,7 @@ pub const BIN: &str = "bin";
 pub const BIN_PERSON: &str = "bin_person:";
 pub const PHONES: &str = "phones";
 pub const PHONE: &str = "phone:";
+pub const APP_PHONES: &str = "appphones:";
 pub const SERVER_SETTINGS: &str = "server_settings";
 pub const SESSIONS: &str = "sessions";
 pub const ADDRESSES: &str = "addresses";
@@ -431,6 +432,9 @@ pub fn back(app: &Rc<App>) {
         draw(app);
     } else if app.page.borrow().is_some() {
         crate::apps::draw_page(app);
+        if let Some(win) = app.w.upgrade() {
+            win.set_screen(4);
+        }
     } else {
         if let Some(win) = app.w.upgrade() {
             win.set_screen(0);
@@ -507,6 +511,8 @@ fn build(app: &App, id: &str) -> Page {
         public_link(app, r)
     } else if let Some(r) = id.strip_prefix(FEED) {
         feed(app, r)
+    } else if let Some(k) = id.strip_prefix(APP_PHONES) {
+        app_phones(app, k)
     } else if id == LINKS {
         links(app)
     } else if id == MINE_DELETED {
@@ -3178,6 +3184,59 @@ fn house(app: &App, coll: &str) -> Page {
         id: format!("{HOUSE}{coll}"),
         title: house_title(coll).into(),
         description: w("cn_house_desc").into(),
+        sections,
+    }
+}
+
+/// "New calendar" and the rest, from an app's page (the same form as the household's page).
+pub fn house_new_from(app: &Rc<App>, coll: String) {
+    house_new(app, coll);
+}
+
+/// The phones using one app (from the server's list of apps).
+fn app_phones(app: &App, key: &str) -> Page {
+    let l = get(app, "/api/v1/web/apps");
+    let a = list(l.as_ref(), "apps")
+        .into_iter()
+        .find(|a| s(a, "key") == Some(key))
+        .cloned();
+    let sections = match (&l, &a) {
+        (None, _) => waiting(app, "/api/v1/web/apps"),
+        (Some(_), None) => vec![note(w("cn_gone").into())],
+        (Some(_), Some(a)) => {
+            let rows: Vec<Row> = list(Some(a), "devices")
+                .into_iter()
+                .map(|d| {
+                    let mut parts = Vec::new();
+                    if let Some(p) = s(d, "person") {
+                        parts.push(p.to_string());
+                    }
+                    if let Some(t) = d.get("synced").and_then(Value::as_i64) {
+                        parts.push(ago(Some(t)));
+                    }
+                    value_row(s(d, "name").unwrap_or("?").into(), parts.join(" · "))
+                })
+                .collect();
+            vec![Section {
+                label: None,
+                rows: if rows.is_empty() {
+                    vec![Row::Note {
+                        text: w("cn_page_no_devices").into(),
+                    }]
+                } else {
+                    rows
+                },
+            }]
+        }
+    };
+    let title = a
+        .as_ref()
+        .and_then(|a| s(a, "name"))
+        .map_or_else(|| w("rd_phones_using").to_string(), str::to_string);
+    Page {
+        id: format!("{APP_PHONES}{key}"),
+        title,
+        description: w("rd_phones_using").into(),
         sections,
     }
 }

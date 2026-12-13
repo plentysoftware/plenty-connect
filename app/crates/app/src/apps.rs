@@ -5,9 +5,9 @@
 use std::rc::Rc;
 
 use plenty_sync::family::{self, Status};
-use plenty_ui::settings::{Page, Row, Section};
+use plenty_ui::settings::{Page, Row};
 use serde_json::{json, Value};
-use slint::{ModelRc, VecModel};
+use slint::{ModelRc, SharedString, VecModel};
 
 use crate::words::{fill, w};
 use crate::{later, App, AppRow};
@@ -134,6 +134,19 @@ pub struct AppPage {
     busy: Option<&'static str>,
     /// The page as drawn, for taps.
     page: Option<Page>,
+    /// How many of the household's things it has (Calendar, Notes, To Do, Talk's family contacts).
+    shared: Option<usize>,
+}
+
+/// The household collection an app makes things in, its "New" words and the admin page for them.
+fn household(key: &str) -> Option<(&'static str, &'static str)> {
+    match key {
+        "calendar" => Some(("calendars", "rd_new_calendar")),
+        "notes" => Some(("notes", "rd_new_note")),
+        "todo" => Some(("todo", "rd_new_list")),
+        "talk" => Some(("contacts", "rd_new_contact")),
+        _ => None,
+    }
 }
 
 /// The package on this phone for the server's app `key`, if it's here.
@@ -285,10 +298,11 @@ pub fn open(app: &Rc<App>, key: String, pkg: Option<String>) {
         server,
         busy: None,
         page: None,
+        shared: None,
     });
     draw_page(app);
     if let Some(win) = app.w.upgrade() {
-        win.set_screen(1);
+        win.set_screen(4);
     }
     load_page(app);
 }
@@ -298,13 +312,39 @@ fn load_page(app: &Rc<App>) {
     let Some(p) = app.phone.clone() else { return };
     let pkg = app.page.borrow().as_ref().and_then(|pg| pg.pkg.clone());
     let sys = app.sys.clone();
+    let coll = app
+        .page
+        .borrow()
+        .as_ref()
+        .and_then(|pg| household(&pg.key))
+        .map(|(c, _)| c);
     std::thread::spawn(move || {
         let st = pkg.as_deref().and_then(|pk| sys.status(pk));
         let h = p.client.hello().ok();
+        // the household's own things, counted (never anyone's private ones)
+        let shared = coll.and_then(|c| {
+            p.client
+                .call("GET", &format!("/api/v1/web/list/{c}"), None)
+                .ok()
+                .map(|l| {
+                    l.get("items").and_then(Value::as_array).map_or(0, |items| {
+                        items
+                            .iter()
+                            .filter(|x| {
+                                x.get("household").and_then(Value::as_bool) == Some(true)
+                                    && (c != "todo"
+                                        || x.get("kind").and_then(Value::as_str) == Some("list"))
+                                    && x.get("kind").and_then(Value::as_str) != Some("link")
+                            })
+                            .count()
+                    })
+                })
+        });
         later(move |app| {
             if let Some(pg) = app.page.borrow_mut().as_mut() {
                 pg.status = st;
                 pg.asked = true;
+                pg.shared = shared;
             }
             if h.is_some() {
                 app.home.borrow_mut().hello = h;
@@ -357,38 +397,14 @@ fn name_of(app: &App, pg: &AppPage) -> String {
         .unwrap_or_else(|| pg.key.clone())
 }
 
-fn value_row(title: String, value: String) -> Row {
-    Row::Action {
-        title,
-        info: None,
-        id: "",
-        value: Some(value),
-        danger: false,
-        icon: None,
-    }
-}
-
-fn action(
-    title: String,
-    id: &'static str,
-    value: Option<String>,
-    info: Option<String>,
-    danger: bool,
-) -> Row {
-    Row::Action {
-        title,
-        info,
-        id,
-        value,
-        danger,
-        icon: None,
-    }
-}
-
-/// The page (the Kotlin `page`).
-fn build(app: &App, pg: &AppPage) -> Page {
+/// Draws the open app page (the redesign: its own screen).
+pub fn draw_page(app: &App) {
+    let Some(win) = app.w.upgrade() else { return };
+    let pg = app.page.borrow();
+    let Some(pg) = pg.as_ref() else { return };
     let name = name_of(app, pg);
-    let admin = app.home.borrow().admin();
+    let st = pg.status.clone();
+    let joined = st.as_ref().is_some_and(|s| s.joined);
     let hello_on = app
         .home
         .borrow()
@@ -397,8 +413,6 @@ fn build(app: &App, pg: &AppPage) -> Page {
         .and_then(|h| h.get("apps"))
         .and_then(|a| a.get(&pg.key))
         .and_then(Value::as_bool);
-    let st = pg.status.clone();
-    let joined = st.as_ref().is_some_and(|s| s.joined);
     let on = pg
         .server
         .as_ref()
@@ -407,210 +421,183 @@ fn build(app: &App, pg: &AppPage) -> Page {
         .or(hello_on)
         .unwrap_or(true);
     let installed = pg.pkg.is_some();
-    let syncs = pg
-        .pkg
-        .as_deref()
-        .map(plenty_ui::join::what_it_syncs)
+    let keeps = pg
+        .server
+        .as_ref()
+        .and_then(|s| s.get("syncs"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
         .or_else(|| {
-            pg.server
-                .as_ref()
-                .and_then(|s| s.get("syncs"))
-                .and_then(Value::as_str)
-                .map(cap)
+            pg.pkg.as_deref().map(|p| {
+                let w = plenty_ui::join::what_it_syncs(p);
+                let mut c = w.chars();
+                c.next()
+                    .map(|f| f.to_lowercase().collect::<String>() + c.as_str())
+                    .unwrap_or_default()
+            })
         });
-    let household = || {
-        value_row(
-            w("cn_page_household").into(),
-            w(if on { "cn_app_on" } else { "cn_app_off_short" }).into(),
-        )
+    let icon = icon_for(app, &pg.key, pg.pkg.as_ref());
+    win.set_ap_title(name.as_str().into());
+    win.set_ap_has_icon(icon.is_some());
+    win.set_ap_icon(icon.unwrap_or_default());
+    win.set_ap_keeps(
+        keeps
+            .map_or_else(
+                || w("cn_page_desc").to_string(),
+                |k| fill("rd_keeps", &[&k]),
+            )
+            .into(),
+    );
+    win.set_ap_on(on);
+    let can = |m: &str| st.as_ref().is_some_and(|s| s.can.iter().any(|c| c == m));
+    let busy = |m: &str| pg.busy == Some(m);
+    let both = on && installed && joined && (can(family::SYNC) || can(family::RESYNC));
+    win.set_ap_two(both);
+    win.set_ap_sync(
+        if busy(family::SYNC) {
+            w("cn_page_syncing")
+        } else {
+            w("cn_page_sync")
+        }
+        .into(),
+    );
+    win.set_ap_resync(
+        if busy(family::RESYNC) {
+            w("cn_page_syncing")
+        } else {
+            w("cn_page_resync")
+        }
+        .into(),
+    );
+    let (main, main_id) = if !on {
+        (fill("rd_turn_on", &[&name]), "turn_on")
+    } else if both {
+        (String::new(), "")
+    } else if installed && !joined && pg.asked {
+        (fill("cn_page_join", &[&name]), "join")
+    } else if !installed {
+        (fill("rd_install", &[&name]), "install")
+    } else {
+        (String::new(), "")
     };
-    let mut sections = Vec::new();
-    if installed {
-        let mut rows = vec![value_row(
-            w("cn_page_status").into(),
+    win.set_ap_main(main.into());
+    win.set_ap_main_id(main_id.into());
+    // This phone and the phones using it
+    win.set_ap_this_phone_label(w("rd_this_phone").into());
+    win.set_ap_this_phone(
+        if !installed {
+            fill("cn_page_not_here", &[&name])
+        } else {
             match &st {
                 _ if !pg.asked => w("cn_loading").into(),
                 None => w("cn_page_old").into(),
-                Some(s) if s.joined => fill(
-                    "cn_page_joined_as",
-                    &[
-                        s.person.as_deref().unwrap_or("?"),
-                        s.house.as_deref().unwrap_or(w("app_name")),
-                    ],
+                Some(s) if s.joined && s.last_sync > 0 => fill(
+                    "cn_app_synced_when",
+                    &[&plenty_ui::settings::ago(s.last_sync, now())],
                 ),
+                Some(s) if s.joined => w("cn_app_already").into(),
                 Some(_) => w("cn_app_waiting").into(),
-            },
-        )];
-        if let Some(s) = st.as_ref().filter(|s| s.joined) {
-            rows.push(value_row(
-                w("cn_page_last").into(),
-                if s.last_sync > 0 {
-                    plenty_ui::settings::ago(s.last_sync, now())
-                } else {
-                    w("cn_never").into()
-                },
-            ));
-            if let Some(p) = s.problem.as_deref().filter(|p| !p.trim().is_empty()) {
-                rows.push(Row::Note {
-                    text: fill("cn_page_problem", &[p]),
-                });
             }
         }
-        if let Some(sy) = syncs.as_ref().filter(|s| !s.trim().is_empty()) {
-            rows.push(value_row(w("cn_page_syncs").into(), sy.clone()));
+        .into(),
+    );
+    let phones = pg
+        .server
+        .as_ref()
+        .and_then(|s| s.get("devices"))
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    win.set_ap_phones_label(w("rd_phones_using").into());
+    win.set_ap_phones(phones.to_string().into());
+    // Shared with the household
+    match (household(&pg.key), pg.shared) {
+        (Some((_, new)), shared) => {
+            win.set_ap_shared_label(w("rd_shared_household").into());
+            win.set_ap_shared(
+                shared
+                    .map_or_else(|| w("cn_loading").to_string(), |n| n.to_string())
+                    .into(),
+            );
+            win.set_ap_new(w(new).into());
         }
-        rows.push(household());
-        if !on {
-            rows.push(Row::Note {
-                text: w("cn_page_off_note").into(),
-            });
+        (None, _) => {
+            win.set_ap_shared_label(SharedString::new());
+            win.set_ap_new(SharedString::new());
         }
-        sections.push(Section { label: None, rows });
-        let mut acts = Vec::new();
-        let can = |m: &str| st.as_ref().is_some_and(|s| s.can.iter().any(|c| c == m));
-        let busy_words = |m: &str| (pg.busy == Some(m)).then(|| w("cn_page_syncing").to_string());
-        if joined && can(family::SYNC) {
-            acts.push(action(
-                w("cn_page_sync").into(),
-                "sync",
-                busy_words(family::SYNC),
-                None,
-                false,
-            ));
-        }
-        if joined && can(family::RESYNC) {
-            acts.push(action(
-                w("cn_page_resync").into(),
-                "resync",
-                busy_words(family::RESYNC),
-                Some(w("cn_page_resync_info").into()),
-                false,
-            ));
-        }
-        if !joined && pg.asked && on {
-            acts.push(action(
-                fill("cn_page_join", &[&name]),
-                "join",
-                None,
-                None,
-                false,
-            ));
-        }
-        acts.push(action(
-            fill("cn_page_open", &[&name]),
-            "open",
-            None,
-            None,
-            false,
-        ));
-        sections.push(Section {
-            label: None,
-            rows: acts,
-        });
+    }
+    // its own server pages
+    let pages: Vec<crate::MainRow> = admin_pages(&pg.key)
+        .into_iter()
+        .map(|(t, id)| crate::MainRow {
+            icon: crate::icon("server"),
+            title: w(t).into(),
+            line: SharedString::new(),
+            opens: true,
+            id: id.into(),
+        })
+        .collect();
+    win.set_ap_pages(ModelRc::new(VecModel::from(pages)));
+    win.set_ap_pages_label(w("cn_page_admin").into());
+    // Your data
+    win.set_ap_data_label(w("rd_your_data").into());
+    win.set_ap_download(fill("rd_download_app", &[&name]).into());
+    win.set_ap_put_back(w("rd_put_back_things").into());
+    win.set_ap_menu(ModelRc::new(VecModel::from(if on {
+        vec![crate::MenuItem {
+            title: fill("rd_turn_off", &[&name]).into(),
+            line: SharedString::new(),
+            ticked: false,
+            danger: true,
+        }]
     } else {
-        let mut rows = Vec::new();
-        if let Some(sy) = syncs.as_ref().filter(|s| !s.trim().is_empty()) {
-            rows.push(value_row(w("cn_page_syncs").into(), sy.clone()));
-        }
-        rows.push(household());
-        let n = NAMES
-            .iter()
-            .find(|(k, _)| *k == pg.key)
-            .map_or(name.clone(), |(_, n)| n.to_string());
-        rows.push(Row::Note {
-            text: fill("cn_page_not_here", &[&n]),
-        });
-        sections.push(Section { label: None, rows });
-    }
-    if let (true, Some(sv)) = (admin, pg.server.as_ref()) {
-        let wanted = sv
-            .pointer("/wanted/name")
-            .and_then(Value::as_str)
-            .map(|n| fill("cn_app_wanted", &[n]));
-        sections.push(Section {
-            label: Some(w("cn_page_for_household").into()),
-            rows: vec![Row::Toggle {
-                title: w("cn_page_on").into(),
-                info: Some(w("cn_page_on_info").into()),
-                key: "app_on",
-                on: sv.get("on").and_then(Value::as_bool).unwrap_or(true),
-                summary: wanted,
-            }],
-        });
-        let devices: Vec<Row> = sv
-            .get("devices")
-            .and_then(Value::as_array)
-            .map(|l| {
-                l.iter()
-                    .map(|d| {
-                        let s = |k: &str| d.get(k).and_then(Value::as_str);
-                        let mut parts: Vec<String> = Vec::new();
-                        if let Some(p) = s("person") {
-                            parts.push(p.into());
-                        }
-                        if let Some(t) = d.get("synced").and_then(Value::as_i64) {
-                            parts.push(plenty_ui::settings::ago(t, now()));
-                        }
-                        value_row(s("name").unwrap_or("?").into(), parts.join(" · "))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        sections.push(Section {
-            label: Some(w("cn_page_devices").into()),
-            rows: if devices.is_empty() {
-                vec![Row::Note {
-                    text: w("cn_page_no_devices").into(),
-                }]
-            } else {
-                devices
-            },
-        });
-        let pages = admin_pages(&pg.key);
-        if !pages.is_empty() {
-            sections.push(Section {
-                label: Some(w("cn_page_admin").into()),
-                rows: pages
-                    .into_iter()
-                    .map(|(t, id)| action(w(t).into(), id, None, None, false))
-                    .collect(),
-            });
-        }
-    }
-    if installed && joined {
-        sections.push(Section {
-            label: None,
-            rows: vec![action(
-                fill("cn_page_leave", &[&name]),
-                "leave",
-                None,
-                None,
-                true,
-            )],
-        });
-    }
-    Page {
-        id: "app".into(),
-        title: name,
-        description: syncs.unwrap_or_else(|| w("cn_page_desc").into()),
-        sections,
-    }
+        Vec::new()
+    })));
 }
 
-/// Draws the open app page.
-pub fn draw_page(app: &App) {
-    let Some(win) = app.w.upgrade() else { return };
-    let page = {
-        let pg = app.page.borrow();
-        let Some(pg) = pg.as_ref() else { return };
-        build(app, pg)
-    };
-    win.set_settings_title(page.title.clone().into());
-    win.set_settings_header(page.title.clone().into());
-    win.set_settings_line(page.description.clone().into());
-    win.set_settings_sections(crate::settings_sections(&page));
-    if let Some(pg) = app.page.borrow_mut().as_mut() {
-        pg.page = Some(page);
+/// The app page's buttons and rows.
+pub fn ap_act(app: &Rc<App>, id: &str) {
+    let name = page_name(app);
+    let key = app
+        .page
+        .borrow()
+        .as_ref()
+        .map(|pg| pg.key.clone())
+        .unwrap_or_default();
+    match id {
+        "sync" => run(app, family::SYNC, fill("cn_page_sync_done", &[&name])),
+        "resync" => {
+            let started = fill("cn_page_resync_done", &[&name]);
+            crate::dialog::ask(
+                app,
+                fill("cn_page_resync_title", &[&name]),
+                w("cn_page_resync_info").into(),
+                w("cn_page_resync").into(),
+                false,
+                move |app| run(app, family::RESYNC, started),
+                |_| {},
+            );
+        }
+        "join" => join(app),
+        "install" => app.sys.open_link("https://apps.plentysoftware.org/"),
+        "turn_on" => set_on(app, true),
+        "turn_off" => crate::dialog::ask(
+            app,
+            fill("cn_app_off_title", &[&name]),
+            w("cn_app_off_sure").into(),
+            w("cn_app_off").into(),
+            true,
+            |app| set_on(app, false),
+            |_| {},
+        ),
+        "phones" => crate::admin::open(app, format!("{}{key}", crate::admin::APP_PHONES)),
+        "new" => {
+            if let Some((coll, _)) = household(&key) {
+                crate::admin::house_new_from(app, coll.to_string());
+            }
+        }
+        "download" => crate::admin::open(app, crate::admin::DOWNLOAD.to_string()),
+        "put_back" => crate::admin::open(app, crate::admin::DELETED.to_string()),
+        page => crate::admin::open(app, page.to_string()),
     }
 }
 
@@ -834,6 +821,7 @@ fn leave(app: &Rc<App>) {
 /// Back from the page: the main screen, checked again (the Kotlin `onResume`).
 pub fn close(app: &Rc<App>) {
     *app.page.borrow_mut() = None;
+    // back to the tab the page was opened from
     if let Some(win) = app.w.upgrade() {
         win.set_screen(0);
     }
