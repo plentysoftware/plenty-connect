@@ -165,6 +165,13 @@ pub fn js_double(f: f64) -> String {
     s
 }
 
+/// `obj[key] = v` for an object (anything else is left as it is: never a panic).
+pub fn set(obj: &mut Value, key: &str, v: Value) {
+    if let Value::Object(m) = obj {
+        m.insert(key.to_string(), v);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {

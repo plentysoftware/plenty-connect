@@ -22,13 +22,17 @@ mod config;
 mod error;
 mod fixtures;
 mod http;
+mod join;
 mod json;
 mod jsstr;
 mod keys;
 mod log;
+mod names;
 mod net;
 mod pass;
+mod people;
 mod store;
+mod web;
 
 use std::process::ExitCode;
 use std::sync::Arc;
