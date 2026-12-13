@@ -36,6 +36,8 @@ pub struct App {
     pub min_free: i64,
     /// The free space last seen on the data disk, and when (`diskRoom`'s 30 seconds).
     free: Mutex<(i64, f64)>,
+    /// Sign-ins waiting for a phone's yes, and sign-in QR codes (in memory, as Node's).
+    pub signins: Mutex<crate::signin::SignIns>,
     /// The recovery code waiting (its hash, and when it runs out).
     pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
@@ -100,6 +102,7 @@ impl App {
             },
             free: Mutex::new((0, f64::INFINITY)),
             recovery: Mutex::new(None),
+            signins: Mutex::new(crate::signin::SignIns::default()),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
             store: Mutex::new(store),
             env,

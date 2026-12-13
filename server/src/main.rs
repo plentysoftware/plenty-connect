@@ -39,6 +39,7 @@ mod nightly;
 mod pass;
 mod people;
 mod records;
+mod signin;
 mod store;
 mod sync;
 mod web;

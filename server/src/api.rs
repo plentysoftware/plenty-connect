@@ -183,7 +183,50 @@ impl Routes {
         r.on("GET", "/api/v1/apps", Kind::Open, crate::join::apps);
         r.on("POST", "/api/v1/setup", Kind::Open, crate::join::setup);
         r.on("POST", "/api/v1/web/login", Kind::Open, crate::join::login);
+        r.on(
+            "POST",
+            "/api/v1/web/login/wait",
+            Kind::Open,
+            crate::signin::wait,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/login/cancel",
+            Kind::Open,
+            crate::signin::cancel,
+        );
+        r.on("GET", "/api/v1/two-step", Kind::Phone, crate::signin::list);
+        r.on(
+            "POST",
+            "/api/v1/two-step/([A-Za-z0-9_-]{16})",
+            Kind::Phone,
+            crate::signin::answer,
+        );
         r.on("POST", "/api/v1/recover", Kind::Open, crate::join::recover);
+        r.on(
+            "POST",
+            "/api/v1/web/qr",
+            Kind::Open,
+            crate::signin::qr_start,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/qr/([A-Za-z0-9_-]{12})",
+            Kind::Open,
+            crate::signin::qr_wait,
+        );
+        r.on(
+            "POST",
+            "/api/v1/qr/peek",
+            Kind::Phone,
+            crate::signin::qr_peek,
+        );
+        r.on(
+            "POST",
+            "/api/v1/qr/approve",
+            Kind::Phone,
+            crate::signin::qr_approve,
+        );
         r.on("POST", "/api/v1/join", Kind::Open, crate::join::join);
         r.on(
             "POST",
@@ -704,7 +747,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 56);
+        assert_eq!(Routes::new().0.len(), 64);
     }
 
     #[test]
