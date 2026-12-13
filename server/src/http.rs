@@ -6,8 +6,8 @@ use crate::api::{Answer, Request};
 use crate::app::App;
 use crate::error::{server_error, HttpError};
 use crate::json;
-use bytes::Bytes;
-use http_body_util::{BodyExt, Full, Limited};
+
+use http_body_util::{BodyExt, Limited};
 use hyper::body::Incoming;
 use hyper::header::{HeaderName, HeaderValue};
 use hyper::{Response, StatusCode};
@@ -32,10 +32,10 @@ const SECURITY: [(&str, &str); 8] = [
 const BOX_WORDS: &str =
     "That request's encryption couldn't be read. Update the app, or join the server again.";
 
-type Out = Response<Full<Bytes>>;
+type Out = Response<crate::stream::Body>;
 
 fn respond(status: u16, headers: Vec<(&'static str, String)>, body: Vec<u8>, https: bool) -> Out {
-    let mut r = Response::new(Full::new(Bytes::from(body)));
+    let mut r = Response::new(crate::stream::full(body));
     *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let h = r.headers_mut();
     for (k, v) in SECURITY {
@@ -210,7 +210,10 @@ pub async fn serve(
         let (result, set) = match async {
             let limit = app.routes.body_limit(&method, &path)?;
             let declared = header("content-length").and_then(|v| v.parse().ok());
+            let mut stream = None;
             let mut raw = if limit == 0 {
+                // a big body the route reads as it comes (streaming routes)
+                stream = Some(crate::stream::BodyIn::pump(body));
                 Vec::new()
             } else {
                 read_body(
@@ -224,12 +227,12 @@ pub async fn serve(
                 raw = boxv1::open(&k.request, &raw)
                     .map_err(|_| HttpError::new(400, "box", BOX_WORDS))?;
             }
-            Ok::<_, HttpError>(raw)
+            Ok::<_, HttpError>((raw, stream))
         }
         .await
         {
             Err(e) => (Err(e), Vec::new()),
-            Ok(raw) => {
+            Ok((raw, stream)) => {
                 // each route's work (the database, files, requests to the world) runs on the blocking pool
                 let app2 = Arc::clone(&app);
                 let (m2, p2, pq2) = (method.clone(), path.clone(), path_and_query.clone());
@@ -245,7 +248,7 @@ pub async fn serve(
                         boxed,
                         box_header,
                     };
-                    app2.routes.handle(&app2, r, raw)
+                    app2.routes.handle(&app2, r, raw, stream)
                 })
                 .await
                 .unwrap_or_else(|_| (Err(server_error()), Vec::new()))
@@ -253,6 +256,21 @@ pub async fn serve(
         };
         return Ok(match result {
             Ok(Answer::Json(v)) => send(200, &v, set, answer_key.as_ref(), https),
+            // a file sent as it is, never boxed (it's checked by its sha256)
+            Ok(Answer::Stream {
+                path: file,
+                len,
+                headers: mut hs,
+            }) => match tokio::fs::File::open(&file).await {
+                Ok(f) => {
+                    hs.extend(set);
+                    hs.push(("content-length", len.to_string()));
+                    let mut r = respond(200, hs, Vec::new(), https);
+                    *r.body_mut() = crate::stream::FileBody::body(f, len);
+                    r
+                }
+                Err(_) => refusal(&server_error(), answer_key.as_ref(), https),
+            },
             Ok(Answer::File {
                 bytes,
                 content_type,

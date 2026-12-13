@@ -51,6 +51,12 @@ pub enum Answer {
         content_type: String,
         name: Option<String>,
     },
+    /// A file on disk, streamed as it is (`createReadStream`), with its headers.
+    Stream {
+        path: std::path::PathBuf,
+        len: u64,
+        headers: Vec<(&'static str, String)>,
+    },
 }
 
 /// One request, as a route sees it (`ctx`).
@@ -85,6 +91,8 @@ pub struct Ctx {
     pub me: Option<Person>,
     /// The web sign-in's token.
     pub token: Option<String>,
+    /// A streaming route's body, read as it comes.
+    pub stream: Option<crate::stream::BodyIn>,
 }
 
 impl Ctx {
@@ -526,6 +534,56 @@ impl Routes {
             crate::weblists::list,
         );
         r.on(
+            "PUT",
+            "/api/v1/inbox-key",
+            Kind::Phone,
+            crate::parcels::set_inbox_key,
+        );
+        r.on("GET", "/api/v1/people", Kind::Phone, crate::parcels::people);
+        r.on(
+            "POST",
+            "/api/v1/parcels",
+            Kind::Phone,
+            crate::parcels::create,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/parcels/(pcl_[A-Za-z0-9_-]{16})/body",
+            Kind::PhoneStream,
+            crate::parcels::receive,
+        );
+        r.on("GET", "/api/v1/parcels", Kind::Phone, crate::parcels::list);
+        r.on(
+            "GET",
+            "/api/v1/parcels/limits",
+            Kind::Phone,
+            crate::parcels::limits_get,
+        );
+        r.on(
+            "GET",
+            "/api/v1/parcels/(pcl_[A-Za-z0-9_-]{16})/body",
+            Kind::PhoneOut,
+            crate::parcels::send,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/parcels/(pcl_[A-Za-z0-9_-]{16})",
+            Kind::Phone,
+            crate::parcels::remove,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/parcels",
+            Kind::Web,
+            crate::parcels::web_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/parcels",
+            Kind::Web,
+            crate::parcels::web_put,
+        );
+        r.on(
             "POST",
             "/api/v1/links/refresh",
             Kind::Phone,
@@ -784,6 +842,7 @@ impl Routes {
         app: &Arc<App>,
         req: Request<'_>,
         raw: Vec<u8>,
+        stream: Option<crate::stream::BodyIn>,
     ) -> (Result<Answer, HttpError>, Vec<(&'static str, String)>) {
         let mut ctx = Ctx {
             app: Arc::clone(app),
@@ -801,6 +860,7 @@ impl Routes {
             dev: None,
             me: None,
             token: None,
+            stream,
         };
         let r = self.run(app, &req, &mut ctx);
         (r, std::mem::take(&mut ctx.out_headers))
@@ -993,7 +1053,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 105);
+        assert_eq!(Routes::new().0.len(), 115);
     }
 
     #[test]

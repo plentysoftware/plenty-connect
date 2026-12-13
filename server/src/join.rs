@@ -415,7 +415,7 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
 }
 
 /// A phone's public key as it joins: P-256 SPKI, base64url (`checkPublicKey`).
-fn check_public_key(pub_key: &str) -> Result<(), HttpError> {
+pub fn check_public_key(pub_key: &str) -> Result<(), HttpError> {
     let ok = plenty_crypto::encoding::unb64u(pub_key)
         .ok()
         .is_some_and(|spki| plenty_crypto::keys::public_from_spki(&spki).is_ok());
