@@ -487,6 +487,11 @@ fn paste(app: &Rc<App>) {
     );
 }
 
+/// "Use Plenty Connect?" in first open: the same as Welcome back's "Connect this app".
+pub fn join_through_other(app: &Rc<App>) {
+    connect_this(app);
+}
+
 /// "Welcome back": joins this app through another joined Plenty app here (a one-time code from it).
 fn connect_this(app: &Rc<App>) {
     let Some(p) = app.phone.clone() else { return };
