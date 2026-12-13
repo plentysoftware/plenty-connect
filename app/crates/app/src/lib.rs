@@ -392,6 +392,14 @@ pub fn run(
         let app = app.clone();
         move || apps::info(&app)
     });
+    win.on_ap_action({
+        let app = app.clone();
+        move |id| apps::ap_act(&app, &id)
+    });
+    win.on_ap_back({
+        let app = app.clone();
+        move || apps::close(&app)
+    });
     win.on_number_chosen({
         let app = app.clone();
         move |i| match i {

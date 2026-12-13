@@ -1,9 +1,9 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
-export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow }
+export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string }
@@ -18,9 +18,11 @@ export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
-    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 ? 1 : 0);
+    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0);
     go-back => {
         if (root.lock-shown) { root.lock-cancel(); }
+        else if (root.ap-menu-open) { root.ap-menu-open = false; }
+        else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
         else if (root.dialog == 2) { root.form-cancel(); }
         else if (root.dialog == 3) { root.choice-picked(-1); }
         else if (root.dialog == 4) { root.qr-button("done"); }
@@ -31,7 +33,7 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
     }
-    in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 5 join
+    in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join
     in-out property <string> message;
     in property <bool> long-messages;
 
@@ -80,6 +82,33 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> admins-line;
     callback number-chosen(int);
     callback need-acted(int);
+    // an app's page (screen 4)
+    in property <string> ap-title;
+    in property <image> ap-icon;
+    in property <bool> ap-has-icon;
+    in property <string> ap-keeps;
+    in property <bool> ap-on;
+    in property <bool> ap-two;
+    in property <string> ap-sync;
+    in property <string> ap-resync;
+    in property <string> ap-main;
+    in property <string> ap-main-id;
+    in property <string> ap-this-phone-label;
+    in property <string> ap-this-phone;
+    in property <string> ap-phones-label;
+    in property <string> ap-phones;
+    in property <string> ap-shared-label;
+    in property <string> ap-shared;
+    in property <string> ap-new;
+    in property <string> ap-pages-label;
+    in property <[MainRow]> ap-pages;
+    in property <string> ap-data-label;
+    in property <string> ap-download;
+    in property <string> ap-put-back;
+    in property <[MenuItem]> ap-menu;
+    in-out property <bool> ap-menu-open;
+    callback ap-action(string);
+    callback ap-back();
     // the Apps tab
     in property <string> apps-info;
     in property <string> apps-on-label;
@@ -689,6 +718,77 @@ export component ConnectWindow inherits PlentyWindow {
                     }
                 }
             }
+        }
+    }
+
+    if root.screen == 4: Rectangle {
+        background: PlentyTheme.page;
+        VerticalLayout {
+            TopBar {
+                title: root.ap-title;
+                back: true;
+                go-back => { root.ap-back(); }
+                if root.ap-menu.length > 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/more.svg"); label: "More options"; clicked => { root.ap-menu-open = true; } }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding: PlentyTheme.gap;
+                    spacing: PlentyTheme.gap;
+                    // the header card: the app's icon, its name, what it keeps
+                    Card {
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            alignment: center;
+                            if root.ap-has-icon: HorizontalLayout {
+                                alignment: center;
+                                Image { source: root.ap-icon; width: 56px; height: 56px; accessible-role: none; }
+                            }
+                            Text { text: root.ap-title; color: PlentyTheme.text; font-size: 1.5rem; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; accessible-role: text; }
+                            Text { text: root.ap-keeps; color: PlentyTheme.quiet; horizontal-alignment: center; wrap: word-wrap; accessible-role: text; }
+                        }
+                    }
+                    if root.ap-two: HorizontalLayout {
+                        spacing: 12px;
+                        Button { label: root.ap-sync; main: true; clicked => { root.ap-action("sync"); } }
+                        Button { label: root.ap-resync; clicked => { root.ap-action("resync"); } }
+                    }
+                    if root.ap-main != "": Button { label: root.ap-main; main: true; clicked => { root.ap-action(root.ap-main-id); } }
+                    Card {
+                        VerticalLayout {
+                            Row { label: root.ap-this-phone-label; line: root.ap-this-phone; }
+                            Row { label: root.ap-phones-label; value: root.ap-phones; opens: true; clicked => { root.ap-action("phones"); } }
+                        }
+                    }
+                    if root.ap-shared-label != "": SectionTitle { text: root.ap-shared-label; }
+                    if root.ap-shared-label != "": Card {
+                        VerticalLayout {
+                            Row { label: root.ap-shared-label; value: root.ap-shared; }
+                            Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plus.svg"); has-icon: true; label: root.ap-new; opens: true; clicked => { root.ap-action("new"); } }
+                        }
+                    }
+                    if root.ap-pages.length > 0: SectionTitle { text: root.ap-pages-label; }
+                    if root.ap-pages.length > 0: Card {
+                        VerticalLayout {
+                            for r in root.ap-pages: Row { icon: r.icon; has-icon: true; label: r.title; opens: true; clicked => { root.ap-action(r.id); } }
+                        }
+                    }
+                    SectionTitle { text: root.ap-data-label; }
+                    Card {
+                        VerticalLayout {
+                            Row { icon: @image-url("icons/download.svg"); has-icon: true; label: root.ap-download; opens: true; clicked => { root.ap-action("download"); } }
+                            Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bin.svg"); has-icon: true; label: root.ap-put-back; opens: true; clicked => { root.ap-action("put_back"); } }
+                        }
+                    }
+                }
+            }
+        }
+        if root.ap-menu-open: PlentyMenu {
+            items: root.ap-menu;
+            picked(i) => { root.ap-menu-open = false; root.ap-action("turn_off"); }
+            closed => { root.ap-menu-open = false; }
         }
     }
 }
