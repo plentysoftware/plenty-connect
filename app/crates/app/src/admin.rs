@@ -32,6 +32,10 @@ pub const ADDRESSES: &str = "addresses";
 pub const BACKUPS: &str = "backups";
 pub const DELETED: &str = "deleted";
 pub const DOWNLOAD: &str = "download";
+pub const HA: &str = "ha";
+
+const HA_PATH: &str = "/api/v1/web/ha";
+const HA_ENTITIES: &str = "/api/v1/web/ha/entities";
 
 const UPDATE_PATH: &str = "/api/v1/web/update";
 const SESSIONS_PATH: &str = "/api/v1/web/sessions";
@@ -430,6 +434,8 @@ fn build(app: &App, id: &str) -> Page {
         deleted(app)
     } else if id == DOWNLOAD || id.starts_with("download:") {
         download(app, id)
+    } else if id == HA {
+        ha(app)
     } else {
         Page {
             id: id.into(),
@@ -499,6 +505,10 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
         return;
     };
     let page = top(app);
+    if page == HA {
+        ha_toggled(app, key, s, r, on);
+        return;
+    }
     if page == SERVER_SETTINGS {
         let path = "/api/v1/web/two-step".to_string();
         match key {
@@ -824,6 +834,75 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page == PHONES && id == "add_phone" {
         add_phone(app, None);
+        return;
+    }
+    if page == HA {
+        match id {
+            "ha_connect" => form(
+                app,
+                w("cn_ha_connect").into(),
+                None,
+                vec![
+                    Field {
+                        initial: "http://homeassistant.local:8123".into(),
+                        help: w("cn_ha_url_help").into(),
+                        ..Field::new("url", w("cn_ha_url").into())
+                    },
+                    Field {
+                        help: w("cn_ha_token_note").into(),
+                        secret: true,
+                        ..Field::new("token", w("cn_ha_token_hint").into())
+                    },
+                ],
+                w("cn_connect").into(),
+                call("PUT", HA_PATH.into(), &[HA_PATH]),
+                |v| json!({ "url": v.first(), "token": v.get(1), "auto": true }),
+                |_, _| {},
+            ),
+            "ha_sync" => change(
+                app,
+                "POST",
+                format!("{HA_PATH}/sync"),
+                None,
+                &[HA_PATH],
+                |app, out| {
+                    let r = out.get("result").cloned().unwrap_or(Value::Null);
+                    match s(&r, "error") {
+                        Some(e) => dialog::problem(app, w("cn_ha"), e),
+                        None => say(
+                            app,
+                            &w("cn_ha_synced")
+                                .replacen(
+                                    "%1$d",
+                                    &r.get("sent")
+                                        .and_then(Value::as_i64)
+                                        .unwrap_or(0)
+                                        .to_string(),
+                                    1,
+                                )
+                                .replacen(
+                                    "%2$d",
+                                    &r.get("read")
+                                        .and_then(Value::as_i64)
+                                        .unwrap_or(0)
+                                        .to_string(),
+                                    1,
+                                ),
+                        ),
+                    }
+                },
+            ),
+            "ha_disconnect" => dialog::ask(
+                app,
+                w("cn_ha_disconnect").into(),
+                w("cn_ha_disconnect_sure").into(),
+                w("cn_ha_disconnect").into(),
+                true,
+                |app| change(app, "DELETE", HA_PATH.into(), None, &[HA_PATH], |_, _| {}),
+                |_| {},
+            ),
+            _ => {}
+        }
         return;
     }
     if page == SERVER_SETTINGS {
@@ -1631,6 +1710,326 @@ fn person_me_name(app: &App) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string()
+}
+
+/// Home Assistant: connect it, then what it syncs, who gets it, and what apps may turn on and off.
+fn ha(app: &App) -> Page {
+    let h = get(app, HA_PATH);
+    let sections = match &h {
+        None => waiting(app, HA_PATH),
+        Some(h) if !flag(h, "connected") => vec![
+            note(w("cn_ha_desc_long").into()),
+            Section {
+                label: None,
+                rows: vec![Row::Action {
+                    title: w("cn_ha_connect").into(),
+                    info: None,
+                    id: "ha_connect",
+                    value: None,
+                    danger: false,
+                    icon: Some("home"),
+                }],
+            },
+        ],
+        Some(h) => {
+            let status = match s(h, "error") {
+                Some(e) => fill("cn_failed", &[e]),
+                None => fill(
+                    "cn_ha_connected",
+                    &[
+                        s(h, "url").unwrap_or(""),
+                        &ago(h.get("lastOk").and_then(Value::as_i64)),
+                    ],
+                ),
+            };
+            let mut out = vec![Section {
+                label: None,
+                rows: vec![
+                    Row::Note { text: status },
+                    Row::Action {
+                        title: w("cn_ha_sync").into(),
+                        info: None,
+                        id: "ha_sync",
+                        value: None,
+                        danger: false,
+                        icon: Some("sync"),
+                    },
+                ],
+            }];
+            out.push(ha_access(app, h));
+            let mut lists = vec![toggle(
+                w("cn_ha_auto"),
+                w("cn_ha_auto_info"),
+                "ha_auto",
+                flag(h, "auto"),
+            )];
+            let entries: Vec<Row> = list(Some(h), "lists")
+                .into_iter()
+                .map(|l| {
+                    let e = s(l, "entity").unwrap_or("");
+                    toggle(s(l, "name").unwrap_or(e), e, "ha_list", flag(l, "on"))
+                })
+                .collect();
+            if entries.is_empty() {
+                lists.push(Row::Note {
+                    text: w("cn_ha_no_lists").into(),
+                });
+            } else {
+                lists.extend(entries);
+            }
+            out.push(Section {
+                label: Some(w("cn_ha_lists").into()),
+                rows: lists,
+            });
+            let mut cals = vec![toggle(
+                w("cn_ha_calendar_sync"),
+                w("cn_ha_calendar_sync_info"),
+                "ha_calendar_sync",
+                flag(h, "calendarSync"),
+            )];
+            if flag(h, "calendarSync") {
+                for c in list(Some(h), "calendars") {
+                    let e = s(c, "entity").unwrap_or("");
+                    let n = c.get("count").and_then(Value::as_u64).unwrap_or(0) as usize;
+                    cals.push(Row::Toggle {
+                        title: s(c, "name").unwrap_or(e).into(),
+                        info: Some(format!("{e} · {}", plural("cn_events", n, &[]))),
+                        key: "ha_calendar",
+                        on: flag(c, "on"),
+                        summary: None,
+                    });
+                }
+            }
+            cals.push(Row::Note {
+                text: w("cn_ha_notes").into(),
+            });
+            out.push(Section {
+                label: Some(w("cn_ha_calendars").into()),
+                rows: cals,
+            });
+            out.extend(ha_entities(app));
+            out.push(Section {
+                label: None,
+                rows: vec![action_with(
+                    w("cn_ha_disconnect").into(),
+                    "ha_disconnect",
+                    None,
+                    None,
+                    true,
+                )],
+            });
+            out
+        }
+    };
+    Page {
+        id: HA.into(),
+        title: w("cn_ha").into(),
+        description: w("cn_ha_desc").into(),
+        sections,
+    }
+}
+
+/// What apps like Plenty Clock may turn on and off: scenes first (with the tip), then lights, scripts and switches
+/// (with a warning, because a switch can run anything plugged into it).
+fn ha_entities(app: &App) -> Vec<Section> {
+    let Some(e) = get(app, HA_ENTITIES) else {
+        return vec![Section {
+            label: Some(w("cn_ha_apps").into()),
+            rows: waiting(app, HA_ENTITIES)
+                .into_iter()
+                .flat_map(|s| s.rows)
+                .collect(),
+        }];
+    };
+    let all = list(Some(&e), "entities");
+    let ticked = all.iter().filter(|x| flag(x, "on")).count();
+    let mut out = vec![Section {
+        label: Some(w("cn_ha_apps").into()),
+        rows: vec![
+            Row::Note {
+                text: format!(
+                    "{} {}",
+                    w("cn_ha_apps_desc"),
+                    if ticked > 0 {
+                        plural("cn_ha_ticked", ticked, &[])
+                    } else {
+                        w("cn_ha_none_ticked").into()
+                    }
+                ),
+            },
+            Row::Note {
+                text: w("cn_ha_apps_tip").into(),
+            },
+        ],
+    }];
+    for (domain, title) in [
+        ("scene", "cn_ha_scenes"),
+        ("light", "cn_ha_lights"),
+        ("script", "cn_ha_scripts"),
+        ("switch", "cn_ha_switches"),
+    ] {
+        let these: Vec<&&Value> = all
+            .iter()
+            .filter(|x| s(x, "domain") == Some(domain))
+            .collect();
+        if these.is_empty() {
+            continue;
+        }
+        let mut rows = Vec::new();
+        if domain == "switch" {
+            rows.push(Row::Note {
+                text: w("cn_ha_switch_warning").into(),
+            });
+        }
+        for x in these {
+            let Some(id) = s(x, "entity") else { continue };
+            rows.push(toggle(
+                s(x, "name").unwrap_or(id),
+                id,
+                "ha_control",
+                flag(x, "on"),
+            ));
+        }
+        out.push(Section {
+            label: Some(w(title).into()),
+            rows,
+        });
+    }
+    if all.is_empty() {
+        out.push(note(w("cn_ha_no_entities").into()));
+    }
+    out
+}
+
+/// Who gets Home Assistant: everyone, or the people picked (and whether new people get it).
+fn ha_access(app: &App, h: &Value) -> Section {
+    let a = h.get("access");
+    let everyone = a
+        .and_then(|a| a.get("everyone"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let picked: Vec<&str> = list(a, "people")
+        .into_iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let o = get(app, OVERVIEW);
+    let mut rows = vec![toggle(
+        w("cn_ha_everyone"),
+        w("cn_ha_everyone_info"),
+        "ha_everyone",
+        everyone,
+    )];
+    if !everyone {
+        for p in list(o.as_ref(), "people") {
+            let Some(id) = s(p, "id") else { continue };
+            rows.push(Row::Toggle {
+                title: s(p, "name").unwrap_or("?").into(),
+                info: None,
+                key: "ha_person",
+                on: picked.contains(&id),
+                summary: None,
+            });
+        }
+        rows.push(toggle(
+            w("cn_ha_new_users"),
+            w("cn_ha_new_users_info"),
+            "ha_new_users",
+            a.is_some_and(|a| flag(a, "newUsers")),
+        ));
+    }
+    Section {
+        label: Some(w("cn_ha_access").into()),
+        rows,
+    }
+}
+
+/// A switch on the Home Assistant page: the entity is in the row's ⓘ (as the Kotlin shows it), a person by their
+/// name (names are unique on a server).
+fn ha_toggled(app: &Rc<App>, key: &str, s_: usize, r: usize, on: bool) {
+    let row = row_at(app, s_, r);
+    let (title, info) = match &row {
+        Some(Row::Toggle { title, info, .. }) => (title.clone(), info.clone().unwrap_or_default()),
+        _ => return,
+    };
+    let entity = info.split(" · ").next().unwrap_or("").to_string();
+    let patch = |app: &Rc<App>, body: Value, reload: &'static [&'static str]| {
+        change(app, "PATCH", HA_PATH.into(), Some(body), reload, |_, _| {});
+    };
+    let h = app
+        .admin
+        .borrow()
+        .data
+        .get(HA_PATH)
+        .cloned()
+        .unwrap_or(Value::Null);
+    let picked: Vec<String> = list(h.get("access"), "people")
+        .into_iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    match key {
+        "ha_auto" => patch(app, json!({ "auto": on }), &[HA_PATH]),
+        "ha_list" => patch(app, json!({ "lists": { entity: on } }), &[HA_PATH]),
+        "ha_calendar_sync" => change(
+            app,
+            "PATCH",
+            HA_PATH.into(),
+            Some(json!({ "calendarSync": on })),
+            &[HA_PATH],
+            move |app, _| {
+                if on {
+                    change(
+                        app,
+                        "POST",
+                        format!("{HA_PATH}/sync"),
+                        None,
+                        &[HA_PATH],
+                        |_, _| {},
+                    );
+                }
+            },
+        ),
+        "ha_calendar" => patch(app, json!({ "calendars": { entity: on } }), &[HA_PATH]),
+        "ha_control" => patch(
+            app,
+            json!({ "control": { entity: on } }),
+            &[HA_PATH, HA_ENTITIES],
+        ),
+        "ha_everyone" => {
+            let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+            let people: Vec<String> = if !on && picked.is_empty() {
+                list(o.as_ref(), "people")
+                    .into_iter()
+                    .filter_map(|p| s(p, "id").map(str::to_string))
+                    .collect()
+            } else {
+                picked
+            };
+            patch(
+                app,
+                json!({ "access": { "everyone": on, "people": people } }),
+                &[HA_PATH],
+            );
+        }
+        "ha_person" => {
+            let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+            let Some(id) = list(o.as_ref(), "people")
+                .into_iter()
+                .find(|p| s(p, "name") == Some(title.as_str()))
+                .and_then(|p| s(p, "id").map(str::to_string))
+            else {
+                return;
+            };
+            let mut people = picked;
+            people.retain(|p| *p != id);
+            if on {
+                people.push(id);
+            }
+            patch(app, json!({ "access": { "people": people } }), &[HA_PATH]);
+        }
+        "ha_new_users" => patch(app, json!({ "access": { "newUsers": on } }), &[HA_PATH]),
+        _ => {}
+    }
 }
 
 /// The server's Settings, as on the web page: its addresses and updates, then Privacy and security.
