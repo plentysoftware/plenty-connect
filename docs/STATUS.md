@@ -23,13 +23,13 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - Restock's "Couldn't find the household's other phones" (9 Dec): should go with 0.22.0's join; check on his phone.
 - Price Tracker on the website and F-Droid: once Price Tracker 0.1.0 is out.
 - **Step 16 needs Declan:** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
-- Idea, after the move to Rust (13 Dec load check): reading a big household from scratch is slow on both servers (1.15 million changes in ~8.5 min, same SQL); an index on `records (rev)` would help, but the move adds no indexes.
+- New app-switch rule (13 Dec), for the redesign only: apps start off; a phone's first sync of an undecided app turns it on; off by an admin stays off, with plain words. Waiting on Declan's answers (unticked apps on old servers, Restock, any phone, features, wording), then the handovers.
+- Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
 
 ## Click-test first
 
 - On a phone already joined: Restock in Home's list, Join all my apps, then Restock synced with no QR code.
-- Tap Notes on Home: its page, then Resync (Notes needs the new shared code for the button to show).
-- The Apps, People and Server tabs, as an admin and as someone who isn't.
+- Tap Notes on Home: its page, then Resync (Notes needs the new shared code for the button). The Apps, People and Server tabs, as an admin and not.
 
 ## Lists from app chats
 
