@@ -13,8 +13,10 @@
 //   POST /__test/work                run the once-a-minute background work now
 //   POST /__test/tidy                run the clean-up of old files and note versions now (normally after the nightly backup)
 //   GET  /__test/logs                {logs}, everything the server has logged since the last reset
+//   POST /__test/record {coll,id,owner,share,deleted,data,by}   a record as an older server or app left it, written as the store writes one
 //   GET  /__test/data-file?name=…    a file from the data folder, as it is on disk (404 if there isn't one)
 //   PUT  /__test/data-file?name=…    puts a file into the data folder, as someone with access to the NAS would
+//   GET  /__test/data-mode?name=…    {mode}: a file's or folder's permission bits (0o600 is 384), 404 if there's none
 //   GET  /__test/data-list?name=…    the names in a folder inside the data folder ({ names: [] } if there's none); name= is the data folder itself
 // Never in the Docker image (test/ isn't copied) and refused in production or inside a container.
 
@@ -139,7 +141,19 @@ async function fixture(req, res, path) {
     current.backups.prune();
     return answer(res, 200, { ok: true });
   }
+  if (path === '/__test/record' && req.method === 'POST') {
+    const b = await readJson(req);
+    const rev = current.store.putRecord({ coll: String(b.coll), id: String(b.id), owner: String(b.owner), share: String(b.share ?? 'private'), deleted: !!b.deleted, data: b.data ?? null, by: b.by ?? null });
+    return answer(res, 200, { ok: true, rev });
+  }
   if (path === '/__test/logs' && req.method === 'GET') return answer(res, 200, { logs });
+  if (path === '/__test/data-mode' && req.method === 'GET') {
+    const name = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(name) || name.split('/').includes('..')) return answer(res, 400, { error: 'name', message: 'A plain name inside the data folder.' });
+    const file = join(dataDir, name);
+    if (!existsSync(file)) return answer(res, 404, { error: 'not-found', message: 'No such file.' });
+    return answer(res, 200, { mode: statSync(file).mode & 0o777 });
+  }
   if (path === '/__test/data-list' && req.method === 'GET') {
     const name = new URL(req.url, 'http://x').searchParams.get('name') ?? '';
     if (name !== '' && (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(name) || name.split('/').includes('..'))) return answer(res, 400, { error: 'name', message: 'A plain name inside the data folder.' });

@@ -4,15 +4,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { statSync, existsSync, readdirSync, mkdirSync, cpSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { startServer, phoneOf, joinAs, sync, makeBox, PASS } from './secure-lib.mjs';
-import { guardedGet } from '../src/fetchguard.mjs';
-import { fetchableAddress, parseProxies } from '../src/net.mjs';
-import { ics, toDownload } from '../src/download.mjs';
-import { nameKey } from '../src/store.mjs';
-import { weakUpdateToken } from '../src/server.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox). What can only be checked inside the Node server
+// (the guarded fetch's own address and redirect checks, the proxy list's reading, sealing a server from before
+// 0.20.0) is in node-only.test.mjs, each with its reason.
+import { startServer, phoneOf, joinAs, sync, makeBox, PASS, recordAs } from './blackbox/lib.mjs';
 
 let T;
 before(async () => {
@@ -54,60 +49,6 @@ test('F-01: older phones (version 1) keep working until they sign the new way; t
   assert.deepEqual((await T.req('GET', '/api/v1/box')).json.signing, [1, 2]);
 });
 
-test('F-01: a version 2 signature covers "no box" too: a box added on the way is refused', async () => {
-  const U = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' } });
-  try {
-    const p = await joinAs(U, 'Plain');
-    const path = '/api/v1/hello';
-    const auth = p.auth('GET', path, Buffer.alloc(0)); // signed without a box ("-")
-    const b = makeBox(U.serverKey());
-    const r = await U.req('GET', path, { headers: { Authorization: auth, 'X-Plenty-Box': b.header } });
-    assert.equal(r.status, 401);
-    assert.equal((await U.req('GET', path, { headers: { Authorization: p.auth('GET', path, Buffer.alloc(0)) } })).status, 200);
-  } finally {
-    await U.close();
-  }
-});
-
-test('F-01: PLENTY_ALLOW_OLD_SIGNATURES=0 refuses version 1 altogether, with words to update', async () => {
-  const U = await startServer({ env: { PLENTY_ALLOW_OLD_SIGNATURES: '0' } });
-  try {
-    const p = await joinAs(U, 'Newonly');
-    const r = await p.call('GET', '/api/v1/hello', null, { v: 1 });
-    assert.equal(r.status, 426);
-    assert.equal(r.json.error, 'update-app');
-    assert.match(r.json.message, /Update the app/);
-    assert.equal((await p.call('GET', '/api/v1/hello')).status, 200);
-    assert.deepEqual((await U.req('GET', '/api/v1/box')).json.signing, [2]);
-  } finally {
-    await U.close();
-  }
-});
-
-// ---------------------------------------------------------------- F-19: the encrypted link is required by default
-test('F-19: encryption is required by default: plain requests and plain joins get "update the app or join again"', async () => {
-  const p = await joinAs(T, 'Plainreq');
-  const r = await p.call('GET', '/api/v1/hello', null, { box: false });
-  assert.equal(r.status, 400);
-  assert.equal(r.json.error, 'box');
-  assert.match(r.json.message, /Update the app, or join the server again/);
-  const inv = await T.web('POST', '/api/v1/web/invite', {});
-  const q = phoneOf(T);
-  const j = await T.req('POST', '/api/v1/join', { body: { code: inv.json.code, name: 'Nobox', device: { pub: q.pub, name: 'x' } } });
-  assert.equal(j.status, 400);
-  assert.equal(j.json.error, 'box');
-  assert.equal((await T.req('POST', '/api/v1/join/preview', { body: { code: inv.json.code } })).status, 400);
-  // and it can be turned off
-  const U = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' } });
-  try {
-    const u = await joinAs(U, 'Plainok');
-    assert.equal((await u.call('GET', '/api/v1/hello', null, { box: false, v: 1 })).status, 200);
-  } finally {
-    await U.close();
-  }
-});
-
-// ---------------------------------------------------------------- F-04: ids that say whose they are
 test('F-04: nobody can take another phone\'s or person\'s record ids first', async () => {
   const bob = await joinAs(T, 'Bob04');
   const mal = await joinAs(T, 'Mallory04');
@@ -140,8 +81,8 @@ test('F-04: nobody can take another phone\'s or person\'s record ids first', asy
 // ---------------------------------------------------------------- F-05: a calendar link's address stays with admins
 test('F-05: a calendar link\'s address (often a private token) isn\'t in a conflict answer or history for others', async () => {
   const secret = 'https://calendar.example.com/private/SECRET-TOKEN-abc123/basic.ics';
-  T.S.putRecord({ coll: 'calendars', id: 'cal_link05', owner: 'household', share: 'household:view', deleted: false, data: { name: 'Work', kind: 'link', url: secret, refresh: 'daily' }, by: 'web' });
-  T.S.putRecord({ coll: 'calendars', id: 'cal_link05', owner: 'household', share: 'household', deleted: false, data: { name: 'Work!', kind: 'link', url: secret, refresh: 'daily' }, by: 'web2' });
+  await T.putRecord({ coll: 'calendars', id: 'cal_link05', owner: 'household', share: 'household:view', deleted: false, data: { name: 'Work', kind: 'link', url: secret, refresh: 'daily' }, by: 'web' });
+  await T.putRecord({ coll: 'calendars', id: 'cal_link05', owner: 'household', share: 'household', deleted: false, data: { name: 'Work!', kind: 'link', url: secret, refresh: 'daily' }, by: 'web2' });
   const kid = await joinAs(T, 'Kid05');
   const got = (await kid.call('GET', '/api/v1/sync?c=calendars&since=0')).json.changes.find((c) => c.id === 'cal_link05');
   assert.equal(got.data.url, undefined);
@@ -154,7 +95,8 @@ test('F-05: a calendar link\'s address (often a private token) isn\'t in a confl
   // changing it from a phone without the address keeps the address
   const r = await sync(kid, { c: 'calendars', id: 'cal_link05', base: got.rev, data: { name: 'Work (renamed)', kind: 'link', refresh: 'daily' } });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(T.S.readData(T.S.getRecord('calendars', 'cal_link05')).url, secret);
+  const admin = await joinAs(T, 'Alice', { person: T.adminId, app: 'calendar' });
+  assert.equal((await recordAs(admin, 'calendars', 'cal_link05')).data.url, secret, 'an admin still has the address');
 });
 
 // ---------------------------------------------------------------- F-03: files by hash
@@ -187,7 +129,7 @@ test('F-03: knowing a file\'s hash isn\'t enough to get it, and asking can\'t te
   assert.equal(put.status, 200, JSON.stringify(put.json));
   assert.equal(put.json.done, true);
   assert.equal((await mal.call('GET', `/api/v1/files/${hash}`)).status, 200);
-  assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM files WHERE hash = ?').get(hash).n, 1);
+  assert.equal((await T.query('SELECT COUNT(*) AS n FROM files WHERE hash = ?', hash))[0].n, 1);
 });
 
 test('F-03: a file someone sent themselves, or can see, still works in their records', async () => {
@@ -213,7 +155,7 @@ test('F-10: an event that says it\'s a "list" is still in its calendar: view-onl
   assert.equal((await sync(mal, { c: 'events', id: `${mal.id.slice(0, 12)}.1`, data: { calendar: cal, title: 'normal', start: 1 } })).error, 'view-only');
   assert.equal((await sync(mal, { c: 'events', id: `${mal.id.slice(0, 12)}.2`, data: { kind: 'list', calendar: cal, title: 'Meeting moved: call +61 400 000 000', start: 1 } })).error, 'view-only');
   // one written before 0.20.0 (straight into the store) doesn't reach the feed
-  T.S.putRecord({ coll: 'events', id: `${mal.id.slice(0, 12)}.3`, owner: mal.person, share: 'private', deleted: false, data: { kind: 'list', calendar: cal, title: 'INJECTED', start: 1 }, by: mal.id });
+  await T.putRecord({ coll: 'events', id: `${mal.id.slice(0, 12)}.3`, owner: mal.person, share: 'private', deleted: false, data: { kind: 'list', calendar: cal, title: 'INJECTED', start: 1 }, by: mal.id });
   await sync(bob, { c: 'events', id: `${bob.id.slice(0, 12)}.2`, data: { calendar: cal, title: 'Footy', start: 1764900000000 } });
   const f = await bob.call('POST', `/api/v1/feeds/calendars/${encodeURIComponent(cal)}`, {});
   assert.equal(f.status, 200);
@@ -225,12 +167,20 @@ test('F-10: an event that says it\'s a "list" is still in its calendar: view-onl
   assert.equal((await sync(bob, { c: 'todo', id: `${bob.id.slice(0, 12)}.3`, data: { kind: 'list', name: 'Jobs', listId: 'nothing' } })).ok, true);
 });
 
-test('F-11: a bare CR (or any line break or control character) can\'t start a new line in a calendar or contacts file', () => {
-  const out = ics([{ id: 'e1', data: { title: 'Hi\rATTACH:http://evil.example\r\nBEGIN:VALARM\u0007', start: 0 } }]).bytes.toString();
+test('F-11: a bare CR (or any line break or control character) can\'t start a new line in a calendar or contacts file', async () => {
+  const eve = await joinAs(T, 'Eve11');
+  const pre = `${eve.id.slice(0, 12)}.`;
+  await sync(eve, { c: 'calendars', id: `${pre}1`, data: { name: 'Eve' } });
+  await sync(eve, { c: 'events', id: `${pre}2`, data: { calendar: `${pre}1`, title: 'Hi\rATTACH:http://evil.example\r\nBEGIN:VALARM\u0007', start: 0 } });
+  const f = await eve.call('POST', `/api/v1/feeds/calendars/${encodeURIComponent(`${pre}1`)}`, {});
+  const out = (await T.req('GET', `/api/v1/feed/${f.json.token}.ics`)).buf.toString();
+  assert.ok(out.includes('BEGIN:VEVENT'), out);
   const lines = out.split('\r\n');
   assert.ok(!lines.some((l) => l.startsWith('ATTACH') || l.startsWith('BEGIN:VALARM')), out);
   assert.ok(!/[\u0000-\u0008\u000b-\u001f]/.test(out.replace(/\r\n/g, '')));
-  const vcf = toDownload('contacts', [{ id: 'c1', data: { name: { display: 'Eve\rURL:http://evil' }, phones: [{ type: 'cell:X\rY', number: '1\r2' }] } }]).bytes.toString();
+  await sync(eve, { c: 'contacts', id: `${pre}3`, data: { name: { display: 'Eve\rURL:http://evil' }, phones: [{ type: 'cell:X\rY', number: '1\r2' }] } });
+  const vcf = (await T.web('GET', `/api/v1/web/download/contacts?person=${eve.person}`)).buf.toString();
+  assert.ok(vcf.includes('BEGIN:VCARD'), vcf);
   assert.ok(!vcf.split('\r\n').some((l) => l.startsWith('URL') || l.startsWith('Y')), vcf);
 });
 
@@ -248,8 +198,9 @@ test('F-12: two people can\'t have the same (or a look-alike) name', async () =>
   const sam = (await T.web('POST', '/api/v1/web/people', { name: 'Sam12' })).json.person;
   assert.equal((await T.web('PATCH', `/api/v1/web/people/${sam.id}`, { name: 'alice' })).status, 409);
   assert.equal((await T.web('PATCH', `/api/v1/web/people/${sam.id}`, { name: 'SAM12' })).status, 200, 'their own name, written another way');
-  assert.equal(nameKey('Bob'), nameKey('bоb'));
-  assert.notEqual(nameKey('Bob'), nameKey('Rob'));
+  assert.equal((await T.web('POST', '/api/v1/web/people', { name: 'Bob12' })).status, 200);
+  assert.equal((await T.web('POST', '/api/v1/web/people', { name: 'bоb12' })).status, 409, 'a Cyrillic о');
+  assert.equal((await T.web('POST', '/api/v1/web/people', { name: 'Rob12' })).status, 200, 'a different name');
 });
 
 // ---------------------------------------------------------------- F-14: names every object has
@@ -289,40 +240,150 @@ test('F-02: someone who isn\'t an admin can\'t point a calendar link at the home
     }
     assert.equal((await sync(mal, { c: 'calendars', id: mine(8), data: { name: 'x', kind: 'link', url: 'file:///etc/passwd' } })).error, 'link-url');
     assert.equal((await sync(mal, { c: 'calendars', id: mine(9), data: { name: 'School', kind: 'link', url: 'https://calendar.example.com/school.ics' } })).ok, true);
-    // one from before 0.20.0, with a name that resolves to this server: fetching it is refused, and she hears nothing about why
-    T.S.putRecord({ coll: 'calendars', id: mine(10), owner: mal.person, share: 'private', deleted: false, data: { name: 'x', kind: 'link', url: `http://localhost:${port}/old.ics` }, by: mal.id });
-    const r = await mal.call('POST', '/api/v1/links/refresh', { calendar: mine(10) });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.ok, false);
-    assert.match(r.json.error, /public address on the internet/);
-    assert.ok(!/answered|reach|time/.test(r.json.error));
-    // the minute timer doesn't fetch it either
-    await T.app.links.tick();
-    assert.deepEqual(hits, []);
     // an admin's link on the home network works (Nextcloud, Radicale)...
+    // (every redirect checked, and cloud metadata never fetched even for an admin: node-only.test.mjs, the guard itself)
+    const seen = await T.fakeWeb(async (url) => fetch(url));
     const admin = await T.web('POST', '/api/v1/web/links', { name: 'Home cal', url: `http://127.0.0.1:${port}/home.ics` });
     assert.equal(admin.status, 200, JSON.stringify(admin.json));
     assert.equal(admin.json.ok, true);
-    // ...but every redirect is checked, and cloud metadata is never fetched, even for an admin
-    const hop = await T.web('POST', '/api/v1/web/links', { name: 'Hop', url: `http://127.0.0.1:${port}/hop` });
-    assert.equal(hop.status, 400);
-    assert.equal(hop.json.error, 'link-address');
+    assert.ok(seen.some((c) => c.url.endsWith('/home.ics') && c.home), 'fetched the way that may reach the home network');
+    assert.ok(!seen.some((c) => /\/(admin|x\.ics)$/.test(c.url)), 'the refused ones were never fetched');
   } finally {
     inside.close();
   }
 });
 
-test('F-02: the guarded fetch checks every address a name has, and plain addresses, before connecting', async () => {
-  await assert.rejects(guardedGet('http://localhost:9/x'), (e) => e.code === 'blocked');
-  await assert.rejects(guardedGet('http://127.0.0.1:9/x'), (e) => e.code === 'blocked');
-  await assert.rejects(guardedGet('http://[::ffff:7f00:1]:9/x'), (e) => e.code === 'blocked');
-  await assert.rejects(guardedGet('http://169.254.169.254/', { home: true }), (e) => e.code === 'blocked');
-  for (const a of ['10.1.2.3', '172.17.0.1', '192.168.1.1', '100.64.0.1', 'fd00::1', 'fe80::1', '::1', '0.0.0.0', '::ffff:10.0.0.1', '64:ff9b::a9fe:a9fe']) assert.equal(fetchableAddress(a), false, a);
-  for (const a of ['1.1.1.1', '2606:4700:4700::1111', '8.8.8.8']) assert.equal(fetchableAddress(a), true, a);
-  assert.equal(fetchableAddress('192.168.1.1', { home: true }), true);
+// ---------------------------------------------------------------- F-06: Home Assistant gets only what everyone can see
+test('F-08: names, addresses, settings, the log, backup names and calendar link tokens are sealed in plenty.db', async () => {
+  const bob = await joinAs(T, 'Bobsecret');
+  await bob.call('POST', '/api/v1/music/finds', { title: 'SECRET-SONG', artist: 'Someone' });
+  await bob.call('PUT', '/api/v1/backups?app=notes&name=SECRET-BACKUP-NAME', null, { raw: Buffer.from('backup bytes') });
+  const cal = `${bob.id.slice(0, 12)}.1`;
+  await sync(bob, { c: 'calendars', id: cal, data: { name: 'Mine' } });
+  const feed = (await bob.call('POST', `/api/v1/feeds/calendars/${encodeURIComponent(cal)}`, {})).json.token;
+  assert.equal((await bob.call('GET', `/api/v1/feeds/calendars/${encodeURIComponent(cal)}`)).json.token, feed, 'its owner still sees the link');
+  assert.equal((await T.req('GET', `/api/v1/feed/${feed}.ics`)).status, 200, 'and it still works');
+  const all = JSON.stringify([
+    await T.query('SELECT * FROM meta'), await T.query('SELECT name FROM people'), await T.query('SELECT name, ip FROM devices'),
+    await T.query('SELECT detail FROM log'), await T.query('SELECT name FROM phone_backups'), await T.query('SELECT token FROM feeds'),
+  ]);
+  for (const s of ['SECRET-SONG', 'Bobsecret', "Bobsecret's phone", '127.0.0.1', 'SECRET-BACKUP-NAME', feed, '"Home"']) assert.equal(all.includes(s), false, s);
+  assert.equal(await T.dataMode('plenty.db'), 0o600);
+  assert.equal(await T.dataMode('files'), 0o700);
+  // the web page still reads them
+  const ov = (await T.web('GET', '/api/v1/web/overview')).json;
+  assert.ok(ov.people.some((p) => p.name === 'Bobsecret'));
+  assert.ok(ov.phones.some((p) => p.name === "Bobsecret's phone"));
+  assert.ok((await T.web('GET', '/api/v1/web/backups')).json.phones.some((b) => b.name === 'SECRET-BACKUP-NAME'));
 });
 
-// ---------------------------------------------------------------- F-06: Home Assistant gets only what everyone can see
+// ---------------------------------------------------------------- F-09: space on the server
+test('F-17: one phone can\'t use up the household\'s plant identifications, AI or calendar link checks', async () => {
+  const p = await joinAs(T, 'Busy17');
+  let last;
+  for (let i = 0; i < 31; i++) last = await p.call('POST', '/api/v1/plants/identify', { images: [] });
+  assert.equal(last.status, 429);
+  for (let i = 0; i < 21; i++) last = await p.call('POST', '/api/v1/plants/ai', { prompt: 'hi' });
+  assert.equal(last.status, 429);
+  const cal = `${p.id.slice(0, 12)}.1`;
+  await sync(p, { c: 'calendars', id: cal, data: { name: 'x' } });
+  for (let i = 0; i < 11; i++) last = await p.call('POST', '/api/v1/links/refresh', { calendar: cal });
+  assert.equal(last.status, 429);
+  // someone else isn't held up by it
+  const q = await joinAs(T, 'Calm17');
+  assert.notEqual((await q.call('POST', '/api/v1/plants/identify', { images: [] })).status, 429);
+});
+
+// ---------------------------------------------------------------- F-18: the updater's token
+
+test('F-19: encryption is required by default: plain requests and plain joins get "update the app or join again"', async () => {
+  const p = await joinAs(T, 'Plainreq');
+  const r = await p.call('GET', '/api/v1/hello', null, { box: false });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error, 'box');
+  assert.match(r.json.message, /Update the app, or join the server again/);
+  const inv = await T.web('POST', '/api/v1/web/invite', {});
+  const q = phoneOf(T);
+  const j = await T.req('POST', '/api/v1/join', { body: { code: inv.json.code, name: 'Nobox', device: { pub: q.pub, name: 'x' } } });
+  assert.equal(j.status, 400);
+  assert.equal(j.json.error, 'box');
+  assert.equal((await T.req('POST', '/api/v1/join/preview', { body: { code: inv.json.code } })).status, 400);
+});
+
+test('F-07: forwarded addresses are only believed from a trusted proxy; otherwise the request counts as away', async () => {
+  // no PLENTY_TRUST_PROXY: a forwarded request is someone outside, passed on
+  const away = await T.req('POST', '/api/v1/web/qr', { headers: { Origin: T.base, 'X-Forwarded-For': '192.168.1.5' } });
+  assert.equal(away.status, 403);
+  assert.equal(away.json.error, 'away');
+  assert.ok((await T.logs()).some((l) => /treated as from away/.test(l)));
+  assert.equal((await T.req('POST', '/api/v1/web/qr', { headers: { Origin: T.base } })).status, 200, 'straight from home');
+});
+
+test('F-09: without a limit, one record still can\'t be huge, and a person adds only so many map regions and backups', async () => {
+  // without a limit: still one record can't be huge, a person adds only so many map regions, and backups for so many apps
+  const bob = await joinAs(T, 'Bob09b');
+  assert.equal((await sync(bob, { c: 'todo', id: `${bob.id.slice(0, 12)}.1`, data: { title: 'x'.repeat(2.5 * 1024 * 1024) } })).error, 'too-big');
+  for (let i = 0; i < 10; i++) {
+    const m = Buffer.from(`region ${i}`);
+    const sha = createHash('sha256').update(m).digest('base64url');
+    const r = await bob.call('PUT', `/api/v1/maps/R${i}.mwm`, null, { raw: m, box: false, bodyHash: sha, headers: { 'X-Content-SHA256': sha, 'Content-Type': 'application/octet-stream' } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+  }
+  const m = Buffer.from('one too many');
+  const sha = createHash('sha256').update(m).digest('base64url');
+  const over = await bob.call('PUT', '/api/v1/maps/R10.mwm', null, { raw: m, box: false, bodyHash: sha, headers: { 'X-Content-SHA256': sha, 'Content-Type': 'application/octet-stream' } });
+  assert.equal(over.status, 409);
+  for (let i = 0; i < 24; i++) assert.equal((await bob.call('PUT', `/api/v1/backups?app=app${String.fromCharCode(97 + i)}x`, null, { raw: Buffer.from('b') })).status, 200);
+  assert.equal((await bob.call('PUT', '/api/v1/backups?app=onemore', null, { raw: Buffer.from('b') })).status, 409);
+  assert.equal((await bob.call('PUT', '/api/v1/backups?app=appax', null, { raw: Buffer.from('b') })).status, 200, 'an app it has already');
+});
+
+// The tests below start a fresh server of their own. Against one separately started server (PLENTY_TEST_URL) that
+// resets it, so they come last in this file.
+
+test('F-01: a version 2 signature covers "no box" too: a box added on the way is refused', async () => {
+  const U = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' } });
+  try {
+    const p = await joinAs(U, 'Plain');
+    const path = '/api/v1/hello';
+    const auth = await p.auth('GET', path, Buffer.alloc(0)); // signed without a box ("-")
+    const b = makeBox(U.serverKey());
+    const r = await U.req('GET', path, { headers: { Authorization: auth, 'X-Plenty-Box': b.header } });
+    assert.equal(r.status, 401);
+    assert.equal((await U.req('GET', path, { headers: { Authorization: await p.auth('GET', path, Buffer.alloc(0)) } })).status, 200);
+  } finally {
+    await U.close();
+  }
+});
+
+test('F-01: PLENTY_ALLOW_OLD_SIGNATURES=0 refuses version 1 altogether, with words to update', async () => {
+  const U = await startServer({ env: { PLENTY_ALLOW_OLD_SIGNATURES: '0' } });
+  try {
+    const p = await joinAs(U, 'Newonly');
+    const r = await p.call('GET', '/api/v1/hello', null, { v: 1 });
+    assert.equal(r.status, 426);
+    assert.equal(r.json.error, 'update-app');
+    assert.match(r.json.message, /Update the app/);
+    assert.equal((await p.call('GET', '/api/v1/hello')).status, 200);
+    assert.deepEqual((await U.req('GET', '/api/v1/box')).json.signing, [2]);
+  } finally {
+    await U.close();
+  }
+});
+
+// ---------------------------------------------------------------- F-19: the encrypted link is required by default
+test('F-19: requiring encryption can be turned off (PLENTY_REQUIRE_ENCRYPTION=0)', async () => {
+  // and it can be turned off
+  const U = await startServer({ env: { PLENTY_REQUIRE_ENCRYPTION: '0' } });
+  try {
+    const u = await joinAs(U, 'Plainok');
+    assert.equal((await u.call('GET', '/api/v1/hello', null, { box: false, v: 1 })).status, 200);
+  } finally {
+    await U.close();
+  }
+});
+
+// ---------------------------------------------------------------- F-04: ids that say whose they are
 test('F-06: private to-dos never go to Home Assistant, and only people with Home Assistant can add to its lists', async () => {
   const sent = [];
   const haFetch = async (url, opts = {}) => {
@@ -344,15 +405,15 @@ test('F-06: private to-dos never go to Home Assistant, and only people with Home
     // the kid isn't given Home Assistant
     const r = await U.web('PATCH', '/api/v1/web/ha', { access: { everyone: false, people: [U.adminId, bob.person] } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    await U.app.ha.cycle();
+    await U.work();
     await sync(bob, { c: 'todo', id: `${bob.id.slice(0, 12)}.1`, share: 'private', data: { list: 'Shopping list', title: 'PRIVATE from Bob', done: false } });
     await sync(kid, { c: 'todo', id: `${kid.id.slice(0, 12)}.1`, share: 'household', data: { haList: 'todo.shopping_list', title: 'from the kid', done: false } });
     await sync(bob, { c: 'todo', id: `${bob.id.slice(0, 12)}.2`, share: 'household', data: { haList: 'todo.shopping_list', title: 'Milk', done: false } });
-    await U.app.ha.cycle();
+    await U.work();
     const items = sent.filter((x) => x.what === 'add_item').map((x) => x.item);
     assert.deepEqual(items, ['Milk']);
     // and the kid's change to a Home Assistant item doesn't go either
-    await U.app.ha.cycle();
+    await U.work();
     assert.deepEqual(sent.filter((x) => x.what === 'add_item').map((x) => x.item), ['Milk']);
   } finally {
     await U.close();
@@ -360,13 +421,7 @@ test('F-06: private to-dos never go to Home Assistant, and only people with Home
 });
 
 // ---------------------------------------------------------------- F-07 and F-16: who's at home, and wrong passphrases
-test('F-07: forwarded addresses are only believed from a trusted proxy; otherwise the request counts as away', async () => {
-  // no PLENTY_TRUST_PROXY: a forwarded request is someone outside, passed on
-  const away = await T.req('POST', '/api/v1/web/qr', { headers: { Origin: T.base, 'X-Forwarded-For': '192.168.1.5' } });
-  assert.equal(away.status, 403);
-  assert.equal(away.json.error, 'away');
-  assert.ok(T.logs.some((l) => /treated as from away/.test(l)));
-  assert.equal((await T.req('POST', '/api/v1/web/qr', { headers: { Origin: T.base } })).status, 200, 'straight from home');
+test('F-07: with PLENTY_TRUST_PROXY, a proxy list the request didn\'t come from: its headers are ignored, and it\'s away', async () => {
   // PLENTY_TRUST_PROXY with a proxy list the request didn't come from: its headers are ignored, and it's away
   const U = await startServer({ env: { PLENTY_TRUST_PROXY: '1', PLENTY_TRUSTED_PROXIES: '10.9.9.9' } });
   try {
@@ -374,7 +429,6 @@ test('F-07: forwarded addresses are only believed from a trusted proxy; otherwis
   } finally {
     await U.close();
   }
-  assert.deepEqual(parseProxies('172.18.0.5, 10.0.0.0/8 nonsense').bad, ['nonsense']);
 });
 
 test('F-07: guesses at one name from many made-up addresses get stopped; at home it still signs in', async () => {
@@ -409,65 +463,7 @@ test('F-16: guesses from outside can\'t lock everyone out: other names still sig
 });
 
 // ---------------------------------------------------------------- F-08: sealed at rest, and only the server's to read
-test('F-08: names, addresses, settings, the log, backup names and calendar link tokens are sealed in plenty.db', async () => {
-  const bob = await joinAs(T, 'Bobsecret');
-  await bob.call('POST', '/api/v1/music/finds', { title: 'SECRET-SONG', artist: 'Someone' });
-  await bob.call('PUT', '/api/v1/backups?app=notes&name=SECRET-BACKUP-NAME', null, { raw: Buffer.from('backup bytes') });
-  const cal = `${bob.id.slice(0, 12)}.1`;
-  await sync(bob, { c: 'calendars', id: cal, data: { name: 'Mine' } });
-  const feed = (await bob.call('POST', `/api/v1/feeds/calendars/${encodeURIComponent(cal)}`, {})).json.token;
-  assert.equal((await bob.call('GET', `/api/v1/feeds/calendars/${encodeURIComponent(cal)}`)).json.token, feed, 'its owner still sees the link');
-  assert.equal((await T.req('GET', `/api/v1/feed/${feed}.ics`)).status, 200, 'and it still works');
-  const db = new DatabaseSync(join(T.dir, 'plenty.db'), { readOnly: true });
-  try {
-    const all = JSON.stringify([
-      db.prepare('SELECT * FROM meta').all(), db.prepare('SELECT name FROM people').all(), db.prepare('SELECT name, ip FROM devices').all(),
-      db.prepare('SELECT detail FROM log').all(), db.prepare('SELECT name FROM phone_backups').all(), db.prepare('SELECT token FROM feeds').all(),
-    ]);
-    for (const s of ['SECRET-SONG', 'Bobsecret', "Bobsecret's phone", '127.0.0.1', 'SECRET-BACKUP-NAME', feed, '"Home"']) assert.equal(all.includes(s), false, s);
-  } finally {
-    db.close();
-  }
-  assert.equal(statSync(join(T.dir, 'plenty.db')).mode & 0o777, 0o600);
-  assert.equal(statSync(join(T.dir, 'files')).mode & 0o777, 0o700);
-  // the web page still reads them
-  const ov = (await T.web('GET', '/api/v1/web/overview')).json;
-  assert.ok(ov.people.some((p) => p.name === 'Bobsecret'));
-  assert.ok(ov.phones.some((p) => p.name === "Bobsecret's phone"));
-  assert.ok((await T.web('GET', '/api/v1/web/backups')).json.phones.some((b) => b.name === 'SECRET-BACKUP-NAME'));
-});
-
-test('F-08: a server from before 0.20.0 has its plain names, settings and log sealed when it starts, and the log is kept 90 days', async () => {
-  let clock = Date.UTC(2026, 0, 1);
-  const V = await startServer({ now: () => clock });
-  try {
-    const db = V.S.db;
-    db.prepare("UPDATE people SET name = 'Plain Name' WHERE id = ?").run(V.adminId);
-    db.prepare("INSERT INTO log (ts, kind, detail) VALUES (?, 'old', '{\"ip\":\"203.0.113.1\"}')").run(clock - 100 * 86_400_000);
-    db.prepare("INSERT INTO log (ts, kind, detail) VALUES (?, 'recent', '{\"ip\":\"203.0.113.2\"}')").run(clock);
-    db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('plainkey', '{\"x\":\"PLAIN-SETTING\"}')").run();
-    await new Promise((r) => V.app.server.close(r));
-    V.S.close();
-    const { makeServer } = await import('../src/server.mjs');
-    const again = makeServer({ dataDir: V.dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {}, timers: false, now: () => clock });
-    const raw = JSON.stringify([again.store.db.prepare('SELECT name FROM people').all(), again.store.db.prepare('SELECT detail FROM log').all(), again.store.db.prepare('SELECT v FROM meta').all()]);
-    assert.ok(!raw.includes('Plain Name') && !raw.includes('203.0.113.2') && !raw.includes('PLAIN-SETTING'), raw);
-    assert.equal(again.store.person(V.adminId).name, 'Plain Name');
-    assert.deepEqual(again.store.meta.get('plainkey'), { x: 'PLAIN-SETTING' });
-    const kinds = again.store.log().map((l) => l.kind);
-    assert.ok(kinds.includes('recent') && !kinds.includes('old'), 'older than 90 days: gone');
-    clock += 91 * 86_400_000;
-    again.store.pruneLog();
-    assert.ok(!again.store.log().some((l) => l.kind === 'recent'));
-    again.store.close();
-  } finally {
-    const { rmSync } = await import('node:fs');
-    rmSync(V.dir, { recursive: true, force: true });
-  }
-});
-
-// ---------------------------------------------------------------- F-09: space on the server
-test('F-09: records count towards each person\'s space, a record has a size limit, and so do map regions and backups', async () => {
+test('F-09: records count towards each person\'s space, and so do map regions', async () => {
   const U = await startServer({ env: { PLENTY_STORAGE_PER_PERSON_GB: String(40_000 / 1024 ** 3) } });
   try {
     const bob = await joinAs(U, 'Bob09');
@@ -485,22 +481,6 @@ test('F-09: records count towards each person\'s space, a record has a size limi
   } finally {
     await U.close();
   }
-  // without a limit: still one record can't be huge, a person adds only so many map regions, and backups for so many apps
-  const bob = await joinAs(T, 'Bob09b');
-  assert.equal((await sync(bob, { c: 'todo', id: `${bob.id.slice(0, 12)}.1`, data: { title: 'x'.repeat(2.5 * 1024 * 1024) } })).error, 'too-big');
-  for (let i = 0; i < 10; i++) {
-    const m = Buffer.from(`region ${i}`);
-    const sha = createHash('sha256').update(m).digest('base64url');
-    const r = await bob.call('PUT', `/api/v1/maps/R${i}.mwm`, null, { raw: m, box: false, bodyHash: sha, headers: { 'X-Content-SHA256': sha, 'Content-Type': 'application/octet-stream' } });
-    assert.equal(r.status, 200, JSON.stringify(r.json));
-  }
-  const m = Buffer.from('one too many');
-  const sha = createHash('sha256').update(m).digest('base64url');
-  const over = await bob.call('PUT', '/api/v1/maps/R10.mwm', null, { raw: m, box: false, bodyHash: sha, headers: { 'X-Content-SHA256': sha, 'Content-Type': 'application/octet-stream' } });
-  assert.equal(over.status, 409);
-  for (let i = 0; i < 24; i++) assert.equal((await bob.call('PUT', `/api/v1/backups?app=app${String.fromCharCode(97 + i)}x`, null, { raw: Buffer.from('b') })).status, 200);
-  assert.equal((await bob.call('PUT', '/api/v1/backups?app=onemore', null, { raw: Buffer.from('b') })).status, 409);
-  assert.equal((await bob.call('PUT', '/api/v1/backups?app=appax', null, { raw: Buffer.from('b') })).status, 200, 'an app it has already');
 });
 
 test('F-09: below the free-space floor the server takes nothing new, but deleting still works', async () => {
@@ -538,25 +518,17 @@ test('F-13: an admin picks who gets Music Assistant\'s token; nobody else\'s pho
 // ---------------------------------------------------------------- F-15: putting a backup back
 test('F-15: putting back an old backup doesn\'t bring back removed phones, old passphrases or web sign-ins', async () => {
   const U = await startServer();
-  const { makeServer } = await import('../src/server.mjs');
-  const { restoreBackup } = await import('../src/restore.mjs');
-  const dir = U.dir;
-  let again = null;
   try {
     const lost = await joinAs(U, 'Lost15');
     await sync(lost, { c: 'notes', id: `${lost.id.slice(0, 12)}.1`, data: { title: 'before' } });
-    const date = U.app.backups.backUp();
+    const date = (await U.web('POST', '/api/v1/web/backups', {})).json.date;
     // after the backup: the phone is lost and removed, and the admin changes their passphrase
     assert.equal((await U.web('DELETE', `/api/v1/web/phones/${lost.id}`)).status, 200);
     assert.equal((await U.web('POST', '/api/v1/web/passphrase', { current: PASS, passphrase: 'a brand new passphrase here' })).status, 200);
-    await new Promise((r) => U.app.server.close(r));
-    U.S.close();
-    restoreBackup(dir, date);
-    again = makeServer({ dataDir: dir, env: { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL' }, log: () => {}, timers: false });
-    await new Promise((r) => again.server.listen(0, '127.0.0.1', r));
-    U.base = `http://127.0.0.1:${again.server.address().port}`;
-    U.app = again;
-    U.S = again.store;
+    // the backup put back (asked for on the web page, done when the server starts again, as Docker does)
+    await U.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: 'a brand new passphrase here' }, headers: { Origin: U.base } }).then((r) => { U.cookie = r.headers.get('set-cookie').split(';')[0]; });
+    assert.equal((await U.web('POST', '/api/v1/web/backups/restore', { date, confirm: date })).status, 200);
+    await U.restart();
     assert.equal((await lost.call('GET', '/api/v1/hello')).status, 401, 'the removed phone stays removed');
     assert.equal((await U.web('GET', '/api/v1/web/overview')).status, 401, 'web sign-ins end');
     const old = await U.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: PASS }, headers: { Origin: U.base } });
@@ -564,43 +536,25 @@ test('F-15: putting back an old backup doesn\'t bring back removed phones, old p
     const now = await U.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: 'a brand new passphrase here' }, headers: { Origin: U.base } });
     assert.equal(now.status, 200);
     // the data did come back
-    assert.ok(again.store.getRecord('notes', `${lost.id.slice(0, 12)}.1`));
+    assert.equal((await U.query('SELECT COUNT(*) AS n FROM records WHERE coll = ? AND id = ? AND deleted = 0', 'notes', `${lost.id.slice(0, 12)}.1`))[0].n, 1);
   } finally {
-    if (again) {
-      await new Promise((r) => again.server.close(r));
-      again.store.close();
-    }
-    const { rmSync } = await import('node:fs');
-    rmSync(dir, { recursive: true, force: true });
+    await U.close();
   }
 });
 
 // ---------------------------------------------------------------- F-17: fair use of what the household pays for
-test('F-17: one phone can\'t use up the household\'s plant identifications, AI or calendar link checks', async () => {
-  const p = await joinAs(T, 'Busy17');
-  let last;
-  for (let i = 0; i < 31; i++) last = await p.call('POST', '/api/v1/plants/identify', { images: [] });
-  assert.equal(last.status, 429);
-  for (let i = 0; i < 21; i++) last = await p.call('POST', '/api/v1/plants/ai', { prompt: 'hi' });
-  assert.equal(last.status, 429);
-  const cal = `${p.id.slice(0, 12)}.1`;
-  await sync(p, { c: 'calendars', id: cal, data: { name: 'x' } });
-  for (let i = 0; i < 11; i++) last = await p.call('POST', '/api/v1/links/refresh', { calendar: cal });
-  assert.equal(last.status, 429);
-  // someone else isn't held up by it
-  const q = await joinAs(T, 'Calm17');
-  assert.notEqual((await q.call('POST', '/api/v1/plants/identify', { images: [] })).status, 429);
-});
-
-// ---------------------------------------------------------------- F-18: the updater's token
 test('F-18: the compose file\'s example update token (or a short one) never turns the Update button on', async () => {
-  for (const t of ['change-me-to-a-long-random-token', 'short', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'your-token-goes-here-please-1234']) assert.equal(weakUpdateToken(t), true, t);
-  assert.equal(weakUpdateToken('3f9c1a7e5b2d4c6e8a0b1d3f5e7c9a2b4d6f8e0a'), false);
   const U = await startServer({ env: { PLENTY_UPDATE_TOKEN: 'change-me-to-a-long-random-token' } });
   try {
     const r = await U.web('GET', '/api/v1/web/update');
     assert.equal(r.json.canUpdate, false);
-    assert.ok(U.logs.some((l) => /PLENTY_UPDATE_TOKEN is too short or still the example/.test(l)));
+    assert.ok((await U.logs()).some((l) => /PLENTY_UPDATE_TOKEN is too short or still the example/.test(l)));
+    for (const t of ['short', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'your-token-goes-here-please-1234']) {
+      assert.deepEqual(await U.restartWith({ PLENTY_UPDATE_TOKEN: t }), { ok: true });
+      assert.equal((await U.web('GET', '/api/v1/web/update')).json.canUpdate, false, t);
+    }
+    assert.deepEqual(await U.restartWith({ PLENTY_UPDATE_TOKEN: '3f9c1a7e5b2d4c6e8a0b1d3f5e7c9a2b4d6f8e0a' }), { ok: true });
+    assert.equal((await U.web('GET', '/api/v1/web/update')).json.canUpdate, true, 'a real one turns it on');
   } finally {
     await U.close();
   }
@@ -624,23 +578,25 @@ test('F-20: a download too big to make in memory is refused before it\'s made', 
 
 // ---------------------------------------------------------------- I-02: web sessions
 test('I-02: web sign-ins end after 14 days unused, and when two-step is turned on or after a recovery', async () => {
-  let clock = Date.now();
-  const U = await startServer({ now: () => clock });
+  const U = await startServer({ now: Date.now() });
   try {
-    await joinAs(U, 'Alice', { person: U.adminId, app: 'connect', clock: () => clock });
+    await joinAs(U, 'Alice', { person: U.adminId, app: 'connect' });
     const second = (await U.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: PASS }, headers: { Origin: U.base } })).headers.get('set-cookie').split(';')[0];
     const as2 = (path) => U.req('GET', path, { headers: { Cookie: second, Origin: U.base } });
     assert.equal((await as2('/api/v1/web/overview')).status, 200);
     assert.equal((await U.web('PUT', '/api/v1/web/two-step', { on: true })).status, 200);
     assert.equal((await as2('/api/v1/web/overview')).status, 401, 'signed in without two-step: signed out');
     assert.equal((await U.web('GET', '/api/v1/web/overview')).status, 200, 'the one that turned it on stays');
-    clock += 15 * 86_400_000;
+    await U.advance(15 * 86_400_000);
     assert.equal((await U.web('GET', '/api/v1/web/overview')).status, 401, '14 days unused');
     // a recovery signs everyone out
     const third = (await U.req('POST', '/api/v1/web/login', { body: { name: 'Alice', passphrase: PASS }, headers: { Origin: U.base } }));
     assert.equal(third.status, 200, JSON.stringify(third.json));
     const c3 = third.headers.get('set-cookie')?.split(';')[0];
-    const code = U.app.handle.startRecovery();
+    await U.putDataFile('reset-passphrase');
+    await U.work();
+    const code = (await U.logs()).map((l) => /RECOVERY CODE ([0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4})/.exec(l)?.[1]).filter(Boolean).pop();
+    assert.ok(code, 'the recovery code is in the server\'s log');
     const rec = await U.req('POST', '/api/v1/recover', { body: { recoveryCode: code, name: 'Alice', passphrase: 'another long passphrase' }, headers: { Origin: U.base } });
     assert.equal(rec.status, 200, JSON.stringify(rec.json));
     if (c3) assert.equal((await U.req('GET', '/api/v1/web/overview', { headers: { Cookie: c3, Origin: U.base } })).status, 401);
@@ -651,18 +607,19 @@ test('I-02: web sign-ins end after 14 days unused, and when two-step is turned o
 
 // ---------------------------------------------------------------- I-05: Music requests
 test('I-05: asking for something someone else already asked for doesn\'t say who', async () => {
-  const { makeMusic } = await import('../src/music.mjs');
-  let house = { name: 'Home' };
-  const people = { per_a: { id: 'per_a', name: 'Ann', admin: false }, per_b: { id: 'per_b', name: 'Ben', admin: false } };
-  const S = { key: randomBytes(32), house: () => house, setHouse: (h) => { house = JSON.parse(JSON.stringify(h)); }, person: (id) => people[id], people: () => Object.values(people) };
-  const logs = [];
   const ok = (b) => ({ status: 200, ok: true, text: async () => JSON.stringify(b) });
-  const music = makeMusic(S, { log: (...a) => logs.push(a.join(' ')), fetchFn: async () => ok([{ id: 1, path: '/m', name: 'x' }]) });
-  await music.connectLidarr({ url: 'http://lidarr:8686', key: 'k', approval: true });
-  await music.request('per_a', { kind: 'song', title: 'Private Song', artist: 'Someone' });
-  const dup = await music.request('per_b', { kind: 'song', title: 'Private Song', artist: 'Someone' });
-  assert.match(dup.message, /Already requested/);
-  assert.equal(dup.who, '');
-  assert.equal(dup.id, null);
-  assert.ok(!logs.some((l) => l.includes('Private Song')), 'what was asked for stays out of the log');
+  const U = await startServer({ fetchFn: async () => ok([{ id: 1, path: '/m', name: 'x' }]) });
+  try {
+    assert.equal((await U.web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'k', approval: true })).status, 200);
+    const ann = await joinAs(U, 'Ann05', { app: 'music' });
+    const ben = await joinAs(U, 'Ben05', { app: 'music' });
+    await ann.call('POST', '/api/v1/music/requests', { kind: 'song', title: 'Private Song', artist: 'Someone' });
+    const dup = (await ben.call('POST', '/api/v1/music/requests', { kind: 'song', title: 'Private Song', artist: 'Someone' })).json;
+    assert.match(dup.message, /Already requested/);
+    assert.equal(dup.who, '');
+    assert.equal(dup.id, null);
+    assert.ok(!(await U.logs()).some((l) => l.includes('Private Song')), 'what was asked for stays out of the log');
+  } finally {
+    await U.close();
+  }
 });

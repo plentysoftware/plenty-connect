@@ -27,6 +27,8 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 | `PUT /__test/data-file?name=reset-passphrase` | Puts a file into the data folder, as someone with access to the NAS would (only plain names inside the folder) |
 | `GET /__test/data-file?name=plenty.db` | A file from the data folder, exactly as it is on disk (404 if there isn't one). Only plain names inside the folder. Both servers keep the same data folder (Rust plan §6, rule 2), so tests can check what's on disk, for example that people's data is sealed there |
 | `GET /__test/data-list?name=backups` | `{ "names": [ … ] }`: the names in a folder inside the data folder, sorted (`name=` empty: the data folder itself; `[]` if there's no such folder). Only plain names inside the folder. For checking nothing is left behind (half-written files) and what's kept aside |
+| `POST /__test/record` `{ "coll", "id", "owner", "share", "deleted", "data", "by" }` | Writes a record as an older server or app left it, the way the store writes one (sealed, a new rev, history kept), past the rules today's API keeps. For checking what today's server does with data written before a rule existed. `{ "ok": true, "rev": … }` |
+| `GET /__test/data-mode?name=plenty.db` | `{ "mode": 384 }`: a file's or folder's permission bits in the data folder (384 is `0600`), 404 if there's none. For the promise that what's in `/data` is the server's alone |
 | `POST /__test/tidy` | Runs the clean-up of old files and note versions now (normally done after the nightly backup) |
 | `GET /__test/logs` | `{ "logs": [ … ] }`: everything logged since the last reset, so tests can check nothing personal is in them |
 
