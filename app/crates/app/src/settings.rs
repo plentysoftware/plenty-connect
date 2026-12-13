@@ -31,6 +31,8 @@ pub struct Settings {
     /// The whole Kotlin `Prefs` map, kept so nothing it held is lost.
     prefs: Map<String, Json>,
     checking: bool,
+    /// Sync now's last check answered (the card says "Synced" until the page is drawn after another change).
+    checked: bool,
 }
 
 /// The shared pages' description of this app.
@@ -215,11 +217,13 @@ fn connect_state(app: &App) -> settings::Connect {
         } else {
             settings::Encrypted::No
         },
-        last_sync: 0,
+        last_sync: crate::home::last_sync_of_phone(app),
         now: now(),
         last_problem: None,
         sync_now: if checking {
             settings::SyncNow::Syncing
+        } else if app.settings.borrow().checked {
+            settings::SyncNow::Synced
         } else {
             settings::SyncNow::Idle
         },
@@ -358,6 +362,7 @@ pub fn open(app: &Rc<App>) {
         let mut s = app.settings.borrow_mut();
         s.open = true;
         s.nav = Nav::default();
+        s.checked = false;
     }
     draw(app);
     if let Some(win) = app.w.upgrade() {
@@ -371,6 +376,7 @@ pub fn open_page(app: &Rc<App>, id: &str) {
         let mut s = app.settings.borrow_mut();
         s.open = true;
         s.nav = Nav::default();
+        s.checked = false;
         s.nav.open(id);
     }
     draw(app);
@@ -569,7 +575,10 @@ fn check_server(app: &Rc<App>) {
         later(move |app| {
             app.settings.borrow_mut().checking = false;
             match r {
-                Ok(_) => {
+                Ok(v) => {
+                    // the server's newest times for this phone's apps: "Last synced" moves on
+                    app.home.borrow_mut().hello = Some(v);
+                    app.settings.borrow_mut().checked = true;
                     if let Some(win) = app.w.upgrade() {
                         win.set_message(w("cn_server_ok").into());
                     }

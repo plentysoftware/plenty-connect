@@ -127,6 +127,31 @@ fn key(app: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
 }
 
+/// When this phone last synced, as the web page says it (a phone's time is its newest app's): the newest of the
+/// server's times for this phone's apps (hello's `you.apps[].synced`) and the apps' own times here (Restock syncs
+/// with the Restock inside the server, so only the phone knows its time). 0: none yet. Plenty Connect keeps nothing
+/// of its own, so this is what Settings › Plenty Connect's "Last synced" means.
+pub(crate) fn phone_last_sync(hello: Option<&Value>, here: impl IntoIterator<Item = i64>) -> i64 {
+    let server = hello
+        .and_then(|h| h.pointer("/you/apps"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.get("synced").and_then(Value::as_i64));
+    server.chain(here).filter(|t| *t > 0).max().unwrap_or(0)
+}
+
+/// [`phone_last_sync`] for this app now.
+pub(crate) fn last_sync_of_phone(app: &App) -> i64 {
+    let h = app.home.borrow();
+    let here: Vec<i64> = h
+        .status
+        .values()
+        .filter_map(|s| s.as_ref().map(|s| s.last_sync))
+        .collect();
+    phone_last_sync(h.hello.as_ref(), here)
+}
+
 /// When the app with the short key `app` ("restock") last synced on this phone, by its own door (0: not known).
 /// Restock syncs with the Restock inside the server, so the server never sees it sync: only the phone knows.
 pub(crate) fn last_sync_here(app: &App, short: &str) -> i64 {
@@ -801,6 +826,22 @@ fn join_one(app: &Rc<App>, pkg: String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_phone_last_synced_when_its_newest_app_did() {
+        // Settings › Plenty Connect said "Not synced yet" for ever (0.30.0 never filled it in)
+        let hello = serde_json::json!({ "you": { "apps": [
+            { "app": "notes", "synced": 1_000 }, { "app": "todo", "synced": 5_000 }, { "app": "talk", "synced": null }
+        ] } });
+        assert_eq!(phone_last_sync(Some(&hello), []), 5_000);
+        // Restock's time is only on the phone
+        assert_eq!(phone_last_sync(Some(&hello), [9_000, 0]), 9_000);
+        assert_eq!(phone_last_sync(None, []), 0);
+        assert_eq!(
+            phone_last_sync(Some(&serde_json::json!({ "you": { "apps": [] } })), [0]),
+            0
+        );
+    }
+
     use super::*;
 
     #[test]
