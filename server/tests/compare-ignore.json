@@ -1,0 +1,34 @@
+[
+ {
+  "call": "^GET /api/v1/web/list/",
+  "order": true,
+  "why": "the web page's lists are in id order, and the tests' ids are random"
+ },
+ {
+  "call": "^GET /api/v1/web/calendar",
+  "order": true,
+  "why": "events at the same time are in id order, and the tests' ids are random"
+ },
+ {
+  "call": "^GET /api/v1/web/deleted$",
+  "order": true,
+  "why": "things deleted in the same millisecond come in the order SQLite finds them, which neither server sets"
+ },
+ {
+  "file": "v021.json",
+  "call": "^GET /api/v1/web/restock$",
+  "at": "^\\.answer\\.size$",
+  "why": "Restock's own files hold random values (keys, ids), so their size differs from run to run"
+ },
+ {
+  "file": "v021.json",
+  "call": "^GET /api/v1/web/restock/api/data/summary$",
+  "at": "^\\.answer\\.total$",
+  "why": "the same: the size of Restock's own files"
+ },
+ {
+  "call": "^GET /api/v1/web/update$",
+  "at": "^\\.answer\\.(latest|available)$",
+  "why": "the newest version is GitHub's answer, not the server's (and GitHub limits how often one address may ask)"
+ }
+]

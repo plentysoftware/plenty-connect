@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::error::{server_error, HttpError};
 use crate::json;
 
-use http_body_util::{BodyExt, Limited};
+use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper::header::{HeaderName, HeaderValue};
 use hyper::{Response, StatusCode};
@@ -91,30 +91,50 @@ fn refusal(e: &HttpError, box_key: Option<&Key>, https: bool) -> Out {
     send(e.status, &e.body(), extra, box_key, https)
 }
 
-/// Reads a body up to `limit` bytes; over it, Node's 413 `too-big`.
+/// Reads a body up to `limit` bytes; over it, Node's 413 `too-big`. What's still coming is read and thrown away
+/// first, up to 64 MB more, so the phone gets the answer instead of a dropped connection (`readBody`'s `tooBig`).
 async fn read_body(
-    body: Incoming,
+    mut body: Incoming,
     declared: Option<usize>,
     limit: usize,
 ) -> Result<Vec<u8>, HttpError> {
     let too_big = || HttpError::new(413, "too-big", "That is too big to send in one go.");
-    if declared.is_some_and(|d| d > limit) {
+    let mut over = declared.is_some_and(|d| d > limit);
+    let mut size: usize = 0;
+    let mut out = Vec::new();
+    loop {
+        match body.frame().await {
+            None => break,
+            Some(Err(_)) if over => return Err(too_big()),
+            Some(Err(_)) => {
+                return Err(HttpError::new(
+                    400,
+                    "body",
+                    "The request didn't arrive whole.",
+                ))
+            }
+            Some(Ok(f)) => {
+                let Ok(d) = f.into_data() else { continue };
+                size += d.len();
+                if over {
+                    if size > limit + 64 * 1024 * 1024 {
+                        return Err(too_big());
+                    }
+                    continue;
+                }
+                if size > limit {
+                    over = true;
+                    out = Vec::new();
+                    continue;
+                }
+                out.extend_from_slice(&d);
+            }
+        }
+    }
+    if over {
         return Err(too_big());
     }
-    match Limited::new(body, limit).collect().await {
-        Ok(c) => Ok(c.to_bytes().to_vec()),
-        Err(e)
-            if e.downcast_ref::<http_body_util::LengthLimitError>()
-                .is_some() =>
-        {
-            Err(too_big())
-        }
-        Err(_) => Err(HttpError::new(
-            400,
-            "body",
-            "The request didn't arrive whole.",
-        )),
-    }
+    Ok(out)
 }
 
 /// One request.
@@ -264,6 +284,14 @@ pub async fn serve(
             }
         };
         return Ok(match result {
+            // a route that answers nothing says ok (`out ?? { ok: true }`)
+            Ok(Answer::Json(Value::Null)) => send(
+                200,
+                &serde_json::json!({ "ok": true }),
+                set,
+                answer_key.as_ref(),
+                https,
+            ),
             Ok(Answer::Json(v)) => send(200, &v, set, answer_key.as_ref(), https),
             // a file sent as it is, never boxed (it's checked by its sha256)
             Ok(Answer::Stream {
