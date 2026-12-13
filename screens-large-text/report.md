@@ -378,10 +378,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.30.0 (31): changed something on the page
+- Settings > About > Version, 0.30.1 (32): changed something on the page
 
-![Settings > About > Version, 0.30.0 (31) (changed)](shots/076-settings-about-version-0-30-0-31-changed.png)  
-Settings > About > Version, 0.30.0 (31) (changed)
+![Settings > About > Version, 0.30.1 (32) (changed)](shots/076-settings-about-version-0-30-1-32-changed.png)  
+Settings > About > Version, 0.30.1 (32) (changed)
 
 ![Settings > About > About Version](shots/077-settings-about-about-version.png)  
 Settings > About > About Version
