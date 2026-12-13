@@ -67,14 +67,11 @@ Settings > Privacy and security
 
 - Settings > Help: opened another app (com.android.chrome)
 
-![Settings > About](shots/015-settings-about.png)  
-Settings > About
-
-- Settings > About: opened a new screen
+- Settings > About: opened another app (com.google.android.apps.nexuslauncher)
 
 
 ## The icon on the home screen
 
 
-![app drawer](shots/016-app-drawer.png)  
+![app drawer](shots/015-app-drawer.png)  
 app drawer
