@@ -631,3 +631,219 @@ mod tests {
         );
     }
 }
+
+/// What points at a record of each collection by its id (`REFERS`): (child collection, field).
+pub fn refers(coll: &str) -> Vec<(&'static str, &'static str)> {
+    let mut out: Vec<(&'static str, &'static str)> = children(coll).into_iter().collect();
+    match coll {
+        "recipes" => out.push(("mealplan", "recipe")),
+        "planthomes" => out.push(("plants", "homeId")),
+        "plants" => out.push(("plants", "parentId")),
+        _ => {}
+    }
+    out
+}
+
+/// One kept version of a record.
+pub struct Version {
+    /// The rev it was.
+    pub rev: i64,
+    /// When it was kept.
+    pub saved: i64,
+    /// Who wrote it.
+    pub by: Option<String>,
+    /// Its data.
+    pub data: Value,
+}
+
+/// Something deleted with a kept copy (`recentlyDeleted`).
+pub struct Deleted {
+    /// Collection.
+    pub coll: String,
+    /// Id.
+    pub id: String,
+    /// Owner.
+    pub owner: String,
+    /// Share.
+    pub share: String,
+    /// When it was deleted.
+    pub deleted: i64,
+    /// Who deleted it.
+    pub by: Option<String>,
+    /// Its last copy.
+    pub data: Value,
+}
+
+impl Store {
+    fn open_blob(&self, coll: &str, id: &str, blob: &[u8]) -> Option<Value> {
+        atrest::open(self.key(), blob, &format!("{coll}/{id}"))
+            .ok()
+            .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
+            .map(crate::json::js_numbers)
+    }
+
+    /// A record's old versions, newest first (`versions`).
+    pub fn versions(&self, coll: &str, id: &str) -> rusqlite::Result<Vec<Version>> {
+        let mut st = self.db.prepare(
+            "SELECT rev, saved, by, data FROM versions WHERE coll = ? AND id = ? ORDER BY rev DESC",
+        )?;
+        let rows: Vec<(i64, i64, Option<String>, Vec<u8>)> = st
+            .query_map(params![coll, id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .map(|(rev, saved, by, blob)| Version {
+                rev,
+                saved,
+                by,
+                data: self.open_blob(coll, id, &blob).unwrap_or(Value::Null),
+            })
+            .collect())
+    }
+
+    /// Everything deleted since `since` with a kept copy, newest first (`recentlyDeleted`).
+    pub fn recently_deleted(&self, since: i64, limit: i64) -> rusqlite::Result<Vec<Deleted>> {
+        let mut st = self.db.prepare(
+            "SELECT r.coll, r.id, r.owner, r.share, r.updated, r.by,
+          (SELECT v.data FROM versions v WHERE v.coll = r.coll AND v.id = r.id ORDER BY v.rev DESC LIMIT 1) AS kept
+        FROM records r WHERE r.deleted = 1 AND r.updated >= ? AND r.id NOT LIKE 'link\\_%' ESCAPE '\\'
+        ORDER BY r.updated DESC LIMIT ?",
+        )?;
+        let rows: Vec<(
+            String,
+            String,
+            String,
+            String,
+            i64,
+            Option<String>,
+            Option<Vec<u8>>,
+        )> = st
+            .query_map(params![since, limit], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(coll, id, owner, share, deleted, by, kept)| {
+                let data = self.open_blob(&coll, &id, kept.as_ref()?)?;
+                Some(Deleted {
+                    coll,
+                    id,
+                    owner,
+                    share,
+                    deleted,
+                    by,
+                    data,
+                })
+            })
+            .collect())
+    }
+
+    /// Puts a deleted thing back from its kept copy, its parent first if that went too (`putBack`). `None`: no copy.
+    pub fn put_back(
+        &self,
+        coll: &str,
+        id: &str,
+        by: &str,
+        depth: u32,
+    ) -> rusqlite::Result<Option<Vec<(String, String)>>> {
+        let Some(r) = self.get_record(coll, id)? else {
+            return Ok(None);
+        };
+        if !r.deleted {
+            return Ok(Some(Vec::new()));
+        }
+        let v: Option<Vec<u8>> = self
+            .db
+            .query_row(
+                "SELECT data FROM versions WHERE coll = ? AND id = ? ORDER BY rev DESC LIMIT 1",
+                params![coll, id],
+                |x| x.get(0),
+            )
+            .optional()?;
+        let Some(v) = v else { return Ok(None) };
+        let Some(data) = self.open_blob(coll, id, &v) else {
+            return Ok(None);
+        };
+        let mut out = Vec::new();
+        if let Some((pc, pid)) = parent_ref(coll, Some(&data)) {
+            if depth < 3 && !(pc == coll && pid == id) {
+                if self.get_record(&pc, &pid)?.is_some_and(|p| p.deleted) {
+                    out.extend(self.put_back(&pc, &pid, by, depth + 1)?.unwrap_or_default());
+                }
+                if self.get_record(coll, id)?.is_some_and(|x| !x.deleted) {
+                    return Ok(Some(out));
+                }
+            }
+        }
+        self.put_record(
+            coll,
+            id,
+            &r.owner,
+            &r.share,
+            false,
+            Some(&data),
+            Some(by),
+            false,
+            None,
+        )?;
+        out.push((coll.to_string(), id.to_string()));
+        for (cc, field) in refers(coll) {
+            if cc == "mealplan" {
+                continue;
+            }
+            let mut st = self.db.prepare(
+                "SELECT r.coll, r.id, r.owner, r.share,
+            (SELECT v.data FROM versions v WHERE v.coll = r.coll AND v.id = r.id ORDER BY v.rev DESC LIMIT 1) AS kept
+          FROM records r WHERE r.coll = ? AND r.deleted = 1 AND r.updated BETWEEN ? AND ?",
+            )?;
+            let kids: Vec<(String, String, String, String, Option<Vec<u8>>)> = st
+                .query_map(params![cc, r.updated - 120_000, r.updated + 120_000], |x| {
+                    Ok((x.get(0)?, x.get(1)?, x.get(2)?, x.get(3)?, x.get(4)?))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            for (kc, kid, ko, ks, kept) in kids {
+                let Some(kept) = kept else { continue };
+                if kc == coll && kid == id {
+                    continue;
+                }
+                let Some(kd) = self.open_blob(&kc, &kid, &kept) else {
+                    continue;
+                };
+                if kd.get(field).and_then(Value::as_str) != Some(id) {
+                    continue;
+                }
+                self.put_record(&kc, &kid, &ko, &ks, false, Some(&kd), Some(by), false, None)?;
+                out.push((kc, kid));
+            }
+        }
+        Ok(Some(out))
+    }
+
+    /// Every live record in a collection, ids in order, data opened (`allVisible('*', coll)`).
+    pub fn all_live(&self, coll: &str) -> rusqlite::Result<Vec<(RecordRow, Value)>> {
+        let mut st = self
+            .db
+            .prepare("SELECT * FROM records WHERE coll = ? AND deleted = 0 ORDER BY id")?;
+        let rows: Vec<RecordRow> = st
+            .query_map(params![coll], record_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let d = self.read_data(&r).unwrap_or(Value::Null);
+                (r, d)
+            })
+            .collect())
+    }
+}
