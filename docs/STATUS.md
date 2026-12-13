@@ -1,6 +1,5 @@
 # Plenty Connect: status
 ## Version
-
 0.22.0 (beta), 10 December 2026 (server and app). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
 
 ## What it does now
