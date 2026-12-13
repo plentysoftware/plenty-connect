@@ -1,10 +1,16 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
 export { PlentyTheme, Point, SettingsSectionData }
 
+// a row on the People or Server tab: `id` is what it opens ("" for nothing)
+export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string }
+// a box in a form
+export struct FormField { label: string, help: string, text: string, secret: bool, problem: string }
+// one of the ways in a choice
+export struct ChoiceRow { title: string, info: string, danger: bool }
 // one of the Plenty apps on this phone, on Home
 export struct AppRow { icon: image, has-icon: bool, name: string, line: string, problem: bool }
 
@@ -13,7 +19,11 @@ export component ConnectWindow inherits PlentyWindow {
     // Back: the join screen or Settings first, then the app
     depth: (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 ? 1 : 0);
     go-back => {
-        if (root.dialog != 0) { root.dialog-answer(false); }
+        if (root.dialog == 2) { root.form-cancel(); }
+        else if (root.dialog == 3) { root.choice-picked(-1); }
+        else if (root.dialog == 4) { root.qr-button("done"); }
+        else if (root.dialog == 5) { root.who-picked(-1); }
+        else if (root.dialog != 0) { root.dialog-answer(false); }
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
     }
@@ -65,6 +75,58 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> dialog-cancel: "Cancel";
     in property <bool> dialog-danger;
     callback dialog-answer(bool);
+    // a form (2)
+    in property <string> form-title;
+    in property <string> form-intro;
+    in property <[FormField]> form-fields;
+    in property <string> form-problem;
+    in property <string> form-yes;
+    in property <bool> form-busy;
+    callback form-go();
+    callback form-cancel();
+    callback form-edited(int, string);
+    // a choice (3), with dialog-title and dialog-body
+    in property <[ChoiceRow]> choices;
+    callback choice-picked(int);
+    // Add a device (4), and whose it is (5)
+    in property <string> qr-title;
+    in property <string> qr-who-label;
+    in property <string> qr-who;
+    in property <string> qr-who-hint;
+    in property <string> qr-making;
+    in property <string> qr-problem;
+    in property <bool> qr-show-go;
+    in property <string> qr-go-addresses;
+    in property <bool> qr-has-code;
+    in property <image> qr-image;
+    in property <string> qr-description;
+    in property <string> qr-body;
+    in property <string> qr-home-label;
+    in property <string> qr-home;
+    in property <string> qr-away-label;
+    in property <string> qr-away;
+    in property <string> qr-joins;
+    in property <string> qr-copy;
+    in property <string> qr-new;
+    in property <string> qr-link;
+    in property <string> qr-done;
+    callback qr-button(string);
+    in property <[string]> who-names;
+    in property <int> who-chosen;
+    callback who-picked(int);
+    // the People and Server tabs
+    in property <string> people-label;
+    in property <[MainRow]> people-rows;
+    in property <bool> people-admin;
+    in property <[MainRow]> people-more;
+    in property <string> people-not-admin;
+    in property <string> server-label;
+    in property <[MainRow]> server-rows;
+    in property <string> web-label;
+    in property <[MainRow]> web-rows;
+    in property <string> server-note;
+    in property <string> server-footer;
+    callback main-row(string);
     in property <string> later-line;
 
     // first open
@@ -196,13 +258,32 @@ export component ConnectWindow inherits PlentyWindow {
                             }
                         }
                     }
-                    if root.joined && root.tab >= 2: Text {
-                        text: root.later-line;
-                        color: PlentyTheme.quiet;
-                        wrap: word-wrap;
-                        horizontal-alignment: center;
-                        accessible-role: text;
+                    if root.joined && root.tab == 2: SectionTitle { text: root.people-label; letter-spacing: 1.5px; }
+                    if root.joined && root.tab == 2: Card {
+                        VerticalLayout {
+                            for r in root.people-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                        }
                     }
+                    if root.joined && root.tab == 2 && root.people-admin: Card {
+                        VerticalLayout {
+                            for r in root.people-more: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
+                        }
+                    }
+                    if root.joined && root.tab == 2 && !root.people-admin: Text { text: root.people-not-admin; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+                    if root.joined && root.tab == 3: SectionTitle { text: root.server-label; letter-spacing: 1.5px; }
+                    if root.joined && root.tab == 3: Card {
+                        VerticalLayout {
+                            for r in root.server-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                        }
+                    }
+                    if root.joined && root.tab == 3 && root.web-rows.length > 0: SectionTitle { text: root.web-label; letter-spacing: 1.5px; }
+                    if root.joined && root.tab == 3 && root.web-rows.length > 0: Card {
+                        VerticalLayout {
+                            for r in root.web-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
+                        }
+                    }
+                    if root.joined && root.tab == 3 && root.server-note != "": Text { text: root.server-note; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+                    if root.joined && root.tab == 3: Text { text: root.server-footer; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                 }
             }
             if root.joined: BottomBar {
@@ -280,5 +361,74 @@ export component ConnectWindow inherits PlentyWindow {
         Text { text: root.dialog-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
         main => { root.dialog-answer(true); }
         cancel => { root.dialog-answer(false); }
+    }
+
+    if root.dialog == 2: Dialog {
+        title: root.form-title;
+        main-label: root.form-yes;
+        if root.form-intro != "": Text { text: root.form-intro; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        for f[i] in root.form-fields: VerticalLayout {
+            spacing: 4px;
+            TextBox {
+                label: f.label;
+                text: f.text;
+                problem: f.problem;
+                input-type: f.secret ? InputType.password : InputType.text;
+                edited(t) => { root.form-edited(i, t); }
+            }
+            if f.help != "": Text { text: f.help; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+        }
+        if root.form-problem != "": Text { text: root.form-problem; color: PlentyTheme.danger; wrap: word-wrap; accessible-role: text; }
+        main => { if (!root.form-busy) { root.form-go(); } }
+        cancel => { root.form-cancel(); }
+    }
+
+    if root.dialog == 3: Dialog {
+        title: root.dialog-title;
+        main-label: "";
+        Text { text: root.dialog-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        for c[i] in root.choices: Row { label: c.title; line: c.info; danger: c.danger; opens: true; clicked => { root.choice-picked(i); } }
+        cancel => { root.choice-picked(-1); }
+    }
+
+    if root.dialog == 4: Dialog {
+        title: root.qr-title;
+        main-label: root.qr-done;
+        cancel-label: "";
+        Row { label: root.qr-who-label; value: root.qr-who; opens: true; clicked => { root.qr-button("who"); } }
+        Text { text: root.qr-who-hint; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+        if root.qr-making != "": Text { text: root.qr-making; color: PlentyTheme.quiet; horizontal-alignment: center; accessible-role: text; }
+        if root.qr-problem != "": Text { text: root.qr-problem; color: PlentyTheme.danger; wrap: word-wrap; accessible-role: text; }
+        if root.qr-show-go: Button { label: root.qr-go-addresses; main: true; clicked => { root.qr-button("addresses"); } }
+        if root.qr-has-code: HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 240px;
+                height: 240px;
+                background: white;
+                accessible-role: image;
+                accessible-label: root.qr-description;
+                Image { source: root.qr-image; width: 224px; height: 224px; image-rendering: pixelated; accessible-role: none; }
+            }
+        }
+        if root.qr-has-code: Text { text: root.qr-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        if root.qr-has-code: Text { text: root.qr-home-label + ": " + root.qr-home; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        if root.qr-has-code: Text { text: root.qr-away-label + ": " + root.qr-away; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+        if root.qr-has-code: Text { text: root.qr-joins; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+        if root.qr-has-code: HorizontalLayout {
+            spacing: 12px;
+            Button { label: root.qr-copy; clicked => { root.qr-button("copy"); } }
+            Button { label: root.qr-new; clicked => { root.qr-button("new"); } }
+        }
+        if root.qr-has-code: Text { text: root.qr-link; color: PlentyTheme.quiet; font-size: 0.85rem; wrap: word-wrap; accessible-role: text; }
+        main => { root.qr-button("done"); }
+        cancel => { root.qr-button("done"); }
+    }
+
+    if root.dialog == 5: Dialog {
+        title: root.qr-who-label;
+        main-label: "";
+        for n[i] in root.who-names: Choice { label: n; chosen: root.who-chosen == i; clicked => { root.who-picked(i); } }
+        cancel => { root.who-picked(-1); }
     }
 }

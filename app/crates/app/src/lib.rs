@@ -9,11 +9,14 @@ use std::sync::Arc;
 use plenty_sync::link::JoinLink;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
+mod admin;
 mod apps;
+mod dialog;
 pub mod door;
 mod home;
 pub mod phone;
 pub mod words;
+mod words_table;
 
 #[cfg(target_os = "android")]
 mod android;
@@ -21,7 +24,28 @@ mod android;
 use words::w;
 
 slint::include_modules!();
-plenty_ui::slint_glue!(ConnectWindow);
+plenty_ui::slint_glue!(ConnectWindow, app_icon);
+
+/// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
+fn app_icon(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "apps" => include_bytes!("../ui/icons/apps.svg"),
+        "people" => include_bytes!("../ui/icons/people.svg"),
+        "server" => include_bytes!("../ui/icons/server.svg"),
+        "device" => include_bytes!("../ui/icons/device.svg"),
+        "qr" => include_bytes!("../ui/icons/qr.svg"),
+        "download" => include_bytes!("../ui/icons/download.svg"),
+        _ => return None,
+    })
+}
+
+/// An icon by name (Plenty Core's, then the app's), for the main screen's rows.
+fn icon(name: &str) -> slint::Image {
+    plenty_ui::icons::svg(name)
+        .or_else(|| app_icon(name))
+        .and_then(|b| slint::Image::load_from_svg_data(b).ok())
+        .unwrap_or_default()
+}
 
 /// Today's colours (navy bar, green accent), until the redesign.
 pub const BAR: u32 = 0x13233F;
@@ -67,6 +91,14 @@ pub trait System: Send + Sync {
     ) {
         then(None);
     }
+    /// The phone's time zone offset at `at` (milliseconds).
+    fn offset(&self, _at: i64) -> i64 {
+        0
+    }
+    /// Copies words; whether it worked.
+    fn copy(&self, _text: &str) -> bool {
+        false
+    }
     /// Opens another installed app.
     fn open_app(&self, _pkg: &str) {}
     /// Sync now or resync in another app, through its door; None when it started, or the problem.
@@ -104,7 +136,9 @@ struct App {
     home: RefCell<home::Home>,
     apps: RefCell<apps::Tab>,
     page: RefCell<Option<apps::AppPage>>,
-    confirm: RefCell<Option<apps::Confirm>>,
+    admin: RefCell<admin::Admin>,
+    dialog: RefCell<dialog::Open>,
+    add: RefCell<admin::AddPhone>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -130,7 +164,9 @@ pub fn run(
         home: RefCell::new(home::Home::default()),
         apps: RefCell::new(apps::Tab::default()),
         page: RefCell::new(None),
-        confirm: RefCell::new(None),
+        admin: RefCell::new(admin::Admin::default()),
+        dialog: RefCell::new(dialog::Open::default()),
+        add: RefCell::new(admin::AddPhone::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     let welcome_done = app.phone.as_ref().is_some_and(|p| {
@@ -177,19 +213,65 @@ pub fn run(
     });
     win.on_settings_tapped({
         let app = app.clone();
-        move |s, r| apps::page_tapped(&app, s as usize, r as usize)
+        move |s, r| {
+            if admin::showing(&app) {
+                admin::tapped(&app, s as usize, r as usize);
+            } else {
+                apps::page_tapped(&app, s as usize, r as usize);
+            }
+        }
     });
     win.on_settings_toggled({
         let app = app.clone();
-        move |s, r, on| apps::page_toggled(&app, s as usize, r as usize, on)
+        move |s, r, on| {
+            if admin::showing(&app) {
+                admin::toggled(&app, s as usize, r as usize, on);
+            } else {
+                apps::page_toggled(&app, s as usize, r as usize, on);
+            }
+        }
     });
     win.on_settings_back({
         let app = app.clone();
-        move || apps::close(&app)
+        move || {
+            if admin::showing(&app) {
+                admin::back(&app);
+            } else {
+                apps::close(&app);
+            }
+        }
     });
     win.on_dialog_answer({
         let app = app.clone();
-        move |yes| apps::confirmed(&app, yes)
+        move |yes| dialog::answered(&app, yes)
+    });
+    win.on_form_go({
+        let app = app.clone();
+        move || dialog::form_go(&app)
+    });
+    win.on_form_cancel({
+        let app = app.clone();
+        move || dialog::form_cancel(&app)
+    });
+    win.on_form_edited({
+        let app = app.clone();
+        move |i, t| dialog::form_edited(&app, i as usize, t)
+    });
+    win.on_choice_picked({
+        let app = app.clone();
+        move |i| dialog::chosen(&app, (i >= 0).then_some(i as usize))
+    });
+    win.on_qr_button({
+        let app = app.clone();
+        move |what| admin::add_phone_button(&app, &what)
+    });
+    win.on_who_picked({
+        let app = app.clone();
+        move |i| admin::who_picked(&app, (i >= 0).then_some(i as usize))
+    });
+    win.on_main_row({
+        let app = app.clone();
+        move |id| admin::tab_row(&app, &id)
     });
     win.on_join_all({
         let app = app.clone();

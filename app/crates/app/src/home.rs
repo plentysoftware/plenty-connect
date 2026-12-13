@@ -121,11 +121,7 @@ fn now() -> i64 {
 
 /// "1 person", "3 people" (`cn_status_people`).
 pub fn people(n: usize) -> String {
-    if n == 1 {
-        "1 person".into()
-    } else {
-        format!("{n} people")
-    }
+    crate::words::plural("cn_status_people", n, &[])
 }
 
 /// Draws the main screen from what the client and Home know.
@@ -314,6 +310,7 @@ pub fn check(app: &Rc<App>) {
             }
             draw(app);
             crate::apps::draw(app);
+            crate::admin::draw_tabs(app);
             if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
                 crate::apps::load_server(app);
             }
