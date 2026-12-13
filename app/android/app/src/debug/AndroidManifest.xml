@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A build signed with this computer's key must not claim the Plenty Apps permissions, or Android won't install it
+     beside the real Plenty apps (as Plenty Core's sample) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <permission android:name="org.plentysoftware.permission.FAMILY" tools:node="remove" />
+    <permission android:name="org.plentysoftware.permission.SHARE_PAIR" tools:node="remove" />
+</manifest>

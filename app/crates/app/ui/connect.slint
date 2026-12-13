@@ -1,0 +1,204 @@
+// The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
+// "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
+// screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { ScrollView } from "std-widgets.slint";
+export { PlentyTheme, Point, SettingsSectionData }
+
+// one line on a card: a label and what it says
+export struct Line { label: string, value: string }
+
+export component ConnectWindow inherits PlentyWindow {
+    title: "Plenty Connect";
+    // Back: the join screen or Settings first, then the app
+    depth: root.screen == 5 || root.screen == 1 ? 1 : 0;
+    go-back => {
+        if (root.screen == 1) { root.settings-back(); }
+        else { root.screen = 0; }
+    }
+    in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 5 join
+    in-out property <string> message;
+    in property <bool> long-messages;
+
+    // the main screen
+    in property <bool> joined;
+    in-out property <int> tab;
+    in property <string> bar-title: "Plenty Connect";
+    in property <string> subtitle;
+    in property <string> w-home: "Home";
+    in property <string> w-apps: "Apps";
+    in property <string> w-people: "People";
+    in property <string> w-server: "Server";
+    in property <string> w-settings: "Settings";
+    in property <string> w-refresh: "Refresh";
+    callback open-settings();
+    callback refresh();
+    // not joined
+    in property <string> nj-title;
+    in property <string> nj-body;
+    in property <string> nj-scan;
+    in property <string> nj-small;
+    callback scan();
+    // joined: Home's server card, and a line for the tabs still to come
+    in property <string> home-title;
+    in property <[Line]> home-lines;
+    in property <string> later-line;
+
+    // first open
+    in property <string> fo-title;
+    in property <string> fo-body;
+    in property <string> fo-tagline;
+    in property <[Point]> fo-points;
+    in property <string> fo-main;
+    in property <string> fo-second;
+    in property <string> fo-label;
+    in property <int> fo-step;
+    in property <int> fo-steps;
+    callback fo-next();
+    callback fo-other();
+
+    // the join screen
+    in property <string> j-title;
+    in property <string> j-house;
+    in property <string> j-text;
+    in property <string> j-home-label;
+    in property <string> j-home;
+    in property <string> j-away-label;
+    in property <string> j-away;
+    in property <string> j-checked;
+    in property <string> j-hint;
+    in property <string> j-note;
+    in property <bool> j-locked;
+    in property <bool> j-show-name;
+    in-out property <string> j-name;
+    in property <string> j-button;
+    in property <bool> j-enabled;
+    in property <bool> j-busy;
+    in property <string> j-status;
+    callback j-pressed();
+
+    // Settings
+    in property <string> settings-title;
+    in property <string> settings-header;
+    in property <string> settings-line;
+    in property <[SettingsSectionData]> settings-sections;
+    callback settings-tapped(int, int);
+    callback settings-toggled(int, int, bool);
+    callback settings-back();
+    callback settings-searched(string);
+
+    if root.screen == 0: Rectangle {
+        background: PlentyTheme.page;
+        VerticalLayout {
+            TopBar {
+                title: root.bar-title;
+                if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
+                IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/gear.svg"); label: root.w-settings; clicked => { root.open-settings(); } }
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: PlentyTheme.quiet;
+                font-size: 0.9rem;
+                x: 16px;
+                wrap: word-wrap;
+                accessible-role: text;
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    padding: PlentyTheme.gap;
+                    spacing: PlentyTheme.gap;
+                    if !root.joined: Card {
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+                            Text { text: root.nj-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: text; }
+                            Text { text: root.nj-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
+                            Button { label: root.nj-scan; main: true; clicked => { root.scan(); } }
+                            Text { text: root.nj-small; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
+                        }
+                    }
+                    if root.joined && root.tab == 0: Card {
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 8px;
+                            Text { text: root.home-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: text; }
+                            for l in root.home-lines: Row { label: l.label; line: l.value; }
+                        }
+                    }
+                    if root.joined && root.tab != 0: Text {
+                        text: root.later-line;
+                        color: PlentyTheme.quiet;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                        accessible-role: text;
+                    }
+                }
+            }
+            if root.joined: BottomBar {
+                tabs: [{ label: root.w-home, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/home.svg") }, { label: root.w-apps, icon: @image-url("icons/apps.svg") }, { label: root.w-people, icon: @image-url("icons/people.svg") }, { label: root.w-server, icon: @image-url("icons/server.svg") }];
+                current <=> root.tab;
+            }
+        }
+        Message {
+            text: root.message;
+            stays: root.long-messages ? 10s : 4s;
+            gone => { root.message = ""; }
+        }
+    }
+
+    if root.screen == 2: FirstOpen {
+        icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plenty-connect.svg");
+        show-icon: root.fo-step == 0;
+        title: root.fo-title;
+        body: root.fo-body;
+        tagline: root.fo-tagline;
+        points: root.fo-points;
+        main: root.fo-main;
+        second: root.fo-second;
+        step-label: root.fo-label;
+        step: root.fo-step;
+        steps: root.fo-steps;
+        main-pressed => { root.fo-next(); }
+        second-pressed => { root.fo-other(); }
+    }
+
+    if root.screen == 5: JoinScreen {
+        bar-title: "Plenty Connect";
+        title: root.j-title;
+        house: root.j-house;
+        text: root.j-text;
+        home-label: root.j-home-label;
+        home: root.j-home;
+        away-label: root.j-away-label;
+        away: root.j-away;
+        checked-line: root.j-checked;
+        name-hint: root.j-hint;
+        name-note: root.j-note;
+        name-locked: root.j-locked;
+        show-name: root.j-show-name;
+        name <=> root.j-name;
+        button: root.j-button;
+        enabled: root.j-enabled;
+        busy: root.j-busy;
+        status: root.j-status;
+        go-back => { root.screen = 0; }
+        pressed => { root.j-pressed(); }
+    }
+
+    if root.screen == 1: SettingsPage {
+        title: root.settings-title;
+        header: root.settings-header;
+        header-line: root.settings-line;
+        message <=> root.message;
+        stays: root.long-messages ? 10s : 4s;
+        go-back => { root.settings-back(); }
+        searched(text) => { root.settings-searched(text); }
+        SettingsList {
+            sections: root.settings-sections;
+            tapped(s, r) => { root.settings-tapped(s, r); }
+            toggled(s, r, on) => { root.settings-toggled(s, r, on); }
+        }
+    }
+}
