@@ -424,12 +424,23 @@ fn first_open(app: &Rc<App>, done: bool) {
         win.set_screen(0);
         return;
     }
-    let all = plenty_ui::first_open::steps(true, false);
+    // "Use Plenty Connect?": another Plenty app here is already joined (it can join this one)
+    let here = app
+        .sys
+        .joined_here()
+        .map(|(pkg, st)| plenty_ui::first_open::JoinedHere {
+            app: app.sys.label(&pkg).unwrap_or_default(),
+            house: st.house.unwrap_or_default(),
+            person: st.person,
+        });
+    let all = plenty_ui::first_open::steps(true, here.is_some());
+    let here = Rc::new(here);
     let step = Rc::new(RefCell::new(0usize));
     let show: Rc<dyn Fn()> = {
         let app = app.clone();
         let all = all.clone();
         let step = step.clone();
+        let here = here.clone();
         Rc::new(move || {
             let Some(win) = app.w.upgrade() else { return };
             let i = *step.borrow();
@@ -437,7 +448,7 @@ fn first_open(app: &Rc<App>, done: bool) {
                 finish_first_open(&app);
                 return;
             }
-            let s = plenty_ui::first_open::screen(&all, i, w("app_name"), None);
+            let s = plenty_ui::first_open::screen(&all, i, w("app_name"), here.as_ref().as_ref());
             win.set_fo_title(s.title.into());
             win.set_fo_body(s.body.into());
             win.set_fo_tagline(s.tagline.into());
@@ -462,7 +473,13 @@ fn first_open(app: &Rc<App>, done: bool) {
     win.on_fo_next({
         let step = step.clone();
         let show = show.clone();
+        let all = all.clone();
+        let app = app.clone();
         move || {
+            // "Yes, use Plenty Connect": joins through the other app, then carries on
+            if all.get(*step.borrow()) == Some(&plenty_ui::first_open::Step::Connect) {
+                settings::join_through_other(&app);
+            }
             *step.borrow_mut() += 1;
             show();
         }
