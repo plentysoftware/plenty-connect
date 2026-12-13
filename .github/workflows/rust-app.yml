@@ -8,6 +8,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# a newer push replaces a run still waiting or running on the same branch
+concurrency:
+  group: rust-app-${{ github.ref }}
+  cancel-in-progress: true
 env:
   SLINT_COMMIT: a7e339888d0b4067f283789df3dc60b3f446e124
   SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
