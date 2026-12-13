@@ -392,6 +392,14 @@ pub fn run(
         let app = app.clone();
         move || apps::info(&app)
     });
+    win.on_settings_menu_picked({
+        let app = app.clone();
+        move |i| admin::menu_picked(&app, i as usize)
+    });
+    win.on_people_searched({
+        let app = app.clone();
+        move |t| admin::people_searched(&app, &t)
+    });
     win.on_ap_action({
         let app = app.clone();
         move |id| apps::ap_act(&app, &id)

@@ -277,6 +277,7 @@ pub fn draw(app: &App) {
     );
     win.set_settings_line(p.description.clone().into());
     win.set_settings_sections(crate::settings_sections(&p));
+    win.set_settings_has_menu(false);
 }
 
 /// Opens Settings (the cog), on its main page.

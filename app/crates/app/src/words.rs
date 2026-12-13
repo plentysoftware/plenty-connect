@@ -54,6 +54,19 @@ const NEW: &[(&str, &str)] = &[
     ("rd_your_data", "Your data"),
     ("rd_download_app", "Download %1$s"),
     ("rd_put_back_things", "Put back deleted things"),
+    ("rd_every_device", "Every phone and tablet"),
+    ("rd_add_person", "Add a person"),
+    ("rd_household", "Household"),
+    ("rd_server", "Server"),
+    ("rd_server_settings", "Server settings"),
+    ("rd_sign_in_computer", "Sign in on a computer"),
+    ("rd_last_backup_line", "Last backup %1$s"),
+    ("rd_plenty_connect_version", "Plenty Connect %1$s"),
+    ("rd_person_desc", "Their devices, whether they're an admin, and their passphrase for the web page."),
+    ("rd_access", "Access"),
+    ("rd_admin_line", "Can use this app and the web page"),
+    ("rd_remove_person", "Remove %1$s"),
+    ("rd_synced", "synced %1$s"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 
@@ -65,6 +78,7 @@ const NEW_PLURALS: &[(&str, &str, &str)] = &[
         "%2$s hasn't synced for %d days",
     ),
     ("rd_apps_joined", "%d app joined", "%d apps joined"),
+    ("rd_apps_count", "%d app", "%d apps"),
 ];
 
 /// `w(name)` with `%1$s`, `%2$s`... (and `%1$d`...) filled in.

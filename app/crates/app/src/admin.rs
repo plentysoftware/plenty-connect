@@ -90,6 +90,8 @@ pub struct Admin {
     download_who: Option<String>,
     /// When a new calendar share link stops working, in days (None: never), picked before making it.
     feed_days: Option<i64>,
+    /// What's typed in "Search people".
+    pub people_query: String,
     /// The share sheet open (who sees a calendar link), and the link it's for.
     sheet: Option<(plenty_ui::share::Sheet, String)>,
 }
@@ -460,6 +462,19 @@ pub fn draw(app: &App) {
     win.set_settings_line(page.description.clone().into());
     win.set_settings_sections(crate::settings_sections(&page));
     app.admin.borrow_mut().shown = Some(page);
+    let items = menu_items(app);
+    win.set_settings_has_menu(!items.is_empty());
+    win.set_settings_menu(ModelRc::new(VecModel::from(
+        items
+            .into_iter()
+            .map(|(title, danger, _)| crate::MenuItem {
+                title: title.into(),
+                line: SharedString::new(),
+                ticked: false,
+                danger,
+            })
+            .collect::<Vec<_>>(),
+    )));
 }
 
 fn build(app: &App, id: &str) -> Page {
@@ -1592,24 +1607,56 @@ fn person(app: &App, id: &str) -> Page {
         (None, _) => waiting(app, OVERVIEW),
         (Some(_), None) => vec![note(w("cn_gone").into())],
         (Some(o), Some(p)) => {
-            let mut first = vec![action_with(
-                w("cn_rename").into(),
-                "rename",
-                None,
-                Some(name.clone()),
-                false,
-            )];
+            // Devices: each one, then Add a device
+            let mut devices: Vec<Row> = list(Some(o), "users")
+                .into_iter()
+                .find(|u| s(u, "id") == Some(id))
+                .map(|u| list(Some(u), "devices"))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|d| {
+                    let apps = list(Some(d), "apps").len();
+                    page_row(
+                        s(d, "name").unwrap_or("?").into(),
+                        "device",
+                        format!("{PHONE}{}", s(d, "id").unwrap_or("")),
+                        Some(format!(
+                            "{} · {}",
+                            plural("rd_apps_count", apps, &[]),
+                            fill(
+                                "rd_synced",
+                                &[&ago(d.get("synced").and_then(Value::as_i64))]
+                            )
+                        )),
+                    )
+                })
+                .collect();
+            if devices.is_empty() {
+                devices.push(Row::Note {
+                    text: w("cn_no_devices").into(),
+                });
+            }
+            devices.push(Row::Action {
+                title: w("cn_add_phone").into(),
+                info: Some(w("cn_add_phone_info").into()),
+                id: "add_phone",
+                value: None,
+                danger: false,
+                icon: Some("qr"),
+            });
+            // Access: admin, the web page's passphrase, sharing calendar links
+            let mut access = Vec::new();
             if !is_me {
-                first.push(Row::Toggle {
+                access.push(Row::Toggle {
                     title: w("cn_is_admin").into(),
                     info: Some(w("cn_is_admin_info").into()),
                     key: "admin",
                     on: flag(p, "admin"),
-                    summary: None,
+                    summary: Some(w("rd_admin_line").into()),
                 });
             }
             if flag(p, "admin") && !is_me {
-                first.push(action_with(
+                access.push(action_with(
                     w("cn_set_pass").into(),
                     "passphrase",
                     Some(w("cn_set_pass_info").into()),
@@ -1624,75 +1671,73 @@ fn person(app: &App, id: &str) -> Page {
                     false,
                 ));
             }
-            first.push(action_with(
-                fill("cn_add_phone_for", &[&name]),
-                "add_phone",
-                Some(w("cn_add_phone_info").into()),
-                None,
-                false,
-            ));
-            first.push(action(w("cn_download_theirs").into(), "download"));
-            let devices: Vec<Row> = list(Some(o), "users")
-                .into_iter()
-                .find(|u| s(u, "id") == Some(id))
-                .map(|u| list(Some(u), "devices"))
-                .unwrap_or_default()
-                .into_iter()
-                .map(|d| {
-                    let apps: Vec<String> = list(Some(d), "apps")
-                        .into_iter()
-                        .filter_map(|a| s(a, "app"))
-                        .map(app_name)
-                        .collect();
-                    page_row(
-                        s(d, "name").unwrap_or("?").into(),
-                        "",
-                        format!("{PHONE}{}", s(d, "id").unwrap_or("")),
-                        Some(format!(
-                            "{} · {}",
-                            apps.join(", "),
-                            ago(d.get("synced").and_then(Value::as_i64))
-                        )),
-                    )
-                })
-                .collect();
+            let mut extra = extras(app, id, &name);
+            // Share calendar links goes with Access; the rest (mail backups, music, files waiting) after
+            if let Some(pos) = extra.rows.iter().position(|r| {
+                matches!(
+                    r,
+                    Row::Toggle {
+                        key: "share_links",
+                        ..
+                    }
+                )
+            }) {
+                access.push(extra.rows.remove(pos));
+            }
             let mut out = vec![
                 Section {
-                    label: None,
-                    rows: first,
-                },
-                extras(app, id, &name),
-                Section {
                     label: Some(w("cn_their_phones").into()),
-                    rows: if devices.is_empty() {
-                        vec![Row::Note {
-                            text: w("cn_no_devices").into(),
-                        }]
-                    } else {
-                        devices
-                    },
+                    rows: devices,
+                },
+                Section {
+                    label: Some(w("rd_access").into()),
+                    rows: access,
                 },
             ];
-            if !is_me {
-                out.push(Section {
-                    label: None,
-                    rows: vec![action_with(
-                        w("cn_remove_person").into(),
-                        "remove",
-                        Some(w("cn_remove_person_info").into()),
-                        None,
-                        true,
-                    )],
-                });
+            if !extra.rows.is_empty() {
+                out.push(extra);
             }
+            out.push(Section {
+                label: None,
+                rows: vec![action(w("cn_download_theirs").into(), "download")],
+            });
             out
         }
     };
     Page {
         id: format!("{PERSON}{id}"),
         title: name,
-        description: w("cn_person_desc").into(),
+        description: w("rd_person_desc").into(),
         sections,
+    }
+}
+
+/// ⋮ on an admin page: its own actions (a person: Rename, and Remove in red unless it's you).
+pub fn menu_items(app: &App) -> Vec<(String, bool, &'static str)> {
+    let page = top(app);
+    let Some(id) = page.strip_prefix(PERSON) else {
+        return Vec::new();
+    };
+    let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+    let is_me = o
+        .as_ref()
+        .and_then(|o| o.pointer("/me/id"))
+        .and_then(Value::as_str)
+        == Some(id);
+    let name = person_name(app, id);
+    let mut items = vec![(w("cn_rename").to_string(), false, "rename")];
+    if !is_me {
+        items.push((fill("rd_remove_person", &[&name]), true, "remove"));
+    }
+    items
+}
+
+/// One of ⋮'s actions was picked.
+pub fn menu_picked(app: &Rc<App>, i: usize) {
+    let items = menu_items(app);
+    if let Some((_, _, id)) = items.get(i) {
+        let page = top(app);
+        act(app, &page, id, 0, 0);
     }
 }
 
@@ -6153,147 +6198,180 @@ fn main_row(icon: &str, title: String, line: String, opens: bool, id: &str) -> M
         line: line.into(),
         opens,
         id: id.into(),
+        initial: SharedString::new(),
+        value: SharedString::new(),
     }
 }
 
-/// The People and Server tabs, from the last hello.
+/// A name's first letter, as a capital ("Declan" → "D").
+fn initial_of(name: &str) -> String {
+    name.chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default()
+}
+
+/// The People and Server tabs (admins: the overview, so devices are counted; the redesign's People and Server).
 pub fn draw_tabs(app: &App) {
     let Some(win) = app.w.upgrade() else { return };
     let h = app.home.borrow();
-    let admin = h.admin();
     let hello = h.hello.clone();
+    let ov = h.overview.clone();
     drop(h);
     let me = hello
         .as_ref()
         .and_then(|v| v.pointer("/you/person/id"))
-        .and_then(Value::as_str);
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    // People: each person, their initial, admin or not, and their devices
+    let query = app.admin.borrow().people_query.trim().to_lowercase();
     let people = list(hello.as_ref(), "people");
+    let users = list(ov.as_ref(), "users");
     win.set_people_label(
         plural("cn_status_people", people.len(), &[])
             .to_uppercase()
             .into(),
     );
-    win.set_people_rows(rows_model(
-        people
-            .iter()
-            .map(|p| {
-                let id = s(p, "id").unwrap_or("");
-                let name = s(p, "name").unwrap_or("?");
-                main_row(
-                    "people",
-                    if Some(id) == me {
+    let rows: Vec<MainRow> = people
+        .iter()
+        .filter(|p| query.is_empty() || s(p, "name").unwrap_or("").to_lowercase().contains(&query))
+        .map(|p| {
+            let id = s(p, "id").unwrap_or("");
+            let name = s(p, "name").unwrap_or("?");
+            let devices = users
+                .iter()
+                .find(|u| s(u, "id") == Some(id))
+                .map_or(0, |u| list(Some(u), "devices").len());
+            let mut line = Vec::new();
+            if flag(p, "admin") {
+                line.push(w("cn_admin_yes").to_string());
+            }
+            line.push(plural("cn_devices_count", devices, &[]));
+            MainRow {
+                initial: initial_of(name).into(),
+                ..main_row(
+                    "",
+                    if Some(id) == me.as_deref() {
                         fill("cn_you", &[name])
                     } else {
                         name.into()
                     },
-                    w(if flag(p, "admin") {
-                        "cn_admin_yes"
-                    } else {
-                        "cn_person_not_admin"
-                    })
-                    .into(),
-                    admin,
+                    line.join(" · "),
+                    true,
                     &format!("{PERSON}{id}"),
                 )
-            })
-            .collect(),
-    ));
-    win.set_people_admin(admin);
+            }
+        })
+        .collect();
+    win.set_people_rows(rows_model(rows));
+    win.set_people_admin(true);
+    let devices_n = list(ov.as_ref(), "phones").len();
     win.set_people_more(rows_model(vec![
-        main_row("device", w("cn_phones").into(), String::new(), true, PHONES),
+        MainRow {
+            value: devices_n.to_string().into(),
+            ..main_row(
+                "device",
+                w("rd_every_device").into(),
+                String::new(),
+                true,
+                PHONES,
+            )
+        },
         main_row(
-            "person",
-            w("cn_people_manage").into(),
+            "qr",
+            w("cn_add_phone").into(),
             String::new(),
             true,
-            PEOPLE,
+            "add_device",
         ),
     ]));
-    win.set_people_not_admin(w("cn_people_not_admin").into());
+    win.set_people_devices_label(w("cn_phones").to_uppercase().into());
+    win.set_w_add_person(w("rd_add_person").into());
+    // Server: the household's things, then the server
     let ha = hello
         .as_ref()
         .and_then(|v| v.pointer("/ha/connected"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let ha_words = w(if ha {
-        "cn_ha_linked"
-    } else {
-        "cn_ha_not_linked"
-    });
-    if admin {
-        win.set_server_label(w("cn_tab_server").to_uppercase().into());
-        win.set_server_rows(rows_model(vec![
-            main_row("home", w("cn_ha").into(), ha_words.into(), true, "ha"),
-            main_row(
-                "download",
-                w("cn_download").into(),
-                String::new(),
-                true,
-                "download",
-            ),
-            main_row(
-                "bin",
-                w("cn_deleted").into(),
-                String::new(),
-                true,
-                "deleted",
-            ),
-            main_row(
-                "backup",
-                w("cn_backups").into(),
-                String::new(),
-                true,
-                "backups",
-            ),
-            main_row(
-                "server",
-                w("cn_server_settings").into(),
-                String::new(),
-                true,
-                "server_settings",
-            ),
-        ]));
-        win.set_web_label(w("cn_web_title").to_uppercase().into());
-        win.set_web_rows(rows_model(vec![main_row(
+    let last_backup = ov
+        .as_ref()
+        .and_then(|o| o.pointer("/backups/last"))
+        .and_then(Value::as_i64)
+        .filter(|t| *t > 0);
+    win.set_server_label(w("rd_household").to_uppercase().into());
+    win.set_server_rows(rows_model(vec![
+        main_row(
+            "home",
+            w("cn_ha").into(),
+            w(if ha {
+                "cn_ha_linked"
+            } else {
+                "cn_ha_not_linked"
+            })
+            .into(),
+            true,
+            HA,
+        ),
+        main_row("bin", w("cn_deleted").into(), String::new(), true, DELETED),
+        main_row(
+            "archive",
+            w("cn_backups").into(),
+            last_backup
+                .map(|t| fill("rd_last_backup_line", &[&ago(Some(t))]))
+                .unwrap_or_default(),
+            true,
+            BACKUPS,
+        ),
+        main_row(
+            "download",
+            w("cn_download").into(),
+            String::new(),
+            true,
+            DOWNLOAD,
+        ),
+    ]));
+    win.set_web_label(w("rd_server").to_uppercase().into());
+    win.set_web_rows(rows_model(vec![
+        main_row(
+            "server",
+            w("rd_server_settings").into(),
+            String::new(),
+            true,
+            SERVER_SETTINGS,
+        ),
+        main_row(
             "qr",
-            w("cn_web_scan").into(),
+            w("rd_sign_in_computer").into(),
             w("cn_web_short").into(),
             true,
             "scan_signin",
-        )]));
-        win.set_server_note(SharedString::new());
-    } else {
-        win.set_server_label(w("cn_server_yours").to_uppercase().into());
-        win.set_server_rows(rows_model(vec![
-            main_row("home", w("cn_ha").into(), ha_words.into(), false, ""),
-            main_row(
-                "download",
-                w("cn_download").into(),
-                w("cn_download_yours").into(),
-                true,
-                "mine:download",
-            ),
-            main_row(
-                "bin",
-                w("cn_deleted").into(),
-                w("cn_deleted_yours").into(),
-                true,
-                "mine:deleted",
-            ),
-        ]));
-        win.set_web_label(SharedString::new());
-        win.set_web_rows(rows_model(Vec::new()));
-        win.set_server_note(w("cn_server_not_admin").into());
-    }
+        ),
+    ]));
+    win.set_server_note(SharedString::new());
     let enc = app.phone.as_ref().is_some_and(|p| p.client.is_encrypted());
+    let version = hello
+        .as_ref()
+        .and_then(|v| v.get("version"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     win.set_server_footer(
-        w(if enc {
-            "cn_server_encrypted"
-        } else {
-            "cn_server_storage"
-        })
+        format!(
+            "{} · {}",
+            w(if enc {
+                "cn_server_encrypted"
+            } else {
+                "cn_server_storage"
+            }),
+            fill("rd_plenty_connect_version", &[version])
+        )
         .into(),
     );
+}
+
+/// "Search people" on the People tab.
+pub fn people_searched(app: &App, text: &str) {
+    app.admin.borrow_mut().people_query = text.to_string();
+    draw_tabs(app);
 }
 
 /// A row on the People or Server tab.
@@ -6301,6 +6379,8 @@ pub fn tab_row(app: &Rc<App>, id: &str) {
     match id {
         "" => {}
         "scan_signin" => crate::signin::scan(app),
+        "add_device" => add_phone(app, None),
+        "add_person" => act(app, PEOPLE, "add_person", 0, 0),
         id => open(app, id.to_string()),
     }
 }
