@@ -29,8 +29,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Click-test first
 
-- On a phone already joined: Restock in Home's list, Join all my apps, then Restock synced with no QR code.
-- Tap Notes on Home: its page, then Resync (Notes needs the new shared code for the button). The Apps, People and Server tabs, as an admin and not.
+- 0.22.0: on a joined phone, Restock in Home's list, Join all my apps (Restock syncs with no QR code); Notes' page and Resync; the Apps, People and Server tabs as an admin and not.
 
 ## Lists from app chats
 
