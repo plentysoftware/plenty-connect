@@ -1,12 +1,12 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
 export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
-export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string }
+export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string, initial: string, value: string }
 // a box in a form
 export struct FormField { label: string, help: string, text: string, secret: bool, long: bool, problem: string }
 // one of the ways in a choice
@@ -18,10 +18,11 @@ export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
-    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0);
+    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open || root.settings-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0);
     go-back => {
         if (root.lock-shown) { root.lock-cancel(); }
         else if (root.ap-menu-open) { root.ap-menu-open = false; }
+        else if (root.settings-menu-open) { root.settings-menu-open = false; }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
         else if (root.dialog == 2) { root.form-cancel(); }
         else if (root.dialog == 3) { root.choice-picked(-1); }
@@ -182,6 +183,10 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> server-note;
     in property <string> server-footer;
     callback main-row(string);
+    in property <string> people-devices-label;
+    in property <string> w-add-person: "Add a person";
+    in property <string> w-search-people: "Search people";
+    callback people-searched(string);
     // App lock (Plenty Core's lock_glue)
     in-out property <bool> lock-shown;
     in property <string> lock-title;
@@ -288,6 +293,10 @@ export component ConnectWindow inherits PlentyWindow {
     callback settings-toggled(int, int, bool);
     callback settings-back();
     callback settings-searched(string);
+    in property <bool> settings-has-menu;
+    in property <[MenuItem]> settings-menu;
+    in-out property <bool> settings-menu-open;
+    callback settings-menu-picked(int);
 
     if root.screen == 0: Rectangle {
         background: PlentyTheme.page;
@@ -295,10 +304,10 @@ export component ConnectWindow inherits PlentyWindow {
             TopBar {
                 // each tab's own title, as 0.22.0 (Home keeps the app's name)
                 title: !root.joined || !root.is-admin ? root.bar-title : root.tab == 0 ? root.w-home : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
-                // Apps: a search bar, and the tab's words behind its ⓘ
-                searchable: root.joined && root.is-admin && root.tab == 1;
-                search-hint: root.w-search-apps;
-                searched(t) => { root.apps-searched(t); }
+                // Apps and People: a search bar (and Apps' words behind its ⓘ)
+                searchable: root.joined && root.is-admin && (root.tab == 1 || root.tab == 2);
+                search-hint: root.tab == 2 ? root.w-search-people : root.w-search-apps;
+                searched(t) => { if (root.tab == 2) { root.people-searched(t); } else { root.apps-searched(t); } }
                 subtitle: root.subtitle;
                 if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
                 if root.joined && root.is-admin && root.tab == 1: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/info.svg"); label: root.w-about-apps; clicked => { root.apps-info-pressed(); } }
@@ -423,19 +432,20 @@ export component ConnectWindow inherits PlentyWindow {
                     if root.joined && root.tab == 2: SectionTitle { text: root.people-label; letter-spacing: 1.5px; }
                     if root.joined && root.tab == 2: Card {
                         VerticalLayout {
-                            for r in root.people-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                            for r in root.people-rows: Row { initial: r.initial; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
                         }
                     }
+                    if root.joined && root.tab == 2 && root.people-admin: SectionTitle { text: root.people-devices-label; letter-spacing: 1.5px; }
                     if root.joined && root.tab == 2 && root.people-admin: Card {
                         VerticalLayout {
-                            for r in root.people-more: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
+                            for r in root.people-more: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { root.main-row(r.id); } }
                         }
                     }
                     if root.joined && root.tab == 2 && !root.people-admin: Text { text: root.people-not-admin; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                     if root.joined && root.tab == 3: SectionTitle { text: root.server-label; letter-spacing: 1.5px; }
                     if root.joined && root.tab == 3: Card {
                         VerticalLayout {
-                            for r in root.server-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                            for r in root.server-rows: Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
                         }
                     }
                     if root.joined && root.tab == 3 && root.web-rows.length > 0: SectionTitle { text: root.web-label; letter-spacing: 1.5px; }
@@ -453,6 +463,13 @@ export component ConnectWindow inherits PlentyWindow {
                 current <=> root.tab;
                 chosen(i) => { root.tab-chosen(i); }
             }
+        }
+        // People's one main action: Add a person (the round +)
+        if root.joined && root.is-admin && root.tab == 2: MainAction {
+            x: parent.width - self.width - 20px;
+            y: parent.height - self.height - 116px;
+            label: root.w-add-person;
+            clicked => { root.main-row("add_person"); }
         }
         if root.message != "": Message {
             text: root.message;
@@ -513,11 +530,18 @@ export component ConnectWindow inherits PlentyWindow {
         stays: root.long-messages ? 10s : 4s;
         go-back => { root.settings-back(); }
         searched(text) => { root.settings-searched(text); }
+        has-menu: root.settings-has-menu;
+        menu => { root.settings-menu-open = true; }
         SettingsList {
             sections: root.settings-sections;
             tapped(s, r) => { root.settings-tapped(s, r); }
             toggled(s, r, on) => { root.settings-toggled(s, r, on); }
         }
+    }
+    if root.screen == 1 && root.settings-menu-open: PlentyMenu {
+        items: root.settings-menu;
+        picked(i) => { root.settings-menu-open = false; root.settings-menu-picked(i); }
+        closed => { root.settings-menu-open = false; }
     }
 
     if root.dialog == 1: Dialog {

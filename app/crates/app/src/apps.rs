@@ -534,6 +534,8 @@ pub fn draw_page(app: &App) {
             line: SharedString::new(),
             opens: true,
             id: id.into(),
+            initial: SharedString::new(),
+            value: SharedString::new(),
         })
         .collect();
     win.set_ap_pages(ModelRc::new(VecModel::from(pages)));
