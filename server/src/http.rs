@@ -441,7 +441,7 @@ fn page(app: &App, method: &str, path: &str, https: bool) -> Out {
 }
 
 /// `decodeURIComponent`: `None` where it would throw (a bad `%` or bytes that aren't UTF-8).
-fn percent_decode_strict(s: &str) -> Option<String> {
+pub fn percent_decode_strict(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

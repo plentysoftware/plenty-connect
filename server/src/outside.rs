@@ -85,7 +85,13 @@ impl Web {
         let req = req
             .body(body.map(<[u8]>::to_vec).unwrap_or_default())
             .map_err(|_| "fetch failed".to_string())?;
-        let mut resp = agent.run(req).map_err(|_| "fetch failed".to_string())?;
+        let mut resp = agent.run(req).map_err(|e| {
+            if matches!(e, ureq::Error::Timeout(_)) {
+                "timeout".to_string()
+            } else {
+                "fetch failed".to_string()
+            }
+        })?;
         let status = resp.status().as_u16();
         let headers = resp
             .headers()

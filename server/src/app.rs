@@ -242,8 +242,7 @@ impl App {
 
     /// What a person has put on the server (`usedNow`): their things, and the map regions they added.
     pub fn used_now(&self, s: &Store, person: &str) -> Result<i64, HttpError> {
-        // (map regions come with step 9)
-        Ok(s.used_by(person)?)
+        Ok(s.used_by(person)? + crate::maps::bytes_by(s, person))
     }
 
     /// Room in someone's space for `more` bytes (`roomFor`): 507 `full`, with `used` and `limit`.
