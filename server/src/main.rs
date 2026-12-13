@@ -46,6 +46,7 @@ mod sync;
 mod web;
 mod webitems;
 mod weblists;
+mod webmisc;
 mod webpeople;
 
 use std::process::ExitCode;
