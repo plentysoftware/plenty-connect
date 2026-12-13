@@ -100,8 +100,7 @@ pub fn about(c: &mut Ctx) -> Result<Answer, HttpError> {
         "serverId": s.server_id,
         "setUp": h.is_some(),
         "house": h.as_ref().map_or(Value::Null, house_name),
-        // (a recovery under way comes with two-step sign-in, step 6)
-        "recovering": false,
+        "recovering": c.app.recovering(),
     }))
 }
 
@@ -688,4 +687,73 @@ pub fn set_addresses(c: &mut Ctx) -> Result<Answer, HttpError> {
     s.meta_set("house", &h)?;
     // (Restock inside learns them too: step 13)
     json(json!({ "ok": true, "addresses": addresses(Some(&h)) }))
+}
+
+/// `POST /api/v1/recover`: a new passphrase with the recovery code from the server's log.
+pub fn recover(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let app = c.app.clone();
+    let mut s = app.store()?;
+    crate::web::same_origin(c, s.house()?.as_ref())?;
+    if s.house()?.is_none() {
+        return Err(not_set_up());
+    }
+    let now = app.clock.now();
+    {
+        let b = app
+            .brakes
+            .lock()
+            .map_err(|_| crate::error::server_error())?;
+        b.slow_down(now, &c.ip, c.home, None, true)?;
+    }
+    if !app.recovering() {
+        return Err(HttpError::new(409, "not-recovering", "There's no recovery code waiting. Run: docker exec plenty-connect touch /data/reset-passphrase (the code appears in the log within a minute)."));
+    }
+    let code = crate::jsstr::js_string(c.body.get("recoveryCode"));
+    if !app.use_recovery(&code, true) {
+        if let Ok(mut b) = app.brakes.lock() {
+            b.failed(now, &c.ip, c.home, None, true);
+        }
+        s.note("recovery-refused", &json!({ "ip": c.ip }))?;
+        return Err(HttpError::new(
+            403,
+            "recoveryCode",
+            "That recovery code isn't right, or it was used already. It's in the server's log.",
+        ));
+    }
+    let pass = crate::jsstr::js_string(c.body.get("passphrase"));
+    if let Some(p) = crate::pass::problem(&pass) {
+        return Err(HttpError::new(400, "passphrase", p));
+    }
+    let who = s
+        .person_by_name(&crate::jsstr::js_string(c.body.get("name")))?
+        .map(|(p, _)| p)
+        .filter(|p| p.gone.is_none());
+    let Some(who) = who else {
+        return Err(HttpError::new(404, "name", "There's nobody on this server with that name. Use the name on the web page's Users tab."));
+    };
+    app.use_recovery(&code, false);
+    s.set_pass(&who.id, &crate::pass::hash(&pass))?;
+    if !who.admin {
+        s.set_admin(&who.id, true)?;
+    }
+    s.db.execute_batch("DELETE FROM sessions")?;
+    let off = c.body.get("twoStepOff") == Some(&Value::Bool(true));
+    if off {
+        let mut h = s.house()?.ok_or_else(crate::error::server_error)?;
+        let t = h.get("twoStep").cloned().unwrap_or(json!({}));
+        let truthy = |v: Option<&Value>| v.is_some_and(crate::web::truthy);
+        let next = json!({ "on": false, "home": truthy(t.get("home")), "away": t.get("away") != Some(&Value::Bool(false)) });
+        crate::json::set(&mut h, "twoStep", next);
+        s.meta_set("house", &h)?;
+    }
+    if let Ok(mut b) = app.brakes.lock() {
+        b.clear(&c.ip);
+    }
+    s.note(
+        "recovered",
+        &json!({ "person": who.id, "ip": c.ip, "twoStepOff": off }),
+    )?;
+    crate::web::new_session(c, &s, &who.id)?;
+    let me = s.person(&who.id)?.map_or(Value::Null, |p| p.out());
+    json(json!({ "ok": true, "person": me }))
 }

@@ -22,6 +22,16 @@ pub struct PhoneBackup {
 }
 
 impl PhoneBackup {
+    /// As phones and the web page get it.
+    pub fn out_value(&self) -> Value {
+        self.out()
+    }
+
+    /// Which phone it's from.
+    pub fn device_id(&self) -> &str {
+        &self.device
+    }
+
     fn out(&self) -> Value {
         json!({ "id": self.id, "device": self.device, "app": self.app, "made": self.made, "size": self.size, "name": self.name })
     }

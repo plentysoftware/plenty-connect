@@ -1,0 +1,446 @@
+//! The nightly server backup and the clean-ups (`src/backup.mjs`), the every-minute work (`server.mjs` `work`) and
+//! the recovery code (`server.mjs` `checkReset`, `twostep.mjs` startRecovery).
+//!
+//! A backup is one folder: `backups/<YYYY-MM-DD>/plenty.db` (`VACUUM INTO`, record data still sealed) and
+//! `backups/<date>/files/` (hard links). Named by its UTC day; made once a day after 3 am local time (`TZ`).
+
+use crate::app::App;
+use crate::error::{server_error, HttpError};
+use crate::store::Store;
+use rusqlite::params;
+use serde_json::{json, Value};
+use std::path::Path;
+
+const DAY: i64 = 86_400_000;
+/// A recovery code lasts an hour.
+pub const RECOVERY_MS: i64 = 60 * 60 * 1000;
+
+/// The UTC day of a time (`stamp`): "2026-12-13".
+pub fn stamp(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|t| t.strftime("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
+/// The local hour of a time (`new Date(ms).getHours()`), in `TZ` or the system's zone.
+fn local_hour(ms: i64) -> i8 {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).hour())
+        .unwrap_or(0)
+}
+
+fn is_day(d: &str) -> bool {
+    d.len() == 10
+        && d.chars().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                c == '-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+}
+
+fn chmod(p: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
+}
+
+/// One server backup (`list`'s entries).
+pub struct Backup {
+    /// Its day.
+    pub date: String,
+    /// Its size (database and files).
+    pub size: u64,
+    /// Whether it's whole.
+    pub ok: bool,
+    /// When it was made.
+    pub made: Option<i64>,
+}
+
+impl Store {
+    /// The server backups, newest first (`list`).
+    pub fn backups(&self) -> Vec<Backup> {
+        let dir = self.dir.join("backups");
+        let mut days: Vec<String> = std::fs::read_dir(&dir)
+            .map(|it| {
+                it.filter_map(Result::ok)
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .filter(|d| is_day(d))
+                    .collect()
+            })
+            .unwrap_or_default();
+        days.sort();
+        days.reverse();
+        days.into_iter()
+            .map(|d| {
+                let db = dir.join(&d).join("plenty.db");
+                let mut size = 0;
+                let mut made = None;
+                if let Ok(m) = std::fs::metadata(&db) {
+                    size = m.len();
+                    made = m
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|x| i64::try_from(x.as_millis()).unwrap_or(0));
+                    if let Ok(it) = std::fs::read_dir(dir.join(&d).join("files")) {
+                        size += it
+                            .filter_map(Result::ok)
+                            .filter_map(|e| e.metadata().ok())
+                            .map(|m| m.len())
+                            .sum::<u64>();
+                    }
+                }
+                Backup {
+                    ok: db.exists(),
+                    date: d,
+                    size,
+                    made,
+                }
+            })
+            .collect()
+    }
+
+    /// Old note versions go (`pruneVersions`).
+    pub fn prune_versions(&self, older_than: i64) -> rusqlite::Result<usize> {
+        self.db
+            .execute("DELETE FROM versions WHERE saved < ?", params![older_than])
+    }
+
+    /// The audit log's entries older than 90 days go (`pruneLog`).
+    pub fn prune_log(&self) -> rusqlite::Result<usize> {
+        self.db.execute(
+            "DELETE FROM log WHERE ts < ?",
+            params![self.clock.now() - crate::store::LOG_DAYS * DAY],
+        )
+    }
+
+    /// Files nothing has used since before `older_than`, and those of someone removed for good, go (`dropUnusedFiles`).
+    pub fn drop_unused_files(&self, older_than: i64) -> rusqlite::Result<usize> {
+        let unused: Vec<String> = {
+            let mut st = self.db.prepare(
+                "SELECT hash FROM files WHERE hash NOT IN (SELECT hash FROM file_refs)
+        AND (unused < ? OR (unused IS NULL AND added < ?) OR owner NOT IN (SELECT id FROM people))",
+            )?;
+            let it = st.query_map(params![older_than, older_than], |r| r.get(0))?;
+            it.collect::<rusqlite::Result<_>>()?
+        };
+        let files = self.dir.join("files");
+        for hash in &unused {
+            let _ = std::fs::remove_file(files.join(hash));
+            if let Ok(it) = std::fs::read_dir(&files) {
+                for e in it.flatten() {
+                    if e.file_name()
+                        .to_string_lossy()
+                        .starts_with(&format!("{hash}.p"))
+                    {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            self.db
+                .execute("DELETE FROM files WHERE hash = ?", params![hash])?;
+            self.db
+                .execute("DELETE FROM file_people WHERE hash = ?", params![hash])?;
+        }
+        Ok(unused.len())
+    }
+
+    /// Backs the whole server up now (`backUp`), replacing today's if there is one. Gives the day.
+    pub fn back_up(&mut self) -> Result<String, HttpError> {
+        let now = self.clock.now();
+        let date = stamp(now);
+        let dir = self.dir.join("backups");
+        std::fs::create_dir_all(&dir).map_err(|_| server_error())?;
+        chmod(&dir, 0o700);
+        let target = dir.join(&date);
+        let tmp = dir.join(format!(".{date}.tmp"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("files")).map_err(|_| server_error())?;
+        chmod(&tmp, 0o700);
+        chmod(&tmp.join("files"), 0o700);
+        let into = tmp
+            .join("plenty.db")
+            .display()
+            .to_string()
+            .replace('\'', "''");
+        self.db.execute_batch(&format!("VACUUM INTO '{into}'"))?;
+        chmod(&tmp.join("plenty.db"), 0o600);
+        if let Ok(it) = std::fs::read_dir(self.dir.join("files")) {
+            for e in it.flatten() {
+                let to = tmp.join("files").join(e.file_name());
+                if std::fs::hard_link(e.path(), &to).is_err() {
+                    let _ = std::fs::copy(e.path(), &to);
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&target);
+        std::fs::rename(&tmp, &target).map_err(|_| server_error())?;
+        if let Some(mut h) = self.house()? {
+            let mut b = h
+                .get("backups")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            b.insert("last".into(), json!(now));
+            crate::json::set(&mut h, "backups", Value::Object(b));
+            self.meta_set("house", &h)?;
+        }
+        self.note("backed-up", &json!({ "date": date }))?;
+        self.prune()?;
+        Ok(date)
+    }
+
+    /// Old backups, half-made ones, old note versions, the old log and unused files go (`prune`).
+    pub fn prune(&mut self) -> Result<(), HttpError> {
+        let now = self.clock.now();
+        let months = self
+            .house()?
+            .and_then(|h| {
+                h.get("backups")
+                    .and_then(|b| b.get("keepMonths"))
+                    .and_then(Value::as_i64)
+            })
+            .unwrap_or(3);
+        let dir = self.dir.join("backups");
+        if months != 0 {
+            let cutoff = stamp(now - months * 31 * DAY);
+            for b in self.backups() {
+                if b.date < cutoff {
+                    let _ = std::fs::remove_dir_all(dir.join(&b.date));
+                }
+            }
+        }
+        if let Ok(it) = std::fs::read_dir(&dir) {
+            for e in it.flatten() {
+                if e.file_name().to_string_lossy().ends_with(".tmp") {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+        self.prune_versions(now - 30 * DAY)?;
+        self.prune_log()?;
+        let dropped = self.drop_unused_files(now - 30 * DAY)?;
+        if dropped > 0 {
+            self.note("files-dropped", &json!({ "files": dropped }))?;
+        }
+        Ok(())
+    }
+
+    /// Once a day, any time after 3 am local time (`tick`). Gives the day if it made one.
+    pub fn backup_tick(&mut self) -> Option<String> {
+        let h = self.house().ok().flatten()?;
+        let now = self.clock.now();
+        let last = h
+            .get("backups")
+            .and_then(|b| b.get("last"))
+            .and_then(Value::as_i64)
+            .map(stamp);
+        if local_hour(now) >= 3 && last.as_deref() != Some(stamp(now).as_str()) {
+            match self.back_up() {
+                Ok(d) => return Some(d),
+                Err(e) => {
+                    crate::log::line(&format!("plenty-connect: backup failed {}", e.message));
+                    let _ = self.note("backup-failed", &json!({ "message": e.message }));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl App {
+    /// A new recovery code, good for an hour, once (`startRecovery`).
+    pub fn start_recovery(&self, s: &mut Store) -> Result<String, HttpError> {
+        let words = crate::hex(&plenty_crypto::keys::random_bytes(6)).to_uppercase();
+        let code = format!(
+            "{}-{}-{}",
+            words.get(0..4).unwrap_or(""),
+            words.get(4..8).unwrap_or(""),
+            words.get(8..12).unwrap_or("")
+        );
+        let hash = plenty_crypto::encoding::sha256(code.as_bytes()).to_vec();
+        if let Ok(mut r) = self.recovery.lock() {
+            *r = Some((hash, self.clock.now() + RECOVERY_MS));
+        }
+        s.note("recovery-started", &json!({}))?;
+        Ok(code)
+    }
+
+    /// Whether a recovery code is waiting (`recovering`).
+    pub fn recovering(&self) -> bool {
+        self.recovery
+            .lock()
+            .ok()
+            .and_then(|r| r.as_ref().map(|(_, e)| *e > self.clock.now()))
+            .unwrap_or(false)
+    }
+
+    /// Whether `code` is the recovery code; used up unless `peek` (`useRecovery`).
+    pub fn use_recovery(&self, code: &str, peek: bool) -> bool {
+        if !self.recovering() {
+            return false;
+        }
+        let tidy: String = code
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_uppercase();
+        let shaped = if tidy.len() == 12 {
+            format!("{}-{}-{}", &tidy[0..4], &tidy[4..8], &tidy[8..12])
+        } else {
+            tidy
+        };
+        let hash = plenty_crypto::encoding::sha256(shaped.as_bytes());
+        let Ok(mut r) = self.recovery.lock() else {
+            return false;
+        };
+        let ok = r
+            .as_ref()
+            .is_some_and(|(h, _)| plenty_crypto::encoding::same(h, &hash));
+        if ok && !peek {
+            *r = None;
+        }
+        ok
+    }
+
+    /// Locked out? `touch /data/reset-passphrase`: a one-time recovery code goes to the log (`checkReset`).
+    pub fn check_reset(&self) -> Result<(), HttpError> {
+        let mut s = self.store()?;
+        let file = s.dir.join("reset-passphrase");
+        if !file.exists() || s.house()?.is_none() {
+            return Ok(());
+        }
+        if std::fs::remove_file(&file).is_err() {
+            crate::log::line("plenty-connect: found reset-passphrase but could not remove it, so no recovery code was made. Check the data folder's permissions.");
+            return Ok(());
+        }
+        let code = self.start_recovery(&mut s)?;
+        crate::log::line(&format!(
+            "plenty-connect: RECOVERY CODE {code} (good for an hour, once). Open the web page, tap \"Forgot your passphrase?\", and use it to set a new passphrase."
+        ));
+        Ok(())
+    }
+
+    /// The every-minute work (`work`): the recovery code, the nightly backup, stale uploads, parcels and now playing
+    /// out of time, people whose 30 days are up. (Home Assistant and calendar links come with their steps.)
+    pub fn work(&self) {
+        if let Err(e) = self.work_inner() {
+            crate::log::line(&format!(
+                "plenty-connect: background work failed {}",
+                e.message
+            ));
+        }
+    }
+
+    fn work_inner(&self) -> Result<(), HttpError> {
+        self.check_reset()?;
+        let mut s = self.store()?;
+        let now = self.clock.now();
+        // (Restock's backup goes with the nightly one from step 13)
+        let _made = s.backup_tick();
+        s.drop_stale_uploads(now - 7 * DAY)?;
+        // parcels after their 7 days, and uploads that never finished after a day (`parcels.tidy`)
+        let old: Vec<String> = {
+            let mut st = s.db.prepare(
+                "SELECT id FROM parcels WHERE expires <= ? OR (uploaded IS NULL AND sent < ?)",
+            )?;
+            let it = st.query_map(params![now, now - DAY], |r| r.get(0))?;
+            it.collect::<rusqlite::Result<_>>()?
+        };
+        for p in old {
+            s.drop_parcel(&p)?;
+        }
+        // what people were playing more than 7 days ago (`music.tidyNowPlaying`)
+        s.db.execute(
+            "DELETE FROM nowplaying WHERE at < ?",
+            params![now - 7 * DAY],
+        )?;
+        // people in the recycle bin whose 30 days are up (`purgeLeavers`)
+        let due: Vec<String> = {
+            let mut st =
+                s.db.prepare("SELECT id FROM people WHERE leave_at IS NOT NULL AND leave_at <= ?")?;
+            let it = st.query_map(params![now], |r| r.get(0))?;
+            it.collect::<rusqlite::Result<_>>()?
+        };
+        for person in due {
+            let (records, phones) = s.remove_person(&person)?;
+            // (Music forgets them with step 10)
+            s.note("person-deleted", &json!({ "person": person, "records": records, "phones": phones, "by": "after 30 days" }))?;
+            crate::log::line(&format!(
+                "plenty-connect: deleted a removed person's data after 30 days ({records} things)"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `GET /api/v1/web/backups`: the server's backups, the keep choice, and every phone's backups.
+pub fn web_list(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError> {
+    let s = c.app.store()?;
+    let h = s.house()?.unwrap_or(Value::Null);
+    let phones = s.devices(true)?;
+    let server: Vec<Value> = s
+        .backups()
+        .iter()
+        .map(|b| json!({ "date": b.date, "size": b.size, "ok": b.ok, "made": b.made }))
+        .collect();
+    let keep = h
+        .get("backups")
+        .and_then(|b| b.get("keepMonths"))
+        .filter(|v| !v.is_null())
+        .cloned()
+        .unwrap_or(json!(3));
+    let last = h
+        .get("backups")
+        .and_then(|b| b.get("last"))
+        .filter(|v| !v.is_null())
+        .cloned()
+        .unwrap_or(Value::Null);
+    let mut list = Vec::new();
+    for b in s.phone_backups(None)? {
+        let mut o = b.out_value();
+        let phone = phones
+            .iter()
+            .find(|d| d.id == b.device_id())
+            .map_or_else(|| json!("A removed phone"), |d| json!(d.name));
+        crate::json::set(&mut o, "phone", phone);
+        list.push(o);
+    }
+    Ok(crate::api::Answer::Json(
+        json!({ "server": server, "keepMonths": keep, "last": last, "choices": [1, 3, 6, 12, 0], "phones": list }),
+    ))
+}
+
+/// `POST /api/v1/web/backups`: back up now.
+pub fn web_now(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError> {
+    let mut s = c.app.store()?;
+    let date = s.back_up()?;
+    // (Restock's backup goes with it from step 13)
+    Ok(crate::api::Answer::Json(json!({ "date": date })))
+}
+
+/// `PUT /api/v1/web/backups`: how long backups are kept.
+pub fn web_keep(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError> {
+    let months = crate::jsstr::js_number(c.body.get("keepMonths").unwrap_or(&Value::Null));
+    if ![1.0, 3.0, 6.0, 12.0, 0.0].contains(&months) || c.body.get("keepMonths").is_none() {
+        return Err(HttpError::new(
+            400,
+            "keepMonths",
+            "Pick 1, 3, 6 or 12 months, or until deleted.",
+        ));
+    }
+    let mut s = c.app.store()?;
+    let mut h = s.house()?.ok_or_else(server_error)?;
+    let mut b = h
+        .get("backups")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    #[allow(clippy::cast_possible_truncation)]
+    b.insert("keepMonths".into(), json!(months as i64));
+    crate::json::set(&mut h, "backups", Value::Object(b));
+    s.meta_set("house", &h)?;
+    s.prune()?;
+    Ok(crate::api::Answer::Json(json!({ "ok": true })))
+}
