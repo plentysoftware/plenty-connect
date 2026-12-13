@@ -11,8 +11,10 @@
 // Some pieces are used only by the routes still to come (the outline's steps 3 to 13).
 #![allow(dead_code)]
 
+mod addr;
 mod api;
 mod app;
+mod apps;
 mod auth;
 mod check;
 mod clock;
@@ -21,8 +23,11 @@ mod error;
 mod fixtures;
 mod http;
 mod json;
+mod jsstr;
 mod keys;
 mod log;
+mod net;
+mod pass;
 mod store;
 
 use std::process::ExitCode;
