@@ -75,6 +75,23 @@ impl crate::System for Android {
             }));
         });
     }
+    fn h24(&self) -> bool {
+        plenty_shell::phone::uses_24_hour(self.0)
+    }
+    fn pick_file(&self, then: Box<dyn FnOnce(Option<String>) + Send>) {
+        let pick = plenty_shell::files::Pick::Open("*/*".into());
+        if plenty_shell::files::pick(self.0, &pick, then).is_err() {
+            self.0.log("the file picker couldn't be opened");
+        }
+    }
+    fn display_name(&self, address: &str) -> Option<String> {
+        plenty_shell::files::display_name(self.0, address)
+    }
+    fn open_read(&self, address: &str) -> Option<(Box<dyn std::io::Read + Send>, u64)> {
+        let f = plenty_shell::files::open_read(self.0, address).ok()?;
+        let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+        Some((Box::new(f), size))
+    }
     fn open_app(&self, pkg: &str) {
         let _ = plenty_shell::family::open_app(self.0, pkg);
     }

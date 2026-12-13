@@ -35,22 +35,19 @@ pub const NAMES: &[(&str, &str)] = &[
     ("gallery", "Gallery"),
 ];
 
-/// The admin pages each app's page links to (`AdminActivity.pagesFor`): the words and the page.
+/// The admin pages each app's page links to (`AdminActivity.pagesFor`): the word for its title, and the page.
 fn admin_pages(key: &str) -> Vec<(&'static str, &'static str)> {
     match key {
-        "calendar" => vec![
-            ("Calendars", "admin_calendars"),
-            ("Calendar links", "admin_feeds"),
-        ],
-        "notes" => vec![("Notes", "admin_notes")],
-        "todo" => vec![("To-do lists", "admin_todo")],
-        "talk" => vec![("Family contacts", "admin_contacts")],
-        "music" => vec![("Music", "admin_music")],
-        "plants" => vec![("Plants", "admin_plants")],
-        "warranty" => vec![("Warranties", "admin_warranty")],
-        "maps" => vec![("Maps", "admin_maps")],
-        "files" | "gallery" => vec![("Sending files", "admin_parcels")],
-        "restock" => vec![("Restock", "admin_restock")],
+        "calendar" => vec![("cn_house_calendars", "house:calendars"), ("cn_links", "links")],
+        "notes" => vec![("cn_house_notes", "house:notes")],
+        "todo" => vec![("cn_house_lists", "house:todo")],
+        "talk" => vec![("cn_house_contacts", "house:contacts")],
+        "music" => vec![("cn_music", "music")],
+        "plants" => vec![("cn_plants", "plants")],
+        "warranty" => vec![("cn_warranties", "warranties")],
+        "maps" => vec![("cn_maps", "maps")],
+        "files" | "gallery" => vec![("cn_parcels", "parcels")],
+        "restock" => vec![("cn_restock", "restock")],
         _ => Vec::new(),
     }
 }
@@ -534,7 +531,7 @@ fn build(app: &App, pg: &AppPage) -> Page {
                 label: Some(w("cn_page_admin").into()),
                 rows: pages
                     .into_iter()
-                    .map(|(t, id)| action(t.into(), id, None, None, false))
+                    .map(|(t, id)| action(w(t).into(), id, None, None, false))
                     .collect(),
             });
         }
@@ -638,7 +635,7 @@ pub fn page_tapped(app: &Rc<App>, s: usize, r: usize) {
         ),
         "" => {}
         // the server's pages for this app
-        id => crate::admin::open(app, id.trim_start_matches("admin_").to_string()),
+        id => crate::admin::open(app, id.to_string()),
     }
 }
 
