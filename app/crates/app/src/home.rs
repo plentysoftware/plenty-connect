@@ -268,14 +268,14 @@ pub fn draw(app: &App) {
                     &[&plenty_ui::settings::ago(last, now())],
                 )
             });
-            let (words, state) = match h.app_state.get(pkg).cloned() {
-                Some((_, State::Joined)) if synced.is_some() => (synced.unwrap(), State::Joined),
-                Some(given) => given,
-                None if h.is_joined(pkg, &here) => (
-                    synced.unwrap_or_else(|| w("cn_app_already").to_string()),
+            let (words, state) = match (h.app_state.get(pkg).cloned(), synced) {
+                (Some((_, State::Joined)), Some(when)) => (when, State::Joined),
+                (Some(given), _) => given,
+                (None, when) if h.is_joined(pkg, &here) => (
+                    when.unwrap_or_else(|| w("cn_app_already").to_string()),
                     State::Joined,
                 ),
-                None => (w("cn_app_waiting").to_string(), State::Waiting),
+                (None, _) => (w("cn_app_waiting").to_string(), State::Waiting),
             };
             let icon = h.icons.get(pkg).cloned();
             AppRow {
@@ -382,6 +382,7 @@ pub fn check(app: &Rc<App>) {
             }
             draw(app);
             crate::apps::draw(app);
+            crate::admin::tabs_stale(app);
             crate::admin::draw_tabs(app);
             if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
                 crate::apps::load_server(app);
