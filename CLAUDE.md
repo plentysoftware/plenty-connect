@@ -53,7 +53,7 @@ _Loaded automatically at the start of every session. Kept short on purpose. The 
   ```
   Screens (`screens`, `screens-<variant>`) and Household (`household`, `household-release`) run on `main`.
 - **Shared code:** `android/plenty-apps` is a submodule. Move it with `git update-index --cacheinfo 160000,<full sha>,android/plenty-apps`.
-- **Release:** raise all three versions, write `.github/release-note.md`, run `npm test`, then fast-forward `main` to the work branch. `release.yml` tags `v<version>` (Docker image) and `android-release.yml` tags `android-v<version>`, both "(beta)". Confirm with `git ls-remote --tags origin`.
+- **Release:** raise all three versions, write `.github/release-note.md`, run `npm test`, then fast-forward `main` to the work branch. Then push the `v<version>` tag on that commit yourself (`git tag v<version> && git push origin v<version>`): `release.yml` builds the Docker image and fills in the release (since 0.30.1 the Actions token can't make `v*` tags). `android-release.yml` tags `android-v<version>` itself. Confirm with `git ls-remote --tags origin`.
 
 ## End of every piece of work
 
