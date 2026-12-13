@@ -7,16 +7,14 @@
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as pjoin } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
-import { makeServer } from '../src/server.mjs';
-import { signingString } from '../src/auth.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox); its clock is held at [clock].
+import { startServer, signingString } from './blackbox/lib.mjs';
 
-let dir, app, base, cookie, adminId;
+let T, base, cookie, adminId;
 const clock = Date.now();
 const env = { PLENTY_SETUP_CODE: 'ABCD-EFGH-IJKL', PLENTY_REQUIRE_ENCRYPTION: '0' };
+const { PLENTY_SETUP_CODE: _code, ...extraEnv } = env;
 
 const req = async (method, path, { body, headers = {}, raw } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
@@ -72,19 +70,15 @@ const live = (changes) => changes.filter((c) => !c.deleted);
 const move = async (p, moves) => p.call('POST', '/api/v1/move', { moves });
 
 before(async () => {
-  dir = mkdtempSync(pjoin(tmpdir(), 'pc-restore-'));
-  app = makeServer({ dataDir: dir, env, log: process.env.DEBUG_LOG ? console.error : () => {}, timers: false, now: () => clock });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${app.server.address().port}`;
+  T = await startServer({ env: extraEnv, setup: false, now: clock });
+  base = T.base;
   const r = await req('POST', '/api/v1/setup', { body: { setupCode: env.PLENTY_SETUP_CODE, houseName: 'Home', yourName: 'Sam', passphrase: 'bin night kettle reef' } });
   cookie = r.headers.get('set-cookie').split(';')[0];
   adminId = r.json.person.id;
   await web('PUT', '/api/v1/web/addresses', { home: 'http://192.168.1.5:8787' });
 });
 after(async () => {
-  await new Promise((resolve) => app.server.close(resolve));
-  app.store.close();
-  rmSync(dir, { recursive: true, force: true });
+  await T.close();
 });
 
 /** The old install's calendars and events, as Plenty Calendar sends them (local ids from 1). */
