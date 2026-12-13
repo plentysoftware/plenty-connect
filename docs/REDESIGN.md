@@ -32,7 +32,7 @@ From the design handovers of 13 December 2026 (`Handovers/20261213 Plenty Connec
 - [x] Sign in to the web page from the phone; two-step's yes
 - [x] Private things never shown; downloads the only way to see them
 - [x] Colours (navy #0F1F3A, Plenty green #0B6E4F, #11A778 for green text on dark; old default colours moved, chosen ones kept)
-- [ ] The release-signed household check with the Rust app (before the release)
+- [x] The release-signed household check (14 Dec, test phone): the signed 0.30.0 APK from CI installed over the released 0.22.0, stayed joined, read every released Kotlin app through its door, and Join all my apps joined the released To Do, which synced; admin Home against a household folder written at 0.22.0
 
 **Permissions:** internet; camera (asked when scanning). **Notifications:** none (two-step asks only while the app is open).
 
