@@ -341,7 +341,13 @@ impl App {
         let mut s = self.store()?;
         let now = self.clock.now();
         // (Restock's backup goes with the nightly one from step 13)
-        let _made = s.backup_tick();
+        let made = s.backup_tick();
+        if let Some(date) = made {
+            // Restock's copy goes with it (the helper doesn't need the store)
+            drop(s);
+            crate::restock::back_up(self, &date);
+            s = self.store()?;
+        }
         s.drop_stale_uploads(now - 7 * DAY)?;
         // parcels after their 7 days, and uploads that never finished after a day (`parcels.tidy`)
         let old: Vec<String> = {
@@ -419,7 +425,8 @@ pub fn web_list(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError
 pub fn web_now(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError> {
     let mut s = c.app.store()?;
     let date = s.back_up()?;
-    // (Restock's backup goes with it from step 13)
+    drop(s);
+    crate::restock::back_up(&c.app, &date);
     Ok(crate::api::Answer::Json(json!({ "date": date })))
 }
 

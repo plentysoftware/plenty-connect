@@ -46,6 +46,8 @@ pub struct App {
     pub hits: Mutex<std::collections::HashMap<String, (u32, i64)>>,
     /// What Music keeps in memory (MusicBrainz's pace, Odesli's answers).
     pub music: Mutex<crate::music::Mem>,
+    /// The Restock inside (a helper program while it's turned on).
+    pub restock: crate::restock::Restock,
     /// Whether a Home Assistant sync is running (`running`).
     pub ha_running: std::sync::atomic::AtomicBool,
     /// The newest release's version and when it was asked (`latestCache`).
@@ -137,6 +139,7 @@ impl App {
             exits_to_restore,
             latest: Mutex::new((0, None)),
             ha_running: std::sync::atomic::AtomicBool::new(false),
+            restock: crate::restock::Restock::default(),
             music: Mutex::new(crate::music::Mem::default()),
             hits: Mutex::new(std::collections::HashMap::new()),
             used: Mutex::new(std::collections::HashMap::new()),

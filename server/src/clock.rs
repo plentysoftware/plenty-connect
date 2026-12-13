@@ -18,7 +18,13 @@ struct Inner {
 }
 
 impl Clock {
-    /// The time now.
+    /// Whether a test set the clock (the Restock helper is told the time then).
+    pub fn is_fake(&self) -> bool {
+        self.inner.fixed.load(Ordering::SeqCst) != 0
+            || self.inner.offset.load(Ordering::SeqCst) != 0
+    }
+
+    /// The time now (ms).
     pub fn now(&self) -> i64 {
         let fixed = self.inner.fixed.load(Ordering::SeqCst);
         let base = if fixed != 0 { fixed } else { real_now() };

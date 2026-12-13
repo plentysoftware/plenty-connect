@@ -31,8 +31,11 @@ struct Test {
 impl Holder {
     /// The real server: one App, no fixtures.
     pub fn real(app: App) -> Holder {
+        let app = Arc::new(app);
+        // Restock inside starts with the server when it's turned on (`void restock.apply()`)
+        crate::restock::apply_later(&app);
         Holder {
-            app: RwLock::new(Arc::new(app)),
+            app: RwLock::new(app),
             test: None,
         }
     }
@@ -69,8 +72,10 @@ impl Holder {
     }
 
     fn swap(&self, app: App) {
+        let app = Arc::new(app);
+        crate::restock::apply_later(&app);
         if let Ok(mut a) = self.app.write() {
-            *a = Arc::new(app);
+            *a = app;
         }
     }
 }
