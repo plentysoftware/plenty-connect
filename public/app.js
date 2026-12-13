@@ -801,9 +801,9 @@ async function addPhone(personId) {
       } }, 'Copy link');
       out.replaceChildren(
         h('div', { class: 'qr-box' }, qrSvg(r.link)),
-        h('p', {}, 'On the phone or tablet, open the Plenty Connect app (or any Plenty app: Settings › Plenty Connect) and scan this. It can connect the other Plenty apps on that device at the same time.'),
+        h('p', {}, `On ${r.person ? `${r.person.name}'s` : 'the'} phone, open Plenty Connect (or any Plenty app: Settings › Plenty Connect) and scan this.`),
+        h('p', { class: 'muted' }, 'Plenty Connect joins every Plenty app on the phone at once. Works once, for 15 minutes.'),
         addressLines(r.addresses),
-        h('p', { class: 'muted' }, r.person ? `Joins as ${r.person.name}. Works once, for 15 minutes.` : 'Works once, for 15 minutes.'),
         h('div', { class: 'actions center' }, copy, h('button', { class: 'btn btn-small', type: 'button', onclick: make }, 'New code')),
         h('p', { class: 'link-text' }, r.link));
     } catch (e) {
