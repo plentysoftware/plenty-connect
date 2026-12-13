@@ -122,3 +122,23 @@ test('F-08: a server from before 0.20.0 has its plain names, settings and log se
     rmSync(V.dir, { recursive: true, force: true });
   }
 });
+
+// Why Node-only: a migration from data older than today's (a server from before 0.21.0 had no list of which apps
+// sync; it gets one from what it already syncs). Every server running today has done it; the Rust server only opens
+// today's data (Rust plan §6, rule 2).
+test('an old server (before 0.21.0) keeps the apps it already syncs', { skip }, async () => {
+  const { startServer, joinAs } = await import('./secure-lib.mjs');
+  const { makeApps } = await import('../src/apps.mjs');
+  const U = await startServer();
+  try {
+    const h = U.S.house();
+    delete h.apps;
+    U.S.setHouse(h);
+    await joinAs(U, 'Cal', { app: 'calendar' });
+    U.S.putRecord({ coll: 'recipes', id: 'r1', owner: 'x', share: 'private', deleted: false, data: { name: 'Soup' }, by: null });
+    makeApps(U.S).migrate();
+    assert.deepEqual(Object.keys(U.S.house().apps).sort(), ['calendar', 'recipes']);
+  } finally {
+    await U.close();
+  }
+});
