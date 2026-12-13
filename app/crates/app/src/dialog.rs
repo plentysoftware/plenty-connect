@@ -12,9 +12,6 @@ use crate::{App, ChoiceRow, FormField};
 /// What happens when a dialog is answered.
 pub type Then = Box<dyn FnOnce(&Rc<App>)>;
 
-/// One of the ways in a choice: its words, what it means, red or not, and what it does.
-pub type Way = (String, String, bool, Then);
-
 /// What a list does with the one picked.
 type Picked = Box<dyn FnOnce(&Rc<App>, usize)>;
 
@@ -70,6 +67,8 @@ pub struct Open {
     submit: Option<Submit>,
     choices: Vec<Option<Then>>,
     radio: Option<Picked>,
+    /// Big choices (two-step's numbers): what each does, and the red action's.
+    big: Vec<Option<Then>>,
     /// The dialog to go back to when the list is cancelled (Add a device's "Whose device is it?").
     under: i32,
 }
@@ -303,18 +302,6 @@ pub fn choose(app: &App, title: String, body: String, choices: Vec<(String, Stri
     win.set_dialog(3);
 }
 
-/// A choice, with what happens when it's closed without one.
-pub fn choose_or(
-    app: &App,
-    title: String,
-    body: String,
-    choices: Vec<(String, String, bool, Then)>,
-    cancelled: impl FnOnce(&Rc<App>) + 'static,
-) {
-    choose(app, title, body, choices);
-    app.dialog.borrow_mut().no = Some(Box::new(cancelled));
-}
-
 /// One of the ways was picked (or None: cancelled).
 pub fn chosen(app: &Rc<App>, i: Option<usize>) {
     if let Some(win) = app.w.upgrade() {
@@ -372,5 +359,49 @@ pub fn radio_picked(app: &Rc<App>, i: Option<usize>) {
     }
     if let (Some(f), Some(i)) = (then, i) {
         f(app, i);
+    }
+}
+
+/// Big choice buttons (two-step's numbers) with a red action in words under them (the redesign's two-step dialog).
+pub fn big_choices(
+    app: &App,
+    title: String,
+    body: String,
+    choices: Vec<(String, Then)>,
+    danger: (String, Then),
+    cancelled: impl FnOnce(&Rc<App>) + 'static,
+) {
+    let Some(win) = app.w.upgrade() else { return };
+    *app.dialog.borrow_mut() = Open::default();
+    let words: Vec<SharedString> = choices.iter().map(|(w, _)| w.as_str().into()).collect();
+    {
+        let mut o = app.dialog.borrow_mut();
+        o.big = choices.into_iter().map(|(_, f)| Some(f)).collect();
+        o.yes = Some(danger.1);
+        o.no = Some(Box::new(cancelled));
+    }
+    win.set_dialog_title(title.into());
+    win.set_dialog_body(body.into());
+    win.set_big_choices(ModelRc::new(VecModel::from(words)));
+    win.set_big_danger(danger.0.into());
+    win.set_dialog(9);
+}
+
+/// A big choice (Some), the red action (None and `danger`), or closed (None).
+pub fn big_picked(app: &Rc<App>, i: Option<usize>, danger: bool) {
+    if let Some(win) = app.w.upgrade() {
+        win.set_dialog(0);
+    }
+    let then = {
+        let mut o = app.dialog.borrow_mut();
+        match (i, danger) {
+            (Some(i), _) => o.big.get_mut(i).and_then(Option::take),
+            (None, true) => o.yes.take(),
+            (None, false) => o.no.take(),
+        }
+    };
+    *app.dialog.borrow_mut() = Open::default();
+    if let Some(f) = then {
+        f(app);
     }
 }

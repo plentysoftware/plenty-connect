@@ -260,10 +260,11 @@ fn ask(app: &Rc<App>, x: &Value) {
     let s = |k: &str| x.get(k).and_then(Value::as_str);
     let browser = s("browser").map_or_else(|| w("cn_ts_a_browser").to_string(), str::to_string);
     let home = x.get("home").and_then(Value::as_bool).unwrap_or(false);
-    let where_ = if home {
-        fill("cn_ts_from_home", &[&browser])
+    // the redesign's words: the browser and where it is, then tap the number it shows
+    let body = if home {
+        fill("rd_ts_home", &[&browser])
     } else {
-        fill("cn_ts_from_away", &[&browser, s("address").unwrap_or("?")])
+        fill("rd_ts_away", &[&browser, s("address").unwrap_or("?")])
     };
     let numbers: Vec<String> = x
         .get("choices")
@@ -278,32 +279,28 @@ fn ask(app: &Rc<App>, x: &Value) {
                 .collect()
         })
         .unwrap_or_default();
-    let mut choices: Vec<dialog::Way> = numbers
+    let choices: Vec<(String, dialog::Then)> = numbers
         .into_iter()
         .map(|n| {
             let id = id.clone();
             let body = json!({ "number": n.parse::<i64>().unwrap_or(0) });
             (
                 n,
-                w("cn_ts_pick_info").to_string(),
-                false,
-                Box::new(move |app: &Rc<App>| answer(app, id, body)) as Box<dyn FnOnce(&Rc<App>)>,
+                Box::new(move |app: &Rc<App>| answer(app, id, body)) as dialog::Then,
             )
         })
         .collect();
     let no_id = id.clone();
-    choices.push((
-        w("cn_ts_no").into(),
-        w("cn_ts_no_info").into(),
-        true,
-        Box::new(move |app: &Rc<App>| answer(app, no_id, json!({ "no": true }))),
-    ));
     let skip_id = id;
-    dialog::choose_or(
+    dialog::big_choices(
         app,
-        w("cn_ts_title").into(),
-        format!("{where_}\n\n{}", w("cn_ts_body")),
+        w("rd_ts_title").into(),
+        body,
         choices,
+        (
+            w("rd_ts_not_me").into(),
+            Box::new(move |app: &Rc<App>| answer(app, no_id, json!({ "no": true }))),
+        ),
         // closed without an answer: asked again the next time the app is opened
         move |app| {
             app.two_step.borrow_mut().skipped.insert(skip_id);

@@ -392,6 +392,10 @@ pub fn run(
         let app = app.clone();
         move || apps::info(&app)
     });
+    win.on_big_picked({
+        let app = app.clone();
+        move |i, danger| dialog::big_picked(&app, (i >= 0).then_some(i as usize), danger)
+    });
     win.on_settings_menu_picked({
         let app = app.clone();
         move |i| admin::menu_picked(&app, i as usize)

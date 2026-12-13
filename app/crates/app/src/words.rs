@@ -67,6 +67,12 @@ const NEW: &[(&str, &str)] = &[
     ("rd_admin_line", "Can use this app and the web page"),
     ("rd_remove_person", "Remove %1$s"),
     ("rd_synced", "synced %1$s"),
+    ("rd_ts_title", "Is this you signing in?"),
+    ("rd_ts_home", "%1$s on a computer at home wants to open the web page as you. Tap the number it shows."),
+    ("rd_ts_away", "%1$s from outside your home (%2$s) wants to open the web page as you. If you didn't open that page yourself just now, tap It's not me."),
+    ("rd_ts_not_me", "It's not me"),
+    ("rd_ts_signed_in", "Signed in. Look at the web page."),
+    ("rd_ts_not_signed", "Not signed in."),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 
