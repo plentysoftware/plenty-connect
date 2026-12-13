@@ -301,3 +301,32 @@ impl Web {
         Err(Refused::Net)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "reaches GitHub: run by hand"]
+    fn reaches_github() {
+        let r = Web::Real.fetch(
+            "GET",
+            "https://api.github.com/repos/plentysoftware/plenty-connect/releases/latest",
+            &[
+                ("accept", "application/vnd.github+json".into()),
+                ("user-agent", "plenty-connect".into()),
+            ],
+            None,
+            Duration::from_secs(10),
+            &[],
+        );
+        match r {
+            Ok(r) => println!(
+                "status {} {}",
+                r.status,
+                String::from_utf8_lossy(r.body.get(..120).unwrap_or(&r.body))
+            ),
+            Err(e) => println!("error {e}"),
+        }
+    }
+}

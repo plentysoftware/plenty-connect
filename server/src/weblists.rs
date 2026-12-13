@@ -248,9 +248,10 @@ pub fn history(c: &mut Ctx) -> Result<Answer, HttpError> {
             _ => (Value::Null, Value::Null, Value::Null),
         };
         out.push(json!({
+            // (`{ ...v, ...who, data }`: data keeps its place after by, as JavaScript keeps a key's place)
             "rev": v.rev, "saved": v.saved, "by": v.by,
-            "byName": by_name, "deviceName": device_name, "app": app,
             "data": data_for(&dev.person, &coll, &cur.owner, v.data, admin),
+            "byName": by_name, "deviceName": device_name, "app": app,
         }));
     }
     json(json!({ "versions": out }))
@@ -478,7 +479,7 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
             "color": color,
             "kind": d.get("kind").cloned().filter(|v| !v.is_null()).unwrap_or(Value::Null),
         });
-        if kind_of(d).as_deref() == Some("link") {
+        if d.get("kind").and_then(Value::as_str) == Some("link") {
             crate::json::set(
                 &mut o,
                 "refresh",

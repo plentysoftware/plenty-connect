@@ -208,7 +208,12 @@ export async function startServer({ env = {}, now, setup = true, host = '192.168
     assert.equal(r.status, 200, JSON.stringify(r.json));
     T.cookie = r.headers.get('set-cookie').split(';')[0];
   };
-  T.web = (method, path, body, headers = {}) => T.req(method, path, { body, headers: { Cookie: T.cookie, Origin: T.base, ...headers } });
+  T.web = async (method, path, body, headers = {}) => {
+    const r = await T.req(method, path, { body, headers: { Cookie: T.cookie, Origin: T.base, ...headers } });
+    // (the comparison tool's transcripts: the web page's calls too, with PLENTY_RECORD_WEB)
+    if (RECORD && process.env.PLENTY_RECORD_WEB) recorded.push({ web: true, method, path, request: body ?? null, status: r.status, answer: r.json ?? null });
+    return r;
+  };
   /** A request over the encrypted link, unsigned (join): its answer opened. */
   T.boxed = async (method, path, body) => {
     const b = makeBox(T.serverKey());
@@ -284,6 +289,8 @@ export function webOf(T) {
  * Protocol vectors (plenty-core's vectors/protocol/): with PLENTY_RECORD set to a folder, every call a phone makes
  * (protocol v1 as the apps use it: the method, the path, the request and the opened answer) is kept, and each test
  * file writes its own <file>.json there when it ends. Test fixtures (/__test) aren't calls a phone makes.
+ * With PLENTY_RECORD_WEB set as well, the web page's calls are kept too (marked web: true), for the comparison tool
+ * (plenty-core tools/compare), which compares what two servers answered to the same calls.
  */
 const RECORD = process.env.PLENTY_RECORD;
 const recorded = [];
