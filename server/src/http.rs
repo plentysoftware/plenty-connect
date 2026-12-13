@@ -230,17 +230,25 @@ pub async fn serve(
         {
             Err(e) => (Err(e), Vec::new()),
             Ok(raw) => {
-                let r = Request {
-                    method: &method,
-                    path: &path,
-                    path_and_query: &path_and_query,
-                    query,
-                    headers,
-                    direct,
-                    boxed: keys.is_some(),
-                    box_header,
-                };
-                app.routes.handle(&app, r, raw)
+                // each route's work (the database, files, requests to the world) runs on the blocking pool
+                let app2 = Arc::clone(&app);
+                let (m2, p2, pq2) = (method.clone(), path.clone(), path_and_query.clone());
+                let boxed = keys.is_some();
+                tokio::task::spawn_blocking(move || {
+                    let r = Request {
+                        method: &m2,
+                        path: &p2,
+                        path_and_query: &pq2,
+                        query,
+                        headers,
+                        direct,
+                        boxed,
+                        box_header,
+                    };
+                    app2.routes.handle(&app2, r, raw)
+                })
+                .await
+                .unwrap_or_else(|_| (Err(server_error()), Vec::new()))
             }
         };
         return Ok(match result {

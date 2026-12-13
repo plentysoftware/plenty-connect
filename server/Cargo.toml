@@ -42,6 +42,8 @@ aes = "0.8"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 hmac = "0.12"
 sha1 = "0.10"
+# requests the server makes to the world (the updater, calendar links, Home Assistant...): ureq with rustls on ring, as Plenty Core's client
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone

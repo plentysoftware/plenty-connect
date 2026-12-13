@@ -321,6 +321,19 @@ pub fn form_encode(v: &str) -> String {
     out
 }
 
+/// `encodeURIComponent`: letters, digits and `-_.!~*'()` as they are, the rest %XX (UTF-8).
+pub fn uri_component(v: &str) -> String {
+    let mut out = String::new();
+    for b in v.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// A phone's group: its Android ID, hashed with this server's id (`groupOf`).
 pub fn group_of(server_id: &str, g: Option<&Value>) -> Option<String> {
     let x = crate::jsstr::js_string(g);
