@@ -1,15 +1,15 @@
 # Plenty Connect: status
 ## Version
-0.22.0 (beta), 10 December 2026 (server and app). Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
+**0.30.0 (beta), 14 December 2026** (Rust server and Rust app, the redesign): image `0.30.0`/`0.30` (a pre-release; `:latest` and `:node` stay Node 0.22.0 until Declan switches), app `android-v0.30.0`. Restock inside it is 1.4.0 (`vendor/restock/README.md` says how to move it on). Shared code: `plenty-apps` main 9ccc65f.
 
 ## What it does now
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
 ## Recent
+- 0.30.0: the server and the phone app in Rust (Plenty Core), the redesign of both (navy and Plenty green, Home/Apps/People/Server, the web page's rail), apps switch on at their first sync (`apps-first-sync`), public link answers carry `house`. Same protocol and data folder; going back to `:node` tested.
 - 0.22.0: Restock joins like every Plenty app (`restock.code` in the join answer, tied to its device, removed with it; feature `restock-join`). The app in the web page's shape (Home, Apps, People, Server) with a page per app (Sync now, Resync through the door). `/api/v1/mine/*` for people who aren't admins (feature `mine`). The Restock inside uses the household's Home Assistant. Shared code: `ConnectTrust` (pinned keys), door `sync` and `resync`.
 - 0.21.3: every app's settings as a private record (`settings`, feature `settings-copy`); shared code 5f724da.
-- 0.21.2: joining once gives codes to up to 40 apps (was 12). 0.21.1: Restock's passphrase can be reset from its Settings.
 - 0.21.0: the web page's side menu with only the apps that are on; app switches (`src/apps.mjs`); private things never shown; public links (`src/publiclinks.mjs`, `public/link.js`); Restock inside (`src/restock.mjs`, `public/restock.js`); Price Tracker's `pricetracker` collection; the phone app has Apps, Public link and Restock pages.
 
 ## The move to Rust (branch `core-black-box`, PR #2 draft)
@@ -28,6 +28,8 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
 
 ## Click-test first
+
+- 0.30.0: on the Pixel 9a, Plenty Connect from F-Droid updates in place and stays joined (Home, Apps, an app's page, People, Server, Settings › Plenty Connect); scan a join code with the camera while the app is open; the web page (on a server switched to `:0.30`).
 
 - 0.22.0: on a joined phone, Restock in Home's list, Join all my apps (Restock syncs with no QR code); Notes' page and Resync; the Apps, People and Server tabs as an admin and not.
 
