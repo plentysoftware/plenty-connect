@@ -3,9 +3,19 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createHash, randomBytes } from 'node:crypto';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { startServer, joinAs, webOf, phoneOf } from './secure-lib.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox); what's kept is checked in the data folder.
+import { startServer, joinAs, webOf, phoneOf } from './blackbox/lib.mjs';
+
+/** Nothing in the database or its write-ahead log holds [text] in plain. */
+const sealedOnDisk = async (T, text) => {
+  for (const name of ['plenty.db', 'plenty.db-wal']) {
+    const bytes = await T.dataFile(name);
+    if (bytes && bytes.includes(Buffer.from(text))) return false;
+  }
+  return true;
+};
+const kept = async (T, id) => (await T.dataList('parcels')).includes(id);
+const count = async (T, sql, ...params) => (await T.query(sql, ...params))[0].n;
 
 let T;
 let web;
@@ -58,10 +68,9 @@ test('a parcel goes from one person to another: the server keeps exactly the sea
   assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 0);
   assert.equal((await putBody(a, id, body)).status, 200);
   // stored as it came: the same bytes
-  assert.ok(readFileSync(join(T.dir, 'parcels', id)).equals(body));
+  assert.ok((await T.dataFile(`parcels/${id}`)).equals(body));
   // the sealed name and wrapped keys are sealed again at rest, so the database never has them in the clear
-  const raw = readFileSync(join(T.dir, 'plenty.db'));
-  assert.ok(!raw.includes(Buffer.from('U0VBTEVELU5BTUUtWFla')));
+  assert.ok(await sealedOnDisk(T, 'U0VBTEVELU5BTUUtWFla'));
   const list = (await b.call('GET', '/api/v1/parcels')).json.parcels;
   assert.equal(list.length, 1);
   assert.deepEqual({ ...list[0], sent: 0, expires: 0 }, { id, from: a.person, fromName: 'Alf', size: body.length, sent: 0, expires: 0, key: 'd3JhcHBlZA', name: 'U0VBTEVELU5BTUUtWFla' });
@@ -72,9 +81,9 @@ test('a parcel goes from one person to another: the server keeps exactly the sea
   // picked up: gone, file and all
   assert.equal((await b.call('DELETE', `/api/v1/parcels/${id}`)).status, 200);
   assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 0);
-  assert.equal(existsSync(join(T.dir, 'parcels', id)), false);
+  assert.equal(await kept(T, id), false);
   // the log never has the name
-  assert.ok(!JSON.stringify(T.S.log(50)).includes('U0VBTEVE'));
+  assert.ok(!JSON.stringify(await T.query('SELECT * FROM log ORDER BY ts DESC LIMIT 50')).includes('U0VBTEVE'));
 });
 
 test('only the recipient lists, downloads or deletes it (the sender may cancel); the answer is the same 404 for anyone else', async () => {
@@ -127,7 +136,7 @@ test('keys only for the recipient\'s devices with an inbox key; a removed device
   assert.equal((await a.call('POST', '/api/v1/parcels', { to: 'per_AAAAAAAA', keys: { [b.id]: 'a' }, name: 'n', size: 1, sha256: sha(body) })).status, 404);
   // Ben's phone is removed: its key goes, so nothing more can be sent to it
   await web('DELETE', `/api/v1/web/devices/${b.id}`);
-  assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM inbox_keys WHERE device = ?').get(b.id).n, 0);
+  assert.equal(await count(T, 'SELECT COUNT(*) AS n FROM inbox_keys WHERE device = ?', b.id), 0);
   assert.deepEqual((await a.call('GET', '/api/v1/people')).json.people.find((p) => p.id === b.person).devices, []);
   assert.equal((await send(a, b, body)).status, 400);
 });
@@ -148,7 +157,7 @@ test('the body must match the size and SHA-256 it was sent with; only the sendin
   // the wrong size
   const short = body.subarray(0, 4000);
   assert.equal((await putBody(a, id, short)).status, 400);
-  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f.startsWith(id)).length, 0);
+  assert.equal((await T.dataList('parcels')).filter((f) => f.startsWith(id)).length, 0);
   // the right one, once
   assert.equal((await putBody(a, id, body)).status, 200);
   assert.equal((await putBody(a, id, body)).status, 409);
@@ -179,47 +188,6 @@ test('limits: the biggest parcel and what may wait answer 413 with words to show
   await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
 });
 
-test('what someone sent and is still waiting counts toward their space on the server', async () => {
-  const U = await startServer({ env: { PLENTY_STORAGE_PER_PERSON_GB: String(1 / 1024) } }); // 1 MB each
-  try {
-    const p1 = await joinAs(U, 'Sender', { app: 'files' });
-    const p2 = await joinAs(U, 'Getter', { app: 'files' });
-    await p2.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: 'files' });
-    const ok = await p1.call('POST', '/api/v1/parcels', { to: p2.person, keys: { [p2.id]: 'k' }, name: 'n', size: 600_000, sha256: 'A'.repeat(43) });
-    assert.equal(ok.status, 200);
-    assert.ok(U.S.usedBy(p1.person) >= 600_000);
-    const full = await p1.call('POST', '/api/v1/parcels', { to: p2.person, keys: { [p2.id]: 'k' }, name: 'n', size: 600_000, sha256: 'A'.repeat(43) });
-    assert.equal(full.status, 507);
-    assert.match(full.json.message, /files waiting to be picked up/);
-  } finally {
-    await U.close();
-  }
-});
-
-test('parcels go 7 days after they\'re sent, and an upload that never finished goes after a day', async () => {
-  let t = Date.now();
-  const U = await startServer({ now: () => t });
-  try {
-    const a = await joinAs(U, 'Old', { app: 'files', clock: () => t });
-    const b = await joinAs(U, 'Older', { app: 'files', clock: () => t });
-    await b.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: 'files' });
-    const body = Buffer.from('soon gone');
-    const done = (await a.call('POST', '/api/v1/parcels', { to: b.person, keys: { [b.id]: 'k' }, name: 'n', size: body.length, sha256: sha(body) })).json.id;
-    await putBody(a, done, body);
-    const unfinished = (await a.call('POST', '/api/v1/parcels', { to: b.person, keys: { [b.id]: 'k' }, name: 'n', size: 5, sha256: 'A'.repeat(43) })).json.id;
-    t += 25 * 3600_000;
-    await U.app.work();
-    assert.equal(U.S.db.prepare('SELECT COUNT(*) AS n FROM parcels WHERE id = ?').get(unfinished).n, 0, 'unfinished: gone after a day');
-    assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 1);
-    t += 6 * 86_400_000;
-    assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 0, 'out of time: not listed');
-    await U.app.work();
-    assert.equal(existsSync(join(U.dir, 'parcels', done)), false);
-  } finally {
-    await U.close();
-  }
-});
-
 test('deleting a person deletes the parcels they sent and the ones waiting for them, and their inbox keys', async () => {
   const a = await files('Ann');
   const b = await files('Bill');
@@ -229,9 +197,9 @@ test('deleting a person deletes the parcels they sent and the ones waiting for t
   const fromB = (await send(b, a, body, { keys: { [a.id]: 'k' } })).json.id;
   await web('DELETE', `/api/v1/web/people/${b.person}`);
   await web('DELETE', `/api/v1/web/people/${b.person}?now=1`);
-  assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM parcels WHERE id IN (?, ?)').get(toB, fromB).n, 0);
-  assert.equal(existsSync(join(T.dir, 'parcels', toB)), false);
-  assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM inbox_keys WHERE device = ?').get(b.id).n, 0);
+  assert.equal(await count(T, 'SELECT COUNT(*) AS n FROM parcels WHERE id IN (?, ?)', toB, fromB), 0);
+  assert.equal(await kept(T, toB), false);
+  assert.equal(await count(T, 'SELECT COUNT(*) AS n FROM inbox_keys WHERE device = ?', b.id), 0);
 });
 
 test('the web page shows counts and sizes only: no names, no way to download', async () => {
@@ -335,8 +303,8 @@ test('0.20.3: one body for several people: sent once, kept once, gone when the l
   const id3 = third.json.id;
   assert.equal((await putBody(s, id3, body)).status, 409);
   // only one file on disk, and the sender is charged for it once
-  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => [id1, id2, id3].includes(f)).length, 1);
-  assert.equal(T.S.parcelBytesFrom(s.person), body.length);
+  assert.equal((await T.dataList('parcels')).filter((f) => [id1, id2, id3].includes(f)).length, 1);
+  assert.equal((await web('GET', '/api/v1/web/users')).json.users.find((u) => u.id === s.person).parcels.sentBytes, body.length, 'charged once');
   // each person gets the same bytes, and picks it up on their own
   for (const [who, id] of [[x, id1], [y, id2], [z, id3]]) {
     const got = await who.call('GET', `/api/v1/parcels/${id}/body`, null, { box: false });
@@ -345,14 +313,14 @@ test('0.20.3: one body for several people: sent once, kept once, gone when the l
   }
   // the first person picks theirs up (it was the one the body came in with): the others still have theirs
   assert.equal((await x.call('DELETE', `/api/v1/parcels/${id1}`)).status, 200);
-  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 1, 'kept for the others');
+  assert.equal((await T.dataList('parcels')).filter((f) => f === id1).length, 1, 'kept for the others');
   assert.equal((await y.call('GET', `/api/v1/parcels/${id2}/body`, null, { box: false })).status, 200);
   // turn one down, then the sender cancels the last: now the bytes go
   assert.equal((await y.call('DELETE', `/api/v1/parcels/${id2}`)).status, 200);
-  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 1);
+  assert.equal((await T.dataList('parcels')).filter((f) => f === id1).length, 1);
   assert.equal((await s.call('DELETE', `/api/v1/parcels/${id3}`)).status, 200);
-  assert.equal(readdirSync(join(T.dir, 'parcels')).filter((f) => f === id1).length, 0);
-  assert.equal(T.S.parcelBytesFrom(s.person), 0);
+  assert.equal((await T.dataList('parcels')).filter((f) => f === id1).length, 0);
+  assert.equal((await web('GET', '/api/v1/web/users')).json.users.find((u) => u.id === s.person).parcels.sentBytes, 0);
 });
 
 test('0.20.3: a shared body is only for the same sender\'s same bytes; one that\'s gone says so (body-gone) so the app sends it whole', async () => {
@@ -381,7 +349,7 @@ test('0.20.3: sharing a body doesn\'t add to what the sender has waiting or to t
   const b = await gallery('Bodhi');
   const c = await gallery('Cyrus');
   const mb = 1024 * 1024;
-  const before = T.S.storage().parcels;
+  const before = (await web('GET', '/api/v1/web/overview')).json.storage.parcels;
   await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * mb, perPersonBytes: 3 * mb });
   try {
     const sh = 'A'.repeat(43);
@@ -396,8 +364,50 @@ test('0.20.3: sharing a body doesn\'t add to what the sender has waiting or to t
     const again = await a.call('POST', '/api/v1/parcels', { to: c.person, keys: { [c.id]: 'k' }, name: 'n', size: 2 * mb, sha256: sh, sameBodyAs: one.json.id });
     assert.equal(again.status, 413);
     assert.match(again.json.message, /Cyrus has too many files waiting/);
-    assert.equal(T.S.storage().parcels - before, 2 * mb, 'two parcels, one body: counted once on the server');
+    assert.equal((await web('GET', '/api/v1/web/overview')).json.storage.parcels - before, 2 * mb, 'two parcels, one body: counted once on the server');
   } finally {
     await web('PUT', '/api/v1/web/parcels', { maxBytes: 2 * 1024 ** 3, perPersonBytes: 10 * 1024 ** 3 });
+  }
+});
+
+// These start a fresh server of their own. Against one separately started server (PLENTY_TEST_URL) that resets it,
+// so they come last in this file.
+test('what someone sent and is still waiting counts toward their space on the server', async () => {
+  const U = await startServer({ env: { PLENTY_STORAGE_PER_PERSON_GB: String(1 / 1024) } }); // 1 MB each
+  try {
+    const p1 = await joinAs(U, 'Sender', { app: 'files' });
+    const p2 = await joinAs(U, 'Getter', { app: 'files' });
+    await p2.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: 'files' });
+    const ok = await p1.call('POST', '/api/v1/parcels', { to: p2.person, keys: { [p2.id]: 'k' }, name: 'n', size: 600_000, sha256: 'A'.repeat(43) });
+    assert.equal(ok.status, 200);
+    assert.ok((await U.web('GET', '/api/v1/web/users')).json.users.find((u) => u.id === p1.person).parcels.sentBytes >= 600_000, 'counted as theirs');
+    const full = await p1.call('POST', '/api/v1/parcels', { to: p2.person, keys: { [p2.id]: 'k' }, name: 'n', size: 600_000, sha256: 'A'.repeat(43) });
+    assert.equal(full.status, 507);
+    assert.match(full.json.message, /files waiting to be picked up/);
+  } finally {
+    await U.close();
+  }
+});
+
+test('parcels go 7 days after they\'re sent, and an upload that never finished goes after a day', async () => {
+  const U = await startServer({ now: Date.now() });
+  try {
+    const a = await joinAs(U, 'Old', { app: 'files' });
+    const b = await joinAs(U, 'Older', { app: 'files' });
+    await b.call('PUT', '/api/v1/inbox-key', { key: inboxKey(), app: 'files' });
+    const body = Buffer.from('soon gone');
+    const done = (await a.call('POST', '/api/v1/parcels', { to: b.person, keys: { [b.id]: 'k' }, name: 'n', size: body.length, sha256: sha(body) })).json.id;
+    await putBody(a, done, body);
+    const unfinished = (await a.call('POST', '/api/v1/parcels', { to: b.person, keys: { [b.id]: 'k' }, name: 'n', size: 5, sha256: 'A'.repeat(43) })).json.id;
+    await U.advance(25 * 3600_000);
+    await U.work();
+    assert.equal(await count(U, 'SELECT COUNT(*) AS n FROM parcels WHERE id = ?', unfinished), 0, 'unfinished: gone after a day');
+    assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 1);
+    await U.advance(6 * 86_400_000);
+    assert.equal((await b.call('GET', '/api/v1/parcels')).json.parcels.length, 0, 'out of time: not listed');
+    await U.work();
+    assert.equal(await kept(U, done), false);
+  } finally {
+    await U.close();
   }
 });
