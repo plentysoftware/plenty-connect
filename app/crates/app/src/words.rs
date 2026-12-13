@@ -25,6 +25,12 @@ pub fn fill(name: &str, values: &[&str]) -> String {
     s
 }
 
+/// The plural called `name` for `n` whose `%1$s` is a list of names, not the count (`cn_ts_without`).
+pub fn plural_names(name: &str, n: usize, names: &str) -> String {
+    let (one, other) = crate::words_table::plural(name);
+    if n == 1 { one } else { other }.replace("%1$s", names)
+}
+
 /// The plural called `name` for `n` ("1 person", "3 people"); `more` fills `%2$s`... after the count.
 pub fn plural(name: &str, n: usize, more: &[&str]) -> String {
     let (one, other) = crate::words_table::plural(name);

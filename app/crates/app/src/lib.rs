@@ -99,6 +99,10 @@ pub trait System: Send + Sync {
     fn copy(&self, _text: &str) -> bool {
         false
     }
+    /// Saves `bytes` in a file the person picks (named `name` to start with); `then` says whether it worked.
+    fn save_file(&self, _name: &str, _bytes: Vec<u8>, then: Box<dyn FnOnce(bool) + Send>) {
+        then(false);
+    }
     /// Opens another installed app.
     fn open_app(&self, _pkg: &str) {}
     /// Sync now or resync in another app, through its door; None when it started, or the problem.
@@ -265,9 +269,9 @@ pub fn run(
         let app = app.clone();
         move |what| admin::add_phone_button(&app, &what)
     });
-    win.on_who_picked({
+    win.on_radio_picked({
         let app = app.clone();
-        move |i| admin::who_picked(&app, (i >= 0).then_some(i as usize))
+        move |i| dialog::radio_picked(&app, (i >= 0).then_some(i as usize))
     });
     win.on_main_row({
         let app = app.clone();

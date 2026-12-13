@@ -22,7 +22,7 @@ export component ConnectWindow inherits PlentyWindow {
         if (root.dialog == 2) { root.form-cancel(); }
         else if (root.dialog == 3) { root.choice-picked(-1); }
         else if (root.dialog == 4) { root.qr-button("done"); }
-        else if (root.dialog == 5) { root.who-picked(-1); }
+        else if (root.dialog == 5) { root.radio-picked(-1); }
         else if (root.dialog != 0) { root.dialog-answer(false); }
         else if (root.screen == 1) { root.settings-back(); }
         else { root.screen = 0; }
@@ -111,9 +111,11 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> qr-link;
     in property <string> qr-done;
     callback qr-button(string);
-    in property <[string]> who-names;
-    in property <int> who-chosen;
-    callback who-picked(int);
+    // a list to pick one from (5)
+    in property <string> radio-title;
+    in property <[string]> radio-names;
+    in property <int> radio-chosen;
+    callback radio-picked(int);
     // the People and Server tabs
     in property <string> people-label;
     in property <[MainRow]> people-rows;
@@ -426,9 +428,9 @@ export component ConnectWindow inherits PlentyWindow {
     }
 
     if root.dialog == 5: Dialog {
-        title: root.qr-who-label;
+        title: root.radio-title;
         main-label: "";
-        for n[i] in root.who-names: Choice { label: n; chosen: root.who-chosen == i; clicked => { root.who-picked(i); } }
-        cancel => { root.who-picked(-1); }
+        for n[i] in root.radio-names: Choice { label: n; chosen: root.radio-chosen == i; clicked => { root.radio-picked(i); } }
+        cancel => { root.radio-picked(-1); }
     }
 }

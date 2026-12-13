@@ -66,6 +66,15 @@ impl crate::System for Android {
     fn copy(&self, text: &str) -> bool {
         plenty_shell::files::copy_text(self.0, "Plenty Connect", text).is_ok()
     }
+    fn save_file(&self, name: &str, bytes: Vec<u8>, then: Box<dyn FnOnce(bool) + Send>) {
+        let phone = self.0;
+        let pick = plenty_shell::files::Pick::Create("*/*".into(), name.into());
+        let _ = plenty_shell::files::pick(phone, &pick, move |got| {
+            then(got.is_some_and(|address| {
+                plenty_shell::files::write(phone, &address, &bytes).is_ok()
+            }));
+        });
+    }
     fn open_app(&self, pkg: &str) {
         let _ = plenty_shell::family::open_app(self.0, pkg);
     }
