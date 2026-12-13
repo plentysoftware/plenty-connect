@@ -207,7 +207,8 @@ function oldStyle(fetchFn) {
     if (r.arrayBuffer) bytes = Buffer.from(await r.arrayBuffer());
     else if (r.text) bytes = await r.text();
     else if (r.json) bytes = JSON.stringify(await r.json());
-    return new Response(bytes, { status, headers: answerHeaders });
+    // 204, 205 and 304 can't carry a body (Response refuses one, even empty)
+    return new Response([204, 205, 304].includes(status) ? null : bytes, { status, headers: answerHeaders });
   };
 }
 

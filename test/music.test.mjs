@@ -1,14 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { makeMusic } from '../src/music.mjs';
-
-// A tiny stand-in for the store: one household, two people (an admin and not).
-function fakeStore() {
-  let house = { name: 'Home' };
-  const people = { per_admin: { id: 'per_admin', name: 'Declan', admin: true }, per_kid: { id: 'per_kid', name: 'Sam', admin: false } };
-  return { key: randomBytes(32), house: () => house, setHouse: (h) => { house = JSON.parse(JSON.stringify(h)); }, person: (id) => people[id], people: () => Object.values(people) };
-}
+// Black-box: the server is reached only over HTTP (test/blackbox). Lidarr, MusicBrainz, Music Assistant and Odesli
+// answer through the pretend web; the admin sets things up from the web page and phones ask as phones do.
+import { startServer, joinAs } from './blackbox/lib.mjs';
 
 // A pretend Lidarr, MusicBrainz, Music Assistant and Odesli, recording what was asked.
 function fakeNet() {
@@ -57,39 +51,60 @@ function fakeNet() {
   return { fetchFn, calls, lidarr };
 }
 
+/** A fresh household: the admin (Alice) on the web page and a phone, and Sam (not an admin) on a phone. */
 const setup = async () => {
-  const S = fakeStore();
   const net = fakeNet();
-  const music = makeMusic(S, { fetchFn: net.fetchFn, now: () => Date.now() + 10_000_000 });
-  return { S, net, music };
+  const T = await startServer({ fetchFn: net.fetchFn, now: Date.now() + 10_000_000 });
+  const admin = await joinAs(T, 'Alice', { person: T.adminId, app: 'music' });
+  const kid = await joinAs(T, 'Sam', { app: 'music' });
+  const web = (method, path, body) => T.web(method, path, body);
+  return { T, net, web, admin, kid };
 };
+const each = (name, fn) => test(name, async () => {
+  const x = await setup();
+  try {
+    await fn(x);
+  } finally {
+    await x.T.close();
+  }
+});
+/** Nothing in the database or its write-ahead log holds [text] in plain. */
+const sealedOnDisk = async (T, text) => {
+  for (const name of ['plenty.db', 'plenty.db-wal']) {
+    const bytes = await T.dataFile(name);
+    if (bytes && bytes.includes(Buffer.from(text))) return false;
+  }
+  return true;
+};
+const refused = (r, words) => {
+  assert.ok(r.status >= 400, `refused: ${r.status}`);
+  assert.match(r.json?.message ?? '', words);
+};
+const request = (p, body) => p.call('POST', '/api/v1/music/requests', body);
 
-test('nothing is offered until Lidarr is connected', async () => {
-  const { music } = await setup();
-  assert.equal(music.phoneConfig().requests, false);
-  await assert.rejects(music.request('per_admin', { kind: 'song', title: 'x', artist: 'y' }), /isn't set up|aren't set up/);
+each('nothing is offered until Lidarr is connected', async ({ admin }) => {
+  assert.equal((await admin.call('GET', '/api/v1/music/config')).json.requests, false);
+  refused(await request(admin, { kind: 'song', title: 'x', artist: 'y' }), /isn't set up|aren't set up/);
 });
 
-test('a wrong Lidarr key is refused with plain words', async () => {
-  const { music } = await setup();
-  await assert.rejects(music.connectLidarr({ url: 'http://lidarr:8686', key: 'nope' }), /didn't accept that API key/);
+each('a wrong Lidarr key is refused with plain words', async ({ web }) => {
+  refused(await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'nope' }), /didn't accept that API key/);
 });
 
-test('connecting picks the first root folder and profiles, and the key never leaves the server', async () => {
-  const { music, S } = await setup();
-  await music.connectLidarr({ url: 'http://lidarr:8686/', key: 'secret' });
-  const st = await music.status();
+each('connecting picks the first root folder and profiles, and the key never leaves the server', async ({ T, web, admin }) => {
+  const r = await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686/', key: 'secret' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const st = (await web('GET', '/api/v1/web/music')).json;
   assert.equal(st.lidarr.rootFolder, '/music');
   assert.equal(st.lidarr.qualityProfileId, 3);
   assert.equal(JSON.stringify(st).includes('secret'), false);
-  assert.equal(JSON.stringify(S.house()).includes('secret'), false, 'sealed on disk');
-  assert.equal(JSON.stringify(music.phoneConfig()).includes('secret'), false);
+  assert.ok(await sealedOnDisk(T, 'secret'), 'sealed on disk');
+  assert.equal(JSON.stringify((await admin.call('GET', '/api/v1/music/config')).json).includes('secret'), false);
 });
 
-test('a song request gets its single, monitors only that release, and searches', async () => {
-  const { music, net } = await setup();
-  await music.connectLidarr({ url: 'http://lidarr:8686', key: 'secret' });
-  const r = await music.request('per_admin', { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale', album: 'Night Drives' });
+each('a song request gets its single, monitors only that release, and searches', async ({ web, admin, net }) => {
+  await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret' });
+  const r = (await request(admin, { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale', album: 'Night Drives' })).json;
   assert.equal(r.status, 'sent');
   assert.match(r.message, /single "Golden Hour"/);
   assert.deepEqual(net.lidarr.monitored, [100]);
@@ -97,59 +112,57 @@ test('a song request gets its single, monitors only that release, and searches',
   assert.ok(net.lidarr.commands.some((c) => c.name === 'AlbumSearch' && c.albumIds[0] === 100));
 });
 
-test('an album request gets that album', async () => {
-  const { music, net } = await setup();
-  await music.connectLidarr({ url: 'http://lidarr:8686', key: 'secret' });
-  const r = await music.request('per_admin', { kind: 'album', title: 'Night Drives', artist: 'Mira Vale', album: 'Night Drives' });
+each('an album request gets that album', async ({ web, admin, net }) => {
+  await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret' });
+  const r = (await request(admin, { kind: 'album', title: 'Night Drives', artist: 'Mira Vale', album: 'Night Drives' })).json;
   assert.equal(r.status, 'sent');
   assert.ok(net.lidarr.monitored.includes(101));
 });
 
-test('with approval on, a non-admin waits and an admin approves', async () => {
-  const { music, net } = await setup();
-  await music.connectLidarr({ url: 'http://lidarr:8686', key: 'secret', approval: true });
-  const r = await music.request('per_kid', { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale' });
+each('with approval on, a non-admin waits and an admin approves', async ({ web, kid, net }) => {
+  await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret', approval: true });
+  const r = (await request(kid, { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale' })).json;
   assert.equal(r.status, 'waiting');
   assert.equal(net.lidarr.monitored.length, 0);
-  const again = await music.request('per_kid', { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale' });
+  const again = (await request(kid, { kind: 'song', title: 'Golden Hour', artist: 'Mira Vale' })).json;
   assert.match(again.message, /Already requested/);
-  const st = await music.status();
+  const st = (await web('GET', '/api/v1/web/music')).json;
   const id = st.requests[0].id;
-  const done = await music.decide(id, true);
+  const done = (await web('POST', `/api/v1/web/music/requests/${id}/approve`)).json;
   assert.equal(done.status, 'sent');
   assert.deepEqual(net.lidarr.monitored, [100]);
 });
 
-test('whole-artist requests can be turned off', async () => {
-  const { music } = await setup();
-  await music.connectLidarr({ url: 'http://lidarr:8686', key: 'secret', wholeArtist: false });
-  await assert.rejects(music.request('per_admin', { kind: 'artist', title: 'x', artist: 'Mira Vale' }), /turned off/);
-  assert.equal(music.phoneConfig().wholeArtist, false);
+each('whole-artist requests can be turned off', async ({ web, admin }) => {
+  await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret', wholeArtist: false });
+  refused(await request(admin, { kind: 'artist', title: 'x', artist: 'Mira Vale' }), /turned off/);
+  assert.equal((await admin.call('GET', '/api/v1/music/config')).json.wholeArtist, false);
 });
 
-test('Music Assistant is checked, sealed, and shared with phones', async () => {
-  const { music, S } = await setup();
-  await assert.rejects(music.setMusicAssistant({ url: 'http://ma:8095', token: 'bad' }), /didn't accept/);
-  const r = await music.setMusicAssistant({ url: 'http://ma:8095', token: 'matoken' });
+each('Music Assistant is checked, sealed, and shared with phones', async ({ T, web, admin }) => {
+  refused(await web('PUT', '/api/v1/web/music/assistant', { url: 'http://ma:8095', token: 'bad' }), /didn't accept/);
+  const r = (await web('PUT', '/api/v1/web/music/assistant', { url: 'http://ma:8095', token: 'matoken' })).json;
   assert.equal(r.players, 2);
-  assert.equal(JSON.stringify(S.house()).includes('matoken'), false);
-  assert.deepEqual(music.phoneConfig().musicAssistant, { url: 'http://ma:8095', token: 'matoken' });
+  assert.ok(await sealedOnDisk(T, 'matoken'), 'sealed on disk');
+  assert.deepEqual((await admin.call('GET', '/api/v1/music/config')).json.musicAssistant, { url: 'http://ma:8095', token: 'matoken' });
 });
 
-test('links are looked up once and cached', async () => {
-  const { music, net } = await setup();
-  const a = await music.links({ appleMusic: 'https://music.apple.com/x' });
-  const b = await music.links({ appleMusic: 'https://music.apple.com/x' });
+each('links are looked up once and cached', async ({ admin, net }) => {
+  const a = (await admin.call('POST', '/api/v1/music/links', { appleMusic: 'https://music.apple.com/x' })).json;
+  const b = (await admin.call('POST', '/api/v1/music/links', { appleMusic: 'https://music.apple.com/x' })).json;
   assert.equal(a.links.qobuz, 'https://qobuz.com/x');
   assert.deepEqual(a, b);
   assert.equal(net.calls.filter((c) => c.url.includes('song.link')).length, 1);
 });
 
-test('finds are kept per person, without repeats', async () => {
-  const { music, S } = await setup();
-  music.addFind('per_admin', { title: 'A', artist: 'B', at: 1000 });
-  music.addFind('per_admin', { title: 'A', artist: 'B', at: 2000 });
-  music.addFind('per_kid', { title: 'C', artist: 'D' });
-  assert.equal(S.house().music.finds.per_admin.length, 1);
-  assert.equal(S.house().music.finds.per_kid.length, 1);
+each('finds are kept per person, without repeats', async ({ admin, kid }) => {
+  await admin.call('POST', '/api/v1/music/finds', { title: 'A', artist: 'B', at: 1000 });
+  await admin.call('POST', '/api/v1/music/finds', { title: 'A', artist: 'B', at: 2000 });
+  await kid.call('POST', '/api/v1/music/finds', { title: 'C', artist: 'D' });
+  const count = async (p) => {
+    const j = (await p.call('GET', '/api/v1/music/finds')).json;
+    return (Array.isArray(j) ? j : j.finds).length;
+  };
+  assert.equal(await count(admin), 1);
+  assert.equal(await count(kid), 1);
 });

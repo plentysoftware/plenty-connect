@@ -2,9 +2,19 @@
 // Connect approved by the server, and "Carry on elsewhere". Jellyfin here is a stand-in (fetchFn).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { startServer, joinAs, webOf } from './secure-lib.mjs';
+// Black-box: the server is reached only over HTTP (test/blackbox); Jellyfin answers through the pretend web.
+import { startServer, joinAs, webOf } from './blackbox/lib.mjs';
+
+/** Nothing in the database or its write-ahead log holds [text] in plain. */
+const sealedOnDisk = async (T, text) => {
+  for (const name of ['plenty.db', 'plenty.db-wal']) {
+    const bytes = await T.dataFile(name);
+    if (bytes && bytes.includes(Buffer.from(text))) return false;
+  }
+  return true;
+};
+/** When the web page says phone [id] last synced. */
+const syncedOf = async (T, id) => (await T.web('GET', '/api/v1/web/overview')).json.phones.find((d) => d.id === id).synced;
 
 const KEY = 'jellyfin-admin-api-key-0123456789';
 const jf = { users: [{ Id: 'u-alice', Name: 'Alice' }, { Id: 'u-sam', Name: 'Sam' }, { Id: 'u-kid', Name: 'Kid' }], quickConnect: true, authorize: 204, calls: [] };
@@ -49,19 +59,12 @@ test('an admin adds Jellyfin: the key is checked, sealed, and never in any answe
   assert.deepEqual(server.links[sam.person], { id: 'u-sam', name: 'Sam' });
   const everything = JSON.stringify([r.json, (await web('GET', '/api/v1/web/music')).json, (await sam.call('GET', '/api/v1/music/accounts')).json, (await sam.call('GET', '/api/v1/music/config')).json]);
   assert.ok(!everything.includes(KEY), 'the key is never in an answer');
-  assert.ok(!readFileSync(join(T.dir, 'plenty.db')).includes(Buffer.from(KEY)), 'nor readable on disk');
+  assert.ok(await sealedOnDisk(T, KEY), 'nor readable on disk');
   // an away address must be https
   assert.equal((await web('PATCH', `/api/v1/web/music/servers/${server.id}`, { awayUrl: 'http://jf.example.com' })).status, 400);
 });
 
-test('accounts: me when linked; free users only when people may pick; nothing set up: an empty list', async () => {
-  const U = await startServer({ fetchFn });
-  try {
-    const p = await joinAs(U, 'Lonely', { app: 'music' });
-    assert.deepEqual((await p.call('GET', '/api/v1/music/accounts')).json, { accounts: [] });
-  } finally {
-    await U.close();
-  }
+test('accounts: me when linked; free users only when people may pick', async () => {
   const sam = (await web('GET', '/api/v1/web/overview')).json.people.find((x) => x.name === 'Sam');
   const kid = await joinAs(T, 'Junior', { app: 'music' });
   const mine = (await kid.call('GET', '/api/v1/music/accounts')).json.accounts[0];
@@ -141,44 +144,6 @@ test('an admin links people (one person to a user) on the Music tab; Emby has no
   assert.equal((await web('DELETE', `/api/v1/web/music/servers/${e.id}`)).status, 200);
 });
 
-test('now playing: per person and device (replacing that device\'s last), newest first, at most 400 songs, gone after 7 days', async () => {
-  let t = Date.now();
-  const U = await startServer({ fetchFn, now: () => t });
-  try {
-    const me = await joinAs(U, 'Player', { app: 'music', clock: () => t });
-    const them = await joinAs(U, 'Other', { app: 'music', clock: () => t });
-    const items = [{ server: 'jellyfin:http://jf#u1', id: 's1', title: 'Song', artist: 'Band', album: 'LP', durationMs: 200000 }];
-    const put = (p, deviceId, extra = {}) => p.call('PUT', '/api/v1/music/nowplaying', { deviceId, device: 'Google Pixel 6a', items, index: 0, positionMs: 1000, at: t, from: 'Home', ...extra });
-    assert.equal((await put(me, 'install-aaaa-1111')).status, 200);
-    const synced = U.S.device(me.id).synced;
-    t += 1000;
-    assert.equal((await put(me, 'install-bbbb-2222', { positionMs: 5000 })).status, 200);
-    t += 1000;
-    assert.equal((await put(me, 'install-aaaa-1111', { positionMs: 9000 })).status, 200);
-    const s = (await me.call('GET', '/api/v1/music/nowplaying')).json.sessions;
-    assert.deepEqual(s.map((x) => [x.deviceId, x.positionMs]), [['install-aaaa-1111', 9000], ['install-bbbb-2222', 5000]]);
-    assert.deepEqual(s[0].items, items);
-    // nobody else sees it
-    assert.deepEqual((await them.call('GET', '/api/v1/music/nowplaying')).json.sessions, []);
-    // not a sync: the web page's last sync doesn't move
-    assert.equal(U.S.device(me.id).synced, synced);
-    // limits
-    assert.equal((await put(me, 'short')).status, 400);
-    assert.equal((await put(me, 'install-cccc-3333', { items: Array.from({ length: 401 }, () => items[0]) })).status, 413);
-    assert.equal((await put(me, 'install-cccc-3333', { items: Array.from({ length: 400 }, () => items[0]) })).status, 200);
-    // in "download first", sealed at rest
-    const dl = JSON.parse((await U.req('GET', `/api/v1/web/download/music?person=${me.person}`, { headers: { Cookie: U.cookie, Origin: U.base } })).buf);
-    assert.equal(dl.nowPlaying.length, 3);
-    assert.ok(!readFileSync(join(U.dir, 'plenty.db')).includes(Buffer.from('Google Pixel 6a')));
-    // 7 days on, they're gone
-    t += 8 * 86_400_000;
-    await U.app.work();
-    assert.equal(U.S.db.prepare('SELECT COUNT(*) AS n FROM nowplaying').get().n, 0);
-  } finally {
-    await U.close();
-  }
-});
-
 test('deleting a person takes their now playing and frees their music-server user; both are in the download first', async () => {
   const p = await joinAs(T, 'Leaver', { app: 'music' });
   await web('PATCH', `/api/v1/web/music/servers/${server.id}`, { links: { [p.person]: 'u-kid' } });
@@ -188,10 +153,63 @@ test('deleting a person takes their now playing and frees their music-server use
   assert.deepEqual(first.serverLinks, [{ server: 'Jellyfin', kind: 'jellyfin', user: { id: 'u-kid', name: 'Kid' } }]);
   await web('DELETE', `/api/v1/web/people/${p.person}?data=delete`);
   await web('DELETE', `/api/v1/web/people/${p.person}?now=1`);
-  assert.equal(T.S.db.prepare('SELECT COUNT(*) AS n FROM nowplaying WHERE person = ?').get(p.person).n, 0);
+  const after = await T.req('GET', `/api/v1/web/download/music?person=${p.person}`, { headers: { Cookie: T.cookie, Origin: T.base } });
+  assert.ok(after.status !== 200 || JSON.parse(after.buf).nowPlaying.length === 0, 'their now playing went with them');
   assert.equal((await web('GET', '/api/v1/web/music')).json.servers[0].links[p.person], undefined);
   // the People tab: who each person is on the music server, and their requests
   const users = (await web('GET', '/api/v1/web/users')).json.users;
   assert.ok(Array.isArray(users[0].music.links));
   assert.ok(Array.isArray(users[0].music.requests));
+});
+
+// The tests below start a fresh server of their own. Against one separately started server (PLENTY_TEST_URL) that
+// resets it, so they come last in this file.
+
+test('accounts: nothing set up, an empty list', async () => {
+  const U = await startServer({ fetchFn });
+  try {
+    const p = await joinAs(U, 'Lonely', { app: 'music' });
+    assert.deepEqual((await p.call('GET', '/api/v1/music/accounts')).json, { accounts: [] });
+  } finally {
+    await U.close();
+  }
+});
+
+test('now playing: per person and device (replacing that device\'s last), newest first, at most 400 songs, gone after 7 days', async () => {
+  const U = await startServer({ fetchFn, now: Date.now() });
+  try {
+    let t = await U.now();
+    const me = await joinAs(U, 'Player', { app: 'music' });
+    const them = await joinAs(U, 'Other', { app: 'music' });
+    const items = [{ server: 'jellyfin:http://jf#u1', id: 's1', title: 'Song', artist: 'Band', album: 'LP', durationMs: 200000 }];
+    const put = (p, deviceId, extra = {}) => p.call('PUT', '/api/v1/music/nowplaying', { deviceId, device: 'Google Pixel 6a', items, index: 0, positionMs: 1000, at: t, from: 'Home', ...extra });
+    assert.equal((await put(me, 'install-aaaa-1111')).status, 200);
+    const synced = await syncedOf(U, me.id);
+    t = await U.advance(1000);
+    assert.equal((await put(me, 'install-bbbb-2222', { positionMs: 5000 })).status, 200);
+    t = await U.advance(1000);
+    assert.equal((await put(me, 'install-aaaa-1111', { positionMs: 9000 })).status, 200);
+    const s = (await me.call('GET', '/api/v1/music/nowplaying')).json.sessions;
+    assert.deepEqual(s.map((x) => [x.deviceId, x.positionMs]), [['install-aaaa-1111', 9000], ['install-bbbb-2222', 5000]]);
+    assert.deepEqual(s[0].items, items);
+    // nobody else sees it
+    assert.deepEqual((await them.call('GET', '/api/v1/music/nowplaying')).json.sessions, []);
+    // not a sync: the web page's last sync doesn't move
+    assert.equal(await syncedOf(U, me.id), synced);
+    // limits
+    assert.equal((await put(me, 'short')).status, 400);
+    assert.equal((await put(me, 'install-cccc-3333', { items: Array.from({ length: 401 }, () => items[0]) })).status, 413);
+    assert.equal((await put(me, 'install-cccc-3333', { items: Array.from({ length: 400 }, () => items[0]) })).status, 200);
+    // in "download first", sealed at rest
+    const dl = JSON.parse((await U.req('GET', `/api/v1/web/download/music?person=${me.person}`, { headers: { Cookie: U.cookie, Origin: U.base } })).buf);
+    assert.equal(dl.nowPlaying.length, 3);
+    assert.ok(await sealedOnDisk(U, 'Google Pixel 6a'));
+    // 7 days on, they're gone
+    await U.advance(8 * 86_400_000);
+    await U.work();
+    assert.deepEqual((await me.call('GET', '/api/v1/music/nowplaying')).json.sessions, []);
+    assert.equal(JSON.parse((await U.req('GET', `/api/v1/web/download/music?person=${me.person}`, { headers: { Cookie: U.cookie, Origin: U.base } })).buf).nowPlaying.length, 0);
+  } finally {
+    await U.close();
+  }
 });
