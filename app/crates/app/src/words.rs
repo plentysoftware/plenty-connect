@@ -73,6 +73,10 @@ const NEW: &[(&str, &str)] = &[
     ("rd_ts_not_me", "It's not me"),
     ("rd_ts_signed_in", "Signed in. Look at the web page."),
     ("rd_ts_not_signed", "Not signed in."),
+    ("rd_leave_house", "Leave %1$s"),
+    ("rd_join_all", "Join all my apps"),
+    ("rd_join_all_info", "Each Plenty app on this phone that isn't joined yet joins the household."),
+    ("rd_scan_other", "Scan another household's code, or a new one from your admin."),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 

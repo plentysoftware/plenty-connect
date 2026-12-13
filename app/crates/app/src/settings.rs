@@ -12,7 +12,7 @@ use plenty_ui::shared::{Ctx, Nav, Shared, Tapped};
 use serde_json::{Map, Value as Json};
 
 use crate::dialog::{self, Field};
-use crate::words::w;
+use crate::words::{fill, w};
 use crate::{later, App};
 
 /// Where the Kotlin `Prefs` (the look, accessibility, region, App lock) are kept.
@@ -230,10 +230,82 @@ fn connect_state(app: &App) -> settings::Connect {
     }
 }
 
+/// Settings › Plenty Connect as the redesign has it (§9.2): no "Sync in the background" (Connect keeps nothing of
+/// its own; each app keeps its own interval), Join all my apps, Scan and Paste for another household's code, and
+/// one "Leave <household>" (for Connect, leaving is the whole phone leaving).
+fn connect_page(app: &App) -> settings::Page {
+    let st = connect_state(app);
+    let joined = st.joined;
+    let mut page = settings::connect(&st);
+    for sec in &mut page.sections {
+        sec.rows.retain(|r| {
+            !matches!(
+                r,
+                settings::Row::Choice {
+                    key: "sync_minutes",
+                    ..
+                }
+            ) && !matches!(r, settings::Row::Action { id: "leave", .. })
+        });
+        for r in &mut sec.rows {
+            if let settings::Row::Action {
+                id: "leave_all",
+                title,
+                ..
+            } = r
+            {
+                let house = app
+                    .phone
+                    .as_ref()
+                    .and_then(|p| p.client.server_name())
+                    .unwrap_or_default();
+                *title = fill("rd_leave_house", &[&house]);
+            }
+        }
+    }
+    page.sections.retain(|s| !s.rows.is_empty());
+    if joined {
+        let at = page.sections.len().saturating_sub(1).min(2);
+        page.sections.insert(
+            at,
+            settings::Section {
+                label: Some(w("rd_your_apps").into()),
+                rows: vec![
+                    settings::Row::Action {
+                        title: w("rd_join_all").into(),
+                        info: Some(w("rd_join_all_info").into()),
+                        id: "join_all",
+                        value: None,
+                        danger: false,
+                        icon: Some("sync"),
+                    },
+                    settings::Row::Action {
+                        title: plenty_ui::words::word("plenty_connect_scan").into(),
+                        info: Some(w("rd_scan_other").into()),
+                        id: "scan",
+                        value: None,
+                        danger: false,
+                        icon: Some("qr"),
+                    },
+                    settings::Row::Action {
+                        title: plenty_ui::words::word("plenty_connect_paste").into(),
+                        info: None,
+                        id: "paste",
+                        value: None,
+                        danger: false,
+                        icon: None,
+                    },
+                ],
+            },
+        );
+    }
+    page
+}
+
 /// The app's own pages: Plenty Connect, and Permissions (the camera, with this app's reason).
 fn own(app: &App, id: &str) -> Option<Page> {
     match id {
-        settings::ids::CONNECT => Some(settings::connect(&connect_state(app))),
+        settings::ids::CONNECT => Some(connect_page(app)),
         settings::ids::PERMISSIONS => Some(settings::permissions(
             &[settings::Need {
                 id: "camera",
@@ -419,6 +491,7 @@ fn act(app: &Rc<App>, id: &str) {
         "scan" => crate::scan(app),
         "paste" => paste(app),
         "connect_this" => connect_this(app),
+        "join_all" => crate::home::join_all(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
         "camera" => {
