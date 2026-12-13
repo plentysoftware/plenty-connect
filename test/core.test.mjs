@@ -198,7 +198,10 @@ test('data on disk is sealed', async () => {
   // the whole database and its write-ahead log, not just the record's row
   for (const name of ['plenty.db', 'plenty.db-wal']) {
     const bytes = await T.dataFile(name);
-    if (bytes) assert.ok(!bytes.includes(Buffer.from('Tom')), `no plain text in ${name}`);
+    // the contact's words as the phone sent them: three letters alone turn up by chance in sealed (random) bytes
+    for (const plain of ['"given":"Tom"', 'Reid', '0423 118 902']) {
+      if (bytes) assert.ok(!bytes.includes(Buffer.from(plain)), `no plain text (${plain}) in ${name}`);
+    }
   }
   assert.ok(await T.dataFile('plenty.db'), 'the database is there');
 });
