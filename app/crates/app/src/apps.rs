@@ -38,7 +38,10 @@ pub const NAMES: &[(&str, &str)] = &[
 /// The admin pages each app's page links to (`AdminActivity.pagesFor`): the word for its title, and the page.
 fn admin_pages(key: &str) -> Vec<(&'static str, &'static str)> {
     match key {
-        "calendar" => vec![("cn_house_calendars", "house:calendars"), ("cn_links", "links")],
+        "calendar" => vec![
+            ("cn_house_calendars", "house:calendars"),
+            ("cn_links", "links"),
+        ],
         "notes" => vec![("cn_house_notes", "house:notes")],
         "todo" => vec![("cn_house_lists", "house:todo")],
         "talk" => vec![("cn_house_contacts", "house:contacts")],

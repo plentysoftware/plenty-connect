@@ -37,6 +37,9 @@ pub const PARCELS: &str = "parcels";
 pub const PLANTS: &str = "plants";
 pub const WARRANTIES: &str = "warranties";
 pub const MAPS: &str = "maps";
+pub const MUSIC: &str = "music";
+
+const MUSIC_PATH: &str = "/api/v1/web/music";
 
 const PARCELS_PATH: &str = "/api/v1/web/parcels";
 const PLANTS_PATH: &str = "/api/v1/web/plants";
@@ -459,6 +462,8 @@ fn build(app: &App, id: &str) -> Page {
         warranties(app)
     } else if id == MAPS {
         maps(app)
+    } else if id == MUSIC {
+        music(app)
     } else {
         Page {
             id: id.into(),
@@ -483,6 +488,21 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
     match row_at(app, s, r) {
         Some(Row::Page { page, .. }) => open(app, page),
         Some(Row::Action { id, .. }) if !id.is_empty() => act(app, &top(app), id, s, r),
+        Some(Row::Choice {
+            title,
+            key: "music_link",
+            options,
+            chosen,
+            ..
+        }) => {
+            let names = options.iter().map(|(_, n)| n.clone()).collect();
+            let at = options.iter().position(|(v, _)| *v == chosen);
+            dialog::radio(app, title, names, at, move |app, i| {
+                if let Some((plenty_ui::settings::Value::Text(v), _)) = options.get(i) {
+                    music_link(app, s, r, v);
+                }
+            });
+        }
         Some(Row::Choice {
             title,
             key,
@@ -541,6 +561,9 @@ fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
                 |_, _| {},
             );
         }
+        ("lidarr_root", V::Text(v)) => music_patch(app, json!({ "rootFolder": v })),
+        ("lidarr_quality", V::Int(v)) => music_patch(app, json!({ "qualityProfileId": v })),
+        ("lidarr_metadata", V::Int(v)) => music_patch(app, json!({ "metadataProfileId": v })),
         ("warranty_months", V::Int(v)) => warranty_save(app, "defaultMonths", json!(v)),
         ("warranty_hour", V::Int(v)) => warranty_save(app, "hour", json!(v)),
         ("warranty_soon", V::Int(v)) => warranty_save(app, "soonDays", json!(v)),
@@ -591,6 +614,10 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
             "warranty_expired" => warranty_save(app, "expired", json!(on)),
             _ => {}
         }
+        return;
+    }
+    if page == MUSIC {
+        music_toggled(app, key, s, r, on);
         return;
     }
     if page == MAPS && key == "maps_prefer" {
@@ -933,6 +960,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page == PLANTS {
         plants_act(app, id);
+        return;
+    }
+    if page == MUSIC {
+        music_act(app, id, s_, r);
         return;
     }
     if page == MAPS {
@@ -1840,6 +1871,830 @@ fn person_me_name(app: &App) -> String {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string()
+}
+
+fn music_data(app: &App) -> Value {
+    app.admin
+        .borrow()
+        .data
+        .get(MUSIC_PATH)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+fn music_patch(app: &Rc<App>, body: Value) {
+    change(
+        app,
+        "PATCH",
+        MUSIC_PATH.into(),
+        Some(body),
+        &[MUSIC_PATH],
+        |_, _| {},
+    );
+}
+
+fn request_state(status: Option<&str>) -> String {
+    match status {
+        Some("waiting") => w("cn_request_waiting").into(),
+        Some("refused") => w("cn_request_refused").into(),
+        Some("added") | Some("sent") => w("cn_request_added").into(),
+        Some("failed") => w("cn_request_failed").into(),
+        other => other.unwrap_or("").into(),
+    }
+}
+
+/// Music (Plenty Music): requests through Lidarr, Music Assistant's speakers, the household's music servers,
+/// Odesli links.
+fn music(app: &App) -> Page {
+    use plenty_ui::settings::Value as V;
+    let m = get(app, MUSIC_PATH);
+    let mut sections = Vec::new();
+    match &m {
+        None => sections.extend(waiting(app, MUSIC_PATH)),
+        Some(m) => {
+            match m.get("lidarr").filter(|l| !l.is_null()) {
+                None => sections.push(Section {
+                    label: Some(w("cn_lidarr").into()),
+                    rows: vec![
+                        Row::Note {
+                            text: w("cn_lidarr_desc").into(),
+                        },
+                        action(w("cn_lidarr_connect").into(), "lidarr_connect"),
+                    ],
+                }),
+                Some(l) => {
+                    let ch = l.get("choices").cloned().unwrap_or(Value::Null);
+                    let mut rows = vec![Row::Note {
+                        text: match s(&ch, "error") {
+                            Some(e) => fill("cn_failed", &[e]),
+                            None => fill(
+                                "cn_lidarr_connected",
+                                &[s(l, "version").unwrap_or(""), s(l, "url").unwrap_or("")],
+                            ),
+                        },
+                    }];
+                    let roots: Vec<String> = list(Some(&ch), "roots")
+                        .into_iter()
+                        .filter_map(|r| s(r, "path").map(str::to_string))
+                        .collect();
+                    if let Some(first) = roots.first().cloned() {
+                        rows.push(Row::Choice {
+                            title: w("cn_lidarr_root").into(),
+                            info: None,
+                            key: "lidarr_root",
+                            options: roots
+                                .iter()
+                                .map(|r| (V::Text(r.clone()), r.clone()))
+                                .collect(),
+                            chosen: V::Text(s(l, "rootFolder").map_or(first, str::to_string)),
+                        });
+                    }
+                    let quality: Vec<(i64, String)> = list(Some(&ch), "quality")
+                        .into_iter()
+                        .filter_map(|q| {
+                            q.get("id").and_then(Value::as_i64).map(|id| {
+                                (
+                                    id,
+                                    s(q, "name").map_or_else(|| id.to_string(), str::to_string),
+                                )
+                            })
+                        })
+                        .collect();
+                    if let Some((first, _)) = quality.first() {
+                        rows.push(Row::Choice {
+                            title: w("cn_lidarr_quality").into(),
+                            info: None,
+                            key: "lidarr_quality",
+                            options: quality
+                                .iter()
+                                .map(|(id, n)| (V::Int(*id), n.clone()))
+                                .collect(),
+                            chosen: V::Int(
+                                l.get("qualityProfileId")
+                                    .and_then(Value::as_i64)
+                                    .unwrap_or(*first),
+                            ),
+                        });
+                    }
+                    let meta: Vec<(i64, String)> = list(Some(&ch), "metadata")
+                        .into_iter()
+                        .filter_map(|q| {
+                            let albums: Vec<&str> = list(Some(q), "albums")
+                                .into_iter()
+                                .filter_map(Value::as_str)
+                                .collect();
+                            let id = q.get("id").and_then(Value::as_i64)?;
+                            let mut name =
+                                s(q, "name").map_or_else(|| id.to_string(), str::to_string);
+                            if !albums.is_empty() {
+                                name = format!("{name} ({})", albums.join(", "));
+                            }
+                            Some((id, name))
+                        })
+                        .collect();
+                    if let Some((first, _)) = meta.first() {
+                        rows.push(Row::Choice {
+                            title: w("cn_lidarr_metadata").into(),
+                            info: None,
+                            key: "lidarr_metadata",
+                            options: meta
+                                .iter()
+                                .map(|(id, n)| (V::Int(*id), n.clone()))
+                                .collect(),
+                            chosen: V::Int(
+                                l.get("metadataProfileId")
+                                    .and_then(Value::as_i64)
+                                    .unwrap_or(*first),
+                            ),
+                        });
+                    }
+                    rows.push(toggle(
+                        w("cn_lidarr_approval"),
+                        w("cn_lidarr_approval_info"),
+                        "lidarr_approval",
+                        flag(l, "approval"),
+                    ));
+                    rows.push(toggle(
+                        w("cn_lidarr_whole"),
+                        w("cn_lidarr_whole_info"),
+                        "lidarr_whole",
+                        flag(l, "wholeArtist"),
+                    ));
+                    rows.push(Row::Note {
+                        text: w("cn_lidarr_note").into(),
+                    });
+                    rows.push(action_with(
+                        w("cn_lidarr_disconnect").into(),
+                        "lidarr_disconnect",
+                        None,
+                        None,
+                        true,
+                    ));
+                    sections.push(Section {
+                        label: Some(w("cn_lidarr").into()),
+                        rows,
+                    });
+                    let requests: Vec<Row> = list(Some(m), "requests")
+                        .into_iter()
+                        .map(|r| {
+                            let title = fill(
+                                "cn_request_title",
+                                &[s(r, "title").unwrap_or("?"), s(r, "artist").unwrap_or("?")],
+                            );
+                            let at = r.get("at").and_then(|v| {
+                                v.as_i64()
+                                    .or_else(|| v.as_str().and_then(|t| t.parse().ok()))
+                            });
+                            let line = [
+                                s(r, "kind").map(str::to_string),
+                                s(r, "who").map(str::to_string),
+                                Some(ago(at)),
+                                Some(request_state(s(r, "status"))),
+                                s(r, "message").map(str::to_string),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            .collect::<Vec<_>>()
+                            .join(" · ");
+                            if s(r, "status") == Some("waiting") {
+                                action_with(
+                                    title,
+                                    "request",
+                                    None,
+                                    Some(request_state(Some("waiting"))),
+                                    false,
+                                )
+                            } else {
+                                Row::Note {
+                                    text: format!("{title}\n{line}"),
+                                }
+                            }
+                        })
+                        .collect();
+                    sections.push(Section {
+                        label: Some(w("cn_requests").into()),
+                        rows: if requests.is_empty() {
+                            vec![Row::Note {
+                                text: w("cn_requests_none").into(),
+                            }]
+                        } else {
+                            requests
+                        },
+                    });
+                }
+            }
+            // Music Assistant: its speakers for every phone (or the people picked)
+            let ma = m.get("musicAssistant").filter(|x| !x.is_null()).cloned();
+            let mut ma_rows = vec![
+                Row::Note {
+                    text: match &ma {
+                        Some(ma) => fill("cn_ma_shared", &[s(ma, "url").unwrap_or("")]),
+                        None => w("cn_ma_desc").into(),
+                    },
+                },
+                action(
+                    w(if ma.is_some() {
+                        "cn_ma_change"
+                    } else {
+                        "cn_ma_connect"
+                    })
+                    .into(),
+                    "ma_connect",
+                ),
+            ];
+            if let Some(ma) = &ma {
+                let access = ma.get("access");
+                let everyone = access
+                    .and_then(|a| a.get("everyone"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let picked: Vec<&str> = list(access, "people")
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                ma_rows.push(toggle(
+                    w("cn_ma_everyone"),
+                    w("cn_ma_everyone_info"),
+                    "ma_everyone",
+                    everyone,
+                ));
+                if !everyone {
+                    for p in list(get(app, OVERVIEW).as_ref(), "people") {
+                        let Some(id) = s(p, "id") else { continue };
+                        ma_rows.push(Row::Toggle {
+                            title: s(p, "name").unwrap_or("?").into(),
+                            info: None,
+                            key: "ma_person",
+                            on: picked.contains(&id),
+                            summary: None,
+                        });
+                    }
+                }
+                ma_rows.push(action_with(
+                    w("cn_ma_stop").into(),
+                    "ma_stop",
+                    None,
+                    None,
+                    true,
+                ));
+            }
+            sections.push(Section {
+                label: Some(w("cn_ma").into()),
+                rows: ma_rows,
+            });
+            sections.extend(music_servers(app, m));
+            // Odesli: one key for the household's "open in other apps" lookups
+            let odesli = flag(m, "odesli");
+            let mut od = vec![
+                Row::Note {
+                    text: w("cn_odesli_desc").into(),
+                },
+                action_with(
+                    w("cn_odesli_key").into(),
+                    "odesli_key",
+                    None,
+                    Some(
+                        w(if odesli {
+                            "cn_key_set"
+                        } else {
+                            "cn_key_not_set"
+                        })
+                        .into(),
+                    ),
+                    false,
+                ),
+            ];
+            if odesli {
+                od.push(action_with(
+                    w("cn_odesli_remove").into(),
+                    "odesli_remove",
+                    None,
+                    None,
+                    true,
+                ));
+            }
+            sections.push(Section {
+                label: Some(w("cn_odesli").into()),
+                rows: od,
+            });
+        }
+    }
+    Page {
+        id: MUSIC.into(),
+        title: w("cn_music").into(),
+        description: w("cn_music_desc").into(),
+        sections,
+    }
+}
+
+/// The household's music servers (Jellyfin or Emby): Quick Connect, "Let people pick who they are", and who's who.
+fn music_servers(app: &App, m: &Value) -> Vec<Section> {
+    use plenty_ui::settings::Value as V;
+    let people = list(get(app, OVERVIEW).as_ref(), "people")
+        .into_iter()
+        .cloned()
+        .collect::<Vec<_>>();
+    let servers = list(Some(m), "servers");
+    let mut out = vec![Section {
+        label: Some(w("cn_music_servers").into()),
+        rows: vec![
+            Row::Note {
+                text: w("cn_music_servers_desc").into(),
+            },
+            Row::Action {
+                title: w(if servers.is_empty() {
+                    "cn_music_server_add"
+                } else {
+                    "cn_music_server_add_more"
+                })
+                .into(),
+                info: None,
+                id: "music_server_add",
+                value: None,
+                danger: false,
+                icon: Some("server"),
+            },
+        ],
+    }];
+    for x in servers {
+        let name = s(x, "name").unwrap_or("?");
+        let emby = s(x, "kind") == Some("emby");
+        let mut parts = vec![w(if emby { "cn_emby" } else { "cn_jellyfin" }).to_string()];
+        for k in ["url", "awayUrl"] {
+            if let Some(v) = s(x, k) {
+                parts.push(v.into());
+            }
+        }
+        if let Some(v) = s(x, "version") {
+            parts.push(fill("cn_version_n", &[v]));
+        }
+        let mut rows = vec![
+            Row::Note {
+                text: parts.join(" · "),
+            },
+            Row::Note {
+                text: match s(x, "error") {
+                    Some(e) => fill("cn_failed", &[e]),
+                    None => w(if emby {
+                        "cn_music_emby_password"
+                    } else if flag(x, "quickConnect") {
+                        "cn_music_qc_on"
+                    } else {
+                        "cn_music_qc_off"
+                    })
+                    .into(),
+                },
+            },
+            toggle(
+                w("cn_music_self_pick"),
+                w("cn_music_self_pick_info"),
+                "music_self_pick",
+                flag(x, "selfPick"),
+            ),
+        ];
+        let users: Vec<(String, String)> = list(Some(x), "users")
+            .into_iter()
+            .filter_map(|u| {
+                s(u, "id").map(|id| (id.to_string(), s(u, "name").unwrap_or(id).to_string()))
+            })
+            .collect();
+        for p in &people {
+            let Some(pid) = s(p, "id") else { continue };
+            let mut options = vec![(V::Text(String::new()), w("cn_music_not_picked").to_string())];
+            options.extend(users.iter().map(|(id, n)| (V::Text(id.clone()), n.clone())));
+            let linked = x
+                .get("links")
+                .and_then(|l| l.get(pid))
+                .and_then(|l| s(l, "id"))
+                .unwrap_or("")
+                .to_string();
+            rows.push(Row::Choice {
+                title: s(p, "name").unwrap_or("?").into(),
+                info: None,
+                key: "music_link",
+                options,
+                chosen: V::Text(linked),
+            });
+        }
+        rows.push(action(
+            fill("cn_music_server_change", &[name]),
+            "music_server_change",
+        ));
+        rows.push(action_with(
+            w("cn_music_server_remove").into(),
+            "music_server_remove",
+            None,
+            None,
+            true,
+        ));
+        out.push(Section {
+            label: Some(fill("cn_music_whos_who", &[name])),
+            rows,
+        });
+    }
+    out
+}
+
+/// The music server whose section is `s_` (each server's section is labelled with its name).
+fn music_server_at(app: &App, s_: usize) -> Option<Value> {
+    let label = app
+        .admin
+        .borrow()
+        .shown
+        .as_ref()?
+        .sections
+        .get(s_)?
+        .label
+        .clone()?;
+    let m = music_data(app);
+    list(Some(&m), "servers")
+        .into_iter()
+        .find(|x| fill("cn_music_whos_who", &[s(x, "name").unwrap_or("?")]) == label)
+        .cloned()
+}
+
+/// Who someone is on a music server: row `r` of the server's section is a person (after its three first rows).
+fn music_link(app: &Rc<App>, s_: usize, r: usize, user: &str) {
+    let Some(x) = music_server_at(app, s_) else {
+        return;
+    };
+    let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+    let Some(pid) = r
+        .checked_sub(3)
+        .and_then(|i| list(o.as_ref(), "people").get(i).copied())
+        .and_then(|p| s(p, "id").map(str::to_string))
+    else {
+        return;
+    };
+    let id = s(&x, "id").unwrap_or("").to_string();
+    let v = if user.is_empty() {
+        Value::Null
+    } else {
+        json!(user)
+    };
+    change(
+        app,
+        "PATCH",
+        format!("{MUSIC_PATH}/servers/{id}"),
+        Some(json!({ "links": { pid: v } })),
+        &[MUSIC_PATH],
+        |_, _| {},
+    );
+}
+
+fn music_toggled(app: &Rc<App>, key: &str, s_: usize, r: usize, on: bool) {
+    let m = music_data(app);
+    let access = m
+        .get("musicAssistant")
+        .and_then(|x| x.get("access"))
+        .cloned();
+    let picked: Vec<String> = list(access.as_ref(), "people")
+        .into_iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    match key {
+        "lidarr_approval" => music_patch(app, json!({ "approval": on })),
+        "lidarr_whole" => music_patch(app, json!({ "wholeArtist": on })),
+        "ma_everyone" => {
+            let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+            let people: Vec<String> = if !on && picked.is_empty() {
+                list(o.as_ref(), "people")
+                    .into_iter()
+                    .filter_map(|p| s(p, "id").map(str::to_string))
+                    .collect()
+            } else {
+                picked
+            };
+            music_patch(
+                app,
+                json!({ "maAccess": { "everyone": on, "people": people } }),
+            );
+        }
+        "ma_person" => {
+            let Some(Row::Toggle { title, .. }) = row_at(app, s_, r) else {
+                return;
+            };
+            let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+            let Some(id) = list(o.as_ref(), "people")
+                .into_iter()
+                .find(|p| s(p, "name") == Some(title.as_str()))
+                .and_then(|p| s(p, "id").map(str::to_string))
+            else {
+                return;
+            };
+            let mut people = picked;
+            people.retain(|p| *p != id);
+            if on {
+                people.push(id);
+            }
+            music_patch(app, json!({ "maAccess": { "people": people } }));
+        }
+        "music_self_pick" => {
+            if let Some(x) = music_server_at(app, s_) {
+                let id = s(&x, "id").unwrap_or("").to_string();
+                change(
+                    app,
+                    "PATCH",
+                    format!("{MUSIC_PATH}/servers/{id}"),
+                    Some(json!({ "selfPick": on })),
+                    &[MUSIC_PATH],
+                    |_, _| {},
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+fn music_act(app: &Rc<App>, id: &str, s_: usize, r: usize) {
+    let m = music_data(app);
+    match id {
+        "lidarr_connect" => form(
+            app,
+            w("cn_lidarr_connect").into(),
+            None,
+            vec![
+                Field {
+                    help: w("cn_lidarr_url_help").into(),
+                    ..Field::new("url", w("cn_lidarr_url").into())
+                },
+                Field {
+                    help: w("cn_lidarr_key_help").into(),
+                    secret: true,
+                    ..Field::new("key", w("cn_api_key").into())
+                },
+            ],
+            w("cn_connect").into(),
+            call("PUT", format!("{MUSIC_PATH}/lidarr"), &[MUSIC_PATH]),
+            |v| json!({ "url": v.first(), "key": v.get(1) }),
+            |_, _| {},
+        ),
+        "lidarr_disconnect" => dialog::ask(
+            app,
+            w("cn_lidarr_disconnect_title").into(),
+            w("cn_lidarr_disconnect_sure").into(),
+            w("cn_ha_disconnect").into(),
+            true,
+            |app| {
+                change(
+                    app,
+                    "DELETE",
+                    format!("{MUSIC_PATH}/lidarr"),
+                    None,
+                    &[MUSIC_PATH],
+                    |_, _| {},
+                )
+            },
+            |_| {},
+        ),
+        "request" => {
+            let Some(req) = list(Some(&m), "requests").get(r).copied().cloned() else {
+                return;
+            };
+            let title = fill(
+                "cn_request_title",
+                &[
+                    s(&req, "title").unwrap_or("?"),
+                    s(&req, "artist").unwrap_or("?"),
+                ],
+            );
+            let at = req.get("at").and_then(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|t| t.parse().ok()))
+            });
+            let line = [
+                s(&req, "kind").map(str::to_string),
+                s(&req, "who").map(str::to_string),
+                Some(ago(at)),
+                Some(request_state(s(&req, "status"))),
+                s(&req, "message").map(str::to_string),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            let rid = s(&req, "id").unwrap_or("").to_string();
+            let rid2 = rid.clone();
+            dialog::choose(
+                app,
+                title,
+                line,
+                vec![
+                    (
+                        w("cn_request_approve").into(),
+                        String::new(),
+                        false,
+                        Box::new(move |app: &Rc<App>| {
+                            change(
+                                app,
+                                "POST",
+                                format!("{MUSIC_PATH}/requests/{rid}/approve"),
+                                None,
+                                &[MUSIC_PATH],
+                                |_, _| {},
+                            )
+                        }),
+                    ),
+                    (
+                        w("cn_request_refuse").into(),
+                        String::new(),
+                        true,
+                        Box::new(move |app: &Rc<App>| {
+                            change(
+                                app,
+                                "POST",
+                                format!("{MUSIC_PATH}/requests/{rid2}/refuse"),
+                                None,
+                                &[MUSIC_PATH],
+                                |_, _| {},
+                            )
+                        }),
+                    ),
+                ],
+            );
+        }
+        "ma_connect" => {
+            let ma = m.get("musicAssistant").filter(|x| !x.is_null()).cloned();
+            let set = ma.is_some();
+            form(
+                app,
+                w(if set { "cn_ma_change" } else { "cn_ma_connect" }).into(),
+                Some(w("cn_ma_own_user").into()),
+                vec![
+                    Field {
+                        initial: ma
+                            .as_ref()
+                            .and_then(|x| s(x, "url"))
+                            .unwrap_or("http://homeassistant.local:8095")
+                            .into(),
+                        help: w("cn_ma_url_help").into(),
+                        ..Field::new("url", w("cn_ma_url").into())
+                    },
+                    Field {
+                        help: w(if set {
+                            "cn_ma_token_keep"
+                        } else {
+                            "cn_ma_token_help"
+                        })
+                        .into(),
+                        secret: true,
+                        optional: set,
+                        ..Field::new("token", w("cn_token").into())
+                    },
+                ],
+                w(if set { "cn_save" } else { "cn_connect" }).into(),
+                call("PUT", format!("{MUSIC_PATH}/assistant"), &[MUSIC_PATH])
+                    .codes(vec![("ma-token", "token"), ("ma", "url")]),
+                |v| json!({ "url": v.first(), "token": v.get(1) }),
+                |app, out| {
+                    let n = out.get("players").and_then(Value::as_u64).unwrap_or(0) as usize;
+                    say(app, &plural("cn_ma_speakers", n, &[]));
+                },
+            );
+        }
+        "ma_stop" => dialog::ask(
+            app,
+            w("cn_ma_stop_title").into(),
+            w("cn_ma_stop_sure").into(),
+            w("cn_ma_stop").into(),
+            true,
+            |app| {
+                change(
+                    app,
+                    "DELETE",
+                    format!("{MUSIC_PATH}/assistant"),
+                    None,
+                    &[MUSIC_PATH],
+                    |_, _| {},
+                )
+            },
+            |_| {},
+        ),
+        "music_server_add" => dialog::choose(
+            app,
+            w("cn_music_server_add").into(),
+            w("cn_music_kind").into(),
+            vec![
+                (
+                    w("cn_jellyfin").into(),
+                    w("cn_jellyfin_info").into(),
+                    false,
+                    Box::new(|app: &Rc<App>| music_server_form(app, None, "jellyfin")),
+                ),
+                (
+                    w("cn_emby").into(),
+                    w("cn_emby_info").into(),
+                    false,
+                    Box::new(|app: &Rc<App>| music_server_form(app, None, "emby")),
+                ),
+            ],
+        ),
+        "music_server_change" => {
+            if let Some(x) = music_server_at(app, s_) {
+                let kind = s(&x, "kind").unwrap_or("jellyfin").to_string();
+                music_server_form(app, Some(x), &kind);
+            }
+        }
+        "music_server_remove" => {
+            if let Some(x) = music_server_at(app, s_) {
+                let name = s(&x, "name").unwrap_or("?").to_string();
+                let id = s(&x, "id").unwrap_or("").to_string();
+                dialog::ask(
+                    app,
+                    fill("cn_music_server_remove_title", &[&name]),
+                    w("cn_music_server_remove_sure").into(),
+                    w("cn_music_server_remove").into(),
+                    true,
+                    move |app| {
+                        change(
+                            app,
+                            "DELETE",
+                            format!("{MUSIC_PATH}/servers/{id}"),
+                            None,
+                            &[MUSIC_PATH],
+                            |_, _| {},
+                        )
+                    },
+                    |_| {},
+                );
+            }
+        }
+        "odesli_key" => form(
+            app,
+            w("cn_odesli_key").into(),
+            None,
+            vec![Field {
+                help: w("cn_odesli_key_help").into(),
+                secret: true,
+                ..Field::new("key", w("cn_odesli_key").into())
+            }],
+            w("cn_save").into(),
+            call("PATCH", MUSIC_PATH.into(), &[MUSIC_PATH]).codes(vec![("odesliKey", "key")]),
+            |v| json!({ "odesliKey": v.first() }),
+            |_, _| {},
+        ),
+        "odesli_remove" => dialog::ask(
+            app,
+            w("cn_odesli_remove").into(),
+            w("cn_odesli_remove_sure").into(),
+            w("cn_odesli_remove").into(),
+            true,
+            |app| music_patch(app, json!({ "odesliKey": "" })),
+            |_| {},
+        ),
+        _ => {}
+    }
+}
+
+/// Adding (Jellyfin or Emby first) or changing a music server: one form, the key checked by the server.
+fn music_server_form(app: &Rc<App>, x: Option<Value>, kind: &str) {
+    let get_s = |k: &str| x.as_ref().and_then(|x| s(x, k)).unwrap_or("").to_string();
+    let changing = x.is_some();
+    let id = x.as_ref().and_then(|x| s(x, "id")).map(str::to_string);
+    let kind = kind.to_string();
+    form(
+        app,
+        if changing {
+            fill("cn_music_server_change", &[&get_s("name")])
+        } else {
+            w("cn_music_server_add").into()
+        },
+        None,
+        vec![
+            Field {
+                initial: get_s("name"),
+                help: w("cn_music_name_help").into(),
+                ..Field::new("name", w("cn_name_hint").into())
+            },
+            Field {
+                initial: get_s("url"),
+                help: w("cn_music_url_help").into(),
+                ..Field::new("url", w("cn_music_url").into())
+            },
+            Field {
+                initial: get_s("awayUrl"),
+                help: w("cn_music_away_help").into(),
+                optional: true,
+                ..Field::new("awayUrl", w("cn_music_away_url").into())
+            },
+            Field {
+                help: w(if changing {
+                    "cn_music_key_keep"
+                } else {
+                    "cn_music_key_help"
+                })
+                .into(),
+                secret: true,
+                optional: changing,
+                ..Field::new("key", w("cn_music_key").into())
+            },
+        ],
+        w(if changing { "cn_save" } else { "cn_connect" }).into(),
+        call("PUT", format!("{MUSIC_PATH}/servers"), &[MUSIC_PATH]),
+        move |v| json!({ "id": id, "kind": kind, "name": v.first(), "url": v.get(1), "awayUrl": v.get(2), "key": v.get(3) }),
+        |_, _| {},
+    );
 }
 
 /// Sending files (Plenty Files and Plenty Gallery): how big, and how much may wait.
