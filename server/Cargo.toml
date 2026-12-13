@@ -33,6 +33,8 @@ url = "2"
 # passphrases: scrypt (N 2^15, r 8, p 1, 32 bytes) over the NFKC form, as auth.mjs hashes them
 scrypt = { version = "0.11", default-features = false }
 unicode-normalization = "0.1"
+# SHA-256 over a big file a piece at a time (the same crate plenty-crypto uses)
+sha2 = "0.10"
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone

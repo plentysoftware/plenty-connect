@@ -747,6 +747,7 @@ dependencies = [
  "rustix",
  "scrypt",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "unicode-normalization",

@@ -196,6 +196,23 @@ impl App {
         Ok(s.used_by(person)?)
     }
 
+    /// Room in someone's space for `more` bytes (`roomFor`): 507 `full`, with `used` and `limit`.
+    pub fn room_for(&self, s: &Store, person: &str, more: i64) -> Result<(), HttpError> {
+        if self.storage_limit == 0 {
+            return Ok(());
+        }
+        let used = self.used_now(s, person)?;
+        if used + more > self.storage_limit {
+            let mut e = HttpError::new(507, "full", self.full_words(used));
+            let mut m = serde_json::Map::new();
+            m.insert("used".into(), serde_json::json!(used));
+            m.insert("limit".into(), serde_json::json!(self.storage_limit));
+            e.extra = Some(Box::new(m));
+            return Err(e);
+        }
+        Ok(())
+    }
+
     /// What a phone shows when someone's space is full (`FULL_WORDS`).
     pub fn full_words(&self, used: i64) -> String {
         #[allow(clippy::cast_precision_loss)]
