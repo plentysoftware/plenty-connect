@@ -23,7 +23,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 - Restock's "Couldn't find the household's other phones" (9 Dec): check it's gone on his phone. Price Tracker on the website and F-Droid once 0.1.0 is out.
 - **Step 16 needs Declan:** copy last night's server backup (`backups/<date>/` and `keys.json`) to the Fedora computer; exact commands once he gives the NAS's data folder path and SSH address. Then `server/tests/preview.sh` (tested, no differences).
-- New app-switch rule (13 Dec): in the redesign, with the standing go (anyone's phone switches an app on).
+- New app-switch rule, decided 13 Dec: anyone's first sync switches an undecided app on (apps unticked at setup count as undecided; Restock too); admin-off stays off: "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." No new feature switches (per-person refusals get matching words). One beta, 0.30.0: Rust server, Rust app and redesign together; Node stays as `:node`.
 - Idea, after the move: reading a big household back is slow on both servers (1.15 million changes, ~8.5 min); an index on `records (rev)` would help, but the move adds none.
 
 ## Click-test first
