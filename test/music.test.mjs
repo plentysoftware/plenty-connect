@@ -171,7 +171,8 @@ each('finds are kept per person, without repeats', async ({ admin, kid }) => {
 
 // 0.31.0 (the Rust server only): a request becomes ready once Lidarr has every track of what was asked for
 each('a sent request becomes ready, with when, once Lidarr has it all', async ({ T, web, admin, net }) => {
-  if (!process.env.PLENTY_TEST_URL) return; // the Node server stays 0.22.0
+  // only a server that lists 0.31.0's music-requests-ready (the Rust server; Node stays 0.22.0)
+  if (!((await admin.call('GET', '/api/v1/hello?app=music')).json.features ?? []).includes('music-requests-ready')) return;
   await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret' });
   const r = (await request(admin, { kind: 'album', title: 'Night Drives', artist: 'Mira Vale', album: 'Night Drives' })).json;
   assert.equal(r.status, 'sent');
