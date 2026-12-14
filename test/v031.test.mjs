@@ -5,27 +5,32 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, joinAs, sync, recordAs } from './blackbox/lib.mjs';
 
-const skip = process.env.PLENTY_TEST_URL ? false : '0.31.0 is the Rust server only (PLENTY_TEST_URL)';
-
+// Run only against a server that lists 0.31.0's features (the Rust server); the Node server stays 0.22.0.
 let T;
 let web;
+let has031 = false;
 before(async () => {
-  if (skip) return;
   T = await startServer();
   web = (method, path, body) => T.web(method, path, body);
+  const p = await joinAs(T, 'Probe', { app: 'notes' });
+  has031 = ((await p.call('GET', '/api/v1/hello?app=notes')).json.features ?? []).includes('storage-per-person');
+});
+const only031 = (name, fn) => test(name, async (t) => {
+  if (!has031) return t.skip('this server is older than 0.31.0 (the Node server stays 0.22.0)');
+  return fn(t);
 });
 after(async () => {
   if (T) await T.close();
 });
 
-test('the server says what 0.31.0 adds', { skip }, async () => {
+only031('the server says what 0.31.0 adds', async () => {
   const p = await joinAs(T, 'Hana', { app: 'calendar' });
   const hi = (await p.call('GET', '/api/v1/hello?app=calendar')).json;
   for (const f of ['shifts', 'storage-per-person', 'backup-any-size', 'music-requests-ready']) assert.ok(hi.features.includes(f), f);
   assert.ok(hi.collections.includes('shifts'));
 });
 
-test('saved shifts are always a person\'s own, and never reach anyone else', { skip }, async () => {
+only031('saved shifts are always a person\'s own, and never reach anyone else', async () => {
   const a = await joinAs(T, 'Shay', { app: 'calendar' });
   const b = await joinAs(T, 'Sid', { app: 'calendar' });
   const shift = { kind: 'shift', name: 'Morning', start: '06:00', end: '14:30', calendar: 'x', colour: '#FF6B5B' };
@@ -39,7 +44,7 @@ test('saved shifts are always a person\'s own, and never reach anyone else', { s
   assert.equal(await recordAs(a, 'calendars', `${a.person}.shift.1`), null);
 });
 
-test('an admin sets each person\'s storage; 0 means no limit', { skip }, async () => {
+only031('an admin sets each person\'s storage; 0 means no limit', async () => {
   const p = await joinAs(T, 'Polly', { app: 'notes' });
   const me = async () => (await web('GET', '/api/v1/web/users')).json.users.find((u) => u.id === p.person).storage;
   const before = await me();
@@ -60,7 +65,7 @@ test('an admin sets each person\'s storage; 0 means no limit', { skip }, async (
   assert.equal(bad.json.error, 'storage');
 });
 
-test('a backup of any size is kept as its file, listed with it, counted once, and the oldest go past 10', { skip }, async () => {
+only031('a backup of any size is kept as its file, listed with it, counted once, and the oldest go past 10', async () => {
   const p = await joinAs(T, 'Bea', { app: 'notes' });
   const used = async () => (await web('GET', '/api/v1/web/users')).json.users.find((u) => u.id === p.person).storage.used;
   const ids = [];
@@ -91,7 +96,7 @@ test('a backup of any size is kept as its file, listed with it, counted once, an
   assert.match(none.json.message, /isn't on the server yet/);
 });
 
-test('receipts on their own go in Warranty\'s download as receipts.json, with their files', { skip }, async () => {
+only031('receipts on their own go in Warranty\'s download as receipts.json, with their files', async () => {
   const w = await joinAs(T, 'Wren', { app: 'warranty' });
   const up = await w.call('PUT', '/api/v1/files', null, { raw: Buffer.from('%PDF-1.4 a receipt of its own'), headers: { 'X-Plenty-Type': 'application/pdf' } });
   assert.equal(up.status, 200);
