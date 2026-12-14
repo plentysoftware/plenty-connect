@@ -1,9 +1,9 @@
 # household-release: success
 
-- commit: 23024bff51e2dbcd0cbc3be8856ac070311a1124
+- commit: cef719681a77cce61180c4dc9bd0ab75057205a0
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49176854825
-- time: 2026-12-14T03:47:35Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49232840830
+- time: 2026-12-14T07:52:09Z
 
 ## Errors
 ```
@@ -18,7 +18,7 @@
 > Task :app:packageFossRelease
 > Task :app:createFossReleaseApkListingFileRedirect
 > Task :app:assembleFossRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797218314713.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797232826994.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -28,7 +28,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 3m 20s
+BUILD SUCCESSFUL in 3m 58s
 69 actionable tasks: 69 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
@@ -121,13 +121,13 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > Privacy and security > About Hide from screenshots: opened a dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen
-- Settings > About > Version, 0.30.2 (33): changed something on the page
+- Settings > About > Version, 0.31.0 (34): changed something on the page
 - Settings > About > About Version: opened a dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 - Settings > About > Privacy: opened another app (com.android.chrome)
 - Settings > About > About Privacy: opened a dialog
 - Settings > About > What's new: opened another app (com.android.chrome)
-- Settings > About > Fossify: opened a web page in the browser
+- Settings > About > Fossify: opened another app (com.android.chrome)
 - Settings > About > About Fossify: opened a dialog
 0 problems
 ```
