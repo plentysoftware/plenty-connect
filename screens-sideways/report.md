@@ -316,10 +316,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/13/2026](shots/064-settings-format-date-format-region-default-12-13-2026.png)  
-Settings > Format > Date format, Region default: 12/13/2026
+![Settings > Format > Date format, Region default: 12/14/2026](shots/064-settings-format-date-format-region-default-12-14-2026.png)  
+Settings > Format > Date format, Region default: 12/14/2026
 
-- Settings > Format > Date format, Region default: 12/13/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/14/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/065-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -390,7 +390,7 @@ Settings > About > About Version
 
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 
-- Settings > About > Privacy: opened another app (com.android.chrome)
+- Settings > About > Privacy: opened a web page in the browser
 
 ![Settings > About > About Privacy](shots/078-settings-about-about-privacy.png)  
 Settings > About > About Privacy
@@ -466,7 +466,7 @@ Settings > Privacy and security
 
 - Settings > Privacy and security: opened a new screen
 
-- Settings > Help: opened a web page in the browser
+- Settings > Help: opened another app (com.android.chrome)
 
 ![Settings > About](shots/094-settings-about.png)  
 Settings > About
