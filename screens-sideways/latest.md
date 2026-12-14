@@ -1,9 +1,9 @@
 # screens-sideways: success
 
-- commit: 3d829a9f98abe388e6d2da2c42916e28e1d98347
+- commit: cef719681a77cce61180c4dc9bd0ab75057205a0
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49175962797
-- time: 2026-12-14T05:04:47Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49232840747
+- time: 2026-12-14T07:52:55Z
 
 ## Errors
 ```
@@ -17,7 +17,7 @@
 > Task :app:packageFossDebug
 > Task :app:createFossDebugApkListingFileRedirect
 > Task :app:assembleFossDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1797202863043.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1797232258404.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -27,7 +27,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 2m 31s
+BUILD SUCCESSFUL in 1m 59s
 62 actionable tasks: 62 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
 Screen: sideways, 2400x1080, text 1x
@@ -35,7 +35,7 @@ Screen: sideways, 2400x1080, text 1x
 ## light
 
 - Settings > Plenty Connect: opened a new screen
-- Settings > Plenty Connect > Scan the QR code: opened a dialog
+- Settings > Plenty Connect > Scan the QR code: opened another app (com.google.android.apps.nexuslauncher)
 - Settings > Plenty Connect > About Scan the QR code: opened a dialog
 - Settings > Plenty Connect > Paste a join link: opened a dialog
 - Settings > Permissions: opened a new screen
@@ -106,10 +106,10 @@ Screen: sideways, 2400x1080, text 1x
 - Settings > Privacy and security > About Hide from screenshots: opened a dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen
-- Settings > About > Version, 0.30.2 (33): changed something on the page
+- Settings > About > Version, 0.31.0 (34): changed something on the page
 - Settings > About > About Version: opened a dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
-- Settings > About > Privacy: opened a web page in the browser
+- Settings > About > Privacy: opened another app (com.android.chrome)
 - Settings > About > About Privacy: opened a dialog
 - Settings > About > What's new: opened another app (com.android.chrome)
 - Settings > About > Fossify: opened another app (com.android.chrome)
