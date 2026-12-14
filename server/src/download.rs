@@ -1174,10 +1174,31 @@ fn warranties(
         e.insert("claims".into(), json!(claims));
         out.push(Value::Object(e));
     }
+    // 0.31.0: receipts kept on their own (`kind: "receipt"`, Warranty 0.21.0), each with its file; the backup's
+    // shape (`receipts` beside `warranties`, which Warranty 0.20.4 ignores)
+    let mut receipts = Vec::new();
+    for r in rows
+        .iter()
+        .filter(|r| r.data.get("kind").and_then(Value::as_str) == Some("receipt"))
+    {
+        let mut e = r.data.as_object().cloned().unwrap_or_default();
+        e.insert("id".into(), json!(r.id));
+        e.insert("share".into(), json!(r.share));
+        if let Some(f) = r.data.get("file").filter(|v| v.is_object()) {
+            e.insert("file".into(), take(f, &mut files));
+        }
+        receipts.push(Value::Object(e));
+    }
     files.push((
         "warranties.json".into(),
         pretty_bytes(&json!({ "app": "warranty", "version": 1, "warranties": out })),
     ));
+    if !receipts.is_empty() {
+        files.push((
+            "receipts.json".into(),
+            pretty_bytes(&json!({ "app": "warranty", "version": 1, "receipts": receipts })),
+        ));
+    }
     let list2 = |v: Option<&Value>| -> Value {
         match v.and_then(Value::as_array) {
             Some(a) if a.iter().any(|x| js_string(Some(x)).contains(',')) => {

@@ -39,3 +39,7 @@ panic = "abort"
 strip = true
 
 [workspace]
+
+# Plenty Core 0.11.0: AccessKit with the clickable fix (plenty-core/vendor/accesskit_android-0.9.1/PLENTY-CHANGE.md)
+[patch.crates-io]
+accesskit_android = { path = "../../plenty-core/vendor/accesskit_android-0.9.1" }

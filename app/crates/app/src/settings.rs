@@ -25,7 +25,7 @@ const REPO: &str = "https://github.com/plentysoftware/plenty-connect";
 pub struct Settings {
     /// Settings is open (screen 1).
     pub open: bool,
-    shared: Shared,
+    pub(crate) shared: Shared,
     lock: plenty_ui::lock::Lock,
     nav: Nav,
     /// The whole Kotlin `Prefs` map, kept so nothing it held is lost.
@@ -90,6 +90,8 @@ fn ctx(app: &App) -> Ctx {
         internet: true,
         your_data: Vec::new(),
         lock: (s.lock.on, s.lock.after_ms),
+        // Plenty Connect reaches only the household's own server: no outside website or service
+        online: Vec::new(),
     }
 }
 
@@ -117,7 +119,7 @@ pub fn load(app: &App) {
     look(app);
 }
 
-fn save(app: &App) {
+pub(crate) fn save(app: &App) {
     let text = {
         let mut s = app.settings.borrow_mut();
         let mut prefs = s.prefs.clone();
@@ -195,6 +197,7 @@ fn connect_state(app: &App) -> settings::Connect {
             every,
             kinds: Vec::new(),
             welcome_back,
+            stays_here: Vec::new(),
         };
     };
     let c = &p.client;
@@ -231,6 +234,7 @@ fn connect_state(app: &App) -> settings::Connect {
         every,
         kinds: Vec::new(),
         welcome_back,
+        stays_here: Vec::new(),
     }
 }
 
@@ -352,9 +356,26 @@ pub fn draw(app: &App) {
         .into(),
     );
     win.set_settings_line(p.description.clone().into());
+    // the header card's icon (Plenty Core 0.11.0): the app's own on the main page, the row's icon on the others
+    let icon = {
+        if searching {
+            String::new()
+        } else if main {
+            plenty_ui::shared::HEADER_APP_ICON.to_string()
+        } else {
+            plenty_ui::settings::icon_for_page(&ctx(app).app, &p.id)
+        }
+    };
+    let (img, has, is_app) = crate::settings_header_icon(&icon, APP_ICON);
+    win.set_settings_header_icon(img);
+    win.set_settings_has_header_icon(has);
+    win.set_settings_header_is_app(is_app);
     win.set_settings_sections(crate::settings_sections(&p));
     win.set_settings_has_menu(false);
 }
+
+/// The app's own icon, for the Settings main page's header card.
+const APP_ICON: &[u8] = include_bytes!("../../../../docs/icon.svg");
 
 /// Opens Settings (the cog), on its main page.
 pub fn open(app: &Rc<App>) {

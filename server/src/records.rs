@@ -598,7 +598,8 @@ impl Store {
             params![person],
             |x| x.get(0),
         )?;
-        let b: i64 = self.db.query_row("SELECT COALESCE(SUM(b.size), 0) AS n FROM phone_backups b JOIN devices d ON d.id = b.device WHERE d.person = ?", params![person], |x| x.get(0))?;
+        // a big backup (0.31.0) is counted once, as its file
+        let b: i64 = self.db.query_row("SELECT COALESCE(SUM(b.size), 0) AS n FROM phone_backups b JOIN devices d ON d.id = b.device WHERE d.person = ? AND ('backup-file:' || b.id) NOT IN (SELECT k FROM meta)", params![person], |x| x.get(0))?;
         Ok(f + b + self.record_bytes_of(person)? + self.parcel_bytes_from(person)?)
     }
 }

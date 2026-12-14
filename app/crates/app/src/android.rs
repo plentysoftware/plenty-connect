@@ -119,6 +119,12 @@ impl crate::System for Android {
     fn secure_screen(&self, on: bool) {
         let _ = plenty_shell::files::secure_screen(self.0, on);
     }
+    fn watch_screenshots(&self) {
+        let _ = plenty_shell::files::watch_screenshots(self.0);
+    }
+    fn screenshot_tried(&self) -> bool {
+        plenty_shell::files::screenshot_tried(self.0)
+    }
     fn has_camera(&self) -> bool {
         plenty_shell::permission::has(self.0, plenty_shell::permission::CAMERA)
     }

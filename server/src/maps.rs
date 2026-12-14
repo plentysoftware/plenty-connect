@@ -281,9 +281,10 @@ pub fn phone_put(c: &mut Ctx) -> Result<Answer, HttpError> {
                     ),
                 ));
             }
-            if app.storage_limit != 0 {
+            let mine = app.limit_for(&s, &dev.person);
+            if mine != 0 {
                 app.room_for(&s, &dev.person, len_i)?;
-                limit = Some(0.max(app.storage_limit - app.used_now(&s, &dev.person)?));
+                limit = Some(0.max(mine - app.used_now(&s, &dev.person)?));
             }
         }
         (admin, limit)

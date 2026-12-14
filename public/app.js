@@ -1334,6 +1334,22 @@ function personExtras(p) {
       m.links?.length ? h('span', { class: 'muted' }, m.links.map((l) => `${l.user} on ${l.server}`).join(' · ')) : null,
       m.requestCount ? h('span', { class: 'muted' }, plural(m.requestCount, 'request')) : null)));
   }
+  // 0.31.0: what they keep on the server, and their room (an admin sets it; 0 means no limit)
+  const st = p.storage;
+  if (st && typeof st.used === 'number') {
+    const room = st.limit ? `${size(st.used)} of ${size(st.limit)}` : `${size(st.used)} · no limit`;
+    rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Storage on the server'),
+      h('span', { class: 'muted' }, `${room}${st.ownGb == null ? ' (the server\'s own limit)' : ''}`)),
+    h('button', { class: 'btn btn-small', onclick: () => askDialog(`${p.name}'s storage`, 'Gigabytes they can keep on the server', {
+      value: st.ownGb == null ? '' : String(st.ownGb), ok: 'Save', maxlength: 8, empty: 'Type a number of gigabytes, or 0 for no limit.',
+      hint: 'Their things, files and backups count. 0 means no limit.', codes: ['storage'],
+      save: (v) => {
+        const gb = Number(v.replace(',', '.'));
+        if (!Number.isFinite(gb) || gb < 0) return Promise.reject(Object.assign(new Error('Type a number of gigabytes, or 0 for no limit.'), { code: 'storage' }));
+        return api('PATCH', `/api/v1/web/people/${p.id}`, { storageGb: gb }).then(() => refresh());
+      },
+    }) }, 'Change', h('span', { class: 'sr' }, ` ${p.name}'s storage`))));
+  }
   const f = p.parcels;
   if (f && (f.waiting || f.sent)) {
     rows.push(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Files and photos waiting'),

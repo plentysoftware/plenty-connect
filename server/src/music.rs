@@ -579,7 +579,7 @@ fn add_artist(app: &App, mbid: &str, name: &str, whole: bool) -> R<Value> {
 }
 
 /// Puts one request into Lidarr (`fulfil`); words for the person.
-fn fulfil(app: &App, r: &Value) -> R<String> {
+fn fulfil(app: &App, r: &Value) -> R<(String, Value)> {
     let (kind, title, artist, album) = (
         text(r.get("kind")),
         text(r.get("title")),
@@ -636,8 +636,10 @@ fn fulfil(app: &App, r: &Value) -> R<String> {
             )
             .into());
         };
+        let artist_id;
         match artist_in_lidarr(app, &mbid)? {
             Some(have) => {
+                artist_id = have.get("id").cloned().unwrap_or(Value::Null);
                 let id = text(have.get("id"));
                 let mut put = have.clone();
                 crate::json::set(&mut put, "monitored", json!(true));
@@ -665,10 +667,17 @@ fn fulfil(app: &App, r: &Value) -> R<String> {
                 )?;
             }
             None => {
-                add_artist(app, &mbid, &artist, true)?;
+                let added = add_artist(app, &mbid, &artist, true)?;
+                return Ok((
+                    format!("Everything by {artist} is on its way"),
+                    json!({ "lidarrArtist": added.get("id") }),
+                ));
             }
         }
-        return Ok(format!("Everything by {artist} is on its way"));
+        return Ok((
+            format!("Everything by {artist} is on its way"),
+            json!({ "lidarrArtist": artist_id }),
+        ));
     }
     let Some(rel) = find_release(app, &kind, &title, &artist, &album)? else {
         let what = if kind == "album" && !album.is_empty() {
@@ -749,11 +758,66 @@ fn fulfil(app: &App, r: &Value) -> R<String> {
         "/api/v1/command",
         Some(&json!({ "name": "AlbumSearch", "albumIds": [found.get("id")] })),
     )?;
-    Ok(if ty == "Single" {
-        format!("Requested the single \"{rt}\"")
+    Ok((
+        if ty == "Single" {
+            format!("Requested the single \"{rt}\"")
+        } else {
+            format!("Requested the {} \"{rt}\"", ty.to_lowercase())
+        },
+        json!({ "lidarrAlbum": found.get("id") }),
+    ))
+}
+
+/// 0.31.0 (`music-requests-ready`): whether what a sent request asked for is now in Lidarr's library (an album with
+/// all its tracks, or any of an artist's), checked at most every 5 minutes per request. Marks it `ready` with
+/// `readyAt`. A Lidarr that can't be reached changes nothing.
+fn check_ready(app: &App, r: &mut Value, now: i64) -> bool {
+    if r.get("status").and_then(Value::as_str) != Some("sent") {
+        return false;
+    }
+    let last = r.get("checked").and_then(Value::as_i64).unwrap_or(0);
+    if now - last < 5 * 60_000 {
+        return false;
+    }
+    crate::json::set(r, "checked", json!(now));
+    let have = |stats: Option<&Value>| -> (i64, i64) {
+        let s = stats.cloned().unwrap_or(Value::Null);
+        (
+            s.get("trackFileCount").and_then(Value::as_i64).unwrap_or(0),
+            s.get("trackCount").and_then(Value::as_i64).unwrap_or(0),
+        )
+    };
+    let ready = if let Some(id) = r.get("lidarrAlbum").filter(|v| !v.is_null()) {
+        match lidarr(
+            app,
+            "GET",
+            &format!("/api/v1/album/{}", text(Some(id))),
+            None,
+        ) {
+            Ok(a) => {
+                let (files, all) = have(a.get("statistics"));
+                files > 0 && files >= all
+            }
+            Err(_) => false,
+        }
+    } else if let Some(id) = r.get("lidarrArtist").filter(|v| !v.is_null()) {
+        match lidarr(
+            app,
+            "GET",
+            &format!("/api/v1/artist/{}", text(Some(id))),
+            None,
+        ) {
+            Ok(a) => have(a.get("statistics")).0 > 0,
+            Err(_) => false,
+        }
     } else {
-        format!("Requested the {} \"{rt}\"", ty.to_lowercase())
-    })
+        false
+    };
+    if ready {
+        crate::json::set(r, "status", json!("ready"));
+        crate::json::set(r, "readyAt", json!(now));
+    }
+    true
 }
 
 fn requests(m: &Value) -> Vec<Value> {
@@ -779,6 +843,7 @@ fn out(app: &App, r: &Value) -> Result<Value, HttpError> {
     Ok(json!({
         "id": r.get("id"), "kind": r.get("kind"), "title": r.get("title"), "artist": r.get("artist"), "album": r.get("album"),
         "status": r.get("status"), "message": r.get("message"), "at": text(r.get("at")), "who": who,
+        "readyAt": r.get("readyAt").cloned().unwrap_or(Value::Null),
     }))
 }
 
@@ -866,9 +931,14 @@ pub fn request(c: &mut Ctx) -> Result<Answer, HttpError> {
 #[allow(clippy::result_large_err)]
 fn run(app: &App, mut r: Value) -> Result<Value, (HttpError, Value)> {
     match fulfil(app, &r) {
-        Ok(msg) => {
+        Ok((msg, ids)) => {
             crate::json::set(&mut r, "message", json!(msg));
             crate::json::set(&mut r, "status", json!("sent"));
+            if let Some(o) = ids.as_object() {
+                for (k, v) in o {
+                    crate::json::set(&mut r, k, v.clone());
+                }
+            }
         }
         Err(f) => {
             crate::json::set(&mut r, "status", json!("failed"));
@@ -936,7 +1006,17 @@ pub fn decide(c: &mut Ctx) -> Result<Answer, HttpError> {
 pub fn my_requests(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app = c.app.clone();
     let person = c.device()?.person.clone();
-    let mine: Vec<Value> = requests(&cfg(&app)?)
+    // 0.31.0: sent requests that Lidarr now has become ready
+    let now = app.clock.now();
+    let mut all = requests(&cfg(&app)?);
+    let mut changed = false;
+    for r in all.iter_mut().filter(|r| text(r.get("person")) == person) {
+        changed |= check_ready(&app, r, now);
+    }
+    if changed {
+        save_requests(&app, all.clone())?;
+    }
+    let mine: Vec<Value> = all
         .into_iter()
         .filter(|r| text(r.get("person")) == person)
         .rev()

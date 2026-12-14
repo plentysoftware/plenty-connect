@@ -14,12 +14,13 @@ use serde_json::{json, Map, Value};
 const RECORD_MAX: usize = 2 * 1024 * 1024;
 const NOTE_MAX: usize = 6 * 1024 * 1024;
 const BIG_RECORDS: [&str; 2] = ["notes", "recordings"];
-const PRIVATE_ONLY: [&str; 5] = [
+const PRIVATE_ONLY: [&str; 6] = [
     "weather",
     "mailsettings",
     "budget",
     "pricetracker",
     "settings",
+    "shifts",
 ];
 
 fn is_collection(c: &str) -> bool {
@@ -248,7 +249,7 @@ pub fn post(c: &mut Ctx) -> Result<Answer, HttpError> {
     {
         app.disk_room(&s.dir, 0)?;
     }
-    let limit = app.storage_limit;
+    let limit = app.limit_for(&s, &dev.person);
     let mut room: Option<i64> = if limit > 0 {
         Some(limit - app.used_now(&s, &dev.person)?)
     } else {
@@ -604,7 +605,10 @@ fn one(
                         &c,
                         &id,
                         "full",
-                        &app.full_words(app.used_now(s, &dev.person)?),
+                        &app.full_words_of(
+                            app.used_now(s, &dev.person)?,
+                            app.limit_for(s, &dev.person),
+                        ),
                     ));
                 }
                 *r -= grows;

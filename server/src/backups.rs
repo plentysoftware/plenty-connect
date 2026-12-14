@@ -37,6 +37,21 @@ impl PhoneBackup {
     }
 }
 
+/// Where a big backup's file is noted (0.31.0, `backup-any-size`): `meta` `backup-file:<id>` holds the file's hash,
+/// so the data folder's shape doesn't change. Such a backup has no blob in `phone-backups/`.
+fn file_key(id: &str) -> String {
+    format!("backup-file:{id}")
+}
+
+impl Store {
+    /// The file a big backup lives in, if it's one (0.31.0).
+    pub fn backup_file(&self, id: &str) -> rusqlite::Result<Option<String>> {
+        Ok(self
+            .meta_get(&file_key(id))?
+            .and_then(|v| v.as_str().map(str::to_string)))
+    }
+}
+
 impl Store {
     /// A phone's backups (or everyone's), newest first, names opened (`phoneBackups`).
     pub fn phone_backups(&self, device: Option<&str>) -> rusqlite::Result<Vec<PhoneBackup>> {
@@ -106,12 +121,60 @@ impl Store {
         Ok(id)
     }
 
-    /// One backup goes (`deletePhoneBackup`).
+    /// One backup goes (`deletePhoneBackup`). A big one's file goes too, once nothing else uses it.
     pub fn delete_phone_backup(&self, id: &str) -> rusqlite::Result<()> {
+        if let Some(hash) = self.backup_file(id)? {
+            self.db.execute(
+                "DELETE FROM file_refs WHERE hash = ? AND coll = 'phonebackup' AND id = ?",
+                params![hash, id],
+            )?;
+            self.db
+                .execute("DELETE FROM meta WHERE k = ?", params![file_key(id)])?;
+            // nothing else points at it: it's marked unused long ago, so the next clean-up takes it
+            self.db.execute(
+                "UPDATE files SET unused = 0 WHERE hash = ? AND hash NOT IN (SELECT hash FROM file_refs)",
+                params![hash],
+            )?;
+        }
         self.db
             .execute("DELETE FROM phone_backups WHERE id = ?", params![id])?;
         let _ = std::fs::remove_file(self.dir.join("phone-backups").join(id));
         Ok(())
+    }
+
+    /// Keeps a big backup that's already on the server as a file (0.31.0): only its last `keep` for that app.
+    fn put_file_backup(
+        &self,
+        device: &str,
+        app: &str,
+        hash: &str,
+        size: i64,
+        name: Option<&str>,
+        keep: usize,
+    ) -> Result<String, HttpError> {
+        let id = crate::people::new_id("bak", 9);
+        let sealed = name.map(|n| atrest::seal_text(self.key(), n, "backup-name"));
+        self.db.execute(
+            "INSERT INTO phone_backups (id, device, app, made, size, name) VALUES (?, ?, ?, ?, ?, ?)",
+            params![id, device, app, self.clock.now(), size, sealed],
+        )?;
+        self.meta_set(&file_key(&id), &json!(hash))?;
+        self.db.execute(
+            "INSERT OR IGNORE INTO file_refs (hash, coll, id) VALUES (?, 'phonebackup', ?)",
+            params![hash, id],
+        )?;
+        let old: Vec<String> = {
+            let mut st = self.db.prepare("SELECT id FROM phone_backups WHERE device = ? AND app = ? ORDER BY made DESC LIMIT -1 OFFSET ?")?;
+            let it = st.query_map(
+                params![device, app, i64::try_from(keep).unwrap_or(10)],
+                |r| r.get(0),
+            )?;
+            it.collect::<rusqlite::Result<_>>()?
+        };
+        for o in old {
+            self.delete_phone_backup(&o)?;
+        }
+        Ok(id)
     }
 }
 
@@ -124,7 +187,7 @@ fn room_for_backup(
     app: &str,
     size: i64,
 ) -> Result<(), HttpError> {
-    let limit = app_.storage_limit;
+    let limit = app_.limit_for(s, &dev.person);
     if limit == 0 {
         return Ok(());
     }
@@ -195,6 +258,59 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "id": id })))
 }
 
+/// `POST /api/v1/backups/file` `{ app, name, hash }` (0.31.0, `backup-any-size`): a backup of any size, uploaded
+/// first as a file (the streamed, resumable upload), kept as this phone's backup for that app. It counts once
+/// towards the person's storage (as the file it is).
+pub fn put_file(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let app_ = c.app.clone();
+    let dev = c.device()?.clone();
+    let app = crate::jsstr::js_string(c.body.get("app"));
+    if !((2..=20).contains(&app.len()) && app.bytes().all(|b| b.is_ascii_lowercase())) {
+        return Err(HttpError::new(
+            400,
+            "app",
+            "Say which app the backup is from.",
+        ));
+    }
+    let hash = crate::jsstr::js_string(c.body.get("hash"));
+    let s = app_.store()?;
+    let info = if crate::is_sha256(&hash) && s.can_read_file(&dev.person, &hash)? {
+        s.file_info(&hash)?
+    } else {
+        None
+    };
+    let Some(info) = info else {
+        return Err(HttpError::new(
+            404,
+            "not-found",
+            "That backup's file isn't on the server yet. Send it again.",
+        ));
+    };
+    let mut apps: Vec<String> = Vec::new();
+    for b in s.phone_backups(Some(&dev.id))? {
+        if !apps.contains(&b.app) {
+            apps.push(b.app);
+        }
+    }
+    if !apps.contains(&app) && apps.len() >= BACKUP_APPS_MAX {
+        return Err(HttpError::new(
+            409,
+            "too-many",
+            "This phone already keeps backups for as many apps as it can on the server.",
+        ));
+    }
+    let name = crate::jsstr::js_slice(&crate::jsstr::js_string(c.body.get("name")), 120);
+    let id = s.put_file_backup(
+        &dev.id,
+        &app,
+        &hash,
+        info.size,
+        Some(name.as_str()).filter(|n| !n.is_empty()),
+        KEEP_BACKUPS,
+    )?;
+    Ok(Answer::Json(json!({ "id": id })))
+}
+
 /// `GET /api/v1/backups`: this phone's backups.
 pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
@@ -202,7 +318,14 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     let list: Vec<Value> = s
         .phone_backups(Some(&dev.id))?
         .iter()
-        .map(PhoneBackup::out)
+        .map(|b| {
+            let mut o = b.out();
+            // a big backup (0.31.0): fetched as the file it is, in parts
+            if let Ok(Some(f)) = s.backup_file(&b.id) {
+                crate::json::set(&mut o, "file", json!(f));
+            }
+            o
+        })
         .collect();
     Ok(Answer::Json(json!({ "backups": list })))
 }
@@ -227,6 +350,17 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
         ));
     };
     let _ = device;
+    if let Some(f) = s.backup_file(&id)? {
+        let mut e = HttpError::new(
+            409,
+            "use-file",
+            "This backup is big: fetch it as its file, in parts.",
+        );
+        let mut m = serde_json::Map::new();
+        m.insert("file".into(), json!(f));
+        e.extra = Some(Box::new(m));
+        return Err(e);
+    }
     let blob = std::fs::read(s.dir.join("phone-backups").join(&id)).map_err(|_| server_error())?;
     let bytes =
         atrest::open(s.key(), &blob, &format!("phone-backup/{id}")).map_err(|_| server_error())?;

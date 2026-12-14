@@ -68,7 +68,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 /// The server's version, the same as the Node server's (`VERSION` in src/api.mjs).
-pub const VERSION: &str = "0.30.2";
+pub const VERSION: &str = "0.31.0";
 
 /// Lower-case hex.
 pub fn hex(bytes: &[u8]) -> String {

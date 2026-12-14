@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 const LEAVE_DAYS: i64 = 30;
 
 /// Every collection and what people call it (`COLLECTIONS`, in order).
-pub const COLLECTION_NAMES: [(&str, &str); 23] = [
+pub const COLLECTION_NAMES: [(&str, &str); 24] = [
     ("contacts", "Contacts"),
     ("calls", "Call history"),
     ("messages", "Messages"),
@@ -45,6 +45,7 @@ pub const COLLECTION_NAMES: [(&str, &str); 23] = [
         "pricetracker",
         "Prices being watched, price history and Price Tracker settings",
     ),
+    ("shifts", "Saved shifts (Calendar)"),
 ];
 
 /// An app's name from its key or whole id (`appNameOf`).
@@ -572,6 +573,19 @@ pub fn users(c: &mut Ctx) -> Result<Answer, HttpError> {
         crate::json::set(&mut o, "mailBackups", mail_backups_of(&s, &p.id)?);
         crate::json::set(&mut o, "music", music_of(h.as_ref(), &p.id));
         crate::json::set(&mut o, "parcels", parcel_counts(&s, &p.id)?);
+        // 0.31.0: what they keep on the server, their limit (0: none) and whether an admin set it
+        let own = s
+            .meta_get(&format!("storage-limit:{}", p.id))?
+            .filter(|v| v.is_number());
+        crate::json::set(
+            &mut o,
+            "storage",
+            json!({
+                "used": c.app.used_now(&s, &p.id)?,
+                "limit": c.app.limit_for(&s, &p.id),
+                "ownGb": own,
+            }),
+        );
         list.push(o);
     }
     json(json!({ "removed": removed_out(&s)?, "users": list }))
@@ -642,6 +656,35 @@ pub fn person_edit(c: &mut Ctx) -> Result<Answer, HttpError> {
         s.note(
             "share-links",
             &json!({ "person": p.id, "on": on, "by": me.id }),
+        )?;
+    }
+    // 0.31.0: this person's storage, in gigabytes (0: no limit; null: the server's own, 20 GB unless set)
+    if let Some(v) = c.body.get("storageGb") {
+        let key = format!("storage-limit:{}", p.id);
+        match v {
+            Value::Null => s.meta_set(&key, &Value::Null)?,
+            Value::Number(n) => {
+                let gb = n.as_f64().unwrap_or(f64::NAN);
+                if !gb.is_finite() || !(0.0..=100_000.0).contains(&gb) {
+                    return Err(HttpError::new(
+                        400,
+                        "storage",
+                        "Type how many gigabytes they can keep on the server (0 for no limit).",
+                    ));
+                }
+                s.meta_set(&key, &json!(gb))?;
+            }
+            _ => {
+                return Err(HttpError::new(
+                    400,
+                    "storage",
+                    "Type how many gigabytes they can keep on the server (0 for no limit).",
+                ))
+            }
+        }
+        s.note(
+            "storage-limit",
+            &json!({ "person": p.id, "gb": v, "by": me.id }),
         )?;
     }
     if let Some(v) = c.body.get("admin").filter(|v| !v.is_null()) {

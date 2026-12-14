@@ -327,6 +327,14 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 
 0.30.0 (feature `apps-first-sync`): each app is on, off, or not decided yet. Apps left unticked at setup are undecided. The first time any phone syncs an undecided app (anything but hello, leaving and joining), the server switches it on and the sync goes through; the audit log notes `app-on` with `{ app, device, first: true }`. An app an admin turned off stays off: its phones get 403 `app-off` with "Can't sync <App>. Your admin has turned it off on this server. Ask them to turn it on. Nothing on this phone is lost." Restock follows the same rule when it joins. `hello.apps` still says `true` only for apps that are on, so an undecided app reads `false` until its first sync.
 
+### 0.31.0
+
+- **`shifts`** (feature `shifts`): Plenty Calendar's saved shifts (name, start, end, which calendar, colour). Always the person's own: any share asked for is kept `private`, as `weather`. They have their own collection because Calendar 0.20.x turns every `calendars` record into a calendar; old phones never see them. Download data includes them under Calendar.
+- **Storage per person** (feature `storage-per-person`): an admin sets each person's room in gigabytes on the web page (`PATCH /api/v1/web/people/<id>` with `storageGb`: a number from 0 to 100000, `0` for no limit, `null` for the server's own `PLENTY_STORAGE_PER_PERSON_GB`, 20 to start). It's kept in `meta` (`storage-limit:<person>`), so the database's tables don't change. Records, files, map regions and backups all count. Past it a phone gets `full`: "…ask whoever runs the server to give you more room."
+- **Backups of any size** (feature `backup-any-size`): a phone sends a big backup as a file (`PUT /api/v1/files`, which can be sent in parts), then `POST /api/v1/backups/file` with `{ app, name, hash }`. The list (`GET /api/v1/backups`) gives `file` for these; `GET /api/v1/backups/<id>` answers 409 `use-file` with `file`, and the phone reads it through `/api/v1/files/<hash>` (in parts with `offset` and `length`). It counts once (as the file). The newest 10 per app are kept, as before. Going back to 0.30 leaves these rows unreadable there (a 0.30 server can't serve them); everything else reads as before.
+- **Music requests ready** (feature `music-requests-ready`): a sent request becomes `ready`, with `readyAt`, once Lidarr has every track of the album (or the artist's albums) asked for. Checked when the phone asks for its requests, at most every 5 minutes.
+- **Warranty receipts** in Download data: receipts kept on their own (`kind: "receipt"`) go in `receipts.json`, with their files under `files/`.
+
 ### Public links (0.21.0)
 
 Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.
