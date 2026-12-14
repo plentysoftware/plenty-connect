@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 23] = [
+pub const COLLECTIONS: [&str; 24] = [
     "contacts",
     "calls",
     "messages",
@@ -35,10 +35,13 @@ pub const COLLECTIONS: [&str; 23] = [
     "mailsettings",
     "budget",
     "pricetracker",
+    // 0.31.0: Plenty Calendar's saved shifts (a person's own, never shared; their own collection, because
+    // Calendar 0.20.4 turns every record in `calendars` into a calendar)
+    "shifts",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 23] = [
+pub const FEATURES: [&str; 27] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -62,6 +65,11 @@ pub const FEATURES: [&str; 23] = [
     "restock-join",
     "mine",
     "apps-first-sync",
+    // 0.31.0 (Rust only; the Node server stays 0.22.0)
+    "shifts",
+    "storage-per-person",
+    "backup-any-size",
+    "music-requests-ready",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

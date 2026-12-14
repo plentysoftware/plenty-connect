@@ -7,7 +7,7 @@ import { startServer, joinAs } from './blackbox/lib.mjs';
 // A pretend Lidarr, MusicBrainz, Music Assistant and Odesli, recording what was asked.
 function fakeNet() {
   const calls = [];
-  const lidarr = { artists: [], albums: [], monitored: [], commands: [] };
+  const lidarr = { artists: [], albums: [], monitored: [], commands: [], files: {} };
   const json = (status, body) => ({ status, ok: status < 400, text: async () => JSON.stringify(body) });
   const fetchFn = async (url, opts = {}) => {
     const u = new URL(url);
@@ -29,6 +29,8 @@ function fakeNet() {
         return json(201, a);
       }
       if (p === '/api/v1/album') return json(200, lidarr.albums.filter((x) => String(x.artistId) === u.searchParams.get('artistId')));
+      // an album by its id, with how many of its tracks are in the library (0.31.0's ready check)
+      if (/^\/api\/v1\/album\/\d+$/.test(p)) { const id = Number(p.split('/').pop()); return json(200, { id, statistics: { trackFileCount: lidarr.files[id] ?? 0, trackCount: 10 } }); }
       if (p === '/api/v1/album/monitor') { lidarr.monitored.push(...body.albumIds); return json(202, {}); }
       if (p === '/api/v1/command') { lidarr.commands.push(body); return json(201, {}); }
       return json(404, {});
@@ -166,3 +168,23 @@ each('finds are kept per person, without repeats', async ({ admin, kid }) => {
   assert.equal(await count(admin), 1);
   assert.equal(await count(kid), 1);
 });
+
+// 0.31.0 (the Rust server only): a request becomes ready once Lidarr has every track of what was asked for
+each('a sent request becomes ready, with when, once Lidarr has it all', async ({ T, web, admin, net }) => {
+  if (!process.env.PLENTY_TEST_URL) return; // the Node server stays 0.22.0
+  await web('PUT', '/api/v1/web/music/lidarr', { url: 'http://lidarr:8686', key: 'secret' });
+  const r = (await request(admin, { kind: 'album', title: 'Night Drives', artist: 'Mira Vale', album: 'Night Drives' })).json;
+  assert.equal(r.status, 'sent');
+  const mine = async () => (await admin.call('GET', '/api/v1/music/requests')).json.requests[0];
+  assert.equal((await mine()).status, 'sent', 'nothing in the library yet');
+  net.lidarr.files[101] = 4;
+  await T.advance(6 * 60_000);
+  assert.equal((await mine()).status, 'sent', 'only some of its tracks');
+  net.lidarr.files[101] = 10;
+  assert.equal((await mine()).status, 'sent', 'checked at most every 5 minutes');
+  await T.advance(6 * 60_000);
+  const done = await mine();
+  assert.equal(done.status, 'ready');
+  assert.equal(typeof done.readyAt, 'number');
+});
+

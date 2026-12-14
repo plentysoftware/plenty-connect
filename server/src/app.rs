@@ -263,25 +263,48 @@ impl App {
         Ok(s.used_by(person)? + crate::maps::bytes_by(s, person))
     }
 
+    /// A person's storage limit in bytes (0: no limit): the one an admin set for them (0.31.0, kept in `meta` as
+    /// `storage-limit:<person>` in gigabytes, so the data folder's shape doesn't change), else the server's
+    /// `PLENTY_STORAGE_PER_PERSON_GB` (20 GB unless set).
+    pub fn limit_for(&self, s: &Store, person: &str) -> i64 {
+        match s
+            .meta_get(&format!("storage-limit:{person}"))
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_f64())
+        {
+            #[allow(clippy::cast_possible_truncation)]
+            Some(gb) if gb.is_finite() && gb > 0.0 => (gb * 1024f64.powi(3)).round() as i64,
+            Some(0.0) => 0,
+            _ => self.storage_limit,
+        }
+    }
+
     /// Room in someone's space for `more` bytes (`roomFor`): 507 `full`, with `used` and `limit`.
     pub fn room_for(&self, s: &Store, person: &str, more: i64) -> Result<(), HttpError> {
-        if self.storage_limit == 0 {
+        let limit = self.limit_for(s, person);
+        if limit == 0 {
             return Ok(());
         }
         let used = self.used_now(s, person)?;
-        if used + more > self.storage_limit {
-            let mut e = HttpError::new(507, "full", self.full_words(used));
+        if used + more > limit {
+            let mut e = HttpError::new(507, "full", self.full_words_of(used, limit));
             let mut m = serde_json::Map::new();
             m.insert("used".into(), serde_json::json!(used));
-            m.insert("limit".into(), serde_json::json!(self.storage_limit));
+            m.insert("limit".into(), serde_json::json!(limit));
             e.extra = Some(Box::new(m));
             return Err(e);
         }
         Ok(())
     }
 
-    /// What a phone shows when someone's space is full (`FULL_WORDS`).
+    /// What a phone shows when someone's space is full (`FULL_WORDS`), with the server's own limit.
     pub fn full_words(&self, used: i64) -> String {
+        self.full_words_of(used, self.storage_limit)
+    }
+
+    /// What a phone shows when someone's space is full, with their own limit (0.31.0).
+    pub fn full_words_of(&self, used: i64, limit: i64) -> String {
         #[allow(clippy::cast_precision_loss)]
         let gb = |n: i64| {
             format!(
@@ -290,9 +313,9 @@ impl App {
             )
         };
         format!(
-            "Your space on the server is full ({} of {}). Delete some recordings, pictures or files waiting to be picked up, or ask whoever runs the server to give everyone more room.",
+            "Your space on the server is full ({} of {}). Delete some recordings, pictures or files waiting to be picked up, or ask whoever runs the server to give you more room.",
             gb(used),
-            gb(self.storage_limit)
+            gb(limit)
         )
     }
 

@@ -190,8 +190,10 @@ Everything of theirs comes down. Then remove the old phone from the server.
 **Reinstalled an app, or moved to its new app ID:** join again (or tap **Welcome back**). From Plenty Connect 0.11.0,
 the server recognises it's the same person's phone, and everything of yours comes back. The old install is retired.
 
-**Storage:** each person's phones can put up to 20 GB of pictures, recordings and phone backups on the server. Change it
-with `PLENTY_STORAGE_PER_PERSON_GB` (0 for no limit). Past it, the phone is told its space is full.
+**Storage:** each person can keep up to 20 GB on the server: their things, pictures, recordings and phone backups (of
+any size, from 0.31.0). An admin changes one person's room on the web page (People › the person › Storage on the
+server › Change; 0 for no limit). The server's own amount for everyone else is `PLENTY_STORAGE_PER_PERSON_GB`. Past it,
+the phone is told its space is full.
 
 ## 6. Sharing in the household
 

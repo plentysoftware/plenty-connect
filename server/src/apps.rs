@@ -26,8 +26,8 @@ pub const APPS: [AppEntry; 19] = [
         "calendar",
         "Calendar",
         ["calendar"],
-        ["calendars", "events"],
-        "calendars and events"
+        ["calendars", "events", "shifts"],
+        "calendars, events and saved shifts"
     ),
     app!(
         "notes",

@@ -57,13 +57,14 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | PATCH | `/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | The web page (signed in) | Read, change (and re-share) or delete one of the household's things. A calendar takes its events with it; a list its to-dos. |
 | DELETE | `/api/v1/web/items/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | The web page (signed in) | Read, change (and re-share) or delete one of the household's things. A calendar takes its events with it; a list its to-dos. |
 | GET | `/api/v1/web/shares` | The web page (signed in) | The share choices, in the same words everywhere, and the people who can be picked. |
-| PATCH | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Rename someone, make them an admin or not (never the last one), set their passphrase. 0.20.0: `shareLinks: false` stops them making view-only calendar links (and turns theirs off). |
+| PATCH | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Rename someone, make them an admin or not (never the last one), set their passphrase. 0.20.0: `shareLinks: false` stops them making view-only calendar links (and turns theirs off). 0.31.0: `storageGb` (0 to 100000, 0 for no limit, `null` for the server's own); `GET /api/v1/web/users` gives each person's `storage: { used, limit, ownGb }`. |
 | DELETE | `/api/v1/web/people/(per_[A-Za-z0-9_-]{8})` | The web page (signed in) | Take someone off the server, with their phones and everything they own (download it first if wanted). |
 | POST | `/api/v1/web/passphrase` | The web page (signed in) | Change your own passphrase (needs the current one in a browser). |
 | GET | `/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})` | A joined phone (signed) | Old versions of a record it can see (notes, and anything a later change replaced). 0.20.0: each version also has `byName` (the person, or "the web page", "Home Assistant", "a calendar link"), `deviceName` and `app`; `by` is as before. |
 | PUT | `/api/v1/backups` | A joined phone (signed, raw bytes) | This phone's own backup files. |
 | GET | `/api/v1/backups` | A joined phone (signed) | This phone's own backup files. |
-| GET | `/api/v1/backups/(bak_[A-Za-z0-9_-]{12})` | A joined phone (signed) | This phone's own backup files. |
+| GET | `/api/v1/backups/(bak_[A-Za-z0-9_-]{12})` | A joined phone (signed) | This phone's own backup files. 0.31.0: 409 `use-file` with `file` for a backup kept as a file. |
+| POST | `/api/v1/backups/file` | A joined phone (signed) | 0.31.0 (`backup-any-size`): keep a file already sent (`{ app, name, hash }`) as a backup of any size. |
 | GET | `/api/v1/maps` | A joined phone (signed) | Offline map regions kept on the server. |
 | GET | `/api/v1/maps/([^/]+)` | A joined phone (signed, streamed down) | Offline map regions kept on the server. |
 | PUT | `/api/v1/maps/([^/]+)` | A joined phone (streamed up, checked by sha256) | Offline map regions kept on the server. |
@@ -71,7 +72,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | POST | `/api/v1/links/refresh` | A joined phone (signed) | Fetch calendar links again now. |
 | GET | `/api/v1/music/config` | A joined phone (signed) | Plenty Music: whether requests are set up (and need approval, allow whole artists), and the household's Music Assistant (`null` for someone an admin hasn't given it, 0.20.0). |
 | POST | `/api/v1/music/requests` | A joined phone (signed) | Plenty Music: request a song (its single, else its album), an album, or everything by an artist from Lidarr. |
-| GET | `/api/v1/music/requests` | A joined phone (signed) | Plenty Music: this person's requests and where they're at. |
+| GET | `/api/v1/music/requests` | A joined phone (signed) | Plenty Music: this person's requests and where they're at. 0.31.0: `ready` with `readyAt` once Lidarr has it all. |
 | POST | `/api/v1/music/links` | A joined phone (signed) | Plenty Music: "open in" links for a song found with Listen (Odesli, one key for the household, cached a week). |
 | POST | `/api/v1/music/finds` | A joined phone (signed) | Plenty Music: save a song found with Listen to this person's finds. |
 | GET | `/api/v1/plants/sensors` | A joined phone (signed) | Plenty Plants: the household's Home Assistant soil moisture sensors `{ sensors: [{ entity, name, value }] }` (device_class moisture, in %), for people allowed Home Assistant; an empty list without Home Assistant (0.16). |

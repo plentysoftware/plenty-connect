@@ -143,6 +143,12 @@ pub trait System: Send + Sync {
     fn open_system(&self, _page: &str) {}
     /// Hides the app from screenshots and the recent apps' picture, or not.
     fn secure_screen(&self, _on: bool) {}
+    /// Starts noticing screenshot tries (Android 14 and newer).
+    fn watch_screenshots(&self) {}
+    /// Whether a screenshot was tried since last asked.
+    fn screenshot_tried(&self) -> bool {
+        false
+    }
     /// Whether the camera may be used (for QR codes).
     fn has_camera(&self) -> bool {
         false
@@ -221,6 +227,8 @@ struct App {
     add: RefCell<admin::AddPhone>,
     two_step: RefCell<signin::TwoStep>,
     settings: RefCell<settings::Settings>,
+    /// The screen to go back to after Blocked for privacy (Plenty Core 0.11.0).
+    ss_back: std::cell::Cell<i32>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -251,6 +259,7 @@ pub fn run(
         add: RefCell::new(admin::AddPhone::default()),
         two_step: RefCell::new(signin::TwoStep::default()),
         settings: RefCell::new(settings::Settings::default()),
+        ss_back: std::cell::Cell::new(0),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     settings::load(&app);
@@ -319,6 +328,39 @@ pub fn run(
             }
         }
     });
+    // Blocked for privacy (Plenty Core 0.11.0): a screenshot tried while the app is open (Android 14 and newer say
+    // so) is blanked by Android; then the app asks once whether to allow them
+    app.sys.watch_screenshots();
+    win.on_check_screenshot({
+        let app = app.clone();
+        move || {
+            let Some(win) = app.w.upgrade() else { return };
+            if !app.settings.borrow().shared.ask_about_screenshots() || !app.sys.screenshot_tried()
+            {
+                return;
+            }
+            app.ss_back.set(win.get_screen());
+            win.set_screen(9);
+        }
+    });
+    for allow in [true, false] {
+        let app = app.clone();
+        let answer = move || {
+            let Some(win) = app.w.upgrade() else { return };
+            {
+                let mut s = app.settings.borrow_mut();
+                s.shared.answer_screenshots(allow);
+                app.sys.secure_screen(s.shared.hide_screens);
+            }
+            settings::save(&app);
+            win.set_screen(app.ss_back.get());
+        };
+        if allow {
+            win.on_ss_allowed(answer);
+        } else {
+            win.on_ss_kept_off(answer);
+        }
+    }
     win.on_settings_back({
         let app = app.clone();
         move || {
@@ -467,6 +509,16 @@ pub fn run(
 }
 
 fn words_on(win: &ConnectWindow) {
+    win.set_ss_title(plenty_ui::words::word("plenty_core_screenshots_blocked_title").into());
+    win.set_ss_body(
+        plenty_ui::words::fill("plenty_core_screenshots_blocked_body", &["Plenty Connect"]).into(),
+    );
+    win.set_ss_question(
+        plenty_ui::words::fill("plenty_core_screenshots_allow_title", &["Plenty Connect"]).into(),
+    );
+    win.set_ss_question_body(plenty_ui::words::word("plenty_core_screenshots_allow_body").into());
+    win.set_ss_allow(plenty_ui::words::word("plenty_core_screenshots_allow").into());
+    win.set_ss_keep_off(plenty_ui::words::word("plenty_core_screenshots_keep_off").into());
     win.set_w_settings(w("cn_settings").into());
     win.set_w_refresh(w("cn_refresh").into());
     win.set_w_home(w("rd_home").into());

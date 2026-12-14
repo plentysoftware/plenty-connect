@@ -800,11 +800,10 @@ impl Store {
                 let r = st.query_map(params![d], |r| r.get(0))?;
                 r.collect::<rusqlite::Result<_>>()?
             };
+            // each goes the usual way, so a big backup's file (0.31.0) goes with it
             for b in backups {
-                let _ = std::fs::remove_file(self.dir.join("phone-backups").join(b));
+                self.delete_phone_backup(&b)?;
             }
-            self.db
-                .execute("DELETE FROM phone_backups WHERE device = ?", params![d])?;
             self.remove_device(d)?;
         }
         self.db

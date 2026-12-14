@@ -1,7 +1,7 @@
 [package]
 name = "plenty-connect"
 # raised together with package.json, VERSION in src/api.mjs and android/gradle.properties (the repo's the working notes)
-version = "0.30.2"
+version = "0.31.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "The Plenty Connect server in Rust: the same protocol, answers and data folder as the Node server"

@@ -452,6 +452,12 @@ impl Routes {
         );
         r.on("GET", "/api/v1/backups", Kind::Phone, crate::backups::list);
         r.on(
+            "POST",
+            "/api/v1/backups/file",
+            Kind::Phone,
+            crate::backups::put_file,
+        );
+        r.on(
             "GET",
             "/api/v1/backups/(bak_[A-Za-z0-9_-]{12})",
             Kind::Phone,
@@ -1334,7 +1340,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 170);
+        assert_eq!(Routes::new().0.len(), 171);
     }
 
     #[test]
