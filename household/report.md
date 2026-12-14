@@ -469,10 +469,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.30.2 (33): changed something on the page
+- Settings > About > Version, 0.31.0 (34): changed something on the page
 
-![Settings > About > Version, 0.30.2 (33) (changed)](shots/097-settings-about-version-0-30-2-33-changed.png)  
-Settings > About > Version, 0.30.2 (33) (changed)
+![Settings > About > Version, 0.31.0 (34) (changed)](shots/097-settings-about-version-0-31-0-34-changed.png)  
+Settings > About > Version, 0.31.0 (34) (changed)
 
 ![Settings > About > About Version](shots/098-settings-about-about-version.png)  
 Settings > About > About Version
@@ -513,5 +513,5 @@ Settings > About > About Fossify
 ## Server log
 ```
 plenty-connect: not set up yet. Open the web page and use this setup code: TEST-HOUS-EHLD
-Plenty Connect 0.30.2 on port 8787, data in /tmp/household-HARvyj
+Plenty Connect 0.31.0 on port 8787, data in /tmp/household-LJERgn
 ```
