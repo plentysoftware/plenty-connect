@@ -172,6 +172,11 @@ Home Assistant badge and leave Home Assistant to the server.
   (`group`, a `contacts` record `{ kind: "group", name }`) are shared the way their parent is, whatever the phone
   says, and follow it when it's re-shared. Something added to another person's calendar or list by someone who can
   edit it belongs to that calendar's owner; someone who can only view it gets `view-only`.
+- **0.32.0: log only, and Little Joey's children.** Everything logged for a Little Joey child (`littlejoey` records
+  with `childId`) follows the child's record (`{ kind: "child", name }`). On a child, `<id>=log` (feature
+  `log-only`) lets that person (daycare, on their own phone) see the child and its records, add records under it
+  with `by` set to themselves, and change or delete only what they logged themselves; anything else is `view-only`.
+  Only Little Joey's children have the level. Deleting a child takes its records to Recently deleted with it.
 - When someone can't see a record any more (its share changed), their next sync gets it as
   `{ deleted: true, data: null, gone: "unshared" }`, so their phones drop it.
 - **0.20.0: whose ids are whose.** Making a record (or making a deleted one again) is refused with `taken` when its id

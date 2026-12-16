@@ -75,7 +75,7 @@ export const appNameOf = (k) => {
  * What this server can do that older ones couldn't (0.20.0), so an app can check for a feature instead of a version
  * number or a 404. Older apps ignore it.
  */
-export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join', 'mine', 'apps-first-sync'];
+export const FEATURES = ['weather', 'mailsettings', 'parcels', 'ha-control', 'music-accounts', 'nowplaying', 'links', 'history-names', 'call-notes', 'keep-left-out', 'feed-expiry', 'container-delete', 'budget', 'parcel-limits', 'parcel-share-body', 'budget-receipt-photos', 'pricetracker', 'app-switches', 'public-links', 'settings-copy', 'restock-join', 'mine', 'apps-first-sync', 'live', 'log-only'];
 /** A note's name as people know it: its file name without the folder or ".md", shortened at a word with "…". */
 export const noteLabel = (path, max = 90) => {
   const t = String(path ?? '').split('/').pop().replace(/\.md$/i, '').trim();
@@ -89,7 +89,7 @@ const BACKUP_APPS_MAX = 24;
 /** Map regions someone who isn't an admin may add. */
 const MAP_REGIONS_PER_PERSON = 10;
 
-export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, parcels, restoreLater = null, trustProxy = false, trustedProxy = () => false, allowV1 = true, minFree = 0, apps = null, restock = null, downloadMax = 2 * 1024 ** 3, updater = null, storageLimit = 0 } = {}) {
+export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, plants, links, backups, maps, parcels, restoreLater = null, trustProxy = false, trustedProxy = () => false, allowV1 = true, minFree = 0, apps = null, restock = null, downloadMax = 2 * 1024 ** 3, updater = null, storageLimit = 0, liveHoldMs = 25000 } = {}) {
   const phoneAuth = makePhoneAuth(S, { now, allowV1 });
   /** What a phone without the encrypted link is told (an app from before 0.2.0, or a phone that joined before it). */
   const NEED_BOX = 'This server only takes encrypted requests. Update the app, or join the server again with a new QR code.';
@@ -317,6 +317,23 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   };
   /** Deleting and re-sharing: the owner (every admin, for the household's things), or anyone who can change a household or Home Assistant thing. */
   const mayManage = (person, row) => S.owns(person, row.owner) || ((row.owner === HOUSEHOLD || row.owner === 'ha') && S.canEdit(person, row.owner, row.share));
+
+  /**
+   * 0.32.0: a log-only person (Little Joey's daycare, on their own phone) and the child a record is logged under:
+   * the child's record when `person` is log only on it, else null. Only Little Joey's children have the level.
+   */
+  const logChild = (person, coll, data) => {
+    if (coll !== 'littlejoey' || !data || typeof data !== 'object') return null;
+    const pr = parentRef(coll, data);
+    const parent = pr ? S.getRecord(pr[0], pr[1]) : null;
+    return parent && !parent.deleted && rightOf(parent.share, person) === 'log' ? parent : null;
+  };
+  /** 0.32.0: something a log-only person logged themselves (they may change or delete it, and nothing else). */
+  const ownLog = (person, coll, live) => {
+    if (!live || coll !== 'littlejoey') return false;
+    const d = S.readData(live);
+    return d?.by === person && !!logChild(person, coll, d);
+  };
 
   const checkShare = (share) => {
     const s = parseShare(share);
@@ -685,6 +702,51 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
   });
 
   /**
+   * The family live channel (0.32.0, `live` in hello.features; Little Joey, Plenty Find later): a long poll through the
+   * same signed, sealed request as every call. It answers as soon as something this person can see changes in the
+   * collections asked for (or after about 25 seconds with nothing), with which collections changed, any Need a hand?
+   * calls for them (Little Joey's `nudge` records to or from them) and where to carry on from. One waiting poll per
+   * device: a new one answers the old one at once.
+   */
+  const LIVE_HOLD_MS = Math.max(50, Number(liveHoldMs) || 25000);
+  const liveWaiting = new Map();
+  const liveNews = (person, colls, since) => {
+    const out = S.changes(person, colls, since, 200);
+    const changed = [...new Set(out.changes.map((ch) => ch.c))];
+    const nudges = out.changes
+      .filter((ch) => ch.c === 'littlejoey' && ch.data?.kind === 'nudge' && (ch.data.from === person || (Array.isArray(ch.data.to) && ch.data.to.includes(person))))
+      .map((ch) => ({ id: ch.id, data: ch.data }));
+    return { changed, nudges, cursor: out.more ? out.until : Math.max(out.until, S.rev()) };
+  };
+  on('POST', '/api/v1/live', 'phone', ({ dev, body }) => {
+    const colls = Array.isArray(body?.c) ? [...new Set(body.c.filter((c) => typeof c === 'string' && isCollection(c)))].slice(0, 20) : [];
+    if (!colls.length) throw new HttpError(400, 'collections', 'Ask for at least one known collection.');
+    const since = Number(body.since ?? 0);
+    if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'since', 'since must be a whole number.');
+    S.touchDevice(dev.id, { synced: now() });
+    const first = liveNews(dev.person, colls, since);
+    if (first.changed.length) return first;
+    liveWaiting.get(dev.id)?.();
+    return new Promise((resolve) => {
+      let done = false;
+      let stop = () => {};
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        stop();
+        if (liveWaiting.get(dev.id) === finish) liveWaiting.delete(dev.id);
+        resolve(liveNews(dev.person, colls, since));
+      };
+      const timer = setTimeout(finish, LIVE_HOLD_MS);
+      stop = S.watch((coll) => {
+        if (colls.includes(coll) && liveNews(dev.person, colls, since).changed.length) finish();
+      });
+      liveWaiting.set(dev.id, finish);
+    });
+  });
+
+  /**
    * Who may make a record with this id (0.20.0). Ids that say whose they are can't be taken first by someone else:
    *   "<device prefix>.<n>" (what every app names its own records): only that phone's person;
    *   "<person id>.<anything>" and "<app>-<person id>" (Weather's places, Files' and Gallery's settings): only that person;
@@ -773,7 +835,10 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
         won = !!live;
       }
       if (!cur && base !== 0 && !lastWins) return { c, id, conflict: true, current: null };
-      if (live && !S.canEdit(dev.person, live.owner, live.share)) return { c, id, error: 'view-only' };
+      // 0.32.0: a log-only person changes only what they logged themselves, and keeps it theirs
+      const mine = ownLog(dev.person, c, live);
+      if (mine && !ch.deleted && ch.data?.by !== dev.person) return { c, id, error: 'view-only' };
+      if (live && !S.canEdit(dev.person, live.owner, live.share) && !mine) return { c, id, error: 'view-only' };
       // making something new (or again, after it was deleted): only under an id that may be this person's
       if (!live && !ch.deleted && !mayMakeId(id, dev, admin, c)) return { c, id, error: 'taken' };
       // new: theirs, or the household's (an admin making a household calendar, list or contact on a phone)
@@ -787,7 +852,9 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       const parent = pr ? S.getRecord(pr[0], pr[1]) : null;
       if (parent && !parent.deleted && !(pr[0] === c && pr[1] === id)) {
         if (!S.owns(dev.person, parent.owner)) {
-          if (!S.canEdit(dev.person, parent.owner, parent.share)) return { c, id, error: 'view-only' };
+          // 0.32.0: log only adds under the child (as themselves), or changes what they logged
+          const logs = c === 'littlejoey' && rightOf(parent.share, dev.person) === 'log' && ch.data?.by === dev.person && (!live || mine);
+          if (!S.canEdit(dev.person, parent.owner, parent.share) && !logs) return { c, id, error: 'view-only' };
           if (!live) owner = parent.owner;
         }
         if (live ? live.owner === parent.owner : true) {
@@ -808,7 +875,7 @@ export function makeApi(S, { now = () => Date.now(), log = () => {}, ha, music, 
       if (ch.deleted && live && !manage) {
         const lp = parentRef(c, S.readData(live));
         const holder = lp && !(lp[0] === c && lp[1] === id) ? S.getRecord(lp[0], lp[1]) : null;
-        if (!holder || holder.deleted || !S.canEdit(dev.person, holder.owner, holder.share)) return { c, id, error: 'not-owner' };
+        if (!holder || holder.deleted || (!S.canEdit(dev.person, holder.owner, holder.share) && !mine)) return { c, id, error: 'not-owner' };
       }
       if (!ch.deleted && (ch.data == null || typeof ch.data !== 'object')) return { c, id, error: 'no-data' };
       // Budget (0.20.3): what it is, money as whole cents, receipt photos only in `files`, nothing over its sizes

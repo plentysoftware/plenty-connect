@@ -48,6 +48,8 @@ export const COLLECTIONS = {
   budget: 'Budget: accounts, entries, plans, bills, goals and receipt items',
   // 0.21.0: Plenty Price Tracker (always private). The server only keeps it: it never looks up a product or a price
   pricetracker: 'Prices being watched, price history and Price Tracker settings',
+  // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
+  littlejoey: 'Little Joey: children, entries, timers and family notes',
 };
 /**
  * Collections whose records are only ever their owner's (0.20.0): weather places and settings are forced private;
@@ -67,7 +69,7 @@ export const KEEP_IF_LEFT_OUT = {
   recipes: ['nutrition', 'ownShare', 'bookShares'],
 };
 /** The containers whose leftover contents go to Recently deleted with them (0.20.0): [their kind, or null for any]. */
-export const CASCADE = { calendars: null, todo: 'list', notes: 'folder', places: 'list' };
+export const CASCADE = { calendars: null, todo: 'list', notes: 'folder', places: 'list', littlejoey: 'child' };
 /**
  * How a record is shared:
  *   'private'                          only its owner
@@ -75,6 +77,8 @@ export const CASCADE = { calendars: null, todo: 'list', notes: 'folder', places:
  *   'people:<id>,<id>' (':view')       just those people (the old form: everyone listed gets the same)
  *   'people:<id>=edit,<id>=view'       just those people, each with their own rights
  *   'household:view;<id>=edit'         everyone, with exceptions for some people ('household;<id>=view' too)
+ *   '<id>=log'                         (0.32.0, Little Joey's children only) may add things inside it and see it,
+ *                                      and change or delete only what they added themselves
  * The owner can always change it, delete it and change who it's shared with.
  */
 export function parseShare(share) {
@@ -92,7 +96,7 @@ export function parseShare(share) {
   const add = (part, dflt) => {
     const [id, r] = part.split('=');
     if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
-    rights[id] = r === 'view' ? 'view' : r === 'edit' ? 'edit' : dflt;
+    rights[id] = r === 'view' ? 'view' : r === 'edit' ? 'edit' : r === 'log' ? 'log' : dflt;
     if (!people.includes(id)) people.push(id);
   };
   if (s === 'household') {
@@ -107,7 +111,7 @@ export function parseShare(share) {
   return { kind: 'private', view: false, people: [], rights: {} };
 }
 
-/** What a person can do with something shared this way (not counting owning it): 'edit', 'view' or null. */
+/** What a person can do with something shared this way (not counting owning it): 'edit', 'view', 'log' or null. */
 export function rightOf(share, person) {
   const s = parseShare(share);
   if (s.kind === 'household') return s.rights[person] ?? (s.view ? 'view' : 'edit');
@@ -152,6 +156,8 @@ export const CHILDREN = {
   notes: ['notes', 'folder'],
   places: ['places', 'listId'],
   contacts: ['contacts', 'group'],
+  // 0.32.0: everything logged for a Little Joey child follows the child's share
+  littlejoey: ['littlejoey', 'childId'],
 };
 /** The field naming the parent, for each collection that has children: child collection -> field. */
 const PARENT_FIELD = Object.fromEntries(Object.values(CHILDREN).map(([cc, field]) => [cc, field]));
@@ -179,7 +185,7 @@ export const prefixOf = (deviceId) => `${String(deviceId).slice(0, 12)}.`;
  * list of places, a notes folder, a contacts group. Only in their own collection: an event that says it's a "list"
  * is still in its calendar (0.20.0: before, it skipped the calendar's checks and showed in its view-only link).
  */
-const CONTAINER_KINDS = { todo: 'list', places: 'list', notes: 'folder', contacts: 'group' };
+const CONTAINER_KINDS = { todo: 'list', places: 'list', notes: 'folder', contacts: 'group', littlejoey: 'child' };
 /** The parent of a child record: [collection, id], or null. */
 export function parentRef(coll, data) {
   for (const [pc, [cc, field]] of Object.entries(CHILDREN)) {
@@ -546,6 +552,8 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
   /** Does this person own it? Its owner does; for the household's things, every admin does. */
   const owns = (person, owner) => owner === person || (owner === HOUSEHOLD && isAdmin(person));
   /** Can this person see a record shared this way? (See parseShare.) */
+  /** 0.32.0: who's waiting on the live channel to hear that something changed (api.mjs, POST /api/v1/live). */
+  const watchers = new Set();
   const canSee = (person, owner, share) => owns(person, owner) || rightOf(share, person) != null;
   /** Can this person change it? Its owners always; others only if it's shared with them "can edit". */
   const canEdit = (person, owner, share) => owns(person, owner) || rightOf(share, person) === 'edit';
@@ -918,6 +926,11 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
      * (so everyone who can see it may download the file) when the writer may use that file themselves (mayUseFile),
      * or the record already used it. Left out for the server's own writes (moving, putting back, re-sharing).
      */
+    /** 0.32.0: hears every change (its collection) until the function it gives back is called. */
+    watch(fn) {
+      watchers.add(fn);
+      return () => watchers.delete(fn);
+    },
     putRecord({ coll, id, owner, share, deleted, data, by, keep = false, writer = null }) {
       const prev = db.prepare('SELECT owner, share, rev, by, data, deleted FROM records WHERE coll = ? AND id = ?').get(coll, id);
       // 0.11.1: nothing goes for good straight away. A copy is kept for 30 days (Recently deleted, versions) when a
@@ -980,6 +993,8 @@ export function openStore(dataDir, { env = process.env, now = () => Date.now() }
         if (!deleted && canSee(h.person, owner, share)) db.prepare('DELETE FROM hidden WHERE coll = ? AND id = ? AND person = ?').run(coll, id, h.person);
         else db.prepare('UPDATE hidden SET rev = ? WHERE coll = ? AND id = ? AND person = ?').run(rev, coll, id, h.person);
       }
+      // 0.32.0: the live channel hears that something changed (after this write is done)
+      for (const w of watchers) queueMicrotask(() => w(coll));
       return rev;
     },
     // ------------------------------------------------------------ view-only links (a calendar anyone can subscribe to)

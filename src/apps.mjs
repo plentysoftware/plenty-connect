@@ -24,6 +24,8 @@ export const APPS = [
   { key: 'mail', name: 'Mail', apps: ['mail'], colls: ['mailsettings'], syncs: 'a locked backup of mail settings, never mail' },
   { key: 'files', name: 'Files', apps: ['files'], colls: [], syncs: 'settings, and files people send each other' },
   { key: 'gallery', name: 'Gallery', apps: ['gallery'], colls: ['photoshares'], syncs: 'settings, and photos people send each other' },
+  // 0.32.0: Little Joey (a baby tracker, two parents sharing live; daycare as log only)
+  { key: 'littlejoey', name: 'Little Joey', apps: ['littlejoey'], colls: ['littlejoey'], syncs: 'children, entries, timers and family notes' },
 ];
 const BY_APP = new Map(APPS.flatMap((a) => a.apps.map((k) => [k, a])));
 export const appOf = (key) => APPS.find((a) => a.key === key) ?? null;

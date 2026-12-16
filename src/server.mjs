@@ -111,6 +111,8 @@ export function makeServer({ dataDir, env = process.env, now = () => Date.now(),
   const minFreeMb = Number(env.PLENTY_MIN_FREE_MB ?? 512);
   const handle = makeApi(S, {
     now, log, ha, music, plants, links, backups, maps, parcels, apps, restock, restoreLater, updater, storageLimit,
+    // 0.32.0: how long the live channel holds a quiet poll (tests make it short)
+    liveHoldMs: Number(env.PLENTY_LIVE_HOLD_MS) || 25000,
     trustProxy: /^cloudflare$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()) ? 'cloudflare' : /^(1|true|yes)$/i.test(String(env.PLENTY_TRUST_PROXY ?? '').trim()),
     trustedProxy: proxies.check,
     // PLENTY_ALLOW_OLD_SIGNATURES=0: phones must sign the 0.20.0 way (auth.mjs); on until every app is 0.20.0 or newer
