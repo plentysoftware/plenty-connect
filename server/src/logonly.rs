@@ -72,7 +72,7 @@ pub fn tidy(share: &str) -> String {
 pub fn with_log(share: &Share, log: &[String]) -> String {
     let log: Vec<&String> = log.iter().filter(|p| valid_person(p)).collect();
     let mut rest = share.clone();
-    rest.people.retain(|(p, _)| !log.iter().any(|l| *l == p));
+    rest.people.retain(|(p, _)| !log.contains(&p));
     if log.is_empty() {
         return rest.format();
     }
