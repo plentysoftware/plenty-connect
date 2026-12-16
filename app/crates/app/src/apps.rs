@@ -34,6 +34,7 @@ pub const NAMES: &[(&str, &str)] = &[
     ("files", "Files"),
     ("gallery", "Gallery"),
     ("littlejoey", "Little Joey"),
+    ("codescanner", "Code Scanner"),
 ];
 
 /// The admin pages each app's page links to (`AdminActivity.pagesFor`): the word for its title, and the page.
@@ -62,6 +63,7 @@ fn web_icon(key: &str) -> Option<&'static [u8]> {
         "budget" => include_bytes!("../../../../public/icons/budget.svg"),
         "calendar" => include_bytes!("../../../../public/icons/calendar.svg"),
         "clock" => include_bytes!("../../../../public/icons/clock.svg"),
+        "codescanner" => include_bytes!("../../../../public/icons/codescanner.svg"),
         "files" => include_bytes!("../../../../public/icons/files.svg"),
         "gallery" => include_bytes!("../../../../public/icons/gallery.svg"),
         "littlejoey" => include_bytes!("../../../../public/icons/littlejoey.svg"),

@@ -225,7 +225,7 @@ After updating from a version before 0.21.0, the apps your household already use
 Only what's for everyone: things shared with the whole household, the household's own things, and things with a public
 link. Anything private, or shared with just some people, is never named or shown, to admins either. **Download data** is
 the only way to get it outside its own app. Little Joey's things are never shown at all, even when shared with everyone:
-its page says it has data, lists its phones, and has Download.
+its page says it has data, lists its phones, and has Download. Plenty Code Scanner's (0.33.0) are the same.
 
 ### Making things
 
@@ -339,6 +339,9 @@ Your data is untouched by updates. It's in `./data`, not in the image.
    Assistant, like **Wake up** (bedroom lights on slowly, blinds open) and **Bedtime** (everything off), and tick them.
    Only people who have Home Assistant can use them. Apps can also tell Home Assistant things happened (an alarm rang,
    was snoozed or stopped) as `plenty_*` events, with the person's name added by the server, for your own automations.
+6. **Allow tag scans** (0.33.0, on the same tab): Plenty Code Scanner reads Home Assistant's NFC tags and QR tags and
+   sends them through Plenty Connect, so your tag automations run, with who scanned them. Off until you tick it, and only
+   for people who have Home Assistant. Nothing goes to home-assistant.io.
 
 Notes don't sync with Home Assistant: it has no notes.
 

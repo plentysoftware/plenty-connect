@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 25] = [
+pub const COLLECTIONS: [&str; 26] = [
     "contacts",
     "calls",
     "messages",
@@ -40,10 +40,13 @@ pub const COLLECTIONS: [&str; 25] = [
     "shifts",
     // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
     "littlejoey",
+    // 0.33.0: Plenty Code Scanner's codes, folders, styles, count lists, My card and search sites (one collection, a
+    // kind in each record; private unless shared)
+    "codes",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 29] = [
+pub const FEATURES: [&str; 30] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -75,6 +78,8 @@ pub const FEATURES: [&str; 29] = [
     // 0.32.0: Little Joey's live channel (POST /api/v1/live) and log only
     "live",
     "log-only",
+    // 0.33.0: Plenty Code Scanner's Home Assistant tags (POST /api/v1/ha/tag), when an admin allows tag scans
+    "ha-tags",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -594,7 +599,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
                     .collect()
             })
             .unwrap_or_default();
-        json!({ "connected": true, "lists": lists })
+        json!({ "connected": true, "lists": lists, "tags": crate::ha::tags_allowed(&s)? })
     } else {
         json!({ "connected": false })
     };

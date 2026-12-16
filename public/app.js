@@ -109,11 +109,11 @@ const APP_NAMES = {
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
   calculator: 'Plenty Calculator', budget: 'Plenty Budget', pricetracker: 'Plenty Price Tracker', restock: 'Restock',
-  littlejoey: 'Little Joey',
+  littlejoey: 'Little Joey', codescanner: 'Plenty Code Scanner',
 };
 // Restock's phones join with their package name (org.plentysoftware.restock)
 const appName = (k) => APP_NAMES[k?.replace(/^org\.plentysoftware\./, '')] ?? k ?? 'An app';
-const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file', budget: '.json file', pricetracker: '.json file Price Tracker can restore' };
+const COLL_FILE = { weather: '.zip of places and settings', alarms: '.json file', contacts: '.vcf file', calls: 'Spreadsheet (.csv)', messages: '.json file', calendars: '.json file', events: '.ics file', notes: 'Markdown files (.zip)', todo: 'Spreadsheet (.csv)', places: '.json file', tracks: '.json file', settings: '.json file', recordings: '.zip of the audio', wallet: '.zip with photos and passes', recipes: '.zip with photos', mealplan: '.json file', warranties: '.zip with receipts and a spreadsheet', photoshares: '.json file', plants: '.zip with photos', planthomes: '.json file', budget: '.json file', pricetracker: '.json file Price Tracker can restore', codes: '.zip with pictures' };
 
 // ------------------------------------------------------------------ accessibility and look (this browser only)
 const PREF_KEY = 'plenty-connect-look';
@@ -1209,7 +1209,7 @@ function appTabs(a) {
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(k === 'littlejoey' ? [hiddenNote(a)] : [])]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(k === 'littlejoey' || k === 'codescanner' ? [hiddenNote(a)] : [])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
@@ -2051,7 +2051,7 @@ async function haTab() {
     connection: () => [card('Connection', h('div', { class: 'card-body' },
       st.error ? message('error', st.error) : message('good', `Connected to ${st.url} · last synced ${ago(st.lastOk)}`),
       h('p', { class: 'muted' }, 'Syncs every minute. Due dates sync; reminders and repeats stay on each phone. The token never leaves the server. To use a new address or token, unlink and link again.')))],
-    apps: async () => [message('note', 'Only what you tick here shows in the apps, like Clock\'s alarms. The token never leaves the server.'), haAccessCard(st), await haAppsCard()],
+    apps: async () => [message('note', 'Only what you tick here shows in the apps, like Clock\'s alarms. The token never leaves the server.'), haAccessCard(st), await haAppsCard(), haTagsCard(st)],
   };
   const chosen = tab === 'connection' || tab === 'apps' ? await parts[tab]() : null;
   const all = [
@@ -2085,6 +2085,17 @@ async function haTab() {
     h('nav', { class: 'tabs', 'aria-label': 'Home Assistant\'s parts' }, HA_TABS.map(([k, l]) => h('a', { href: `#${page}?tab=${k}`, 'aria-current': k === tab ? 'page' : null }, l))),
     ...(chosen ?? (tab === 'lists' ? [all[2]] : [all[3]])),
   ];
+}
+
+/** "Allow tag scans" (0.33.0): Plenty Code Scanner sends Home Assistant tags read on a phone through the server. Off until ticked. */
+function haTagsCard(st) {
+  return card('Tag scans', h('div', {},
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ha-tags' }, 'Allow tag scans'), h('span', { class: 'muted' }, 'Home Assistant tags read with Plenty Code Scanner go to Home Assistant as tag scans, with who read them')),
+      switchBtn('ha-tags', st.tags, safely(async () => {
+        await api('PATCH', '/api/v1/web/ha', { tags: !st.tags });
+        route();
+      })))),
+  { sub: 'Only people who can use Home Assistant here. Nothing goes to home-assistant.io.' });
 }
 
 /**
