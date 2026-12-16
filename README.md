@@ -24,37 +24,41 @@
   <a href="docs/guide.md">Guide</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="SECURITY.md">Security</a> ·
-  <a href="https://apps.plentysoftware.org/connect/">Website</a> ·
+  <a href="https://plentysoftware.org/apps/connect/">Website</a> ·
   <a href="#part-of-plenty-apps">All Plenty apps</a>
 </p>
 
 
-Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and every phone in the house syncs and backs up through it. No account, no cloud, no tracking: everything stays on your server.
+Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and every phone in the house syncs and backs up through it. No account, no cloud, no tracking: everything stays on your server. Rewritten in Rust from 0.30.0, with a new look for the app and the web page.
 
 > **Beta.** Plenty Connect is in beta (versions 0.x; the badge above shows the newest). It's well tested and in daily use, but back up anything important. Update the server and the Plenty apps together.
 
 ## What it does
 
-- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (only until they have them), music finds and requests, Plenty Budget's accounts, entries, plans, bills and goals, with the photos of receipts if you keep them (only ever yours), what you watch in Plenty Price Tracker, and Plenty Files' settings and saved clouds (never your files or passwords).
 - **Apps switch on as you use them**: The first time anyone's phone syncs an app, it switches on. Turn off any you don't want, and phones are told in plain words.
-- **Private stays private**: The web page shows only what's shared with everyone. Anything else stays in its own app.
-- **Public links**: Share a calendar, note or to-do list with anyone, to read or to change, with no app needed.
-- **Restock too**: Everything a Restock server does, in the same place.
+- **One look, app and web page**: Home, Apps, People and Server in both, in navy and Plenty green: what needs you, each app's page with Sync now and Resync, and everyone else sees a simple joined screen.
+- **Every app**: Contacts, call history, texts, calendars, notes, to-do lists, alarms and timers, saved places, cards and passes, voice recordings, recipes and the meal plan, warranties with their receipts and claims, plants with their care journals, photos you send your family (they go straight into Pictures › Shared with me on their phones, and the server keeps them only until then), music finds and requests, Weather's places, a locked backup of Plenty Mail's settings (never mail or passwords), and Plenty Files' settings and saved clouds (never your files or passwords).
 - **Join once for the whole phone**: Scan the QR code in any Plenty app and tick the other Plenty apps on the phone: they all join. An app installed later says Welcome back and joins with a tap. Each app signs every request with its own key.
 - **People and devices**: Each person with each of their phones and tablets once, the Plenty apps on it, their versions and when each last synced.
 - **The household's things**: Calendars (with a colour each person can change), notes, to-do lists and family contacts made on the server: every admin can change them, and everyone else gets what the share says.
-- **Encrypted**: Data is encrypted on the server's disk, and the link between phone and server is encrypted too, even at home.
+- **Calendar links for everyone**: Anyone can share a calendar link (school terms, sport) with the family and the server fetches it for everyone; view-only links for other calendar apps can stop working after a day, a week or a year.
+- **The web page**: Notes (locked ones stay locked), recordings with their transcripts, shopping lists and everything else the household keeps, with Download everything and a list of where the page is signed in.
+- **Send files**: Plenty Files sends a file to someone in the household at full quality, sealed on the phone so the server can't read it or its name. It waits up to 7 days, then it's gone.
+- **Music for the household**: Connect your Jellyfin once and everyone signs in to Plenty Music without a password; requests go to Lidarr, and Carry on elsewhere picks up the same song on your other device.
+- **Encrypted**: Data is encrypted on the server's disk, and the link between phone and server is encrypted too, even at home: from 0.20.0 it's required. Names, settings and the activity log (kept 90 days) are sealed on disk, and 0.20.0 had a full security review with every finding fixed.
 - **Home and away**: Phones try the home address first, then the away address (Cloudflare Tunnel, a reverse proxy or Tailscale).
 - **Share in the household**: Keep things to yourself, share with everyone (view only or can change), or with picked people. Taking a share away takes it off their phones.
-- **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone (Home, Apps, People and Server, the same as the web page), and sign in to the web page by scanning its code. Everyone else sees a simple joined screen.
+- **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone, and sign in to the web page by scanning its code: "Is this you signing in?", with big number buttons.
 - **Everyone their own passphrase**: Each person has their own. Admins (you pick them) open the web page; everyone else just syncs.
 - **Two-step sign-in**: Signing in to the web page can also need a yes in the Plenty Connect app: tap the number the page shows. Off until you turn it on; then away from home, and at home too if you like. Locked out? A one-time recovery code from the server.
 - **Home Assistant**: Household to-do lists in step with Home Assistant, both ways, and Home Assistant's calendars in Plenty Calendar (two-way where Home Assistant can change them).
+- **Home Assistant for apps**: Tick the scenes, lights and scripts people may use, and Plenty Clock can start one when an alarm rings. Nothing else in Home Assistant is reachable from a phone.
 - **Your data, your way**: Download contacts (.vcf), calls and lists (.csv), calendars (.ics) and notes (.md), everyone's or one person's.
 - **Nightly backups**: A copy of everything every night, kept as long as you choose, and put back from the web page or the app in a tap.
+- **Room for everyone**: Each person gets 20 GB on the server for their things, pictures, recordings and phone backups (of any size). An admin changes one person's room on the web page, or gives them no limit.
 - **Leaving and removing**: Leave keeping your data, or have it deleted after 30 days. People an admin takes off wait in a recycle bin for 30 days, their data kept or deleted.
 - **Updates in a tap**: Update the server from its web page or the app, with the small updater container beside it.
-- **Small and quick**: Written in Rust, on Plenty Core. The server uses about 32 MB of memory.
+- **Small and quick**: Written in Rust, on Plenty Core: the server uses about 32 MB of memory, and the app updates in place and stays joined.
 - **Careful by default**: Downloads protected by a password, phone sign-in to the web page only at home unless you allow it, each person their own space, and calendar link addresses only shown to admins.
 
 ## Run it
@@ -243,7 +247,7 @@ With the updater container added (see the README), tap **Update** on the web pag
 <details>
 <summary><b>How do phones reach it away from home?</b></summary>
 
-Give it an **away address** (Settings): a Cloudflare Tunnel, your own reverse proxy with a certificate, or Tailscale. Phones try home first, then away. Behind Cloudflare, set `PLENTY_TRUST_PROXY: "cloudflare"`.
+Give it an **away address** (Settings): a Cloudflare Tunnel, your own reverse proxy with a certificate, or Tailscale. Phones try home first, then away. Behind Cloudflare, set `PLENTY_TRUST_PROXY: "cloudflare"`; behind your own proxy, `"1"`. A proxy on another machine at home also needs its address in `PLENTY_TRUSTED_PROXIES`.
 
 </details>
 
@@ -251,6 +255,13 @@ Give it an **away address** (Settings): a Cloudflare Tunnel, your own reverse pr
 <summary><b>How do I connect Home Assistant?</b></summary>
 
 In Home Assistant, make a long-lived access token (your profile › Security). On the web page or Connect app, **Home Assistant › Connect Home Assistant**, with its address and the token. Then choose who gets its to-do lists and calendars.
+
+</details>
+
+<details>
+<summary><b>Can Plenty apps use my lights and scenes?</b></summary>
+
+Only what an admin ticks. On the **Home Assistant** tab, tick the scenes, lights and scripts people may use (switches only if you tick them too), and give Home Assistant to the people who should have it. Plenty Clock can then start a scene when an alarm rings. Tip: set up a few scenes in Home Assistant, like "Wake up" and "Bedtime", and tick those.
 
 </details>
 
@@ -279,14 +290,14 @@ Parts of the sync, address and file handling come from [Restock server](https://
 
 ## Part of Plenty Apps
 
-<p align="center"><a href="https://apps.plentysoftware.org/"><img src="https://apps.plentysoftware.org/brand/plenty-apps-logo.svg" width="300" alt="Plenty Apps"></a></p>
+<p align="center"><a href="https://plentysoftware.org/apps/"><img src="https://plentysoftware.org/apps/brand/plenty-apps-logo.svg" width="300" alt="Plenty Apps"></a></p>
 
 <p align="center">A family of free, open-source, local-first Android apps. Private by design, open for anyone to
 check, and built to keep working for years without anyone's cloud.</p>
 
-<p align="center"><a href="https://apps.plentysoftware.org/talk/"><img src="https://apps.plentysoftware.org/brand/icons/talk.svg" width="52" alt="Plenty Talk" title="Plenty Talk"></a> <a href="https://apps.plentysoftware.org/phone/"><img src="https://apps.plentysoftware.org/brand/icons/phone.svg" width="52" alt="Plenty Phone" title="Plenty Phone"></a> <a href="https://apps.plentysoftware.org/messages/"><img src="https://apps.plentysoftware.org/brand/icons/messages.svg" width="52" alt="Plenty Messages" title="Plenty Messages"></a> <a href="https://apps.plentysoftware.org/contacts/"><img src="https://apps.plentysoftware.org/brand/icons/contacts.svg" width="52" alt="Plenty Contacts" title="Plenty Contacts"></a> <a href="https://apps.plentysoftware.org/calendar/"><img src="https://apps.plentysoftware.org/brand/icons/calendar.svg" width="52" alt="Plenty Calendar" title="Plenty Calendar"></a> <a href="https://apps.plentysoftware.org/notes/"><img src="https://apps.plentysoftware.org/brand/icons/notes.svg" width="52" alt="Plenty Notes" title="Plenty Notes"></a> <a href="https://apps.plentysoftware.org/to-do/"><img src="https://apps.plentysoftware.org/brand/icons/to-do.svg" width="52" alt="Plenty To Do" title="Plenty To Do"></a> <a href="https://apps.plentysoftware.org/clock/"><img src="https://apps.plentysoftware.org/brand/icons/clock.svg" width="52" alt="Plenty Clock" title="Plenty Clock"></a> <a href="https://apps.plentysoftware.org/calculator/"><img src="https://apps.plentysoftware.org/brand/icons/calculator.svg" width="52" alt="Plenty Calculator" title="Plenty Calculator"></a> <a href="https://apps.plentysoftware.org/voice-recorder/"><img src="https://apps.plentysoftware.org/brand/icons/voice-recorder.svg" width="52" alt="Plenty Voice Recorder" title="Plenty Voice Recorder"></a> <a href="https://apps.plentysoftware.org/wallet/"><img src="https://apps.plentysoftware.org/brand/icons/wallet.svg" width="52" alt="Plenty Wallet" title="Plenty Wallet"></a> <a href="https://apps.plentysoftware.org/music/"><img src="https://apps.plentysoftware.org/brand/icons/music.svg" width="52" alt="Plenty Music" title="Plenty Music"></a> <a href="https://apps.plentysoftware.org/recipes/"><img src="https://apps.plentysoftware.org/brand/icons/recipes.svg" width="52" alt="Plenty Recipes" title="Plenty Recipes"></a> <a href="https://apps.plentysoftware.org/files/"><img src="https://apps.plentysoftware.org/brand/icons/files.svg" width="52" alt="Plenty Files" title="Plenty Files"></a> <a href="https://apps.plentysoftware.org/weather/"><img src="https://apps.plentysoftware.org/brand/icons/weather.svg" width="52" alt="Plenty Weather" title="Plenty Weather"></a> <a href="https://apps.plentysoftware.org/warranty/"><img src="https://apps.plentysoftware.org/brand/icons/warranty.svg" width="52" alt="Plenty Warranty" title="Plenty Warranty"></a> <a href="https://apps.plentysoftware.org/gallery/"><img src="https://apps.plentysoftware.org/brand/icons/gallery.svg" width="52" alt="Plenty Gallery" title="Plenty Gallery"></a> <a href="https://apps.plentysoftware.org/mail/"><img src="https://apps.plentysoftware.org/brand/icons/mail.svg" width="52" alt="Plenty Mail" title="Plenty Mail"></a> <a href="https://apps.plentysoftware.org/maps/"><img src="https://apps.plentysoftware.org/brand/icons/maps.svg" width="52" alt="Plenty Maps" title="Plenty Maps"></a> <a href="https://apps.plentysoftware.org/plants/"><img src="https://apps.plentysoftware.org/brand/icons/plants.svg" width="52" alt="Plenty Plants" title="Plenty Plants"></a></p>
+<p align="center"><a href="https://plentysoftware.org/apps/talk/"><img src="https://plentysoftware.org/apps/brand/icons/talk.svg" width="52" alt="Plenty Talk" title="Plenty Talk"></a> <a href="https://plentysoftware.org/apps/phone/"><img src="https://plentysoftware.org/apps/brand/icons/phone.svg" width="52" alt="Plenty Phone" title="Plenty Phone"></a> <a href="https://plentysoftware.org/apps/messages/"><img src="https://plentysoftware.org/apps/brand/icons/messages.svg" width="52" alt="Plenty Messages" title="Plenty Messages"></a> <a href="https://plentysoftware.org/apps/contacts/"><img src="https://plentysoftware.org/apps/brand/icons/contacts.svg" width="52" alt="Plenty Contacts" title="Plenty Contacts"></a> <a href="https://plentysoftware.org/apps/calendar/"><img src="https://plentysoftware.org/apps/brand/icons/calendar.svg" width="52" alt="Plenty Calendar" title="Plenty Calendar"></a> <a href="https://plentysoftware.org/apps/notes/"><img src="https://plentysoftware.org/apps/brand/icons/notes.svg" width="52" alt="Plenty Notes" title="Plenty Notes"></a> <a href="https://plentysoftware.org/apps/to-do/"><img src="https://plentysoftware.org/apps/brand/icons/to-do.svg" width="52" alt="Plenty To Do" title="Plenty To Do"></a> <a href="https://plentysoftware.org/apps/clock/"><img src="https://plentysoftware.org/apps/brand/icons/clock.svg" width="52" alt="Plenty Clock" title="Plenty Clock"></a> <a href="https://plentysoftware.org/apps/calculator/"><img src="https://plentysoftware.org/apps/brand/icons/calculator.svg" width="52" alt="Plenty Calculator" title="Plenty Calculator"></a> <a href="https://plentysoftware.org/apps/voice-recorder/"><img src="https://plentysoftware.org/apps/brand/icons/voice-recorder.svg" width="52" alt="Plenty Voice Recorder" title="Plenty Voice Recorder"></a> <a href="https://plentysoftware.org/apps/wallet/"><img src="https://plentysoftware.org/apps/brand/icons/wallet.svg" width="52" alt="Plenty Wallet" title="Plenty Wallet"></a> <a href="https://plentysoftware.org/apps/music/"><img src="https://plentysoftware.org/apps/brand/icons/music.svg" width="52" alt="Plenty Music" title="Plenty Music"></a> <a href="https://plentysoftware.org/apps/recipes/"><img src="https://plentysoftware.org/apps/brand/icons/recipes.svg" width="52" alt="Plenty Recipes" title="Plenty Recipes"></a> <a href="https://plentysoftware.org/apps/files/"><img src="https://plentysoftware.org/apps/brand/icons/files.svg" width="52" alt="Plenty Files" title="Plenty Files"></a> <a href="https://plentysoftware.org/apps/weather/"><img src="https://plentysoftware.org/apps/brand/icons/weather.svg" width="52" alt="Plenty Weather" title="Plenty Weather"></a> <a href="https://plentysoftware.org/apps/warranty/"><img src="https://plentysoftware.org/apps/brand/icons/warranty.svg" width="52" alt="Plenty Warranty" title="Plenty Warranty"></a> <a href="https://plentysoftware.org/apps/gallery/"><img src="https://plentysoftware.org/apps/brand/icons/gallery.svg" width="52" alt="Plenty Gallery" title="Plenty Gallery"></a> <a href="https://plentysoftware.org/apps/mail/"><img src="https://plentysoftware.org/apps/brand/icons/mail.svg" width="52" alt="Plenty Mail" title="Plenty Mail"></a> <a href="https://plentysoftware.org/apps/maps/"><img src="https://plentysoftware.org/apps/brand/icons/maps.svg" width="52" alt="Plenty Maps" title="Plenty Maps"></a> <a href="https://plentysoftware.org/apps/plants/"><img src="https://plentysoftware.org/apps/brand/icons/plants.svg" width="52" alt="Plenty Plants" title="Plenty Plants"></a> <a href="https://plentysoftware.org/apps/camera/"><img src="https://plentysoftware.org/apps/brand/icons/camera.svg" width="52" alt="Plenty Camera" title="Plenty Camera"></a> <a href="https://plentysoftware.org/apps/budget/"><img src="https://plentysoftware.org/apps/brand/icons/budget.svg" width="52" alt="Plenty Budget" title="Plenty Budget"></a></p>
 
-<p align="center"><a href="https://apps.plentysoftware.org/">See all the apps</a> · <a href="https://github.com/plentysoftware/plenty-apps">The shared code</a></p>
+<p align="center"><a href="https://plentysoftware.org/apps/">See all the apps</a> · <a href="https://github.com/plentysoftware/plenty-apps">The shared code</a></p>
 
 ## Licence
 
