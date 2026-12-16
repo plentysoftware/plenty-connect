@@ -176,5 +176,4 @@ more than 10 minutes off the server clock, or one whose nonce was used before (r
 - `POST /api/v1/find/share {label, minutes (1–1440), show: "spot" | "area"}` (signed): a share-for-a-while link;
   answers `{ token (128-bit), path, expires }`. The token is kept only as its hash.
 - `GET /api/v1/find/s/<token>` (open): a plain page with the person's first name, where they are (or "Showing an
-  area"), "Updated N sec ago" and when the link ends; refreshes every 15 seconds; no cookies, no scripts, `default-src
-  'none'`. Ended, stopped or unknown links say "This link has ended".
+  area"), "Updated N sec ago" and when the link ends; refreshes every 15 seconds; no cookies, no scripts, the server's strict CSP. Ended, stopped or unknown links say "This link has ended".
