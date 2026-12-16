@@ -316,7 +316,7 @@ fn ago(ms: i64) -> String {
     }
 }
 
-/// `GET /api/v1/find/s/<token>`: the public page. No cookies, no scripts from anywhere, a strict CSP.
+/// `GET /api/v1/find/s/<token>`: the public page. No cookies, no scripts, the server's strict CSP.
 pub fn page(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app = c.app.clone();
     let token = c.m.first().cloned().unwrap_or_default();
@@ -368,7 +368,7 @@ pub fn page(c: &mut Ctx) -> Result<Answer, HttpError> {
         }
     };
     let html = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"15\"><title>Plenty Find</title><style>body{{font-family:sans-serif;margin:24px;background:#16191d;color:#fff}}a{{color:#5CC8FF}}.where{{font-size:1.4em}}</style></head><body>{body}<p><small>Shared with Plenty Find. Nothing else about them is here.</small></p></body></html>"
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"15\"><title>Plenty Find</title></head><body>{body}<p><small>Shared with Plenty Find. Nothing else about them is here.</small></p></body></html>"
     );
     Ok(Answer::File {
         bytes: html.into_bytes(),

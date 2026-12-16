@@ -92,7 +92,8 @@ onlyFind('a share-for-a-while link shows a plain page, then ends', async () => {
   const page = await fetch(`${T.base}${made.json.path}`);
   const html = await page.text();
   assert.equal(page.status, 200);
-  assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+  assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  assert.doesNotMatch(html, /<script/);
   assert.equal(page.headers.get('set-cookie'), null);
   assert.match(html, /Jo</);
   assert.doesNotMatch(html, /Citizen/, 'first name only');
