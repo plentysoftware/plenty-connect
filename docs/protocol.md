@@ -172,6 +172,11 @@ Home Assistant badge and leave Home Assistant to the server.
   (`group`, a `contacts` record `{ kind: "group", name }`) are shared the way their parent is, whatever the phone
   says, and follow it when it's re-shared. Something added to another person's calendar or list by someone who can
   edit it belongs to that calendar's owner; someone who can only view it gets `view-only`.
+- **0.32.0: log only, and Little Joey's children.** Everything logged for a Little Joey child (`littlejoey` records
+  with `childId`) follows the child's record (`{ kind: "child", name }`). On a child, `<id>=log` (feature
+  `log-only`) lets that person (daycare, on their own phone) see the child and its records, add records under it
+  with `by` set to themselves, and change or delete only what they logged themselves; anything else is `view-only`.
+  Only Little Joey's children have the level. Deleting a child takes its records to Recently deleted with it.
 - When someone can't see a record any more (its share changed), their next sync gets it as
   `{ deleted: true, data: null, gone: "unshared" }`, so their phones drop it.
 - **0.20.0: whose ids are whose.** Making a record (or making a deleted one again) is refused with `taken` when its id
@@ -334,6 +339,12 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 - **Backups of any size** (feature `backup-any-size`): a phone sends a big backup as a file (`PUT /api/v1/files`, which can be sent in parts), then `POST /api/v1/backups/file` with `{ app, name, hash }`. The list (`GET /api/v1/backups`) gives `file` for these; `GET /api/v1/backups/<id>` answers 409 `use-file` with `file`, and the phone reads it through `/api/v1/files/<hash>` (in parts with `offset` and `length`). It counts once (as the file). The newest 10 per app are kept, as before. Going back to 0.30 leaves these rows unreadable there (a 0.30 server can't serve them); everything else reads as before.
 - **Music requests ready** (feature `music-requests-ready`): a sent request becomes `ready`, with `readyAt`, once Lidarr has every track of the album (or the artist's albums) asked for. Checked when the phone asks for its requests, at most every 5 minutes.
 - **Warranty receipts** in Download data: receipts kept on their own (`kind: "receipt"`) go in `receipts.json`, with their files under `files/`.
+
+### 0.32.0: Little Joey
+
+- **`littlejoey`**: Little Joey's children (`{ kind: "child", name, … }`) and everything logged for them (entries, timers, family notes, Need a hand? calls), one collection with a `kind` in each record. A record with `childId` follows its child's share and belongs to the child's owner (as an event in a calendar); deleting a child takes what's logged for it to Recently deleted. The web page never names or shows any of it, even shared with everyone: an admin sees that Little Joey has data, its phones, and Download data.
+- **Log only** (feature `log-only`): see Sharing. `<person>=log` on a child, kept as written. Apps that don't know the level read it as their share's default; the server never lets a log only person change what they didn't log.
+- **The live channel** (feature `live`): `POST /api/v1/live` with `{ since, c: [collections] }` (up to 20), signed and sealed as every call. It answers at once when something this person can see changed since `since`, else waits up to about 25 seconds (`PLENTY_LIVE_HOLD_MS`) for a change, with `{ changed: [collections], nudges: [{ id, data }], cursor }`. `nudges` are Little Joey's `nudge` records from or to this person. Carry on from `cursor`, then pull with `GET /api/v1/sync` as usual. One waiting poll per phone: a newer one answers the older at once. 400 `collections` with no known collection, 400 `since` for anything but a whole number.
 
 ### Public links (0.21.0)
 

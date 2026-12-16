@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 const LEAVE_DAYS: i64 = 30;
 
 /// Every collection and what people call it (`COLLECTIONS`, in order).
-pub const COLLECTION_NAMES: [(&str, &str); 25] = [
+pub const COLLECTION_NAMES: [(&str, &str); 26] = [
     ("contacts", "Contacts"),
     ("calls", "Call history"),
     ("messages", "Messages"),
@@ -46,6 +46,10 @@ pub const COLLECTION_NAMES: [(&str, &str); 25] = [
         "Prices being watched, price history and Price Tracker settings",
     ),
     ("shifts", "Saved shifts (Calendar)"),
+    (
+        "littlejoey",
+        "Little Joey: children, entries, timers and family notes",
+    ),
     (
         "refuel",
         "Refuel: cars, saved stations and chargers, discounts, alerts and fill-ups",
@@ -83,6 +87,7 @@ pub fn app_name_of(k: Option<&str>) -> Value {
         "calculator" => "Plenty Calculator",
         "budget" => "Plenty Budget",
         "pricetracker" => "Plenty Price Tracker",
+        "littlejoey" => "Little Joey",
         "refuel" => "Plenty Refuel",
         _ => return Value::String(raw.to_string()),
     };
