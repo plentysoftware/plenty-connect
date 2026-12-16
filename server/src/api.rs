@@ -250,6 +250,8 @@ impl Routes {
         r.on("GET", "/api/v1/hello", Kind::Phone, crate::join::hello);
         r.on("GET", "/api/v1/sync", Kind::Phone, crate::sync::get);
         r.on("POST", "/api/v1/sync", Kind::Phone, crate::sync::post);
+        // 0.32.0: the family live channel (a long poll)
+        r.on("POST", "/api/v1/live", Kind::Phone, crate::live::poll);
         r.on("PUT", "/api/v1/files", Kind::PhoneRaw, crate::files::put);
         r.on(
             "GET",
@@ -1403,7 +1405,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 171);
+        assert_eq!(Routes::new().0.len(), 172);
     }
 
     #[test]

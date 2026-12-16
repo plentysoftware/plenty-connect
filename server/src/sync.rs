@@ -180,7 +180,11 @@ pub fn check_share(s: &Store, share: &Value) -> Result<String, String> {
             return Err("share".into());
         }
     }
-    Ok(parsed.format())
+    // 0.32.0: log only people (Little Joey's children) are kept as `=log`
+    Ok(crate::logonly::with_log(
+        &parsed,
+        &crate::logonly::log_people(&text),
+    ))
 }
 
 /// A calendar link someone who isn't an admin adds on a phone: a web address, and not one on this network (`linkProblem`).
@@ -411,8 +415,13 @@ fn one(
     if cur.is_none() && base != 0.0 && !last_wins {
         return Ok(json!({ "c": c, "id": id, "conflict": true, "current": null }));
     }
+    // 0.32.0: a log only person changes only what they logged themselves, and keeps it theirs
+    let mine = crate::logonly::own_log(s, &dev.person, &c, live)?;
+    if mine && !deleted && !crate::logonly::by_is(&get(&ch, "data"), &dev.person) {
+        return Ok(err(&c, &id, "view-only"));
+    }
     if let Some(l) = live {
-        if !s.can_edit(&dev.person, &l.owner, &l.share)? {
+        if !s.can_edit(&dev.person, &l.owner, &l.share)? && !mine {
             return Ok(err(&c, &id, "view-only"));
         }
     }
@@ -463,7 +472,12 @@ fn one(
     if let (Some(parent), Some((pc, pid))) = (parent.as_ref().filter(|p| !p.deleted), &pr) {
         if !(pc == &c && pid == &id) {
             if !s.owns(&dev.person, &parent.owner)? {
-                if !s.can_edit(&dev.person, &parent.owner, &parent.share)? {
+                // 0.32.0: log only adds under the child (as themselves), or changes what they logged
+                let logs = c == crate::logonly::COLL
+                    && crate::logonly::is_log(&parent.share, &dev.person)
+                    && crate::logonly::by_is(&data_in, &dev.person)
+                    && (live.is_none() || mine);
+                if !s.can_edit(&dev.person, &parent.owner, &parent.share)? && !logs {
                     return Ok(err(&c, &id, "view-only"));
                 }
                 if live.is_none() {
@@ -494,7 +508,7 @@ fn one(
                 None => None,
             };
             let ok = match holder.filter(|h| !h.deleted) {
-                Some(h) => s.can_edit(&dev.person, &h.owner, &h.share)?,
+                Some(h) => s.can_edit(&dev.person, &h.owner, &h.share)? || mine,
                 None => false,
             };
             if !ok {

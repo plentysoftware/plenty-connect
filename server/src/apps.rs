@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 20] = [
+pub const APPS: [AppEntry; 21] = [
     app!(
         "calendar",
         "Calendar",
@@ -161,6 +161,14 @@ pub const APPS: [AppEntry; 20] = [
         ["gallery"],
         ["photoshares"],
         "settings, and photos people send each other"
+    ),
+    // 0.32.0: Little Joey (a baby tracker: two parents sharing live, daycare as log only)
+    app!(
+        "littlejoey",
+        "Little Joey",
+        ["littlejoey"],
+        ["littlejoey"],
+        "children, entries, timers and family notes"
     ),
 ];
 

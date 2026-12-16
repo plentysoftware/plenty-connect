@@ -37,7 +37,9 @@ mod json;
 mod jsstr;
 mod keys;
 mod links;
+mod live;
 mod log;
+mod logonly;
 mod maps;
 mod music;
 mod names;
@@ -69,7 +71,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 /// The server's version, the same as the Node server's (`VERSION` in src/api.mjs).
-pub const VERSION: &str = "0.31.0";
+pub const VERSION: &str = "0.32.0";
 
 /// Lower-case hex.
 pub fn hex(bytes: &[u8]) -> String {
@@ -290,6 +292,8 @@ fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> 
 
 /// Closes the Restock inside before the server goes.
 async fn stop_restock(holder: &Arc<fixtures::Holder>) {
+    // 0.32.0: waiting live polls answer now, so they don't hold the stop up
+    live::stop();
     if let Some(app) = holder.app() {
         let _ = tokio::task::spawn_blocking(move || restock::close(&app)).await;
     }
