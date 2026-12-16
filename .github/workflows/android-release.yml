@@ -2,9 +2,11 @@ name: Android app (release)
 # The Plenty Connect phone app. From 0.30.0 it's the Rust app (app/, on Plenty Core); android/ is today's Kotlin app,
 # kept for its history. Tagged android-v<version>, so its releases don't mix with the server's (v<version>, see
 # release.yml). One signed APK per phone processor (arm64, armv7, x86_64), each with its own version code, as Plenty
-# Calculator. The Plenty F-Droid repo (plentysoftware/plenty-fdroid) picks them up; Obtainium reads the release.
+# Calculator. The Plenty F-Droid repo (plentysoftware/plenty-fdroid) picks them up straight
+# away (the last job: plentysoftware/.github's plenty-release-notify.yml, org secret PLENTY_RELEASE_TOKEN, then
+# the website); Obtainium reads the release.
 # Needs these repository secrets: PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS (the app key,
-# shared by all Plenty apps). Optional: PLENTY_FDROID_DISPATCH, to tell the F-Droid repo straight away.
+# shared by all Plenty apps).
 # Run it by hand (Actions > Android app (release) > Run workflow) to make signed APKs without publishing anything.
 # It also runs when the version in android/gradle.properties changes on main: if that version hasn't been released
 # yet, it's released straight away. Raising VERSION_NAME is how a release is made.
@@ -22,6 +24,8 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -116,13 +120,12 @@ jobs:
           # a note for this release only (.github/release-note.md), when there is one
           if [ -f .github/release-note.md ]; then notes="$notes"$'\n\n'"$(cat .github/release-note.md)"; fi
           gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "$title" --notes "$notes" --generate-notes --latest=false $pre
-      - name: Tell the F-Droid repo straight away
-        if: steps.version.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.PLENTY_FDROID_DISPATCH }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::No PLENTY_FDROID_DISPATCH secret: F-Droid picks this release up on its own schedule (or run its workflow by hand)."
-            exit 0
-          fi
-          gh api repos/plentysoftware/plenty-fdroid/dispatches -f event_type=app-released && echo "F-Droid repo told to rebuild"
+  # F-Droid and the website, straight away: the shared workflow starts plenty-fdroid's repo.yml, which starts
+  # plentysoftware.org's deploy.yml when it's done (org secret PLENTY_RELEASE_TOKEN).
+  tell-fdroid:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions: {}
+    uses: plentysoftware/.github/.github/workflows/plenty-release-notify.yml@main
+    secrets:
+      PLENTY_RELEASE_TOKEN: ${{ secrets.PLENTY_RELEASE_TOKEN }}
