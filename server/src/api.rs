@@ -1361,7 +1361,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 172);
+        assert_eq!(Routes::new().0.len(), 175);
     }
 
     #[test]
