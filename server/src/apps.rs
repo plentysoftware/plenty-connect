@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 21] = [
+pub const APPS: [AppEntry; 22] = [
     app!(
         "calendar",
         "Calendar",
@@ -126,6 +126,13 @@ pub const APPS: [AppEntry; 21] = [
         ["warranty"],
         ["warranties"],
         "warranties, receipts and claims"
+    ),
+    app!(
+        "bookmarks",
+        "Bookmarks",
+        ["bookmarks"],
+        ["bookmarks"],
+        "links, folders, the reading list and page copies"
     ),
     app!(
         "weather",

@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 26] = [
+pub const COLLECTIONS: [&str; 27] = [
     "contacts",
     "calls",
     "messages",
@@ -40,12 +40,14 @@ pub const COLLECTIONS: [&str; 26] = [
     "shifts",
     // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
     "littlejoey",
+    // Plenty Bookmarks 0.1.0: links, folders, smart folders, Rules and each person's own (`mine`)
+    "bookmarks",
     // draft: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
     "find",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 30] = [
+pub const FEATURES: [&str; 32] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -77,6 +79,9 @@ pub const FEATURES: [&str; 30] = [
     // 0.32.0: Little Joey's live channel (POST /api/v1/live) and log only
     "live",
     "log-only",
+    // Plenty Bookmarks 0.1.0: its collection, and a shared folder's public view-only page with an RSS feed
+    "bookmarks",
+    "public-folders",
     // draft: Plenty Find (the find collection filtered per reader, watching, share-for-a-while links)
     "find",
 ];
