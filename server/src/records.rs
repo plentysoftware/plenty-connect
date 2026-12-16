@@ -38,6 +38,8 @@ pub fn cascade(coll: &str) -> Option<Option<&'static str>> {
         "todo" => Some(Some("list")),
         "notes" => Some(Some("folder")),
         "places" => Some(Some("list")),
+        // 0.32.0: deleting a Little Joey child takes what's logged for it
+        "littlejoey" => Some(Some("child")),
         "bookmarks" => Some(Some("folder")),
         _ => None,
     }
@@ -50,16 +52,19 @@ pub fn children(parent: &str) -> Option<(&'static str, &'static str)> {
         "notes" => Some(("notes", "folder")),
         "places" => Some(("places", "listId")),
         "contacts" => Some(("contacts", "group")),
+        // 0.32.0: everything logged for a Little Joey child follows the child's share
+        "littlejoey" => Some(("littlejoey", "childId")),
         "bookmarks" => Some(("bookmarks", "folder")),
         _ => None,
     }
 }
-const PARENTS: [(&str, &str, &str); 6] = [
+const PARENTS: [(&str, &str, &str); 7] = [
     ("calendars", "events", "calendar"),
     ("todo", "todo", "listId"),
     ("notes", "notes", "folder"),
     ("places", "places", "listId"),
     ("contacts", "contacts", "group"),
+    ("littlejoey", "littlejoey", "childId"),
     ("bookmarks", "bookmarks", "folder"),
 ];
 /// The field naming the parent, for a child collection (`PARENT_FIELD`).
@@ -75,6 +80,7 @@ fn container_kind(coll: &str) -> Option<&'static str> {
         "todo" | "places" => Some("list"),
         "notes" | "bookmarks" => Some("folder"),
         "contacts" => Some("group"),
+        "littlejoey" => Some("child"),
         _ => None,
     }
 }
@@ -190,10 +196,11 @@ impl Store {
         Ok(self.owns(person, owner)? || Share::parse(Some(share)).right_of(person).is_some())
     }
 
-    /// Can this person change it (`canEdit`)?
+    /// Can this person change it (`canEdit`)? Never a log only person (0.32.0), whom `Share::parse` reads as its default.
     pub fn can_edit(&self, person: &str, owner: &str, share: &str) -> rusqlite::Result<bool> {
         Ok(self.owns(person, owner)?
-            || Share::parse(Some(share)).right_of(person) == Some(Right::Edit))
+            || (Share::parse(Some(share)).right_of(person) == Some(Right::Edit)
+                && !crate::logonly::is_log(share, person)))
     }
 
     /// A record's row (`getRecord`).
@@ -446,6 +453,8 @@ impl Store {
                 )?;
             }
         }
+        // 0.32.0: the live channel's waiting polls look again
+        crate::live::heard();
         Ok(rev)
     }
 

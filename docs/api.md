@@ -26,6 +26,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). 0.20.3: `limits.parcels`. |
 | GET | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
 | POST | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
+| POST | `/api/v1/live` | A joined phone (signed) | 0.32.0, `live` in hello.features: `{since, c: [collections]}`; answers as soon as something the person can see changes there (or after about 25 seconds with nothing) with `{changed: [collections], nudges: [{id, data}], cursor}`. One waiting poll per device. |
 | PUT | `/api/v1/files` | A joined phone (signed, raw bytes) | Upload a picture or attachment (stored encrypted, by sha256). |
 | GET | `/api/v1/files/([A-Za-z0-9_-]{43})` | A joined phone (signed): whoever sent it, or someone who can see a record that uses it | Download a picture or attachment by its sha256. Up to 48 MiB whole; any size with `?offset=&length=` (up to 8 MiB a part, 0.12). |
 | GET | `/api/v1/files/([A-Za-z0-9_-]{43})/info` | The same | `{ hash, size, type, piece }`, before getting a big file in parts (0.12). |
