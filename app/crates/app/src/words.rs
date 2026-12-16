@@ -20,6 +20,8 @@ pub fn w(name: &str) -> &'static str {
 
 /// The redesign's new and changed words (0.30.0, from the app design handover 1.0.1), checked before today's.
 const NEW: &[(&str, &str)] = &[
+    // Plenty Refuel's page (its own words are in admin/refuel.rs)
+    ("cn_refuel_prices", "Prices and chargers"),
     ("rd_fo_body", "Your household's own server keeps your Plenty apps in step and keeps a copy at home. Nothing goes to us, and there are no ads, tracking or accounts."),
     ("rd_fo_privacy", "Read the privacy policy"),
     ("rd_fo_join", "Join your household"),

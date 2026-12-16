@@ -14,6 +14,9 @@ use crate::dialog::{self, Field};
 use crate::words::{fill, plural, w};
 use crate::{later, App, MainRow};
 
+/// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
+mod refuel;
+
 /// The server's overview (people, devices, who you are).
 pub const OVERVIEW: &str = "/api/v1/web/overview";
 /// Everyone, with their devices and what's theirs.
@@ -525,6 +528,10 @@ fn build(app: &App, id: &str) -> Page {
         parcels(app)
     } else if id == PLANTS {
         plants(app)
+    } else if id == refuel::PAGE {
+        refuel::page(app)
+    } else if let Some(st) = id.strip_prefix(refuel::STATE) {
+        refuel::state_page(app, st)
     } else if id == WARRANTIES {
         warranties(app)
     } else if id == MAPS {
@@ -640,6 +647,9 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
 /// A choice row's new value.
 fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
     use plenty_ui::settings::Value as V;
+    if refuel::chose(app, key, &v) {
+        return;
+    }
     match (key, v) {
         ("keep_months", V::Int(m)) => change(
             app,
@@ -721,6 +731,10 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     let page = top(app);
     if page == HA {
         ha_toggled(app, key, s, r, on);
+        return;
+    }
+    if refuel::owns(&page) {
+        refuel::toggled(app, &page, key, on);
         return;
     }
     if page == WARRANTIES {
@@ -1111,6 +1125,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if page == PLANTS {
         plants_act(app, id);
+        return;
+    }
+    if refuel::owns(page) {
+        refuel::act(app, page, id);
         return;
     }
     if page == MUSIC {
