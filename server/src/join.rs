@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 25] = [
+pub const COLLECTIONS: [&str; 26] = [
     "contacts",
     "calls",
     "messages",
@@ -40,10 +40,12 @@ pub const COLLECTIONS: [&str; 25] = [
     "shifts",
     // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
     "littlejoey",
+    // Plenty News 0.1.0: feeds, folders, read marks, likes, saved stories, history and how Today looks
+    "news",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 29] = [
+pub const FEATURES: [&str; 30] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -75,6 +77,8 @@ pub const FEATURES: [&str; 29] = [
     // 0.32.0: Little Joey's live channel (POST /api/v1/live) and log only
     "live",
     "log-only",
+    // Plenty News 0.1.0: its collection (never shown on the web page; Download has an OPML file)
+    "news",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

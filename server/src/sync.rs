@@ -534,6 +534,7 @@ fn one(
     if (c == "wallet" && kind == Some("id"))
         || PRIVATE_ONLY.contains(&c.as_str())
         || (c == "notes" && kind == Some("template"))
+        || crate::news::always_private(&c, kind)
     {
         share = "private".into();
     }
