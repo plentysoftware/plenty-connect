@@ -702,7 +702,9 @@ pub fn web_put_state(c: &mut Ctx) -> Result<Answer, HttpError> {
     if fresh {
         let cfg = cfg(&c.app)?;
         if is_on(&src, state_cfg(&cfg, &id)) {
-            let _g = RUNNING.lock();
+            let _g = RUNNING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             fetch::state(&c.app, &id, true);
         }
     }
@@ -814,7 +816,9 @@ pub fn web_patch(c: &mut Ctx) -> Result<Answer, HttpError> {
 pub fn web_refresh(c: &mut Ctx) -> Result<Answer, HttpError> {
     let chargers = c.body.get("chargers").and_then(Value::as_bool) == Some(true);
     {
-        let _g = RUNNING.lock();
+        let _g = RUNNING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         run(&c.app, true, chargers);
     }
     Ok(Answer::Json(web_status(&c.app)?))
@@ -823,9 +827,12 @@ pub fn web_refresh(c: &mut Ctx) -> Result<Answer, HttpError> {
 // ---------------------------------------------------------------- the schedule
 
 /// The minute's work: every state that's due, the history's pruning once a day, the chargers once a week, then
-/// Home Assistant's sensors. Skipped while another fetch is running.
+/// Home Assistant's sensors. Waits for a fetch already running (Refresh now, a key just saved), then sees what's
+/// still due.
 pub fn tick(app: &App) {
-    let Ok(_g) = RUNNING.try_lock() else { return };
+    let _g = RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     run(app, false, false);
 }
 
