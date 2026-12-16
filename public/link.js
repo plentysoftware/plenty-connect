@@ -1,4 +1,4 @@
-// The page a public link opens: one shared note, to-do list or calendar, to read, or to read and change. No sign-in and no
+// The page a public link opens: one shared note, to-do list, calendar or bookmarks folder, to read, or to read and change. No sign-in and no
 // other page. The link's secret is after the "#", which browsers never send; it goes to the server in a header.
 
 const main = document.getElementById('link');
@@ -36,10 +36,10 @@ function gone() {
   main.replaceChildren(h('section', { class: 'card card-body gone' }, h('h1', {}, "This link doesn't work any more"), h('p', { class: 'muted' }, 'Ask whoever sent it for a new one.')), foot());
 }
 // 0.30: a navy top bar with what it is and whose; the same look and font as the web page
-const WHAT = { note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'] };
+const WHAT = { note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'], bookmarks: ['A folder of links', 'read only'] };
 const top = (d, ...more) => {
   const [what, can] = WHAT[d.kind] ?? ['Something', 'you can change it'];
-  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${d.kind === 'note' ? 'notes' : 'todo'}.svg`, alt: '', width: 36, height: 36 });
+  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${({ note: 'notes', bookmarks: 'bookmarks' })[d.kind] ?? 'todo'}.svg`, alt: '', width: 36, height: 36 });
   if (d.kind === 'calendar') dot.style.background = d.color;
   return [h('header', { class: 'link-bar' }, dot, h('div', { class: 'grow' }, h('h1', {}, d.name), h('p', {}, `${what} shared by ${d.house ?? 'a household'} · ${d.write ? can : 'read only'}`)), ...more), err];
 };
@@ -113,6 +113,17 @@ function list(d) {
   input.placeholder = 'Add an item';
   input.setAttribute('aria-label', 'Add an item');
   main.replaceChildren(...[...top(d), add ? h('section', { class: 'card card-body' }, add) : null, h('section', { class: 'card card-body' }, rows.length ? rows : h('p', { class: 'muted' }, 'Nothing on it.')), foot()].filter(Boolean));
+}
+
+// ---- a bookmarks folder (Plenty Bookmarks' public link): its links, newest first, with an RSS feed
+function bookmarks(d) {
+  const day = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+  const safe = (u) => (/^https?:\/\//i.test(u) ? u : null);
+  const rows = d.links.map((l) => h('div', { class: 'todo' }, h('span', { class: 'grow' },
+    safe(l.url) ? h('a', { href: safe(l.url), rel: 'noopener noreferrer nofollow', target: '_blank' }, l.title) : l.title,
+    h('span', { class: 'muted block' }, [l.site, ...(l.tags.length ? [l.tags.join(', ')] : []), day(l.added)].join(' · ')))));
+  const rss = h('a', { class: 'btn', href: `/api/v1/feed/${encodeURIComponent(token)}.rss` }, 'RSS feed');
+  main.replaceChildren(...top(d, rss), h('section', { class: 'card card-body' }, rows.length ? rows : h('p', { class: 'muted' }, 'Nothing in this folder yet.')), foot());
 }
 
 // ---- a calendar, a month at a time
@@ -247,7 +258,7 @@ async function load() {
     const d = await ask('GET', `?from=${month.getTime() - 2 * 86_400_000}&to=${next(1).getTime() + 2 * 86_400_000}`);
     if (mine !== turn) return;
     document.title = d.name;
-    ({ note, list, calendar })[d.kind]?.(d);
+    ({ note, list, calendar, bookmarks })[d.kind]?.(d);
   } catch (e) {
     if (e.status === 404) gone();
     else if (!main.childElementCount) main.replaceChildren(h('section', { class: 'card card-body' }, say('error', e.message), h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => load() }, 'Try again'))));

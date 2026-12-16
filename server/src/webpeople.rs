@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 const LEAVE_DAYS: i64 = 30;
 
 /// Every collection and what people call it (`COLLECTIONS`, in order).
-pub const COLLECTION_NAMES: [(&str, &str); 25] = [
+pub const COLLECTION_NAMES: [(&str, &str); 26] = [
     ("contacts", "Contacts"),
     ("calls", "Call history"),
     ("messages", "Messages"),
@@ -50,6 +50,10 @@ pub const COLLECTION_NAMES: [(&str, &str); 25] = [
         "littlejoey",
         "Little Joey: children, entries, timers and family notes",
     ),
+    (
+        "bookmarks",
+        "Links, folders, the reading list and Rules (Bookmarks)",
+    ),
 ];
 
 /// An app's name from its key or whole id (`appNameOf`).
@@ -84,6 +88,7 @@ pub fn app_name_of(k: Option<&str>) -> Value {
         "budget" => "Plenty Budget",
         "pricetracker" => "Plenty Price Tracker",
         "littlejoey" => "Little Joey",
+        "bookmarks" => "Plenty Bookmarks",
         _ => return Value::String(raw.to_string()),
     };
     Value::String(name.into())

@@ -34,6 +34,7 @@ pub const NAMES: &[(&str, &str)] = &[
     ("files", "Files"),
     ("gallery", "Gallery"),
     ("littlejoey", "Little Joey"),
+    ("bookmarks", "Bookmarks"),
 ];
 
 /// The admin pages each app's page links to (`AdminActivity.pagesFor`): the word for its title, and the page.
@@ -59,6 +60,7 @@ fn admin_pages(key: &str) -> Vec<(&'static str, &'static str)> {
 /// Each app's own icon, the same files as the web page's (`public/icons/`), for apps that aren't on this phone.
 fn web_icon(key: &str) -> Option<&'static [u8]> {
     Some(match key {
+        "bookmarks" => include_bytes!("../../../../public/icons/bookmarks.svg"),
         "budget" => include_bytes!("../../../../public/icons/budget.svg"),
         "calendar" => include_bytes!("../../../../public/icons/calendar.svg"),
         "clock" => include_bytes!("../../../../public/icons/clock.svg"),
