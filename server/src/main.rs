@@ -28,6 +28,7 @@ mod download;
 mod error;
 mod fetchable;
 mod files;
+mod find;
 mod fixtures;
 mod ha;
 mod http;

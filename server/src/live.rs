@@ -88,6 +88,14 @@ fn news(s: &Store, person: &str, colls: &[String], since: i64) -> Result<Value, 
         })
         .map(|ch| json!({ "id": ch.get("id").cloned().unwrap_or(Value::Null), "data": ch.get("data").cloned().unwrap_or(Value::Null) }))
         .collect();
+    // Plenty Find: someone opened this person (live mode), until a time
+    let now = s.clock.now();
+    let mut nudges = nudges;
+    nudges.extend(
+        list.iter()
+            .filter(|ch| crate::find::watches_for(ch, person, now))
+            .map(|ch| json!({ "id": ch.get("id").cloned().unwrap_or(Value::Null), "data": ch.get("data").cloned().unwrap_or(Value::Null) })),
+    );
     let until = out.get("until").and_then(Value::as_i64).unwrap_or(since);
     let more = out.get("more") == Some(&Value::Bool(true));
     let cursor = if more { until } else { until.max(s.rev()?) };
