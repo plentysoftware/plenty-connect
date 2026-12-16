@@ -14,7 +14,7 @@ use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 
 const DAY: i64 = 86_400_000;
-const LINKABLE: [&str; 3] = ["calendars", "notes", "todo"];
+const LINKABLE: [&str; 4] = ["calendars", "notes", "todo", "bookmarks"];
 const FEED_DAYS: [f64; 5] = [1.0, 7.0, 30.0, 90.0, 365.0];
 
 /// A link as its owner sees it (`feedOf`).
@@ -226,6 +226,11 @@ fn public_base(house: Option<&Value>) -> Option<String> {
             if away.is_some() { "https" } else { "http" }
         ))
     }
+}
+
+/// The address public links start with (Plenty Bookmarks' RSS feed names it too).
+pub fn base_of(house: Option<&Value>) -> Option<String> {
+    public_base(house)
 }
 
 fn outside(house: Option<&Value>) -> bool {
@@ -508,6 +513,9 @@ fn problem_of(coll: &str, d: Option<&Value>) -> Option<&'static str> {
         return Some("not-found");
     };
     let kind = d.get("kind").and_then(Value::as_str);
+    if coll == "bookmarks" {
+        return crate::bookmarks::public_problem("", d);
+    }
     if coll == "todo" && kind != Some("list") {
         return Some("not-found");
     }
@@ -672,6 +680,9 @@ fn read_thing(
 ) -> Result<Value, HttpError> {
     let o = open_link(s, token)?;
     let d = &o.d;
+    if o.f.coll == "bookmarks" {
+        return crate::bookmarks::public_view(s, &o.r, d);
+    }
     if o.f.coll == "notes" {
         let title = d
             .get("title")
@@ -993,10 +1004,11 @@ fn link_out(s: &Store, coll: &str, id: &str) -> Result<Value, HttpError> {
     let house = s.house()?;
     let b = public_base(house.as_ref());
     let url = b.as_ref().map(|b| format!("{b}/link#{}", f.token));
-    let subscribe = b
-        .as_ref()
-        .filter(|_| coll == "calendars")
-        .map(|b| format!("{b}/api/v1/feed/{}.ics", f.token));
+    let subscribe = b.as_ref().and_then(|b| match coll {
+        "calendars" => Some(format!("{b}/api/v1/feed/{}.ics", f.token)),
+        "bookmarks" => Some(format!("{b}/api/v1/feed/{}.rss", f.token)),
+        _ => None,
+    });
     Ok(
         json!({ "link": { "url": url, "subscribe": subscribe, "mode": if f.write { "write" } else { "read" }, "on": !f.off, "made": f.made, "used": f.used, "expires": f.expires, "outside": outside(house.as_ref()) } }),
     )
@@ -1019,6 +1031,13 @@ fn linkable(
         .filter(|r| !r.deleted)
         .and_then(|r| s.read_data(r));
     match problem_of(coll, d.as_ref()) {
+        Some("locked") if coll == "bookmarks" => {
+            return Err(HttpError::new(
+                409,
+                "locked",
+                "That folder is locked, so it can't have a public link.",
+            ))
+        }
         Some("locked") => {
             return Err(HttpError::new(
                 409,
@@ -1076,6 +1095,13 @@ fn put_link(
             ))
         }
     };
+    if mode == Some(true) && coll == "bookmarks" {
+        return Err(HttpError::new(
+            409,
+            "mode",
+            "A folder's public link is for reading only.",
+        ));
+    }
     if mode == Some(true) && fixed(coll, &d) {
         return Err(HttpError::new(
             409,

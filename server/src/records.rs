@@ -38,6 +38,7 @@ pub fn cascade(coll: &str) -> Option<Option<&'static str>> {
         "todo" => Some(Some("list")),
         "notes" => Some(Some("folder")),
         "places" => Some(Some("list")),
+        "bookmarks" => Some(Some("folder")),
         _ => None,
     }
 }
@@ -49,15 +50,17 @@ pub fn children(parent: &str) -> Option<(&'static str, &'static str)> {
         "notes" => Some(("notes", "folder")),
         "places" => Some(("places", "listId")),
         "contacts" => Some(("contacts", "group")),
+        "bookmarks" => Some(("bookmarks", "folder")),
         _ => None,
     }
 }
-const PARENTS: [(&str, &str, &str); 5] = [
+const PARENTS: [(&str, &str, &str); 6] = [
     ("calendars", "events", "calendar"),
     ("todo", "todo", "listId"),
     ("notes", "notes", "folder"),
     ("places", "places", "listId"),
     ("contacts", "contacts", "group"),
+    ("bookmarks", "bookmarks", "folder"),
 ];
 /// The field naming the parent, for a child collection (`PARENT_FIELD`).
 pub fn parent_field(child: &str) -> Option<&'static str> {
@@ -70,7 +73,7 @@ pub fn parent_field(child: &str) -> Option<&'static str> {
 fn container_kind(coll: &str) -> Option<&'static str> {
     match coll {
         "todo" | "places" => Some("list"),
-        "notes" => Some("folder"),
+        "notes" | "bookmarks" => Some("folder"),
         "contacts" => Some("group"),
         _ => None,
     }
@@ -79,6 +82,12 @@ fn container_kind(coll: &str) -> Option<&'static str> {
 /// The parent of a child record: (collection, id) (`parentRef`).
 pub fn parent_ref(coll: &str, data: Option<&Value>) -> Option<(String, String)> {
     let data = data?;
+    if let Some(p) = crate::bookmarks::folder_parent(coll, data) {
+        return Some(("bookmarks".into(), p));
+    }
+    if crate::bookmarks::in_unsorted(coll, data) {
+        return None;
+    }
     for (pc, cc, field) in PARENTS {
         if cc != coll {
             continue;
@@ -331,9 +340,11 @@ impl Store {
             let p = if deleted {
                 None
             } else {
-                data.and_then(|d| d.get(field))
-                    .and_then(Value::as_str)
-                    .filter(|p| !p.is_empty())
+                data.and_then(|d| {
+                    crate::bookmarks::folder_parent(coll, d)
+                        .or_else(|| d.get(field).and_then(Value::as_str).map(str::to_string))
+                })
+                .filter(|p| !p.is_empty())
             };
             if let Some(p) = p {
                 self.db.execute(
@@ -394,7 +405,10 @@ impl Store {
                             continue;
                         }
                         if let Some(d) = self.read_data(&k) {
-                            if d.get(field).and_then(Value::as_str) == Some(id) {
+                            let held_by = crate::bookmarks::folder_parent(cc, &d).or_else(|| {
+                                d.get(field).and_then(Value::as_str).map(str::to_string)
+                            });
+                            if held_by.as_deref() == Some(id) {
                                 self.put_record(
                                     cc,
                                     &k.id,
