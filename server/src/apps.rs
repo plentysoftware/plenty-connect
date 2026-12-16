@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 20] = [
+pub const APPS: [AppEntry; 21] = [
     app!(
         "calendar",
         "Calendar",
@@ -162,6 +162,14 @@ pub const APPS: [AppEntry; 20] = [
         ["littlejoey"],
         ["littlejoey"],
         "children, entries, timers and family notes"
+    ),
+    // Plenty News 0.1.0: feeds and folders, what's read, liked and saved stories, how Today looks
+    app!(
+        "news",
+        "News",
+        ["news"],
+        ["news"],
+        "feeds and folders, what you've read, liked and saved stories"
     ),
 ];
 

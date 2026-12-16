@@ -985,6 +985,24 @@ pub fn to_download(
             zipped(files)
         }
         "warranties" => warranties(rows, get_file, owner_of),
+        // Plenty News: every record (sealed logins as they came), and the feeds as OPML for any reader
+        "news" => {
+            let list: Vec<Value> = rows
+                .iter()
+                .map(|r| with_first("id", json!(r.id), &r.data))
+                .collect();
+            let pairs: Vec<(String, Value)> = rows
+                .iter()
+                .map(|r| (r.id.clone(), r.data.clone()))
+                .collect();
+            zipped(vec![
+                (
+                    "news.json".into(),
+                    pretty_bytes(&json!({ "app": "Plenty News", "records": list })),
+                ),
+                ("news.opml".into(), crate::news::opml(&pairs).into_bytes()),
+            ])
+        }
         "pricetracker" => {
             let things: Vec<Value> = rows
                 .iter()

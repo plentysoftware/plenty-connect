@@ -44,6 +44,7 @@ mod maps;
 mod music;
 mod names;
 mod net;
+mod news;
 mod nightly;
 mod outside;
 mod parcels;
