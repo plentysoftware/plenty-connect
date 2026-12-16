@@ -1,6 +1,6 @@
 [package]
 name = "plenty-connect"
-# raised together with package.json, VERSION in src/api.mjs and android/gradle.properties (the repo's the working notes)
+# raised together with package.json, VERSION in src/api.mjs and android/gradle.properties
 version = "0.31.0"
 edition = "2021"
 license = "GPL-3.0-only"

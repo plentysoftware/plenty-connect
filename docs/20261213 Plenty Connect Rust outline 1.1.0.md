@@ -2,11 +2,11 @@
 
 # Plenty Connect in Rust: the outline
 
-**For:** Declan. **From:** the Plenty Connect session in the build session, 13 December 2026. **Go given** 13 December 2026. **What's new in 1.1.0:** your answers (nobody runs apps older than 0.20.0; the preview off the NAS), the preview now runs on this Fedora computer (step 16), and the work carries on by itself (§10).
+**For:** Declan. **From:** the Plenty Connect build session, 13 December 2026. **Go given** 13 December 2026. **What's new in 1.1.0:** your answers (nobody runs apps older than 0.20.0; the preview off the NAS), the preview now runs on this Fedora computer (step 16), and the work carries on by itself (§10).
 
 **The job:** the Plenty Connect server and the Plenty Connect phone app, rewritten in Rust on Plenty Core. No new features, no design changes. Both must work exactly as they do today.
 
-**Read for this:** plenty-core `the working notes`, `PLAN.md`, the guide (1.5.0), `PLENTY-CORE-PLAIN.md`, `STATUS.md`, `SETUP-FEDORA.md` and `HANDOVER-PLENTY-CONNECT.md`; the inbox README and log, the Standard 2.4.0, this app's card, both handovers (`20261210 Plenty Connect in Rust handover 1.0.1`, `20261212 Plenty Connect rewrite handover 1.1.0`), the Phase 0 branches note and the look changes 1.2.0; and this repo: `the working notes`, `docs/STATUS.md`, `src/`, `test/`, `test/blackbox/README.md`, the Dockerfile, `compose.yaml` and draft PR #2.
+**Read for this:** plenty-core's own instructions, `PLAN.md`, the guide (1.5.0), `PLENTY-CORE-PLAIN.md`, `STATUS.md`, `SETUP-FEDORA.md` and `HANDOVER-PLENTY-CONNECT.md`; the inbox README and log, the Standard 2.4.0, this app's card, both handovers (`20261210 Plenty Connect in Rust handover 1.0.1`, `20261212 Plenty Connect rewrite handover 1.1.0`), the Phase 0 branches note and the look changes 1.2.0; and this repo: `docs/STATUS.md`, `src/`, `test/`, `test/blackbox/README.md`, the Dockerfile, `compose.yaml` and draft PR #2.
 
 ---
 
@@ -138,7 +138,7 @@ The handover estimated 6 to 10 weeks for the server. Plenty Core's pace so far s
 - No merging into `main` and no 1.x release without you. Beta releases of the Node server don't happen in this job unless a fix you approve needs one in both servers.
 - A bug found in Node goes to Held. If you say fix it, it's fixed in both servers in the same release.
 - Decisions go in this repo's `docs/STATUS.md` under "Decisions made for Declan", with the date and why.
-- No the build session credit anywhere. Every document named `YYYYMMDD Title X.Y.Z`. The inbox kept tidy after each piece.
+- Every document named `YYYYMMDD Title X.Y.Z`. The inbox kept tidy after each piece.
 
 ## 9. Decisions made in this outline (also in STATUS)
 
@@ -151,4 +151,4 @@ The handover estimated 6 to 10 weeks for the server. Plenty Core's pace so far s
 
 ## 10. Carrying on by itself
 
-You asked for this to keep going on its own. It runs as a self-pacing loop in this the build session session: after each step it picks up the next one from this outline, pushes each batch, and writes each decision in `docs/STATUS.md` under "Decisions made for Declan". It only stops for the stop list (anything you must do yourself, merging into `main`, a release, deleting what can't be got back, Node and Kotlin disagreeing, anything people would see change). Those go under Held, and it carries on with whatever else it can. The loop ends when this session is closed; to start it again, open the build session in `~/plenty/plenty-connect` and paste the line at the bottom of the app's card.
+You asked for this to keep going on its own. It runs as a self-pacing loop in this build session: after each step it picks up the next one from this outline, pushes each batch, and writes each decision in `docs/STATUS.md` under "Decisions made for Declan". It only stops for the stop list (anything you must do yourself, merging into `main`, a release, deleting what can't be got back, Node and Kotlin disagreeing, anything people would see change). Those go under Held, and it carries on with whatever else it can. The loop ends when this session is closed; to start it again, open the build session in `~/plenty/plenty-connect` and paste the line at the bottom of the app's card.
