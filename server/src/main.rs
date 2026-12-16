@@ -20,6 +20,7 @@ mod app;
 mod apps;
 mod auth;
 mod backups;
+mod bookmarks;
 mod budget;
 mod check;
 mod clock;

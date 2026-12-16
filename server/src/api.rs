@@ -957,6 +957,12 @@ impl Routes {
         );
         r.on(
             "GET",
+            "/api/v1/feed/([A-Za-z0-9_-]{32})\\.rss",
+            Kind::Open,
+            crate::bookmarks::rss,
+        );
+        r.on(
+            "GET",
             "/api/v1/web/public/(calendars|notes|todo)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Web,
             crate::publiclinks::web_link_get,
@@ -975,19 +981,19 @@ impl Routes {
         );
         r.on(
             "GET",
-            "/api/v1/public-links/(calendars|notes|todo)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_get,
         );
         r.on(
             "PUT",
-            "/api/v1/public-links/(calendars|notes|todo)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_put,
         );
         r.on(
             "DELETE",
-            "/api/v1/public-links/(calendars|notes|todo)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_drop,
         );

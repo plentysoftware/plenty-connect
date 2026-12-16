@@ -46,6 +46,10 @@ pub const COLLECTION_NAMES: [(&str, &str); 24] = [
         "Prices being watched, price history and Price Tracker settings",
     ),
     ("shifts", "Saved shifts (Calendar)"),
+    (
+        "bookmarks",
+        "Links, folders, the reading list and Rules (Bookmarks)",
+    ),
 ];
 
 /// An app's name from its key or whole id (`appNameOf`).
@@ -79,6 +83,7 @@ pub fn app_name_of(k: Option<&str>) -> Value {
         "calculator" => "Plenty Calculator",
         "budget" => "Plenty Budget",
         "pricetracker" => "Plenty Price Tracker",
+        "bookmarks" => "Plenty Bookmarks",
         _ => return Value::String(raw.to_string()),
     };
     Value::String(name.into())
