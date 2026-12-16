@@ -109,6 +109,7 @@ const APP_NAMES = {
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
   calculator: 'Plenty Calculator', budget: 'Plenty Budget', pricetracker: 'Plenty Price Tracker', restock: 'Restock',
+  littlejoey: 'Little Joey',
 };
 // Restock's phones join with their package name (org.plentysoftware.restock)
 const appName = (k) => APP_NAMES[k?.replace(/^org\.plentysoftware\./, '')] ?? k ?? 'An app';
@@ -1138,7 +1139,7 @@ function appsPage() {
     off.length ? h('h2', { class: 'label' }, 'Off') : null, off.length ? h('div', { class: 'tiles' }, off.map(tile)) : null,
     h('p', { class: 'muted' }, 'Nothing from an app is kept here until you turn it on.')];
 }
-const fullName = (a) => (a.key === 'restock' ? 'Restock' : `Plenty ${a.name}`);
+const fullName = (a) => (a.key === 'restock' || a.key === 'littlejoey' ? a.name : `Plenty ${a.name}`);
 function appOffPage(a) {
   return [pageHead(a.name, a.wanted ? `Off · ${a.wanted.name} is asking to sync it` : 'Off', null, appIcon(a.key, 48)),
     h('section', { class: 'card card-body' }, h('h2', {}, `Turn on ${a.name}?`),
@@ -1208,7 +1209,7 @@ function appTabs(a) {
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' })]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(k === 'littlejoey' ? [hiddenNote(a)] : [])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
