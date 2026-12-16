@@ -667,6 +667,23 @@ fn iso(ms: f64) -> String {
         .unwrap_or_default()
 }
 
+/// Sets an entity's state in Home Assistant (`POST /api/states/<entity>`; Plenty Refuel's cheapest-price sensors).
+/// `Ok(false)` when Home Assistant isn't linked.
+pub fn set_state(app: &App, entity: &str, body: &Value) -> Result<bool, HttpError> {
+    let Some(ha) = cfg(app)? else {
+        return Ok(false);
+    };
+    call(
+        app,
+        &ha,
+        "POST",
+        &format!("/api/states/{entity}"),
+        Some(body),
+        None,
+    )?;
+    Ok(true)
+}
+
 /// Reads Home Assistant's calendars into household calendars (`syncCalendars`); `ha` is changed (names, features, counts).
 fn sync_calendars(app: &App, ha: &mut Value, did: &mut i64) -> Result<(), HttpError> {
     let found = arr(&call(app, ha, "GET", "/api/calendars", None, None)?);
