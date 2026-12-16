@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 const LEAVE_DAYS: i64 = 30;
 
 /// Every collection and what people call it (`COLLECTIONS`, in order).
-pub const COLLECTION_NAMES: [(&str, &str); 25] = [
+pub const COLLECTION_NAMES: [(&str, &str); 26] = [
     ("contacts", "Contacts"),
     ("calls", "Call history"),
     ("messages", "Messages"),
