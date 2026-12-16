@@ -5,6 +5,7 @@
 # Restock helper (restock-helper.mjs with vendor/restock), which runs only while Restock is turned on.
 ARG RUST_IMAGE=rust:1-alpine
 ARG NODE_IMAGE=node:22.23-alpine
+ARG GO_IMAGE=golang:1.25-alpine
 
 FROM ${RUST_IMAGE} AS build
 RUN apk add --no-cache build-base perl
@@ -18,7 +19,6 @@ RUN cargo build --release --locked && strip target/release/plenty-connect
 # Country maps for Plenty Find and Refuel (maps-tiles): Protomaps' own tool, go-pmtiles (BSD-3-Clause), cut a
 # country out of Protomaps' daily build; the map's label fonts come from Protomaps' basemaps-assets (OFL-1.1). Both
 # pinned: the tool by its release (Go's checksum database checks the module), the fonts by their commit.
-ARG GO_IMAGE=golang:1.25-alpine
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS maptools
 ARG TARGETOS=linux
 ARG TARGETARCH

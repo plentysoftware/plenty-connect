@@ -44,9 +44,6 @@ pub const COLLECTIONS: [&str; 27] = [
     "bookmarks",
     // draft: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
     "find",
-    // draft: country maps for Find and Refuel (Protomaps' extracts, served by range), and person photos
-    "maps-tiles",
-    "people-photos",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
@@ -635,7 +632,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         "homeAssistant": ha_hello,
         "maps": { "preferServer": prefer },
         "signing": signing,
-        "features": FEATURES,
+        "features": FEATURES.as_slice(),
         "apps": Value::Object(apps),
         "limits": { "parcels": limits },
     }))

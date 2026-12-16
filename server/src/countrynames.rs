@@ -257,7 +257,7 @@ pub const NAMES: [(&str, &str); 249] = [
 /// The English name of a country code ("AU" → "Australia"), when it is one.
 pub fn name_of(code: &str) -> Option<&'static str> {
     NAMES
-        .binary_search_by(|(c, _)| (*c).cmp(code))
+        .binary_search_by(|(c, _)| c.cmp(&code))
         .ok()
         .and_then(|i| NAMES.get(i))
         .map(|(_, n)| *n)
