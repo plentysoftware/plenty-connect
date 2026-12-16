@@ -40,7 +40,7 @@ pub const COLLECTIONS: [&str; 26] = [
     "shifts",
     // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
     "littlejoey",
-    // 0.33.0 (draft): Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
+    // draft: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
     "find",
 ];
 
@@ -77,7 +77,7 @@ pub const FEATURES: [&str; 30] = [
     // 0.32.0: Little Joey's live channel (POST /api/v1/live) and log only
     "live",
     "log-only",
-    // 0.33.0 (draft): Plenty Find (the find collection filtered per reader, watching, share-for-a-while links)
+    // draft: Plenty Find (the find collection filtered per reader, watching, share-for-a-while links)
     "find",
 ];
 

@@ -1,4 +1,4 @@
-//! Plenty Find (0.33.0 draft, `find` in hello.features): the `find` collection (one collection, a `kind` in each
+//! Plenty Find (draft, `find` in hello.features): the `find` collection (one collection, a `kind` in each
 //! record: location, history, drive, place, visibility, pause, area, group, checkin, alertevent, look, sharelink,
 //! maprequest, alert, and the server's own `watch`), with **filtering per reader** (Find handover §8.3, §12.2):
 //!
