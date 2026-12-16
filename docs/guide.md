@@ -207,6 +207,10 @@ Each app has the same **Share** (or **Who sees it**) sheet, with three places a 
 You stay the owner: only you can change who it's shared with, or delete it. Taking a share away takes it off their
 phones. People who join later get everything shared with everyone in the household.
 
+**Log only** (Little Joey, from 0.32.0): a child in Little Joey can be shared with someone as **Log only**, such as
+daycare on their own phone. They see the child and what's logged, add their own feeds, sleeps and nappies, and change
+or delete only what they logged themselves.
+
 ## 7. The household's own things
 
 ### Which apps sync
@@ -220,7 +224,8 @@ After updating from a version before 0.21.0, the apps your household already use
 
 Only what's for everyone: things shared with the whole household, the household's own things, and things with a public
 link. Anything private, or shared with just some people, is never named or shown, to admins either. **Download data** is
-the only way to get it outside its own app.
+the only way to get it outside its own app. Little Joey's things are never shown at all, even when shared with everyone:
+its page says it has data, lists its phones, and has Download.
 
 ### Making things
 

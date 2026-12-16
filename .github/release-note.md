@@ -1,21 +1,18 @@
-**Plenty Connect 0.31.0 (beta): ready for the family's new apps**
+**Plenty Connect 0.32.0 (beta): Little Joey syncs through your server**
 
-One server update with everything the rebuilt Plenty apps need. Apps you haven't updated keep syncing exactly as before.
+Little Joey (the baby tracker) can now sync through your household's server. Every other app keeps syncing exactly as before.
 
 **The server**
 
-- **Storage per person:** everyone gets 20 GB on the server to start (their things, pictures, recordings and phone backups). An admin can change one person's room on the web page: People › the person › Storage on the server › Change. 0 means no limit.
-- **Backups of any size:** phones can now keep a backup of any size on the server. It's sent in parts and counted once. The newest 10 for each app are kept, as before.
-- **Plenty Calendar's saved shifts:** kept on the server, only ever yours, and in Download data. Older Calendar versions never see them.
-- **Plenty Music:** a request now says when it's ready to play, once Lidarr has every track of it.
-- **Plenty Warranty:** receipts kept on their own are in Download data, with their files.
+- **Little Joey:** children, feeds, sleeps, nappies, timers and family notes are kept on the server. Everything logged for a child is shared the way the child is. Deleting a child puts what was logged for it in Recently deleted too.
+- **Log only:** a child can be shared with someone as Log only, such as daycare on their own phone. They see the child, add their own entries, and change or delete only what they logged.
+- **Live:** when one parent logs a feed, the other parent's phone shows it within a second or two, and Need a hand? reaches them straight away.
+- **The web page** lists Little Joey with its phones and Download data, and never shows anything of the baby's.
 
 **The app**
 
-- The family's new look: a lighter highlight on the bottom tabs, grey section titles, and the app's icon at the top of Settings.
-- **Plenty Software** at the bottom of Settings › Help and About opens plentysoftware.org, to find the other Plenty apps.
-- Screenshots are off to start with, to keep your household private. The first time you try one, the app asks whether to allow them.
+- Little Joey in the Apps list, with its own icon.
 
-**Before you update:** copy your `data` folder first. To go back, change the image to `ghcr.io/plentysoftware/plenty-connect:0.30` and restart. Backups kept by a 0.31.0 phone as a file can't be read by 0.30; everything else reads as before.
+**Before you update:** copy your `data` folder first. To go back, change the image to `ghcr.io/plentysoftware/plenty-connect:0.31` (or `:0.30`) and restart. Little Joey's records stay in the data folder; an older server just won't sync them.
 
-Server and app: 0.31.0.
+Server and app: 0.32.0.
