@@ -101,3 +101,77 @@ onlyFind('a share-for-a-while link shows a plain page, then ends', async () => {
   assert.match(await gone.text(), /This link has ended/);
   assert.equal((await p.call('POST', '/api/v1/find/share', { minutes: 5000 })).status, 400);
 });
+
+onlyFind('country maps: anyone asks, the file goes by range with a map token, only an admin removes it', async () => {
+  const p = await joinAs(T, 'Mapper', { app: 'find' });
+  assert.ok((await p.call('GET', '/api/v1/hello?app=find')).json.features.includes('maps-tiles'));
+  const first = await p.call('GET', '/api/v1/maps/countries');
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal(first.json.token.length, 22, 'a 128-bit token');
+  assert.ok(first.json.expires > now0);
+  assert.equal((await p.call('POST', '/api/v1/maps/country', { code: 'ZZ' })).status, 400);
+  const asked = await p.call('POST', '/api/v1/maps/country', { code: 'au' });
+  assert.equal(asked.status, 200, JSON.stringify(asked.json));
+  if (asked.json.status === 'full') {
+    assert.match(asked.json.message, /10 GB/);
+    return;
+  }
+  assert.equal(asked.json.status, 'getting');
+  let list = (await p.call('GET', '/api/v1/maps/countries')).json;
+  const au = list.countries.find((c) => c.code === 'AU');
+  assert.equal(au.name, 'Australia');
+  assert.notEqual(au.status, 'ready');
+  // a made-up token, and a file not there yet
+  const bad = await fetch(`${T.base}/api/v1/maps/t/${'A'.repeat(22)}/AU.pmtiles`);
+  assert.equal(bad.status, 404);
+  assert.match((await bad.json()).message, /ended/);
+  assert.equal((await fetch(`${T.base}/api/v1/maps/t/${list.token}/AU.pmtiles`)).status, 404);
+  // the server's cut done (as the tool would leave it): pieces by range
+  const file = Buffer.concat([Buffer.from('PMTiles'), Buffer.from([3]), Buffer.alloc(200, 7)]);
+  await T.putDataFile('maps/countries/AU.pmtiles', file);
+  list = (await p.call('GET', '/api/v1/maps/countries')).json;
+  assert.equal(list.countries.find((c) => c.code === 'AU').status, 'ready');
+  const part = await fetch(`${T.base}/api/v1/maps/t/${list.token}/AU.pmtiles`, { headers: { Range: 'bytes=0-7' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-7/${file.length}`);
+  assert.equal(Buffer.from(await part.arrayBuffer()).toString('latin1'), 'PMTiles\u0003');
+  assert.equal((await fetch(`${T.base}/api/v1/maps/t/${list.token}/AU.pmtiles`, { headers: { Range: 'bytes=999-' } })).status, 416);
+  assert.equal((await fetch(`${T.base}/api/v1/maps/t/${list.token}/AU.pmtiles`)).status, 200, 'the whole file');
+  // the web page: the list with sizes, the update day, and Remove
+  const web = await T.web('GET', '/api/v1/web/maps/countries');
+  assert.equal(web.status, 200);
+  assert.equal(web.json.countries.find((c) => c.code === 'AU').bytes, file.length);
+  assert.equal((await T.web('PUT', '/api/v1/web/maps/countries', { day: 9 })).status, 400);
+  assert.equal((await T.web('PUT', '/api/v1/web/maps/countries', { day: 0 })).status, 200);
+  assert.equal((await T.web('DELETE', '/api/v1/web/maps/countries/AU')).status, 200);
+  assert.equal((await p.call('GET', '/api/v1/maps/countries')).json.countries.some((c) => c.code === 'AU'), false);
+  assert.equal(await T.dataFile('maps/countries/AU.pmtiles'), null, 'the file went with it');
+});
+
+onlyFind('a person photo reaches everyone in the household', async () => {
+  const a = await joinAs(T, 'Pia', { app: 'find' });
+  const b = await joinAs(T, 'Rob', { app: 'find' });
+  assert.ok((await a.call('GET', '/api/v1/hello?app=find')).json.features.includes('people-photos'));
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+  const put = await a.call('PUT', '/api/v1/people/photo', null, { raw: jpeg });
+  assert.equal(put.status, 200, JSON.stringify(put.json));
+  assert.equal((await a.call('PUT', '/api/v1/people/photo', null, { raw: Buffer.from('<svg onload=x>') })).status, 400);
+  const list = await b.call('GET', '/api/v1/people/photos');
+  assert.ok(list.json.photos.some((x) => x.person === a.person && x.hash === put.json.hash), JSON.stringify(list.json));
+  const got = await b.call('GET', `/api/v1/people/${a.person}/photo`, null, { box: false });
+  assert.equal(got.status, 200);
+  assert.deepEqual(got.buf, jpeg);
+  assert.equal((await a.call('DELETE', '/api/v1/people/photo')).status, 200);
+  assert.equal((await b.call('GET', `/api/v1/people/${a.person}/photo`, null, { box: false })).status, 404);
+});
+
+onlyFind('Home Assistant: an admin ticks whose home or away goes', async () => {
+  const p = await joinAs(T, 'Hal', { app: 'find' });
+  const before = await T.web('GET', '/api/v1/web/find/ha');
+  assert.equal(before.status, 200);
+  assert.deepEqual(before.json.people, []);
+  assert.equal((await T.web('PUT', '/api/v1/web/find/ha', { people: [p.person, 'per_nobody00'], events: true })).status, 200);
+  const after = await T.web('GET', '/api/v1/web/find/ha');
+  assert.deepEqual(after.json.people, [p.person], 'only people in the household');
+  assert.equal(after.json.events, true);
+});

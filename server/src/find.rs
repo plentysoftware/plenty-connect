@@ -373,6 +373,320 @@ pub fn page(c: &mut Ctx) -> Result<Answer, HttpError> {
     })
 }
 
+// ---------------------------------------------------------------- Home Assistant (handover §12.2.6)
+
+/// Find's Home Assistant choices (`findha` in meta): whose home-or-away goes (`people`, ticked by an admin), whether
+/// arrived, left, help and crash events go (`events`), how far through the changes it has read (`since`), and what
+/// each person's home-or-away last was (`sent`).
+fn ha_cfg(s: &Store) -> Value {
+    match s.meta_get("findha") {
+        Ok(Some(v)) if v.is_object() => v,
+        _ => json!({ "people": [], "events": false, "since": 0, "sent": {} }),
+    }
+}
+
+fn strings(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `GET /api/v1/web/find/ha`: the admin's choices and everyone who could be ticked.
+pub fn web_ha(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let s = c.app.store()?;
+    let cfg = ha_cfg(&s);
+    let everyone: Vec<Value> = s
+        .people()?
+        .into_iter()
+        .filter(|p| p.gone.is_none())
+        .map(|p| json!({ "id": p.id, "name": p.name }))
+        .collect();
+    Ok(Answer::Json(json!({
+        "connected": crate::ha::connected(&s)?,
+        "people": strings(cfg.get("people")),
+        "events": cfg.get("events").and_then(Value::as_bool).unwrap_or(false),
+        "everyone": everyone,
+    })))
+}
+
+/// `PUT /api/v1/web/find/ha {people, events}`.
+pub fn web_ha_put(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let s = c.app.store()?;
+    let mut cfg = ha_cfg(&s);
+    if c.body.get("people").is_some() {
+        let mut people = Vec::new();
+        for id in strings(c.body.get("people")) {
+            if s.person(&id)?.is_some_and(|p| p.gone.is_none()) && !people.contains(&id) {
+                people.push(id);
+            }
+        }
+        crate::json::set(&mut cfg, "people", json!(people));
+    }
+    if let Some(on) = c.body.get("events").and_then(Value::as_bool) {
+        crate::json::set(&mut cfg, "events", json!(on));
+    }
+    s.meta_set("findha", &cfg)?;
+    Ok(Answer::Json(json!({ "ok": true })))
+}
+
+/// Home Assistant's entity for a person: `device_tracker.plenty_find_<id>`.
+pub fn tracker_of(person: &str) -> String {
+    let id: String = person
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("device_tracker.plenty_find_{id}")
+}
+
+/// Home or away from a `location` record: at a place whose kind is Home.
+fn home_or_away(s: &Store, loc: &Value) -> &'static str {
+    let home = loc
+        .get("place_id")
+        .and_then(Value::as_str)
+        .and_then(|p| record_data(s, p))
+        .is_some_and(|p| p.get("kind_of").and_then(Value::as_str) == Some("home"));
+    if home {
+        "home"
+    } else {
+        "not_home"
+    }
+}
+
+/// What goes to Home Assistant this minute.
+enum ToHa {
+    State(String, Value),
+    Event(String, Value),
+}
+
+const HA_EVENTS: [&str; 4] = ["arrived", "left", "help", "crash"];
+/// Home-or-away is sent again this often (Home Assistant forgets states set this way when it restarts).
+const HA_AGAIN_MS: i64 = 30 * 60_000;
+
+fn ha_tick(app: &crate::app::App) -> Result<(), HttpError> {
+    let now = app.clock.now();
+    let (out, cfg) = {
+        let s = app.store()?;
+        if !crate::ha::connected(&s)? {
+            return Ok(());
+        }
+        let mut cfg = ha_cfg(&s);
+        let people = strings(cfg.get("people"));
+        let events = cfg.get("events").and_then(Value::as_bool).unwrap_or(false);
+        let mut out = Vec::new();
+        let mut since = cfg.get("since").and_then(Value::as_i64).unwrap_or(0);
+        let first = since == 0;
+        if first {
+            // the first time, start from now: nothing old is fired
+            since =
+                s.db.query_row("SELECT COALESCE(MAX(rev), 0) FROM records", [], |r| {
+                    r.get(0)
+                })?;
+        } else if events {
+            let ch = s.changes("*", &[COLL.to_string()], since, 500)?;
+            for c in ch
+                .get("changes")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+            {
+                let Some(d) = c.get("data").filter(|d| d.is_object()) else {
+                    continue;
+                };
+                let ty = d.get("type").and_then(Value::as_str).unwrap_or("");
+                let fresh = d
+                    .get("t")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|t| now - t < 10 * 60_000);
+                if d.get("kind").and_then(Value::as_str) != Some("alertevent")
+                    || !HA_EVENTS.contains(&ty)
+                    || !fresh
+                {
+                    continue;
+                }
+                let owner = c.get("owner").and_then(Value::as_str).unwrap_or("");
+                let name = s.person(owner)?.map(|p| p.name).unwrap_or_default();
+                let place = d
+                    .get("place")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .or_else(|| {
+                        d.get("place_id")
+                            .and_then(Value::as_str)
+                            .and_then(|p| record_data(&s, p))
+                            .and_then(|p| p.get("name").and_then(Value::as_str).map(str::to_string))
+                    })
+                    .unwrap_or_default();
+                out.push(ToHa::Event(
+                    format!("plenty_find_{ty}"),
+                    json!({ "person": name, "place": place }),
+                ));
+            }
+            since = ch.get("until").and_then(Value::as_i64).unwrap_or(since);
+        } else {
+            since =
+                s.db.query_row("SELECT COALESCE(MAX(rev), 0) FROM records", [], |r| {
+                    r.get(0)
+                })?;
+        }
+        crate::json::set(&mut cfg, "since", json!(since));
+        for p in &people {
+            let Some(loc) = record_data(&s, &format!("{p}.now")) else {
+                continue;
+            };
+            let state = home_or_away(&s, &loc);
+            let last = cfg.get("sent").and_then(|x| x.get(p));
+            let same = last.and_then(|l| l.get("state")).and_then(Value::as_str) == Some(state);
+            let recent = last
+                .and_then(|l| l.get("at"))
+                .and_then(Value::as_i64)
+                .is_some_and(|a| now - a < HA_AGAIN_MS);
+            if same && recent {
+                continue;
+            }
+            let name = s.person(p)?.map(|x| x.name).unwrap_or_default();
+            out.push(ToHa::State(
+                tracker_of(p),
+                json!({ "state": state, "attributes": { "friendly_name": format!("{name} (Plenty Find)"), "source_type": "router" } }),
+            ));
+            if !cfg.get("sent").is_some_and(Value::is_object) {
+                crate::json::set(&mut cfg, "sent", json!({}));
+            }
+            if let Some(o) = cfg.get_mut("sent").and_then(Value::as_object_mut) {
+                o.insert(p.clone(), json!({ "state": state, "at": now }));
+            }
+        }
+        (out, cfg)
+    };
+    // Home Assistant is asked without holding the store
+    let mut ok = true;
+    for o in &out {
+        let r = match o {
+            ToHa::State(entity, body) => {
+                crate::ha::post(app, &format!("/api/states/{entity}"), body)
+            }
+            ToHa::Event(ty, body) => crate::ha::post(app, &format!("/api/events/{ty}"), body),
+        };
+        ok &= r.is_ok();
+    }
+    if ok {
+        app.store()?.meta_set("findha", &cfg)?;
+    } else {
+        // home-or-away is tried again next minute; events already read aren't fired twice
+        let s = app.store()?;
+        let mut old = ha_cfg(&s);
+        crate::json::set(
+            &mut old,
+            "since",
+            cfg.get("since").cloned().unwrap_or(json!(0)),
+        );
+        s.meta_set("findha", &old)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the nightly clean-up (handover §12.2.8)
+
+/// The day batch's date in a history id (`<p>.h.<YYYY-MM-DD>.<n>`) or a drive's start (`<p>.d.<ms>`).
+pub fn kept_until(id: &str, person: &str) -> Option<(char, String)> {
+    let rest = id.strip_prefix(person)?.strip_prefix('.')?;
+    if let Some(r) = rest.strip_prefix("h.") {
+        let day = r.split('.').next()?;
+        return (day.len() == 10).then(|| ('h', day.to_string()));
+    }
+    let ms = rest.strip_prefix("d.")?;
+    ms.parse::<i64>().ok().map(|_| ('d', ms.to_string()))
+}
+
+/// Each person's history and drives older than their Keep setting go to Recently deleted, once a day. The Keep
+/// setting comes in the person's `visibility` record (`keep_days`, `drives_keep_days`; 0 = until deleted), which
+/// only reaches its owner; without it nothing is cleared here (the phone clears its own).
+fn tidy(app: &crate::app::App) -> Result<usize, HttpError> {
+    let now = app.clock.now();
+    let today = crate::nightly::stamp(now);
+    let s = app.store()?;
+    if s.meta_get("findtidy")?.as_ref().and_then(Value::as_str) == Some(today.as_str()) {
+        return Ok(0);
+    }
+    let mut n = 0;
+    for p in s.people()? {
+        let Some(vis) = record_data(&s, &format!("{}.vis", p.id)) else {
+            continue;
+        };
+        let Some(keep) = vis.get("keep_days").and_then(Value::as_i64) else {
+            continue;
+        };
+        let drives = vis
+            .get("drives_keep_days")
+            .and_then(Value::as_i64)
+            .filter(|d| *d > 0)
+            .unwrap_or(keep);
+        let first_day = (keep > 0).then(|| crate::nightly::stamp(now - keep.min(3650) * DAY_MS));
+        let first_ms = (drives > 0).then(|| now - drives.min(3650) * DAY_MS);
+        if first_day.is_none() && first_ms.is_none() {
+            continue;
+        }
+        let prefix = format!("{}.", p.id);
+        let rows: Vec<(String, String, String)> = {
+            let mut st = s.db.prepare(
+                "SELECT id, owner, share FROM records WHERE coll = ? AND deleted = 0 AND substr(id, 1, ?) = ?",
+            )?;
+            let it = st.query_map(
+                rusqlite::params![COLL, i64::try_from(prefix.len()).unwrap_or(0), prefix],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            it.collect::<rusqlite::Result<_>>()?
+        };
+        for (id, owner, share) in rows {
+            let goes = match kept_until(&id, &p.id) {
+                Some(('h', day)) => first_day.as_ref().is_some_and(|f| day < *f),
+                Some((_, ms)) => first_ms.is_some_and(|f| ms.parse::<i64>().is_ok_and(|m| m < f)),
+                None => false,
+            };
+            if goes {
+                s.put_record(
+                    COLL,
+                    &id,
+                    &owner,
+                    &share,
+                    true,
+                    None,
+                    Some("nightly"),
+                    false,
+                    None,
+                )?;
+                n += 1;
+            }
+        }
+    }
+    s.meta_set("findtidy", &json!(today))?;
+    Ok(n)
+}
+
+const DAY_MS: i64 = 86_400_000;
+
+/// The every-minute work for Find: Home Assistant, and once a day the clean-up.
+pub fn tick(app: &crate::app::App) {
+    let _ = ha_tick(app);
+    if let Ok(n) = tidy(app) {
+        if n > 0 {
+            crate::log::line(&format!(
+                "plenty-connect: Find's nightly clean-up moved {n} old history and drive records to Recently deleted"
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +706,27 @@ mod tests {
         assert!(!watches_for(&w, "p2", 5));
         assert_eq!(ago(4_000), "4 sec ago");
         assert_eq!(esc("<b>"), "&lt;b&gt;");
+    }
+
+    #[test]
+    fn home_assistant_and_clean_up_names() {
+        assert_eq!(
+            tracker_of("per_Ab-1"),
+            "device_tracker.plenty_find_per_ab_1"
+        );
+        assert_eq!(
+            kept_until("p1.h.2026-12-14.38", "p1"),
+            Some(('h', "2026-12-14".to_string()))
+        );
+        assert_eq!(
+            kept_until("p1.d.1700000000000", "p1"),
+            Some(('d', "1700000000000".to_string()))
+        );
+        assert_eq!(kept_until("p1.now", "p1"), None);
+        assert_eq!(
+            kept_until("p10.h.2026-12-14.1", "p1"),
+            None,
+            "another person's"
+        );
     }
 }

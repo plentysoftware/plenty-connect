@@ -46,6 +46,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 - **Send files**: Plenty Files sends a file to someone in the household at full quality, sealed on the phone so the server can't read it or its name. It waits up to 7 days, then it's gone.
 - **Music for the household**: Connect your Jellyfin once and everyone signs in to Plenty Music without a password; requests go to Lidarr, and Carry on elsewhere picks up the same song on your other device.
 - **Encrypted**: Data is encrypted on the server's disk, and the link between phone and server is encrypted too, even at home: from 0.20.0 it's required. Names, settings and the activity log (kept 90 days) are sealed on disk, and 0.20.0 had a full security review with every finding fixed.
+- **Country maps for Plenty Find and Refuel** (coming with Plenty Find): the server cuts a country's map out of Protomaps' daily build when someone in the household is there, keeps it up to date weekly, and phones get their map from home. The server, never a phone, reaches Protomaps' build server (`build.protomaps.com`) for this; country maps don't count to anyone's storage, and only an admin removes one.
 - **Home and away**: Phones try the home address first, then the away address (Cloudflare Tunnel, a reverse proxy or Tailscale).
 - **Share in the household**: Keep things to yourself, share with everyone (view only or can change), or with picked people. Taking a share away takes it off their phones.
 - **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone, and sign in to the web page by scanning its code: "Is this you signing in?", with big number buttons.
@@ -287,6 +288,8 @@ Still stuck? [Open an issue](https://github.com/plentysoftware/plenty-connect/is
 ## Credits
 
 Parts of the sync, address and file handling come from [Restock server](https://github.com/plentysoftware/restock-server).
+
+Country maps: [go-pmtiles](https://github.com/protomaps/go-pmtiles) (BSD-3-Clause) and the Noto Sans label fonts from [Protomaps' basemaps-assets](https://github.com/protomaps/basemaps-assets) (OFL-1.1); map data © OpenStreetMap contributors (ODbL), via [Protomaps](https://protomaps.com); countries' cells from [country-boundaries](https://github.com/westnordost/country-boundaries-rust) (Apache-2.0).
 
 ## Part of Plenty Apps
 

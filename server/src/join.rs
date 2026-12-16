@@ -44,10 +44,13 @@ pub const COLLECTIONS: [&str; 27] = [
     "bookmarks",
     // draft: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
     "find",
+    // draft: country maps for Find and Refuel (Protomaps' extracts, served by range), and person photos
+    "maps-tiles",
+    "people-photos",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 32] = [
+pub const FEATURES: [&str; 34] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -84,6 +87,9 @@ pub const FEATURES: [&str; 32] = [
     "public-folders",
     // draft: Plenty Find (the find collection filtered per reader, watching, share-for-a-while links)
     "find",
+    // draft: country maps for Find and Refuel (Protomaps' extracts, served by range), and person photos
+    "maps-tiles",
+    "people-photos",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

@@ -15,6 +15,24 @@ COPY server/src ./src
 COPY server/tests ./tests
 RUN cargo build --release --locked && strip target/release/plenty-connect
 
+# Country maps for Plenty Find and Refuel (maps-tiles): Protomaps' own tool, go-pmtiles (BSD-3-Clause), cut a
+# country out of Protomaps' daily build; the map's label fonts come from Protomaps' basemaps-assets (OFL-1.1). Both
+# pinned: the tool by its release (Go's checksum database checks the module), the fonts by their commit.
+ARG GO_IMAGE=golang:1.25-alpine
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS maptools
+ARG TARGETOS=linux
+ARG TARGETARCH
+ARG PMTILES_VERSION=v1.31.2
+ARG MAP_ASSETS=028c18f713baecad011301ff7a69acc39bcc2ae7
+RUN apk add --no-cache git
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go install -trimpath -ldflags="-s -w" "github.com/protomaps/go-pmtiles@${PMTILES_VERSION}" \
+ && d="$(go env GOPATH)/bin" \
+ && if [ -f "$d/${TARGETOS}_${TARGETARCH}/go-pmtiles" ]; then cp "$d/${TARGETOS}_${TARGETARCH}/go-pmtiles" /pmtiles; else cp "$d/go-pmtiles" /pmtiles; fi
+RUN git init -q /assets && cd /assets \
+ && git remote add origin https://github.com/protomaps/basemaps-assets \
+ && git fetch -q --depth 1 origin "$MAP_ASSETS" && git checkout -q FETCH_HEAD \
+ && mkdir /map-fonts && cp -r "fonts/Noto Sans Regular" "fonts/Noto Sans Medium" fonts/OFL.txt /map-fonts/
+
 FROM ${NODE_IMAGE}
 LABEL org.opencontainers.image.title="Plenty Connect" \
       org.opencontainers.image.description="Self-hosted household server for the Plenty apps: sync and backups at home and away, Home Assistant, and a web page to see and download your data" \
@@ -24,6 +42,8 @@ ENV NODE_ENV=production PORT=8787 DATA_DIR=/data
 WORKDIR /app
 COPY LICENSE ./
 COPY --from=build /src/server/target/release/plenty-connect ./plenty-connect
+COPY --from=maptools /pmtiles ./pmtiles
+COPY --from=maptools /map-fonts ./map-fonts
 COPY public ./public
 COPY server/restock-helper.mjs ./restock-helper.mjs
 # Restock's own server code (plentysoftware/restock-server), run by the helper when Restock is turned on
