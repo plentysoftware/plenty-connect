@@ -136,6 +136,14 @@ pub fn record_label(coll: &str, d: &Value) -> String {
             );
         }
         "budget" => return budget_label(d),
+        "refuel" => {
+            let name = js_slice(&js_string(s("name")), 120);
+            return if name.is_empty() {
+                js_slice(&js_string(s("place_name")), 120)
+            } else {
+                name
+            };
+        }
         "pricetracker" => {
             return if d.get("kind").and_then(Value::as_str) == Some("settings") {
                 "Price Tracker settings".into()

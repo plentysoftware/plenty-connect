@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 19] = [
+pub const APPS: [AppEntry; 20] = [
     app!(
         "calendar",
         "Calendar",
@@ -84,6 +84,13 @@ pub const APPS: [AppEntry; 19] = [
         ["pricetracker"],
         ["pricetracker"],
         "what you watch, its price history and settings"
+    ),
+    app!(
+        "refuel",
+        "Refuel",
+        ["refuel"],
+        ["refuel"],
+        "your cars, saved stations and chargers, discounts, alerts and fill-ups"
     ),
     app!(
         "music",
