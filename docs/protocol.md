@@ -307,6 +307,8 @@ Only for people an admin gave Home Assistant (403 `ha-access`), and only when it
 - `POST /api/v1/ha/service { domain, service, data }`: `turn_on`, or `turn_off` (not scenes), on one ticked entity
   (`data.entity_id`); lights may add `brightness_pct` (0–100, whole) and `transition` (0–7200 s). Anything else is 400;
   not ticked is 403 `not-allowed`.
+- `POST /api/v1/ha/tag { tag }` (0.33.0, feature `ha-tags`): a Home Assistant tag read on the phone, passed on as a tag
+  scan, only when an admin allows tag scans (see 0.33.0: Plenty Code Scanner).
 - `POST /api/v1/ha/event { type, data }`: `type` matches `^plenty_[a-z_]{1,40}$`; `data` is flat (words, numbers,
   true/false, names of letters, digits and `_`), under 2 KB. The server adds `person` (the person's name), replacing any
   the phone sent.
@@ -345,6 +347,11 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 - **`littlejoey`**: Little Joey's children (`{ kind: "child", name, … }`) and everything logged for them (entries, timers, family notes, Need a hand? calls), one collection with a `kind` in each record. A record with `childId` follows its child's share and belongs to the child's owner (as an event in a calendar); deleting a child takes what's logged for it to Recently deleted. The web page never names or shows any of it, even shared with everyone: an admin sees that Little Joey has data, its phones, and Download data.
 - **Log only** (feature `log-only`): see Sharing. `<person>=log` on a child, kept as written. Apps that don't know the level read it as their share's default; the server never lets a log only person change what they didn't log.
 - **The live channel** (feature `live`): `POST /api/v1/live` with `{ since, c: [collections] }` (up to 20), signed and sealed as every call. It answers at once when something this person can see changed since `since`, else waits up to about 25 seconds (`PLENTY_LIVE_HOLD_MS`) for a change, with `{ changed: [collections], nudges: [{ id, data }], cursor }`. `nudges` are Little Joey's `nudge` records from or to this person. Carry on from `cursor`, then pull with `GET /api/v1/sync` as usual. One waiting poll per phone: a newer one answers the older at once. 400 `collections` with no known collection, 400 `since` for anything but a whole number.
+
+### 0.33.0: Plenty Code Scanner
+
+- **`codes`**: Plenty Code Scanner's scanned and made codes, folders, styles, count lists, My card and search sites, one collection with a `kind` in each record (`code`, `folder`, `style`, `count`, `mycard`, `searchsite`). Private unless the phone shares it (Code Scanner 0.1.0 shares nothing). Centre pictures go up as files (`PUT /api/v1/files`) and are named in the record by their hash, so they're counted in the person's storage and only someone who can see the record can get them. Deleting goes to Recently deleted, as everywhere. The web page never names or shows any of it: it says Code Scanner has data, lists its phones, and has Download (a `.zip` with `codes.json` and the pictures under `pictures/`). App key `codescanner` (`org.plentysoftware.codescanner`).
+- **Home Assistant tags** (feature `ha-tags`): `POST /api/v1/ha/tag` with `{ tag }` (a Home Assistant tag's id, up to 200 characters; `/api/ha/tag` is the same call), signed and sealed as every call. The server passes it on to Home Assistant as a tag scan: the `tag_scanned` event with `{ tag_id, person, device }` (the person's and the phone's names), which Home Assistant's tag automations listen for. Only when an admin has ticked **Allow tag scans** on the web page's Home Assistant tab (`PATCH /api/v1/web/ha { tags: true }`; `GET /api/v1/web/ha` says `tags`), off until then; otherwise 403 `ha-tags-off`: "Tag scans through Plenty Connect are off. An admin can turn them on in Plenty Connect's Home Assistant settings." Only for people who have Home Assistant (403 `ha-access`); 400 `tag` for a missing or too long id; 30 a minute per person with the other Home Assistant calls. `hello`'s `homeAssistant` says `tags: true | false` when it's connected, so the app can tell before trying.
 
 ### Public links (0.21.0)
 

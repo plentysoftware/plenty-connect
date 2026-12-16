@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 20] = [
+pub const APPS: [AppEntry; 21] = [
     app!(
         "calendar",
         "Calendar",
@@ -162,6 +162,14 @@ pub const APPS: [AppEntry; 20] = [
         ["littlejoey"],
         ["littlejoey"],
         "children, entries, timers and family notes"
+    ),
+    // 0.33.0: Plenty Code Scanner (a scanner and maker for barcodes, QR codes and NFC tags)
+    app!(
+        "codescanner",
+        "Code Scanner",
+        ["codescanner"],
+        ["codes"],
+        "scanned and made codes, folders, styles, count lists, My card and search sites"
     ),
 ];
 

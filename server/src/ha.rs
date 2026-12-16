@@ -281,7 +281,20 @@ fn status_of(ha: Option<&Value>) -> Value {
     put_if(&mut o, "lastOk", ha.get("lastOk"));
     put_if(&mut o, "error", ha.get("error"));
     crate::json::set(&mut o, "control", json!(control));
+    // 0.33.0: "Allow tag scans" (Plenty Code Scanner's Home Assistant tags), off until an admin ticks it
+    crate::json::set(&mut o, "tags", json!(tags_on(Some(ha))));
     o
+}
+
+/// Has an admin ticked "Allow tag scans" (`ha-tags`)? Off by default.
+pub fn tags_on(ha: Option<&Value>) -> bool {
+    ha.and_then(|h| h.get("tags"))
+        .is_some_and(crate::web::truthy)
+}
+
+/// The same, from the household's settings (hello tells a phone, 0.33.0).
+pub fn tags_allowed(s: &Store) -> Result<bool, HttpError> {
+    Ok(tags_on(cfg_s(s)?.as_ref()))
 }
 
 /// The status as hello and the users list need it: connected, and the lists that are on.
@@ -1225,7 +1238,7 @@ pub fn sync_now(c: &mut Ctx) -> Result<Answer, HttpError> {
     ))
 }
 
-/// `PATCH /api/v1/web/ha` `{ access, control, lists, auto, calendars, calendarSync }`.
+/// `PATCH /api/v1/web/ha` `{ access, control, lists, auto, calendars, calendarSync, tags }`.
 pub fn patch(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app = c.app.clone();
     let b = c.body.clone();
@@ -1301,6 +1314,19 @@ pub fn patch(c: &mut Ctx) -> Result<Answer, HttpError> {
             }
         }
         crate::json::set(&mut ha, "control", json!({ "entities": next }));
+        save_s(&s, Some(&ha))?;
+    }
+    // 0.33.0: "Allow tag scans"
+    if let Some(t) = b.get("tags").filter(|v| !v.is_null()) {
+        let Some(mut ha) = cfg_s(&s)? else {
+            return Err(HttpError::new(
+                409,
+                "ha-off",
+                "Connect Home Assistant first.",
+            ));
+        };
+        let on = crate::web::truthy(t);
+        crate::json::set(&mut ha, "tags", json!(on));
         save_s(&s, Some(&ha))?;
     }
     let lists = b.get("lists").filter(|v| crate::web::truthy(v));
@@ -1915,6 +1941,49 @@ pub fn app_event(c: &mut Ctx) -> Result<Answer, HttpError> {
     )?;
     app.store()?
         .note("ha-event", &json!({ "person": person, "type": ty }))?;
+    Ok(Answer::Json(json!({ "ok": true })))
+}
+
+/// What a phone is told when tag scans aren't allowed (`ha-tags-off`).
+const TAGS_OFF: &str = "Tag scans through Plenty Connect are off. An admin can turn them on in Plenty Connect's Home Assistant settings.";
+
+/// `POST /api/v1/ha/tag` `{ tag }` (0.33.0, feature `ha-tags`, Plenty Code Scanner): a Home Assistant tag read on a
+/// phone, passed on to Home Assistant as a tag scan (its `tag_scanned` event, which tag automations listen for), with
+/// whose phone read it. Only when an admin has ticked "Allow tag scans"; otherwise 403 `ha-tags-off`.
+pub fn app_tag(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let app = c.app.clone();
+    let dev = c.device()?.clone();
+    let person = dev.person.clone();
+    app.per_person(&person, "ha-control", 30, 60_000)?;
+    if !tags_on(cfg(&app)?.as_ref()) {
+        return Err(HttpError::new(403, "ha-tags-off", TAGS_OFF));
+    }
+    let ha = for_phone(&app, &person)?;
+    let tag = match c.body.get("tag") {
+        Some(Value::String(t)) => js_trim(t).to_string(),
+        _ => String::new(),
+    };
+    if tag.is_empty() || tag.chars().count() > 200 || tag.chars().any(char::is_control) {
+        return Err(HttpError::new(
+            400,
+            "tag",
+            "That isn't a Home Assistant tag: its id is missing or too long.",
+        ));
+    }
+    let name = app
+        .store()?
+        .person(&person)?
+        .map_or_else(|| "Someone".to_string(), |p| p.name);
+    call(
+        &app,
+        &ha,
+        "POST",
+        "/api/events/tag_scanned",
+        Some(&json!({ "tag_id": tag, "person": name, "device": dev.name })),
+        None,
+    )?;
+    app.store()?
+        .note("ha-tag", &json!({ "person": person, "device": dev.id }))?;
     Ok(Answer::Json(json!({ "ok": true })))
 }
 
