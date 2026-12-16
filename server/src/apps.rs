@@ -163,7 +163,7 @@ pub const APPS: [AppEntry; 21] = [
         ["littlejoey"],
         "children, entries, timers and family notes"
     ),
-    // 0.33.0 (draft): Plenty Find
+    // draft: Plenty Find
     app!(
         "find",
         "Find",

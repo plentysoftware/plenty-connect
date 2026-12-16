@@ -160,7 +160,7 @@ sending a signed request to the same route. Anyone who isn't an admin gets 401 (
 Routes for "the web page" also refuse requests whose `Origin` is another site. Phone routes refuse a request
 more than 10 minutes off the server clock, or one whose nonce was used before (remembered across restarts).
 
-## Plenty Find (0.33.0 draft, feature `find`)
+## Plenty Find (draft, feature `find`)
 
 - Collection `find` (app `find`): one collection, a `kind` in each record (§9.3 of the Find handover). Phones share
   their records with the household; the server applies the owner's `<person>.vis` record to every `find` record

@@ -250,7 +250,7 @@ impl Routes {
         r.on("POST", "/api/v1/sync", Kind::Phone, crate::sync::post);
         // 0.32.0: the family live channel (a long poll)
         r.on("POST", "/api/v1/live", Kind::Phone, crate::live::poll);
-        // 0.33.0 (draft): Plenty Find's watching and share-for-a-while links
+        // draft: Plenty Find's watching and share-for-a-while links
         r.on(
             "POST",
             "/api/v1/find/watch",
