@@ -311,10 +311,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/14/2026](shots/062-settings-format-date-format-region-default-12-14-2026.png)  
-Settings > Format > Date format, Region default: 12/14/2026
+![Settings > Format > Date format, Region default: 12/16/2026](shots/062-settings-format-date-format-region-default-12-16-2026.png)  
+Settings > Format > Date format, Region default: 12/16/2026
 
-- Settings > Format > Date format, Region default: 12/14/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/16/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/063-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -373,10 +373,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.31.0 (34): changed something on the page
+- Settings > About > Version, 0.32.0 (35): changed something on the page
 
-![Settings > About > Version, 0.31.0 (34) (changed)](shots/074-settings-about-version-0-31-0-34-changed.png)  
-Settings > About > Version, 0.31.0 (34) (changed)
+![Settings > About > Version, 0.32.0 (35) (changed)](shots/074-settings-about-version-0-32-0-35-changed.png)  
+Settings > About > Version, 0.32.0 (35) (changed)
 
 ![Settings > About > About Version](shots/075-settings-about-about-version.png)  
 Settings > About > About Version
@@ -420,53 +420,62 @@ dark (true black): first open 4
 ![dark (true black): first open 5](shots/082-dark-true-black-first-open-5.png)  
 dark (true black): first open 5
 
-![dark (true black): main screen](shots/083-dark-true-black-main-screen.png)  
+![dark (true black): first open 6](shots/083-dark-true-black-first-open-6.png)  
+dark (true black): first open 6
+
+![dark (true black): first open 7](shots/084-dark-true-black-first-open-7.png)  
+dark (true black): first open 7
+
+![dark (true black): first open 8](shots/085-dark-true-black-first-open-8.png)  
+dark (true black): first open 8
+
+![dark (true black): main screen](shots/086-dark-true-black-main-screen.png)  
 dark (true black): main screen
 
-![dark (true black): top bar Scan the server's QR code](shots/084-dark-true-black-top-bar-scan-the-server-s-qr-code.png)  
+![dark (true black): top bar Scan the server's QR code](shots/087-dark-true-black-top-bar-scan-the-server-s-qr-code.png)  
 dark (true black): top bar Scan the server's QR code
 
-![dark (true black): settings](shots/085-dark-true-black-settings.png)  
+![dark (true black): settings](shots/088-dark-true-black-settings.png)  
 dark (true black): settings
 
-![Settings > Plenty Connect](shots/086-settings-plenty-connect.png)  
+![Settings > Plenty Connect](shots/089-settings-plenty-connect.png)  
 Settings > Plenty Connect
 
 - Settings > Plenty Connect: opened a new screen
 
-![Settings > Permissions](shots/087-settings-permissions.png)  
+![Settings > Permissions](shots/090-settings-permissions.png)  
 Settings > Permissions
 
 - Settings > Permissions: opened a new screen
 
-![Settings > Make it yours](shots/088-settings-make-it-yours.png)  
+![Settings > Make it yours](shots/091-settings-make-it-yours.png)  
 Settings > Make it yours
 
 - Settings > Make it yours: opened a new screen
 
-![Settings > Accessibility](shots/089-settings-accessibility.png)  
+![Settings > Accessibility](shots/092-settings-accessibility.png)  
 Settings > Accessibility
 
 - Settings > Accessibility: opened a new screen
 
-![Settings > Language and region](shots/090-settings-language-and-region.png)  
+![Settings > Language and region](shots/093-settings-language-and-region.png)  
 Settings > Language and region
 
 - Settings > Language and region: opened a new screen
 
-![Settings > Format](shots/091-settings-format.png)  
+![Settings > Format](shots/094-settings-format.png)  
 Settings > Format
 
 - Settings > Format: opened a new screen
 
-![Settings > Privacy and security](shots/092-settings-privacy-and-security.png)  
+![Settings > Privacy and security](shots/095-settings-privacy-and-security.png)  
 Settings > Privacy and security
 
 - Settings > Privacy and security: opened a new screen
 
 - Settings > Help: opened another app (com.android.chrome)
 
-![Settings > About](shots/093-settings-about.png)  
+![Settings > About](shots/096-settings-about.png)  
 Settings > About
 
 - Settings > About: opened a new screen
@@ -475,5 +484,5 @@ Settings > About
 ## The icon on the home screen
 
 
-![app drawer](shots/094-app-drawer.png)  
+![app drawer](shots/097-app-drawer.png)  
 app drawer
