@@ -313,6 +313,31 @@ pub async fn serve(
                 }
                 Err(_) => refusal(&server_error(), answer_key.as_ref(), https),
             },
+            // a piece of a file (country maps: MapLibre reads them by range)
+            Ok(Answer::Range {
+                path: file,
+                start,
+                len,
+                total,
+                headers: mut hs,
+            }) => match tokio::fs::File::open(&file).await {
+                Ok(mut f) => {
+                    use tokio::io::AsyncSeekExt;
+                    if f.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+                        return Ok(refusal(&server_error(), answer_key.as_ref(), https));
+                    }
+                    hs.extend(set);
+                    hs.push(("content-length", len.to_string()));
+                    hs.push((
+                        "content-range",
+                        format!("bytes {start}-{}/{total}", start + len.saturating_sub(1)),
+                    ));
+                    let mut r = respond(206, hs, Vec::new(), https);
+                    *r.body_mut() = crate::stream::FileBody::body(f, len);
+                    r
+                }
+                Err(_) => refusal(&server_error(), answer_key.as_ref(), https),
+            },
             Ok(Answer::File {
                 bytes,
                 content_type,

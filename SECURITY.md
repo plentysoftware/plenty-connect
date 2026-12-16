@@ -72,6 +72,11 @@ How much a copied disk gives away also depends on where the data key is: see "En
   you download it. **An admin can see everything**: every person's private messages, notes and wallet (ID cards
   too) through downloads ("Everyone"), and an admin can make a join code that joins a phone *as* someone else. Only
   make people admins you'd trust with all of that.
+- **Country maps come from Protomaps' build server.** With `maps-tiles` (Plenty Find and Refuel), the server
+  itself reaches `build.protomaps.com` to cut a country's map someone in the household asked for, and weekly to
+  update it. It sends nothing about anyone: only the country's area. Phones never reach Protomaps; they get maps
+  from this server with a day-long map token in the address (MapLibre can't sign each tile request), which gives
+  only public map data and ends by itself or when the phone is removed.
 - **Music Assistant's token goes to phones.** Plenty Music talks to Music Assistant itself, so the phones of people
   an admin picks (everyone, until they pick) get its address and token, and the server can't take it back from a
   phone. Make Plenty Music a Music Assistant user of its own that isn't an admin there.

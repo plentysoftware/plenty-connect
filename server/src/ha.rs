@@ -1918,6 +1918,21 @@ pub fn app_event(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "ok": true })))
 }
 
+/// A POST to Home Assistant for another part of the server (Plenty Find's presence and events): `Ok(false)` when
+/// Home Assistant isn't connected. The store isn't held while Home Assistant answers.
+pub fn post(app: &App, path: &str, body: &Value) -> Result<bool, HttpError> {
+    let Some(ha) = cfg(app)? else {
+        return Ok(false);
+    };
+    if !ha.get("url").is_some_and(crate::web::truthy)
+        || !ha.get("token").is_some_and(crate::web::truthy)
+    {
+        return Ok(false);
+    }
+    call(app, &ha, "POST", path, Some(body), None)?;
+    Ok(true)
+}
+
 /// Every entity's state, for Plants' soil sensors (`states`): `None` when Home Assistant isn't connected.
 pub fn states(app: &App) -> Result<Option<Vec<Value>>, HttpError> {
     let Some(ha) = cfg(app)? else { return Ok(None) };
