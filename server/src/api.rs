@@ -59,6 +59,8 @@ pub enum Answer {
         /// Whether the file goes once it's sent (a file made for this answer).
         remove: bool,
     },
+    /// 304: the phone already has this version (its If-None-Match is the ETag set on the answer).
+    NotModified,
 }
 
 /// One request, as a route sees it (`ctx`).
@@ -759,6 +761,67 @@ impl Routes {
             crate::ha::sync_now,
         );
         r.on("DELETE", "/api/v1/web/ha", Kind::Web, crate::ha::disconnect);
+        // Plenty Refuel: prices and chargers the server fetches for the household, and the admin's keys
+        r.on(
+            "GET",
+            "/api/v1/refuel/sources",
+            Kind::Phone,
+            crate::refuel::sources,
+        );
+        r.on(
+            "GET",
+            "/api/v1/refuel/stations",
+            Kind::Phone,
+            crate::refuel::stations,
+        );
+        r.on(
+            "GET",
+            "/api/v1/refuel/prices",
+            Kind::Phone,
+            crate::refuel::prices,
+        );
+        r.on(
+            "GET",
+            "/api/v1/refuel/history",
+            Kind::Phone,
+            crate::refuel::history,
+        );
+        r.on(
+            "GET",
+            "/api/v1/refuel/area",
+            Kind::Phone,
+            crate::refuel::area,
+        );
+        r.on(
+            "GET",
+            "/api/v1/refuel/chargers",
+            Kind::Phone,
+            crate::refuel::chargers_get,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/refuel",
+            Kind::Web,
+            crate::refuel::web_get,
+        );
+        r.on(
+            "PATCH",
+            "/api/v1/web/refuel",
+            Kind::Web,
+            crate::refuel::web_patch,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/refuel/states/(qld|nsw|wa|sa|vic|nt)",
+            Kind::Web,
+            crate::refuel::web_put_state,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/refuel/refresh",
+            Kind::Web,
+            crate::refuel::web_refresh,
+        );
         r.on(
             "GET",
             "/api/v1/web/restock",

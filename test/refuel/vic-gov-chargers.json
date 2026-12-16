@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[146.89,-36.12]},"properties":{"location":"Made Up Wodonga","address":"1 Made Up St","latitude":-36.12,"longitude":146.89,"plug_type":"1 x CCS2, 1 x CHAdeMO","chargers":"1 x 25kW Charger","number_of_chargers":1,"company":"Made Up Co"}}]}

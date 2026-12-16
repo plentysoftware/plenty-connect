@@ -43,7 +43,7 @@ pub const COLLECTIONS: [&str; 25] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 28] = [
+pub const FEATURES: [&str; 30] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -74,6 +74,9 @@ pub const FEATURES: [&str; 28] = [
     "music-requests-ready",
     // Plenty Refuel's collection
     "refuel",
+    // Plenty Refuel's prices and chargers, fetched by the server with the admin's keys (`/api/v1/refuel/…`)
+    "refuel-prices",
+    "refuel-chargers",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
