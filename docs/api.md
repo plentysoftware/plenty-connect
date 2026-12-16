@@ -159,3 +159,21 @@ sending a signed request to the same route. Anyone who isn't an admin gets 401 (
 
 Routes for "the web page" also refuse requests whose `Origin` is another site. Phone routes refuse a request
 more than 10 minutes off the server clock, or one whose nonce was used before (remembered across restarts).
+
+## Plenty Find (0.33.0 draft, feature `find`)
+
+- Collection `find` (app `find`): one collection, a `kind` in each record (§9.3 of the Find handover). Phones share
+  their records with the household; the server applies the owner's `<person>.vis` record to every `find` record
+  before it goes to anyone else (sync pulls and the live channel alike): `where` off hides `location` and
+  `history`; `drives` off hides `drive`; `reports` off empties a drive's `events`; `battery` off removes
+  `battery_pct` and `charging`. While `<person>.area` is on (`until` in the future) others get the circle (`state:
+  "area"`, `centre`, `radius_m`) instead of the spot, and no `history`. `alertevent` crash, help and ok always go.
+  `visibility`, `sharelink` and `maprequest` reach only their owner.
+- `POST /api/v1/find/watch {person}` (signed): someone opened this person in Find. Keeps `watch.<person>.<viewer>`
+  (`kind: "watch"`, `until` = now + 10 minutes) and a `look`; the watched person's phones hear it as a live channel
+  nudge (`POST /api/v1/live` answers `nudges: [{ id, data: { kind: "watch", person, by, until } }]`).
+- `POST /api/v1/find/share {label, minutes (1–1440), show: "spot" | "area"}` (signed): a share-for-a-while link;
+  answers `{ token (128-bit), path, expires }`. The token is kept only as its hash.
+- `GET /api/v1/find/s/<token>` (open): a plain page with the person's first name, where they are (or "Showing an
+  area"), "Updated N sec ago" and when the link ends; refreshes every 15 seconds; no cookies, no scripts, `default-src
+  'none'`. Ended, stopped or unknown links say "This link has ended".
