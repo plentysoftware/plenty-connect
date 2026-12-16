@@ -148,7 +148,7 @@ fn links(s: &Store, folder: &RecordRow) -> Result<Vec<Value>, HttpError> {
             json!({ "title": if title.is_empty() { url.clone() } else { title }, "url": url, "site": site, "tags": tags, "added": added }),
         ));
     }
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
     Ok(rows.into_iter().take(PAGE_MOST).map(|(_, v)| v).collect())
 }
 
