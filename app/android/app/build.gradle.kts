@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins { id("com.android.application") }
 
-// the version: the same file as the Kotlin app (raised together with the server, CLAUDE.md)
+// the version: the same file as the Kotlin app (raised together with the server)
 val props = Properties().apply { file("../../../android/gradle.properties").inputStream().use { load(it) } }
 
 android {

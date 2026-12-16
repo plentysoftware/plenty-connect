@@ -2,7 +2,7 @@
 
 # Plenty Connect redesign: outline (phone app and web page, with the new sync rule)
 
-**For:** Declan's records. Under the standing go (13 December 2026) this is written down and then built without waiting. **From:** the Plenty Connect Claude Code session, 14 December 2026. **Built from:** `Handovers/20261213 Plenty Connect app design handover 1.0.1.md`, `Handovers/20261213 Plenty Connect web page design handover 1.1.0.md`, the 38 pictures in `Designs/`, the new sync rule and the five answers of 13 December.
+**For:** Declan's records. Under the standing go (13 December 2026) this is written down and then built without waiting. **From:** the Plenty Connect build session, 14 December 2026. **Built from:** `Handovers/20261213 Plenty Connect app design handover 1.0.1.md`, `Handovers/20261213 Plenty Connect web page design handover 1.1.0.md`, the 38 pictures in `Designs/`, the new sync rule and the five answers of 13 December.
 
 ## 1. Where it starts from
 

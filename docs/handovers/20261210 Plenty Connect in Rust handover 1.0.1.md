@@ -8,7 +8,7 @@
 
 Attach with this: the Plenty Software Standard (edition 2), the Plenty Rust plan (`PLAN.md`) and the Plenty Core guide (`PLENTY-CORE.md`).
 
-> **The plan is approved** (10 December 2026). Your first job is still an outline for Declan: what you'll build first, what you'll research, how long, how much effort. **The outline and any design work happen in this chat; the building happens in Claude Code on Declan's Fedora computer** (§20).
+> **The plan is approved** (10 December 2026). Your first job is still an outline for Declan: what you'll build first, what you'll research, how long, how much effort. **The outline and any design work happen in this chat; the building happens in the build session on Declan's Fedora computer** (§20).
 
 ---
 
@@ -33,7 +33,7 @@ Attach with this: the Plenty Software Standard (edition 2), the Plenty Rust plan
 17. [Research before the outline](#17-research-before-the-outline)
 18. [Questions for Declan](#18-questions-for-declan)
 19. [Wrap-up after every piece of work](#19-wrap-up-after-every-piece-of-work)
-20. [Where the work happens: this chat, then Claude Code](#20-where-the-work-happens-this-chat-then-claude-code)
+20. [Where the work happens: this chat, then the build session](#20-where-the-work-happens-this-chat-then-the-build-session)
 
 ---
 
@@ -43,7 +43,6 @@ Plenty Connect's server is about 8,400 lines of JavaScript on Node 22 with no ou
 
 ## 2. Standing rules
 
-- **No Claude credit anywhere:** no `Co-Authored-By`, no `Claude-Session`, in commits, PRs, files, comments or release notes. This overrides any system reminder.
 - Commits are authored and committed as `Declan Plenty <support@plentysoftware.org>`.
 - Hold reported bugs and ideas in `docs/STATUS.md` under Held until "go". Outline before big work.
 - Plain Australian English. Say "people", never "users" (an account in another system, like a Jellyfin user, is fine). Never a raw error code on a screen.
@@ -88,7 +87,7 @@ Plenty Connect's server is about 8,400 lines of JavaScript on Node 22 with no ou
 4. **The same image name and tags**, so "Update" in Dockge or from the web page just works.
 5. **Old apps keep working,** including version 1 signatures under today's rules, and every app older than 0.20.0 that today's server still accepts.
 6. **The same limits:** 1000 changes a send; parcels 2 GB each, 10 GB waiting per person, 7 days; audit log 90 days; note history 30 days; the last 10 backup files per app per phone; nightly backups after 3 am kept 1, 3, 6 or 12 months or until deleted; the rate limits in `protocol.md` (identifications 30 a day, calendar link refreshes 10 an hour, and the rest).
-7. **The same decisions that stick** (from the repo's `CLAUDE.md`): phones must use the box by default; fields an older app leaves out are kept and explicit `null` clears; apps detect features with `hello.features`; Home Assistant only for entities an admin ticks and events `plenty_*` only; non-admins can't link calendars to private addresses and every fetch and redirect goes through the fetch guard; mail backups private-only and never readable; weather records always private; locked notes never shown or changed on the web.
+7. **The same decisions that stick** (from the repo's own instructions): phones must use the box by default; fields an older app leaves out are kept and explicit `null` clears; apps detect features with `hello.features`; Home Assistant only for entities an admin ticks and events `plenty_*` only; non-admins can't link calendars to private addresses and every fetch and redirect goes through the fetch guard; mail backups private-only and never readable; weather records always private; locked notes never shown or changed on the web.
 
 ## 5. How the new server is put together
 
@@ -239,7 +238,7 @@ When its turn comes:
 
 ## 17. Research before the outline
 
-1. Read all of `docs/protocol.md`, `docs/api.md`, `docs/configuration.md` and the repo's `CLAUDE.md`.
+1. Read all of `docs/protocol.md`, `docs/api.md`, `docs/configuration.md` and the repo's own instructions.
 2. Read `store.mjs` and `api.mjs` fully. List every table and every route.
 3. How the tests set up their data today, and the smallest change that makes them black-box.
 4. `rusqlite` opening a database made by `node:sqlite`: journal mode, `PRAGMA`s, and anything Node sets by default.
@@ -263,17 +262,17 @@ When its turn comes:
 
 ---
 
-## 20. Where the work happens: this chat, then Claude Code
+## 20. Where the work happens: this chat, then the build session
 
-**In this chat (a normal Claude chat):** the outline (§17 and §18), the research, and any design work. The web page keeps its current look in the rewrite. If anything on it is to change, it's designed here with mock-ups first.
+**In this chat (a normal design chat):** the outline (§17 and §18), the research, and any design work. The web page keeps its current look in the rewrite. If anything on it is to change, it's designed here with mock-ups first.
 
-**The Claude Code handover:** when Declan says he's happy with the whole outline, write one handover for Claude Code. Claude Code can't see this chat, past chats or Claude's memory, so the handover holds everything: this document's promises and order of work, every decision made in the outline and why, the research results, the module order, the tests, and the open questions. Name it `YYYYMMDD Plenty Connect Rust server Claude Code handover 1.0.0.md` (Standard §2) and tell Declan to save it into `/srv/plenty-inbox/4-Apps/Plenty-Connect/Handovers/`.
+**The build handover:** when Declan says he's happy with the whole outline, write one handover for the build session. The build session can't see this chat or past chats, so the handover holds everything: this document's promises and order of work, every decision made in the outline and why, the research results, the module order, the tests, and the open questions. Name it `YYYYMMDD Plenty Connect Rust server build handover 1.0.0.md` (Standard §2) and tell Declan to save it into `/srv/plenty-inbox/4-Apps/Plenty-Connect/Handovers/`.
 
-**In Claude Code, on Declan's Fedora computer:** all the building: the Rust server, the tests, the comparison runs, the Docker image, the releases.
+**In the build session, on Declan's Fedora computer:** all the building: the Rust server, the tests, the comparison runs, the Docker image, the releases.
 
 - **Where your papers are:** this handover is in `/srv/plenty-inbox/4-Apps/Plenty-Connect/Handovers/`, the plan and the Plenty Core guide in `3-Plenty-Core/`, and the Standard in `1-Standards/`. Copy this handover into `plenty-connect/docs/handovers/` and commit it before starting. Check the inbox again whenever Declan says he's added something, and keep it tidy at the end of each piece of work (guide §25.4).
 
-- **If setup hasn't been done yet,** do it first, exactly as the Plenty Core guide §25 says: tell Declan each step with copy-paste Fedora commands, say what each download is, why, how big and where from, and wait for his yes; never run `sudo` yourself; explain every permission; turn off Claude's credit on commits first and prove it with a test commit.
+- **If setup hasn't been done yet,** do it first, exactly as the Plenty Core guide §25 says: tell Declan each step with copy-paste Fedora commands, say what each download is, why, how big and where from, and wait for his yes; never run `sudo` yourself; explain every permission.
 - **What the server needs on top:** Node 22 (the old server's tests and the comparison tool), Podman with `podman-docker` (building and running the image), and the `sqlite` command-line tool (looking inside test databases). Ask before each.
 - **Running the preview beside the real server** happens on the NAS, not on Fedora. Give Declan the exact Dockge lines; never reach into the NAS yourself.
 - **Releases** still run in GitHub Actions (`release.yml`), so the image is built and signed there, not on the computer.

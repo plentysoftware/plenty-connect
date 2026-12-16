@@ -7,10 +7,10 @@
 ## 1. Read this first
 
 - **Attach to the chat:** every file at the top of `1-Standards/` (the Plenty Software Standard, the app layout sheet, the new-app starter), this app's card (`4-Apps/Plenty-Connect/README.md`) and this handover.
-- **Your job:** check this app's design against the Standard and the layout sheet, settle anything Declan needs to decide, and write the **Claude Code rewrite handover** (§11). You don't write code.
+- **Your job:** check this app's design against the Standard and the layout sheet, settle anything Declan needs to decide, and write the **build rewrite handover** (§11). You don't write code.
 - **Search past chats** for this app's name before you start: there may be decisions newer than this handover.
 - **If you can open GitHub repos** (`plentysoftware/plenty-connect`), read the code and the screenshots on its `ci-results` branch (`screens-phone/`) as the guide to today's app. If you can't, ask Declan for screenshots of each screen.
-- **Rules that never bend:** no Claude credit anywhere; hold ideas until Declan says "go"; outline before big work; plain Australian English ("people", never "users"); every document you give Declan is named `YYYYMMDD Title X.Y.Z` with the same as its first line.
+- **Rules that never bend:** hold ideas until Declan says "go"; outline before big work; plain Australian English ("people", never "users"); every document you give Declan is named `YYYYMMDD Title X.Y.Z` with the same as its first line.
 
 ## 2. The direction for this app (Declan, 12 December 2026)
 
@@ -124,7 +124,7 @@ The **server** is Plenty Core Phase 3 (Plenty Connect 0.30.0), and the **phone a
 3. **Write the inventory**: every screen, every setting (name, default), every feature in §5, every notification, widget and shortcut, every import and export format, what's kept on the phone and what syncs. This becomes the rewrite's definition of done (Plenty Core guide §17, `docs/REWRITE.md`).
 4. **Settle the questions in §12** with Declan, and pick the crates for the hard parts in §9.
 5. **Mock up** only what changes. Where nothing changes, today's screenshots are the design.
-6. **Write the Claude Code rewrite handover**, named `YYYYMMDD Plenty Connect Rust rewrite handover 1.0.0.md`, holding the inventory, every decision and why, the screens (pictures for `Designs/`), the order of work, the checks and the open questions. Tell Declan it goes in `/srv/plenty-inbox/4-Apps/Plenty-Connect/Handovers/`, with pictures in `Designs/`.
+6. **Write the build rewrite handover**, named `YYYYMMDD Plenty Connect Rust rewrite handover 1.0.0.md`, holding the inventory, every decision and why, the screens (pictures for `Designs/`), the order of work, the checks and the open questions. Tell Declan it goes in `/srv/plenty-inbox/4-Apps/Plenty-Connect/Handovers/`, with pictures in `Designs/`.
 
 ## 12. Questions to settle with Declan
 

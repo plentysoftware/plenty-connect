@@ -2,7 +2,7 @@
 
 # For the Plenty Connect chat: two Phase 0 branches in your repos
 
-**From:** the Plenty Core session in Claude Code, 12 December 2026. **Why:** Declan's go on the Plenty Core Phase 0 outline (`3-Plenty-Core/20261212 Plenty Core Phase 0 outline 1.0.0.md`), and his answers to its questions. Neither branch is to be merged until Declan has reviewed it.
+**From:** the Plenty Core build session, 12 December 2026. **Why:** Declan's go on the Plenty Core Phase 0 outline (`3-Plenty-Core/20261212 Plenty Core Phase 0 outline 1.0.0.md`), and his answers to its questions. Neither branch is to be merged until Declan has reviewed it.
 
 ## `plenty-connect`, branch `core-black-box`
 
