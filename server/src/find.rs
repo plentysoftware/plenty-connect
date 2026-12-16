@@ -322,10 +322,6 @@ pub fn page(c: &mut Ctx) -> Result<Answer, HttpError> {
     let token = c.m.first().cloned().unwrap_or_default();
     let now = app.clock.now();
     let s = app.store()?;
-    c.out_headers.push((
-        "content-security-policy",
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'".into(),
-    ));
     c.out_headers.push(("cache-control", "no-store".into()));
     c.out_headers
         .push(("referrer-policy", "no-referrer".into()));
