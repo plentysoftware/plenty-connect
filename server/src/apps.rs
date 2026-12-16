@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 20] = [
+pub const APPS: [AppEntry; 21] = [
     app!(
         "calendar",
         "Calendar",
@@ -162,6 +162,15 @@ pub const APPS: [AppEntry; 20] = [
         ["littlejoey"],
         ["littlejoey"],
         "children, entries, timers and family notes"
+    ),
+    // Plenty Health: both collections under the one switch; never shown on the web page (only that its data is
+    // there, with Download)
+    app!(
+        "health",
+        "Health",
+        ["health"],
+        ["health", "cycle"],
+        "food, water, workouts, sleep, weight, fasts and goals, and the cycle (if the person syncs it)"
     ),
 ];
 

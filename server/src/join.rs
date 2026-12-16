@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 25] = [
+pub const COLLECTIONS: [&str; 27] = [
     "contacts",
     "calls",
     "messages",
@@ -40,6 +40,11 @@ pub const COLLECTIONS: [&str; 25] = [
     "shifts",
     // 0.32.0: Little Joey's children and everything logged for them (one collection, a kind in each record)
     "littlejoey",
+    // Plenty Health: food, water, workouts, sleep, weight, fasts, goals and what a phone read from Health Connect
+    // (private to the person, never shared), and the cycle in its own collection (synced unless the person keeps it on
+    // the phone)
+    "health",
+    "cycle",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
