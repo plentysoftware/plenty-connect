@@ -45,6 +45,8 @@ pub const COLLECTIONS: [&str; 27] = [
     // 0.34.0: Plenty Code Scanner's codes, folders, styles, count lists, My card and search sites (one collection, a
     // kind in each record; private unless shared)
     "codes",
+    // Plenty News 0.1.0: feeds, folders, read marks, likes, saved stories, history and how Today looks
+    "news",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
@@ -85,6 +87,8 @@ pub const FEATURES: [&str; 32] = [
     "public-folders",
     // 0.34.0: Plenty Code Scanner's Home Assistant tags (POST /api/v1/ha/tag), when an admin allows tag scans
     "ha-tags",
+    // Plenty News 0.1.0: its collection (never shown on the web page; Download has an OPML file)
+    "news",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

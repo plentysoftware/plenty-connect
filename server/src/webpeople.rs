@@ -53,8 +53,14 @@ pub const COLLECTION_NAMES: [(&str, &str); 26] = [
     (
         "bookmarks",
         "Links, folders, the reading list and Rules (Bookmarks)",
+    ),
+    (
         "codes",
         "Code Scanner: scanned and made codes, folders, styles and count lists",
+    ),
+    (
+        "news",
+        "News: feeds, folders, what's read, liked and saved stories",
     ),
 ];
 
@@ -92,6 +98,7 @@ pub fn app_name_of(k: Option<&str>) -> Value {
         "littlejoey" => "Little Joey",
         "bookmarks" => "Plenty Bookmarks",
         "codescanner" => "Plenty Code Scanner",
+        "news" => "Plenty News",
         _ => return Value::String(raw.to_string()),
     };
     Value::String(name.into())
