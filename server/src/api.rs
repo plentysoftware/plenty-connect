@@ -571,7 +571,7 @@ impl Routes {
         );
         r.on(
             "GET",
-            "/api/v1/web/list/([a-z]+)",
+            "/api/v1/web/list/([a-z][a-z-]*)",
             Kind::Web,
             crate::weblists::list,
         );
@@ -1220,13 +1220,13 @@ impl Routes {
         );
         r.on(
             "GET",
-            "/api/v1/web/download/([a-z]+)",
+            "/api/v1/web/download/([a-z][a-z-]*)",
             Kind::Web,
             crate::download::web_get,
         );
         r.on(
             "POST",
-            "/api/v1/web/download/([a-z]+)",
+            "/api/v1/web/download/([a-z][a-z-]*)",
             Kind::Web,
             crate::download::web_post,
         );
@@ -1244,13 +1244,13 @@ impl Routes {
         );
         r.on(
             "GET",
-            "/api/v1/mine/download/([a-z]+)",
+            "/api/v1/mine/download/([a-z][a-z-]*)",
             Kind::Phone,
             crate::download::mine_get,
         );
         r.on(
             "POST",
-            "/api/v1/mine/download/([a-z]+)",
+            "/api/v1/mine/download/([a-z][a-z-]*)",
             Kind::Phone,
             crate::download::mine_post,
         );
