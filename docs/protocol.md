@@ -361,6 +361,10 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 - **`find`** (features `find`, `people-photos`, `maps-tiles`): Plenty Find's records, each filtered for its reader by the owner's visibility record; watching through the live channel; share-for-a-while links (a plain page that ends by itself, the one thing of Find's a browser shows); person photos; country maps for Find and Refuel served by range under a day-long map token; Home Assistant home-or-away for people an admin ticks; the nightly clean-up by each person's Keep. Details in api.md. The web page never shows Find's records.
 - **`refuel`** (features `refuel`, `refuel-prices`, `refuel-chargers`): Plenty Refuel's cars, saved places, discounts, alerts and fill-ups, private unless shared (a car can be shared with the household). The server fetches fuel prices and chargers with keys an admin sets for each state on the web page or in the Plenty Connect app (never sent to phones) and serves them under `/api/v1/refuel/…` (api.md). The web page never shows Refuel's records.
 
+### Next batched update: Plenty Talk's scam reports
+
+- **`scam-reports`** (feature `scam-reports`): Plenty Talk's own "This is a scam" numbers, `{ number: <the last nine digits>, at: <ms> }`, one record per number, under Talk's switch. **Private only**: a share asked for is kept private, as Health's records are; the person's other phones get them, nobody else does. The web page never names or shows them, only that Talk has data, with Download data. Talk checks `hello.collections` for `scam-reports` before it syncs them; on an older server they wait on the phone and contacts, calls and texts sync as before.
+
 ### Public links (0.21.0)
 
 Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.
