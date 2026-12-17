@@ -47,6 +47,11 @@ pub const COLLECTIONS: [&str; 27] = [
     "codes",
     // Plenty News 0.1.0: feeds, folders, read marks, likes, saved stories, history and how Today looks
     "news",
+    // Plenty Health: food, water, workouts, sleep, weight, fasts, goals and what a phone read from Health Connect
+    // (private to the person, never shared), and the cycle in its own collection (synced unless the person keeps it on
+    // the phone)
+    "health",
+    "cycle",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.

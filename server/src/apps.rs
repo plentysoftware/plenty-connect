@@ -186,6 +186,15 @@ pub const APPS: [AppEntry; 21] = [
         ["news"],
         "feeds and folders, what you've read, liked and saved stories"
     ),
+    // Plenty Health: both collections under the one switch; never shown on the web page (only that its data is
+    // there, with Download)
+    app!(
+        "health",
+        "Health",
+        ["health"],
+        ["health", "cycle"],
+        "food, water, workouts, sleep, weight, fasts and goals, and the cycle (if the person syncs it)"
+    ),
 ];
 
 /// The app with this key (`appOf`).

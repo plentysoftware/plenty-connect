@@ -14,13 +14,15 @@ use serde_json::{json, Map, Value};
 const RECORD_MAX: usize = 2 * 1024 * 1024;
 const NOTE_MAX: usize = 6 * 1024 * 1024;
 const BIG_RECORDS: [&str; 2] = ["notes", "recordings"];
-const PRIVATE_ONLY: [&str; 6] = [
+const PRIVATE_ONLY: [&str; 8] = [
     "weather",
     "mailsettings",
     "budget",
     "pricetracker",
     "settings",
     "shifts",
+    "health",
+    "cycle",
 ];
 
 fn is_collection(c: &str) -> bool {
