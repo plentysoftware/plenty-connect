@@ -652,7 +652,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         "people": people,
         "addresses": addresses(Some(&h)),
         "rev": s.rev()?,
-        "collections": COLLECTIONS,
+        "collections": COLLECTIONS.as_slice(),
         "backups": h.get("backups").cloned().unwrap_or(Value::Null),
         "homeAssistant": ha_hello,
         "maps": { "preferServer": prefer },
