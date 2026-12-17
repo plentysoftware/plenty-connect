@@ -61,7 +61,7 @@ pub const COLLECTIONS: [&str; 33] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 40] = [
+pub const FEATURES: [&str; 41] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -112,6 +112,9 @@ pub const FEATURES: [&str; 40] = [
     "refuel-chargers",
     // Plenty Talk 0.21.0's scam reports (Talk checks `collections` for `scam-reports` before it syncs them)
     "scam-reports",
+    // 0.35.0: the web page shows only what's for the family (calendars, family contacts, household notes and lists);
+    // every other app's records are only counted and downloaded (Declan's web page rule)
+    "web-allow-list",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

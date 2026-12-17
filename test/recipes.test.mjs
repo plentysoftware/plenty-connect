@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox).
-import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
+import { startServer, signingString, recordAs, webAllowList } from './blackbox/lib.mjs';
 
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash, pbkdf2Sync, createCipheriv, createHmac } from 'node:crypto';
@@ -82,9 +82,16 @@ test('a recipe and its photo sync, a household one reaches everyone, and Downloa
   // the meal plan
   assert.equal((await sync(sam, { c: 'mealplan', id: 'phone1.m1', base: 0, share: 'household', data: { day: '2026-12-03', slot: 'dinner', text: 'Pasta', recipe: 'phone1.r1' } })).ok, true);
   assert.equal((await jo.call('GET', '/api/v1/sync?c=mealplan&since=0')).json.changes[0].data.text, 'Pasta');
-  // the web page lists them, and downloads them as a .zip with the photo inside
+  // the web page lists them (Node 0.22.0; from 0.35.0 only counted: Declan's web page rule), and downloads them as a
+  // .zip with the photo inside
   const list = await web('GET', '/api/v1/web/list/recipes');
-  assert.ok(list.json.items.some((i) => i.label === 'Tomato and basil pasta'));
+  if (await webAllowList(sam)) {
+    assert.ok(!JSON.stringify(list.json).includes('Tomato and basil pasta'));
+    assert.ok(list.json.private >= 1);
+    assert.ok(!JSON.stringify((await web('GET', '/api/v1/web/list/mealplan')).json).includes('Pasta'));
+  } else {
+    assert.ok(list.json.items.some((i) => i.label === 'Tomato and basil pasta'));
+  }
   const dl = await web('GET', '/api/v1/web/download/recipes');
   assert.equal(dl.status, 200);
   assert.equal(dl.buf.subarray(0, 2).toString(), 'PK');

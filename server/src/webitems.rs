@@ -14,17 +14,6 @@ use serde_json::{json, Map, Value};
 
 /// What can have a public link (`LINKABLE`).
 pub const LINKABLE: [&str; 3] = ["calendars", "notes", "todo"];
-const PRIVATE_ONLY: [&str; 9] = [
-    "weather",
-    "mailsettings",
-    "budget",
-    "pricetracker",
-    "settings",
-    "shifts",
-    "health",
-    "cycle",
-    "scam-reports",
-];
 const WARRANTY_DEFAULTS: &str = "household.warranty-defaults";
 
 fn json(v: Value) -> Result<Answer, HttpError> {
@@ -116,25 +105,25 @@ fn linked_ids(s: &Store, coll: &str) -> Result<Vec<String>, HttpError> {
     Ok(r.collect::<rusqlite::Result<_>>()?)
 }
 
-/// What the web page may show (`shownBy`): shared with the household, the household's own, or given a public link
-/// (and what's in those). Anything private, or shared with just some people, is never named or shown.
+/// The only collections the web page ever names or shows (0.35.0, Declan's web page rule: data is there to be
+/// downloaded and synced, not shown, except where sharing with the family or publicly makes sense): family and
+/// view-only calendars and their events, family contacts, and the household's notes and to-do lists (the four kinds
+/// the web page itself makes). Every other app's records, shared with the household or not, are only counted and
+/// downloaded. Public pages (Bookmarks' folders and RSS, Find's share-for-a-while link, public links) are their own.
+pub const WEB_SHOWN: [&str; 5] = ["calendars", "events", "contacts", "notes", "todo"];
+
+/// What the web page may show (`shownBy`): from an allowed collection (`WEB_SHOWN`), and shared with the household,
+/// the household's own, or given a public link (and what's in those). Anything private, shared with just some people,
+/// or from any other app is never named or shown.
 pub fn shown(
     s: &Store,
     coll: &str,
     r: &RecordRow,
     data: Option<&Value>,
 ) -> Result<bool, HttpError> {
-    // 0.32.0: nothing of Little Joey's is ever named or shown, only that it's there (and Download); 0.34.0: nor of
-    // Code Scanner's (it shares nothing with the family yet), Plenty News', Plenty Find's (where people are goes
-    // only to phones, through each person's visibility; its one web page is a share-for-a-while link) or Plenty
-    // Refuel's (a shared car is for the family's phones): only Download (Declan's answer 2)
-    if PRIVATE_ONLY.contains(&coll)
-        || coll == crate::logonly::COLL
-        || matches!(coll, "codes" | "news" | "find" | "refuel")
-    {
-        return Ok(false);
-    }
-    if coll == "wallet" && data.and_then(|d| d.get("kind")).and_then(Value::as_str) == Some("id") {
+    // 0.32.0 to 0.34.0 listed what was never shown (Little Joey, Code Scanner, News, Find, Refuel, the private-only
+    // collections, Wallet's ID cards); 0.35.0 turns it round: only what's allowed is shown
+    if !WEB_SHOWN.contains(&coll) {
         return Ok(false);
     }
     let sh = Share::parse(Some(&r.share));
