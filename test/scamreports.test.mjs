@@ -48,6 +48,7 @@ only('the web page names nothing; Download data has them', async () => {
   const id = `${a.person}.scam.298765432`;
   assert.equal((await sync(a, { c: 'scam-reports', id, base: 0, data: { number: '298765432', at: 1797000000001 } })).ok, true);
   const list = await T.web('GET', '/api/v1/web/list/scam-reports');
+  assert.equal(list.status, 200);
   assert.ok(!JSON.stringify(list.json ?? {}).includes('298765432'), 'never shown on the web page');
   const dl = await T.web('GET', `/api/v1/web/download/scam-reports?person=${a.person}`);
   assert.equal(dl.status, 200);
