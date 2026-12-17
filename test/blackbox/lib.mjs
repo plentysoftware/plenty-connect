@@ -341,6 +341,13 @@ export async function joinAs(T, name, { person = null, clock, app = 'notes', gro
   return p;
 }
 
+/**
+ * 0.35.0: whether this server's web page shows only its allow-list (calendars, family contacts, the household's notes
+ * and lists; every other app's records only counted and downloaded). The Rust server says so in hello's features;
+ * the Node server stays 0.22.0 and still lists household-shared records of every app.
+ */
+export const webAllowList = async (p) => ((await p.call('GET', '/api/v1/hello')).json.features ?? []).includes('web-allow-list');
+
 export const sync = async (p, changes, opts = {}) => {
   const r = await p.call('POST', '/api/v1/sync', { lastWins: opts.lastWins ?? false, changes: Array.isArray(changes) ? changes : [changes] }, opts);
   assert.equal(r.status, 200, JSON.stringify(r.json));
