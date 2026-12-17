@@ -177,6 +177,7 @@ pub fn app_name(app: &str) -> String {
         "pricetracker" => "Plenty Price Tracker",
         "littlejoey" => "Little Joey",
         "bookmarks" => "Plenty Bookmarks",
+        "codescanner" => "Plenty Code Scanner",
         "restock" => "Restock",
         other => return other.to_string(),
     }

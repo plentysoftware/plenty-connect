@@ -745,6 +745,9 @@ impl Routes {
             Kind::Phone,
             crate::ha::app_event,
         );
+        // 0.33.0: Plenty Code Scanner's Home Assistant tags (feature ha-tags); /api/ha/tag is the same call
+        r.on("POST", "/api/v1/ha/tag", Kind::Phone, crate::ha::app_tag);
+        r.on("POST", "/api/ha/tag", Kind::Phone, crate::ha::app_tag);
         r.on(
             "GET",
             "/api/v1/web/ha/entities",
@@ -1348,7 +1351,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 173);
+        assert_eq!(Routes::new().0.len(), 174);
     }
 
     #[test]
