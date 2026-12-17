@@ -21,7 +21,7 @@ macro_rules! app {
 }
 
 /// Every app, in the order the menu shows them.
-pub const APPS: [AppEntry; 21] = [
+pub const APPS: [AppEntry; 22] = [
     app!(
         "calendar",
         "Calendar",
@@ -194,6 +194,14 @@ pub const APPS: [AppEntry; 21] = [
         ["health"],
         ["health", "cycle"],
         "food, water, workouts, sleep, weight, fasts and goals, and the cycle (if the person syncs it)"
+    ),
+    // 0.34.0: Plenty Find
+    app!(
+        "find",
+        "Find",
+        ["find"],
+        ["find"],
+        "where you are and your history, places and their alerts, who sees you, drives and safety alerts"
     ),
 ];
 

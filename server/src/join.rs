@@ -52,6 +52,8 @@ pub const COLLECTIONS: [&str; 27] = [
     // the phone)
     "health",
     "cycle",
+    // 0.34.0: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
+    "find",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
@@ -94,6 +96,11 @@ pub const FEATURES: [&str; 32] = [
     "ha-tags",
     // Plenty News 0.1.0: its collection (never shown on the web page; Download has an OPML file)
     "news",
+    // 0.34.0: Plenty Find (the find collection filtered per reader, watching, share-for-a-while links)
+    "find",
+    // 0.34.0: country maps for Find and Refuel (Protomaps' extracts, served by range), and person photos
+    "maps-tiles",
+    "people-photos",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -639,7 +646,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         "homeAssistant": ha_hello,
         "maps": { "preferServer": prefer },
         "signing": signing,
-        "features": FEATURES,
+        "features": FEATURES.as_slice(),
         "apps": Value::Object(apps),
         "limits": { "parcels": limits },
     }))
