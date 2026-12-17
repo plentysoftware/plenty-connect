@@ -47,8 +47,8 @@ pub const APPS: [AppEntry; 26] = [
         "talk",
         "Talk",
         ["talk", "phone", "messages", "contacts"],
-        ["contacts", "calls", "messages"],
-        "contacts, calls and messages"
+        ["contacts", "calls", "messages", "scam-reports"],
+        "contacts, calls, messages and your own scam reports"
     ),
     app!(
         "restock",
