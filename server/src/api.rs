@@ -59,6 +59,17 @@ pub enum Answer {
         /// Whether the file goes once it's sent (a file made for this answer).
         remove: bool,
     },
+    /// A piece of a file on disk (`206 Partial Content`, for a range request), with its headers.
+    Range {
+        path: std::path::PathBuf,
+        /// Where the piece starts.
+        start: u64,
+        /// How long it is.
+        len: u64,
+        /// The whole file's length.
+        total: u64,
+        headers: Vec<(&'static str, String)>,
+    },
 }
 
 /// One request, as a route sees it (`ctx`).
@@ -250,6 +261,25 @@ impl Routes {
         r.on("POST", "/api/v1/sync", Kind::Phone, crate::sync::post);
         // 0.32.0: the family live channel (a long poll)
         r.on("POST", "/api/v1/live", Kind::Phone, crate::live::poll);
+        // 0.34.0: Plenty Find's watching and share-for-a-while links
+        r.on(
+            "POST",
+            "/api/v1/find/watch",
+            Kind::Phone,
+            crate::find::watch,
+        );
+        r.on(
+            "POST",
+            "/api/v1/find/share",
+            Kind::Phone,
+            crate::find::share,
+        );
+        r.on(
+            "GET",
+            "/api/v1/find/s/([A-Za-z0-9_-]{22})",
+            Kind::Open,
+            crate::find::page,
+        );
         r.on("PUT", "/api/v1/files", Kind::PhoneRaw, crate::files::put);
         r.on(
             "GET",
@@ -543,6 +573,56 @@ impl Routes {
             Kind::Web,
             crate::weblists::list,
         );
+        // Plenty Find and Refuel's country maps (`maps-tiles`), before Plenty Maps' `/api/v1/maps/<name>`
+        r.on(
+            "GET",
+            "/api/v1/maps/countries",
+            Kind::Phone,
+            crate::maptiles::list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/maps/country",
+            Kind::Phone,
+            crate::maptiles::ask,
+        );
+        r.on(
+            "GET",
+            "/api/v1/maps/t/([A-Za-z0-9_-]{22})/([A-Z]{2})\\.pmtiles",
+            Kind::Open,
+            crate::maptiles::tiles,
+        );
+        r.on(
+            "GET",
+            "/api/v1/maps/t/([A-Za-z0-9_-]{22})/fonts/([A-Za-z0-9%, _-]{1,120})/([0-9]{1,5}-[0-9]{1,5})\\.pbf",
+            Kind::Open,
+            crate::maptiles::font,
+        );
+        // person photos
+        r.on(
+            "PUT",
+            "/api/v1/people/photo",
+            Kind::PhoneRaw,
+            crate::photos::put,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/people/photo",
+            Kind::Phone,
+            crate::photos::remove,
+        );
+        r.on(
+            "GET",
+            "/api/v1/people/photos",
+            Kind::Phone,
+            crate::photos::list,
+        );
+        r.on(
+            "GET",
+            "/api/v1/people/(per_[A-Za-z0-9_-]{8})/photo",
+            Kind::PhoneOut,
+            crate::photos::get,
+        );
         r.on("GET", "/api/v1/maps", Kind::Phone, crate::maps::get_list);
         r.on(
             "GET",
@@ -586,6 +666,43 @@ impl Routes {
             "/api/v1/web/plants/ai",
             Kind::Web,
             crate::plants::web_ai,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/maps/countries",
+            Kind::Web,
+            crate::maptiles::web_list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/maps/countries",
+            Kind::Web,
+            crate::maptiles::web_add,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/maps/countries",
+            Kind::Web,
+            crate::maptiles::web_day,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/maps/countries/([A-Z]{2})",
+            Kind::Web,
+            crate::maptiles::web_remove,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/photo",
+            Kind::Web,
+            crate::photos::get,
+        );
+        r.on("GET", "/api/v1/web/find/ha", Kind::Web, crate::find::web_ha);
+        r.on(
+            "PUT",
+            "/api/v1/web/find/ha",
+            Kind::Web,
+            crate::find::web_ha_put,
         );
         r.on("GET", "/api/v1/web/maps", Kind::Web, crate::maps::get_list);
         r.on(
@@ -1351,7 +1468,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 174);
+        assert_eq!(Routes::new().0.len(), 192);
     }
 
     #[test]

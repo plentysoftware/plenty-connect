@@ -60,9 +60,10 @@ jobs:
         run: |
           PLENTY_TEST_FIXTURES=1 ./target/debug/plenty-connect test-server 18997 > rust-ts.log 2>&1 &
           for i in $(seq 1 50); do curl -fs http://127.0.0.1:18997/api/v1/health > /dev/null && break; sleep 0.2; done
-          cd .. && PLENTY_TEST_URL=http://127.0.0.1:18997 timeout 1500 node --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=120000 "test/*.test.mjs" > suite.txt 2>&1; status=$?
-          grep -E "^# (tests|pass|fail|skipped)" suite.txt
-          grep -E "^not ok" suite.txt || true
+          cd .. && PLENTY_TEST_URL=http://127.0.0.1:18997 timeout 1500 node --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=120000 "test/*.test.mjs" > suite.txt 2>&1 || status=$?
+          grep -E "^# (tests|pass|fail|skipped)" suite.txt || true
+          grep -E -A30 "^not ok" suite.txt || true
+          status=${status:-0}
           exit $status
 
   image:

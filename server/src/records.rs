@@ -544,11 +544,18 @@ impl Store {
                 }
                 continue;
             }
-            let data = if r.deleted {
+            let mut data = if r.deleted {
                 Value::Null
             } else {
                 self.read_data(&r).unwrap_or(Value::Null)
             };
+            // Plenty Find: each person's visibility applied before anything goes to someone else
+            if r.coll == crate::find::COLL && !r.deleted {
+                match crate::find::filter(self, person, &r.owner, data, self.clock.now()) {
+                    Some(d) => data = d,
+                    None => continue,
+                }
+            }
             out.push(json!({ "c": r.coll, "id": r.id, "rev": r.rev, "owner": r.owner, "share": r.share, "deleted": r.deleted, "updated": r.updated, "data": data }));
         }
         Ok(json!({ "changes": out, "until": last, "more": more }))

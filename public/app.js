@@ -1206,6 +1206,7 @@ function appTabs(a) {
   if (k === 'plants') t.push(['identify', 'Identification', () => plantsTab()]);
   if (k === 'warranty') t.push(['defaults', 'Defaults', () => warrantiesTab()]);
   if (k === 'maps') t.push(['regions', 'Regions', () => mapsTab()]);
+  if (k === 'find') t.push(['countries', 'Country maps', () => countryMapsTab()], ['home-assistant', 'Home Assistant', () => findHaTab()]);
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
@@ -2277,6 +2278,55 @@ async function mapsTab() {
     rows.length ? rows : h('p', { class: 'empty' }, 'No maps here yet. When a phone downloads a map, it can save a copy here for the others.'),
     mapUpload())));
   return parts;
+}
+
+// ------------------------------------------------------------------ country maps (Find and Refuel)
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** The countries' maps the server keeps (cut from Protomaps' daily build), Add and Remove, and the update day. */
+async function countryMapsTab() {
+  const m = await api('GET', '/api/v1/web/maps/countries');
+  const regionName = (code) => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code); } catch { return code; } };
+  const rows = m.countries.map((c) => h('div', { class: 'item' },
+    h('div', { class: 'grow' }, h('span', { class: 'name' }, c.name),
+      h('span', { class: 'muted' }, c.status === 'ready' ? `${size(c.bytes)} · updated ${c.updated ? ago(c.updated) : 'not yet'}${c.updating ? ' · updating now' : ''}`
+        : c.status === 'downloading' ? `Getting it${c.percent != null ? ` · ${c.percent}%` : '…'}` : (c.error ?? 'Waiting to try again'))),
+    h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: async () => {
+      if (!await confirmDialog(`Remove ${c.name} from the server?`, 'Phones in the household get their map from OpenFreeMap there instead, until someone asks for it again. Copies on phones stay.', { ok: 'Remove', danger: true })) return;
+      await act(() => api('DELETE', `/api/v1/web/maps/countries/${c.code}`));
+    } }, 'Remove', h('span', { class: 'sr' }, ` ${c.name}`))));
+  const pick = h('select', { id: 'country-add' }, h('option', { value: '' }, 'Pick a country'),
+    [...new Set(Array.from({ length: 26 * 26 }, (_, i) => String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))))]
+      .map((code) => [code, regionName(code)]).filter(([code, n]) => n && n !== code && !m.countries.some((c) => c.code === code))
+      .sort((a, b) => a[1].localeCompare(b[1])).map(([code, n]) => h('option', { value: code }, n)));
+  const day = h('select', { id: 'country-day', onchange: safely(async () => {
+    await api('PUT', '/api/v1/web/maps/countries', { day: day.value === '' ? null : Number(day.value) });
+    route();
+  }) }, h('option', { value: '', selected: m.day == null ? true : null }, 'Any day (once a week)'), DAYS.map((d, i) => h('option', { value: String(i), selected: m.day === i ? true : null }, d)));
+  return [card('Country maps on this server', h('div', {},
+    rows.length ? rows : h('p', { class: 'empty' }, 'No countries yet. A country is added when anyone in the household opens Plenty Find there, or add one here.'),
+    h('div', { class: 'card-body' }, h('div', { class: 'form' }, h('label', { class: 'field', for: 'country-add' }, 'Add a country', pick)),
+      h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: safely(async () => {
+        if (!pick.value) return;
+        await act(() => api('POST', '/api/v1/web/maps/countries', { code: pick.value }));
+      }) }, icon(I.plus, { size: 18 }), 'Add')),
+      h('div', { class: 'form' }, h('label', { class: 'field', for: 'country-day' }, 'Update every week on', day)),
+      h('p', { class: 'muted' }, `${size(m.total || 0)} of maps${m.free != null ? ` · ${size(m.free)} free on the disk` : ''}. Country maps don't count to anyone's storage. The server keeps 10 GB free and says no to a new country before that.`),
+      m.tool ? null : message('note', 'This server\'s image has no map tool yet. Update Plenty Connect to get country maps.'),
+      h('p', { class: 'muted' }, 'The server gets maps from Protomaps\' daily build (build.protomaps.com). Phones get them only from this server, never from Protomaps. Map data © OpenStreetMap contributors.'))),
+  { sub: 'Plenty Find and Plenty Refuel show these maps. Only an admin removes one.' })];
+}
+
+/** Home Assistant for Find: whose home or away goes, and whether arrived, left, help and crash events go. */
+async function findHaTab() {
+  const x = await api('GET', '/api/v1/web/find/ha');
+  const save = (body) => act(() => api('PUT', '/api/v1/web/find/ha', body));
+  return [card('Home Assistant', h('div', {},
+    x.connected ? null : message('note', 'Connect Home Assistant first (Server › Home Assistant).'),
+    x.everyone.map((p) => h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: `ha-find-${p.id}` }, p.name), h('span', { class: 'muted' }, `Home or away, as device_tracker.plenty_find_${p.id.toLowerCase().replace(/[^a-z0-9]/g, '_')}`)),
+      switchBtn(`ha-find-${p.id}`, x.people.includes(p.id), safely(() => save({ people: x.people.includes(p.id) ? x.people.filter((i) => i !== p.id) : [...x.people, p.id] }))))),
+    h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ha-find-events' }, 'Events'), h('span', { class: 'muted' }, 'plenty_find_arrived, plenty_find_left, plenty_find_help and plenty_find_crash, with the person\'s name and the place')),
+      switchBtn('ha-find-events', x.events, safely(() => save({ events: !x.events }))))),
+  { sub: 'Only the people you tick here. Home Assistant never gets anyone\'s position, only home or away.' })];
 }
 
 /** Add a map region file (.mwm, from Plenty Maps or CoMaps) from this computer. */

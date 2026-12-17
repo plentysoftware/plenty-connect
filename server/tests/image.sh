@@ -25,6 +25,8 @@ start() {
 start
 [ "$($RUN exec "$NAME" id -u)" = 1000 ] || fail "not uid 1000"
 $RUN exec "$NAME" /app/plenty-connect health || fail "its health check failed"
+$RUN exec "$NAME" /app/pmtiles version > /dev/null || fail "the map tool (pmtiles) doesn't run"
+$RUN exec "$NAME" test -f "/app/map-fonts/Noto Sans Regular/0-255.pbf" || fail "the map fonts aren't in the image"
 # set up over HTTP (the setup code is in its log)
 CODE="$($RUN logs "$NAME" 2>&1 | sed -n 's/.*setup code: \([A-Z0-9-]*\).*/\1/p' | tail -1)"
 [ -n "$CODE" ] || fail "no setup code in the log"

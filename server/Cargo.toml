@@ -48,6 +48,8 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 # the same P-256 types as plenty-crypto (the server's own key)
 p256 = "0.13"
+# the countries' cells for cutting a country's map out of Protomaps' build (Apache-2.0; its data ODbL, © OpenStreetMap contributors)
+country-boundaries = "1.2"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone
 rustix = { version = "1", features = ["process", "fs"] }
 

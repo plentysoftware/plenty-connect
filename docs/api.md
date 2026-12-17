@@ -161,3 +161,57 @@ sending a signed request to the same route. Anyone who isn't an admin gets 401 (
 
 Routes for "the web page" also refuse requests whose `Origin` is another site. Phone routes refuse a request
 more than 10 minutes off the server clock, or one whose nonce was used before (remembered across restarts).
+
+## Plenty Find (draft, feature `find`)
+
+- Collection `find` (app `find`): one collection, a `kind` in each record (§9.3 of the Find handover). Phones share
+  their records with the household; the server applies the owner's `<person>.vis` record to every `find` record
+  before it goes to anyone else (sync pulls and the live channel alike): `where` off hides `location` and
+  `history`; `drives` off hides `drive`; `reports` off empties a drive's `events`; `battery` off removes
+  `battery_pct` and `charging`. While `<person>.area` is on (`until` in the future) others get the circle (`state:
+  "area"`, `centre`, `radius_m`) instead of the spot, and no `history`. `alertevent` crash, help and ok always go.
+  `visibility`, `sharelink` and `maprequest` reach only their owner.
+- `POST /api/v1/find/watch {person}` (signed): someone opened this person in Find. Keeps `watch.<person>.<viewer>`
+  (`kind: "watch"`, `until` = now + 10 minutes) and a `look`; the watched person's phones hear it as a live channel
+  nudge (`POST /api/v1/live` answers `nudges: [{ id, data: { kind: "watch", person, by, until } }]`).
+- `POST /api/v1/find/share {label, minutes (1–1440), show: "spot" | "area"}` (signed): a share-for-a-while link;
+  answers `{ token (128-bit), path, expires }`. The token is kept only as its hash.
+- `GET /api/v1/find/s/<token>` (open): a plain page with the person's first name, where they are (or "Showing an
+  area"), "Updated N sec ago" and when the link ends; refreshes every 15 seconds; no cookies, no scripts, the server's strict CSP. Ended, stopped or unknown links say "This link has ended".
+- **Home Assistant** (web page, Find › Home Assistant; `GET`/`PUT /api/v1/web/find/ha {people, events}`): for each
+  person an admin ticks, `device_tracker.plenty_find_<person id>` is `home` (at a place whose kind is Home) or
+  `not_home`, set through Home Assistant's `POST /api/states/…`, sent when it changes and every 30 minutes; never a
+  position. With events on, `plenty_find_arrived`, `plenty_find_left`, `plenty_find_help` and `plenty_find_crash`
+  fire with `{ person (name), place (name) }`.
+- **Nightly clean-up:** once a day each person's `history` (`<p>.h.<day>.<n>`) and `drive` (`<p>.d.<start>`) records
+  older than their Keep setting go to Recently deleted (30 days). The Keep setting comes in their own `visibility`
+  record (`keep_days`, `drives_keep_days`; 0 = until deleted); without it the phone clears its own.
+
+## Person photos (draft, feature `people-photos`)
+
+- `PUT /api/v1/people/photo` (signed, the body is a JPEG, PNG or WebP of at most 64 KB): this person's photo.
+  `DELETE /api/v1/people/photo`: back to initials.
+- `GET /api/v1/people/photos` (signed): `{ photos: [{ person, hash, updated }] }`, so phones fetch only what changed.
+- `GET /api/v1/people/<person id>/photo` (signed, sent as it is) and `GET /api/v1/web/people/<id>/photo` (the web
+  page). Kept in the database (so in the nightly backup); doesn't count to anyone's storage.
+
+## Country maps (draft, feature `maps-tiles`; Plenty Find and Plenty Refuel)
+
+- `GET /api/v1/maps/countries` (signed): `{ countries: [{ code, name, bytes, updated, status: "ready" |
+  "downloading" | "waiting", updating, percent?, error? }], token, expires, base }`. Each call gives a new
+  **map token** (128-bit, a day long, kept only as its hash, four per phone at most, and only while the phone is
+  joined).
+- `POST /api/v1/maps/country {code}` (signed; anyone joined): `{ status: "getting" | "ready" | "full" }`. `full`
+  (with `message`) when the disk would have under 10 GB free.
+- `GET /api/v1/maps/t/<token>/<CC>.pmtiles` (open, the token is the key): the country's Protomaps file, with range
+  requests (`Range: bytes=a-b` gives 206 and `Content-Range`). `GET /api/v1/maps/t/<token>/fonts/<font>/<range>.pbf`:
+  the label fonts (Noto Sans Regular and Medium, from Protomaps' basemaps-assets, OFL-1.1).
+- Web page (Find › Country maps): `GET /api/v1/web/maps/countries` (with `total`, `free`, `day`), `POST {code}` to
+  add, `DELETE /api/v1/web/maps/countries/<CC>` to remove (admins only), `PUT {day}` (0 Sunday to 6 Saturday, or
+  null) for the weekly update day.
+- **How:** the server runs Protomaps' own `pmtiles extract` (go-pmtiles 1.31.2, BSD-3-Clause, in the image as
+  `/app/pmtiles`) on Protomaps' newest daily build, with the country's 1° cells (from `country-boundaries`' raster
+  of OpenStreetMap's borders) as the region. One country at a time; a failed cut is tried again after an hour; the
+  new file replaces the old one only once it's checked. Country maps don't count to anyone's storage.
+- **The outside address:** the server (never a phone) reaches **Protomaps' build server, `build.protomaps.com`**,
+  only to cut a country someone asked for and to update it weekly. Phones get their maps only from this server.
