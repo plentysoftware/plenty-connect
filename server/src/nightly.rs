@@ -341,6 +341,8 @@ impl App {
         // Plenty Find's Home Assistant and nightly clean-up, and country maps (each takes the store itself)
         crate::find::tick(self);
         crate::maptiles::tick(self);
+        // Plenty Refuel's prices and chargers when they're due (fetched without holding the store)
+        crate::refuel::tick(self);
         let mut s = self.store()?;
         let now = self.clock.now();
         // (Restock's backup goes with the nightly one from step 13)

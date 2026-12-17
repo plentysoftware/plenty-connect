@@ -109,7 +109,8 @@ const APP_NAMES = {
   wallet: 'Plenty Wallet', music: 'Plenty Music', recipes: 'Plenty Recipes', files: 'Plenty Files', maps: 'Plenty Maps',
   warranty: 'Plenty Warranty', gallery: 'Plenty Gallery', plants: 'Plenty Plants', weather: 'Plenty Weather', mail: 'Plenty Mail',
   calculator: 'Plenty Calculator', budget: 'Plenty Budget', pricetracker: 'Plenty Price Tracker', restock: 'Restock',
-  littlejoey: 'Little Joey', codescanner: 'Plenty Code Scanner',
+  littlejoey: 'Little Joey', codescanner: 'Plenty Code Scanner', bookmarks: 'Plenty Bookmarks', news: 'Plenty News',
+  health: 'Plenty Health', find: 'Plenty Find', refuel: 'Plenty Refuel',
 };
 // Restock's phones join with their package name (org.plentysoftware.restock)
 const appName = (k) => APP_NAMES[k?.replace(/^org\.plentysoftware\./, '')] ?? k ?? 'An app';
@@ -1207,10 +1208,11 @@ function appTabs(a) {
   if (k === 'warranty') t.push(['defaults', 'Defaults', () => warrantiesTab()]);
   if (k === 'maps') t.push(['regions', 'Regions', () => mapsTab()]);
   if (k === 'find') t.push(['countries', 'Country maps', () => countryMapsTab()], ['home-assistant', 'Home Assistant', () => findHaTab()]);
+  if (k === 'refuel') t.push(['prices', 'Prices and chargers', () => refuelTab()]);
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(k === 'littlejoey' || k === 'codescanner' ? [hiddenNote(a)] : [])]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(['littlejoey', 'codescanner', 'news', 'health', 'find', 'refuel'].includes(k) ? [hiddenNote(a)] : [])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
@@ -2146,6 +2148,128 @@ function haAccessCard(st) {
       switchBtn('ha-new', a.newUsers, () => save({ newUsers: !a.newUsers }))));
   }
   return card('Who gets Home Assistant', h('div', {}, rows), { sub: 'Taking it away takes Home Assistant\'s lists and calendars off that person\'s phones.' });
+}
+
+// ------------------------------------------------------------------ Plenty Refuel
+/**
+ * Plenty Refuel's prices and chargers (Declan's answer R2): an admin adds each state's key once for the whole
+ * household, like Home Assistant. A row a state with Refuel's own outline and step-by-step how-to (the same words as
+ * the app's Fuel data pages), the key boxes, status, the NSW counter; then the schedule, the chargers and Home
+ * Assistant's sensors. Keys go to the server and never come back: the page only knows whether one is set.
+ */
+async function refuelTab() {
+  let st;
+  try {
+    st = await api('GET', '/api/v1/web/refuel');
+  } catch (e) {
+    return [message('error', e.message)];
+  }
+  const save = (body) => act(() => api('PATCH', '/api/v1/web/refuel', body));
+  const when = (ms) => (ms ? ago(ms) : 'not yet');
+  const every = (m) => (m >= 1440 ? 'once a day' : `every ${m} minutes`);
+  const stateRow = (s) => {
+    const kid = uid(`rf-${s.id}`);
+    const pill = h('span', { class: `badge ${s.status === 'error' ? 'warn' : s.status === 'live' ? '' : 'off'}` }, s.statusWords);
+    const head = h('summary', { class: 'item device' },
+      h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.lock, { size: 20 })),
+      h('div', { class: 'grow' }, h('span', { class: 'name', id: kid }, s.name, ' ', pill),
+        h('span', { class: 'muted' }, s.status === 'live' ? `${s.line} · ${plural(s.stations, 'station')} · updated ${when(s.lastOk)}` : s.line)),
+      icon(I.chevron, { size: 18 }));
+    const body = h('div', { class: 'device-body' });
+    if (s.status === 'error' && s.error) body.append(message('error', s.error));
+    body.append(h('div', {}, s.outline.map((t) => h('p', { class: 'muted' }, t))));
+    if (s.steps.length) body.append(h('ol', { class: 'steps', 'aria-label': `How to get ${s.name}'s ${s.fields.length ? 'key' : 'prices'}` }, s.steps.map((t) => h('li', {}, t))));
+    body.append(h('p', {}, h('a', { class: 'btn btn-small', href: s.signup, target: '_blank', rel: 'noopener noreferrer' }, icon(I.link, { size: 16 }), s.signupWords, h('span', { class: 'sr' }, ` for ${s.name}`))));
+    if (s.id === 'nsw' && st.nsw.line) body.append(message('note', st.nsw.line));
+    if (s.id === 'nsw' && s.set) body.append(h('p', { class: 'muted' }, `This month: ${st.nsw.used} of ${st.nsw.limit} free calls used (the server stays under ${st.nsw.target}).`));
+    if (s.fields.length) {
+      const err = h('div');
+      const f = h('form', { novalidate: true },
+        h('div', { class: 'form' }, s.fields.map((x) => field(x.label, x.name, { kind: 'secret', maxlength: 300, hint: s.set ? 'Set. Leave empty to keep it.' : null }))),
+        err,
+        h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save', h('span', { class: 'sr' }, ` ${s.name}'s key`)),
+          s.set ? h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
+            if (!await confirmDialog(`Take ${s.name}'s key off?`, 'The server stops getting its prices. Prices already here stay until they\'re old.', { ok: 'Take it off', danger: true })) return;
+            const body2 = Object.fromEntries(s.fields.map((x) => [x.name, '']));
+            await act(() => api('PUT', `/api/v1/web/refuel/states/${s.id}`, body2));
+          } }, 'Take the key off') : null));
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        clearErrors(f);
+        const vals = Object.fromEntries(s.fields.map((x) => [x.name, f[x.name].value.trim()]));
+        if (Object.values(vals).every((v) => !v)) { if (s.set) err.replaceChildren(message('good', 'Kept the current key.')); return; }
+        err.replaceChildren(message('note', `Checking ${s.name}…`));
+        try { await api('PUT', `/api/v1/web/refuel/states/${s.id}`, vals); await refresh(); } catch (ex) { showError(f, err, ex); }
+      });
+      body.append(f);
+    }
+    if (s.id === 'wa' || (s.set && s.fields.length)) {
+      const sid = uid(`rf-on-${s.id}`);
+      body.append(h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: sid }, s.id === 'wa' ? 'Get Western Australia\'s prices' : `Get ${s.name}'s prices`), h('span', { class: 'muted' }, `Checked ${every(s.every)}`)),
+        switchBtn(sid, s.on, () => act(() => api('PUT', `/api/v1/web/refuel/states/${s.id}`, { on: !s.on })))));
+    }
+    body.append(h('p', { class: 'muted' }, s.credit));
+    return h('details', { class: 'device-open' }, head, body);
+  };
+  const refreshNow = h('button', { class: 'btn btn-small', type: 'button', onclick: async (e) => {
+    e.target.disabled = true;
+    await act(() => api('POST', '/api/v1/web/refuel/refresh', {}));
+  } }, 'Get prices now');
+  const pick = (id, label, value, options, onchange) => h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('label', { class: 'name', for: id }, label)),
+    h('select', { id, class: 'fit', onchange: (e) => onchange(Number(e.target.value)) }, options.map(([v, t]) => h('option', { value: v, selected: v === value ? true : null }, t))));
+  const schedule = h('div', {},
+    pick('rf-interval', 'Check prices', st.interval, st.intervals.map((m) => [m, `Every ${m} minutes`]), (v) => save({ interval: v })),
+    h('p', { class: 'muted setting-note' }, 'Western Australia and Victoria are checked once a day: WA sets its prices once a day, and Victoria\'s are a day old.'),
+    pick('rf-history', 'Keep price history', st.historyMonths, [[3, '3 months'], [6, '6 months'], [12, '12 months'], [24, '2 years'], [60, '5 years'], [0, 'Until deleted']], (v) => save({ historyMonths: v })),
+    h('p', { class: 'muted setting-note' }, `Only changes are kept: ${plural(st.historyRows, 'price change')} so far. It's the server's, not anyone's storage.`),
+    h('div', { class: 'actions setting-note' }, refreshNow));
+  // chargers
+  const ch = st.chargers;
+  const chErr = h('div');
+  const ocm = h('form', { novalidate: true },
+    h('ol', { class: 'steps', 'aria-label': 'How to get an Open Charge Map key' }, ch.ocmSteps.map((t) => h('li', {}, t))),
+    h('p', {}, h('a', { class: 'btn btn-small', href: ch.ocmSignup, target: '_blank', rel: 'noopener noreferrer' }, icon(I.link, { size: 16 }), 'Open Open Charge Map')),
+    h('div', { class: 'form' }, field('Open Charge Map API key', 'ocmKey', { kind: 'secret', maxlength: 300, hint: ch.ocmKeySet ? 'Set. Leave empty to keep it.' : 'Optional: OpenStreetMap and the government lists need no key.' })),
+    chErr, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save'),
+      ch.ocmKeySet ? h('button', { class: 'btn btn-danger', type: 'button', onclick: () => save({ chargers: { ocmKey: '' } }) }, 'Take the key off') : null));
+  ocm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors(ocm);
+    if (!ocm.ocmKey.value.trim()) return;
+    try { await api('PATCH', '/api/v1/web/refuel', { chargers: { ocmKey: ocm.ocmKey.value.trim() } }); await refresh(); } catch (ex) { showError(ocm, chErr, ex); }
+  });
+  const chSwitch = (key, label, line) => {
+    const id = uid(`rf-ch-${key}`);
+    return h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id }, label), h('span', { class: 'muted' }, line)),
+      switchBtn(id, ch[key], () => save({ chargers: { [key]: !ch[key] } })));
+  };
+  const SRC = { osm: 'OpenStreetMap', ocm: 'Open Charge Map', gov: 'Government lists' };
+  const chargers = h('div', {},
+    chSwitch('on', 'Keep a charger list for the household', ch.on ? `${plural(ch.count, 'charger')} · updated ${when(ch.lastOk)} · once a week` : 'Every charger location from the open lists, once a week'),
+    ch.on ? chSwitch('osm', 'OpenStreetMap', 'No key needed. The server asks once a week for everyone, so phones never ask Overpass themselves') : null,
+    ch.on ? chSwitch('gov', 'Government charger lists', 'Queensland, New South Wales and Victoria') : null,
+    ch.on && ch.error ? h('div', { class: 'setting-note' }, message('error', ch.error)) : null,
+    ch.on ? h('p', { class: 'muted setting-note' }, Object.entries(ch.sources ?? {}).map(([k, v]) => `${SRC[k] ?? k}: ${v.error ? 'not working' : plural(v.count ?? 0, 'site')}`).join(' · ') || 'Not fetched yet.') : null,
+    ch.on ? h('div', { class: 'device-body' }, ocm) : null,
+    ch.on ? h('div', { class: 'actions setting-note' }, h('button', { class: 'btn btn-small', type: 'button', onclick: (e) => { e.target.disabled = true; act(() => api('POST', '/api/v1/web/refuel/refresh', { chargers: true })); } }, 'Get chargers now')) : null);
+  // Home Assistant's sensors
+  const ha = st.ha;
+  const FUELS = [['u91', 'U91'], ['e10', 'E10'], ['u95', 'U95'], ['u98', 'U98'], ['diesel', 'Diesel'], ['premium_diesel', 'Premium diesel'], ['lpg', 'LPG'], ['e85', 'E85']];
+  const haId = uid('rf-ha');
+  const sensors = !ha.linked ? h('div', { class: 'card-body' }, message('note', 'Link Home Assistant first (Server › Home Assistant). Then the cheapest price near each person\'s Home and Work can show in it.'))
+    : h('div', {},
+      h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: haId }, 'Cheapest-price sensors'), h('span', { class: 'muted' }, 'sensor.plenty_refuel_<person>_<home or work>_<fuel>_cheapest')),
+        switchBtn(haId, ha.on, () => save({ ha: { on: !ha.on } }))),
+      ha.on ? h('fieldset', { class: 'setting-note' }, h('legend', {}, 'Fuels'), FUELS.map(([v, t]) => h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: ha.fuels.includes(v) ? true : null, onchange: () => save({ ha: { fuels: ha.fuels.includes(v) ? ha.fuels.filter((x) => x !== v) : [...ha.fuels, v] } }) }), ` ${t}`))) : null,
+      ha.on ? pick('rf-ha-km', 'Within', ha.km, [[2, '2 km'], [5, '5 km'], [10, '10 km'], [20, '20 km']], (v) => save({ ha: { km: v } })) : null,
+      h('p', { class: 'muted setting-note' }, 'Only for people who turn on Show in Home Assistant on their Home or Work in Plenty Refuel.'));
+  return [
+    card('Fuel prices by state', [h('div', { class: 'card-body' }, message('note', st.footer)), ...st.states.map(stateRow)], { sub: 'Add each state\'s key once, here, for everyone. Tap a state for what it gives and the steps to get its key.' }),
+    card('Schedule and history', schedule),
+    card('Chargers', chargers, { sub: 'Every charger from OpenStreetMap, Open Charge Map and the government lists, merged. Network sites are in these lists too.' }),
+    card('Home Assistant', sensors, { sub: 'The cheapest price near Home and Work, as sensors.' }),
+  ];
 }
 
 // ------------------------------------------------------------------ backups

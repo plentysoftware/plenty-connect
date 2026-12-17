@@ -124,11 +124,12 @@ pub fn shown(
     data: Option<&Value>,
 ) -> Result<bool, HttpError> {
     // 0.32.0: nothing of Little Joey's is ever named or shown, only that it's there (and Download); 0.34.0: nor of
-    // Code Scanner's (it shares nothing with the family yet), nor of Plenty News (only Download; Declan's answer 2)
+    // Code Scanner's (it shares nothing with the family yet), Plenty News', Plenty Find's (where people are goes
+    // only to phones, through each person's visibility; its one web page is a share-for-a-while link) or Plenty
+    // Refuel's (a shared car is for the family's phones): only Download (Declan's answer 2)
     if PRIVATE_ONLY.contains(&coll)
         || coll == crate::logonly::COLL
-        || coll == "codes"
-        || coll == crate::news::COLL
+        || matches!(coll, "codes" | "news" | "find" | "refuel")
     {
         return Ok(false);
     }

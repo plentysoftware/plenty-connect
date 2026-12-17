@@ -60,7 +60,7 @@ pub fn children(parent: &str) -> Option<(&'static str, &'static str)> {
         _ => None,
     }
 }
-const PARENTS: [(&str, &str, &str); 7] = [
+const PARENTS: [(&str, &str, &str); 8] = [
     ("calendars", "events", "calendar"),
     ("todo", "todo", "listId"),
     ("notes", "notes", "folder"),

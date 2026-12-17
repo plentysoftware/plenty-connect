@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 27] = [
+pub const COLLECTIONS: [&str; 32] = [
     "contacts",
     "calls",
     "messages",
@@ -54,10 +54,12 @@ pub const COLLECTIONS: [&str; 27] = [
     "cycle",
     // 0.34.0: Plenty Find's family locations, places, drives and alerts (one collection, a kind in each record)
     "find",
+    // Plenty Refuel 0.1.0: cars, saved places, discounts, alerts and fill-ups (a car can be shared with the household)
+    "refuel",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 32] = [
+pub const FEATURES: [&str; 39] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -101,6 +103,11 @@ pub const FEATURES: [&str; 32] = [
     // 0.34.0: country maps for Find and Refuel (Protomaps' extracts, served by range), and person photos
     "maps-tiles",
     "people-photos",
+    // Plenty Refuel's collection
+    "refuel",
+    // Plenty Refuel's prices and chargers, fetched by the server with the admin's keys (`/api/v1/refuel/…`)
+    "refuel-prices",
+    "refuel-chargers",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

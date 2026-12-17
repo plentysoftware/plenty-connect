@@ -293,6 +293,8 @@ pub async fn serve(
                 https,
             ),
             Ok(Answer::Json(v)) => send(200, &v, set, answer_key.as_ref(), https),
+            // Plenty Refuel's lists: nothing to send, the phone's copy is current (the ETag is in `set`)
+            Ok(Answer::NotModified) => respond(304, set, Vec::new(), https),
             // a file sent as it is, never boxed (it's checked by its sha256)
             Ok(Answer::Stream {
                 path: file,

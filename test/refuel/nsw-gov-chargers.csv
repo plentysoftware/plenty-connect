@@ -1,0 +1,3 @@
+OBJECTID,Station_name,Station_address,Operator,Number_of_plugs,Charger_Type,Charger_rating,Latitude,Longitude,LGANAME,PCODE,Source
+1,Made Up NRMA Albury,1 Made Up St Albury,NRMA,2,DC Fast,50kW,-36.08,146.91,Albury,2640,NRMA
+2,Made Up Upcoming,2 Made Up St,Evie,4,Upcoming,350kW,-36.09,146.92,Albury,2640,Evie

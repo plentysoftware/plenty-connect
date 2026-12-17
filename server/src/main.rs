@@ -58,6 +58,7 @@ mod photos;
 mod plants;
 mod publiclinks;
 mod records;
+mod refuel;
 mod repeat;
 mod restock;
 mod restore;
