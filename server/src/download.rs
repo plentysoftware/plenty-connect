@@ -11,7 +11,8 @@ use serde_json::{json, Map, Value};
 
 const DAY: i64 = 86_400_000;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
-const FILE_COLLS: [&str; 9] = [
+const FILE_COLLS: [&str; 10] = [
+    "codes",
     "recordings",
     "wallet",
     "recipes",
@@ -887,6 +888,38 @@ pub fn to_download(
             files.push(("wallet.json".into(), pretty_bytes(&json!(list))));
             zipped(files)
         }
+        // 0.33.0: Plenty Code Scanner's records as they are, with the pictures they use (centre pictures, by hash)
+        "codes" => {
+            let mut files = Vec::new();
+            let mut pictures = Map::new();
+            for r in rows {
+                for h in crate::records::file_hashes_in(&r.data) {
+                    if pictures.contains_key(&h) {
+                        continue;
+                    }
+                    if let Some(bytes) = get_file(&h) {
+                        let name = format!(
+                            "pictures/{}.{}",
+                            h.get(..16).unwrap_or(&h),
+                            picture_ext(&bytes)
+                        );
+                        files.push((name.clone(), bytes));
+                        pictures.insert(h, json!(name));
+                    }
+                }
+            }
+            let list: Vec<Value> = rows
+                .iter()
+                .map(|r| with_first("id", json!(r.id), &r.data))
+                .collect();
+            files.push((
+                "codes.json".into(),
+                pretty_bytes(
+                    &json!({ "app": "Plenty Code Scanner", "codes": list, "pictures": pictures }),
+                ),
+            ));
+            zipped(files)
+        }
         "recipes" => {
             let mut used: Vec<String> = Vec::new();
             let mut files = Vec::new();
@@ -1073,6 +1106,21 @@ pub fn to_download(
                 ext: "json",
             }
         }
+    }
+}
+
+/// A picture's extension from its first bytes (Code Scanner's centre pictures).
+fn picture_ext(b: &[u8]) -> &'static str {
+    if b.starts_with(b"\x89PNG") {
+        "png"
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP".as_slice()) {
+        "webp"
+    } else if b.starts_with(b"<svg") || b.starts_with(b"<?xml") {
+        "svg"
+    } else {
+        "bin"
     }
 }
 
@@ -1786,5 +1834,41 @@ mod tests {
             unzip_stored(&z),
             vec![("a.txt".to_string(), b"hi".to_vec())]
         );
+    }
+
+    #[test]
+    #[allow(clippy::indexing_slicing)]
+    fn codes_download_with_their_centre_pictures() {
+        let hash = "A".repeat(43);
+        let rows = vec![
+            Row {
+                id: "p1.code1".into(),
+                owner: "p1".into(),
+                share: "private".into(),
+                data: json!({ "kind": "code", "format": "qr", "text": "hello", "centre": hash }),
+            },
+            Row {
+                id: "p1.style1".into(),
+                owner: "p1".into(),
+                share: "private".into(),
+                data: json!({ "kind": "style", "picture": hash }),
+            },
+        ];
+        let png = b"\x89PNG\r\n\x1a\nrest".to_vec();
+        let get = |h: &str| (h == "A".repeat(43)).then(|| png.clone());
+        let owner = |o: &str| o.to_string();
+        let made = to_download("codes", &rows, &get, &owner, true);
+        assert_eq!(made.ext, "zip");
+        let files = unzip_stored(&made.bytes);
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["pictures/AAAAAAAAAAAAAAAA.png", "codes.json"]);
+        assert_eq!(files[0].1, png);
+        let doc: Value = serde_json::from_slice(&files[1].1).unwrap();
+        assert_eq!(doc["app"], "Plenty Code Scanner");
+        assert_eq!(doc["codes"][0]["id"], "p1.code1");
+        assert_eq!(doc["codes"][1]["kind"], "style");
+        assert_eq!(doc["pictures"][&hash], "pictures/AAAAAAAAAAAAAAAA.png");
+        assert_eq!(picture_ext(&[0xFF, 0xD8, 0xFF, 0xE0]), "jpg");
+        assert_eq!(picture_ext(b"what"), "bin");
     }
 }
