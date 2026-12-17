@@ -281,7 +281,7 @@ fn status_of(ha: Option<&Value>) -> Value {
     put_if(&mut o, "lastOk", ha.get("lastOk"));
     put_if(&mut o, "error", ha.get("error"));
     crate::json::set(&mut o, "control", json!(control));
-    // 0.33.0: "Allow tag scans" (Plenty Code Scanner's Home Assistant tags), off until an admin ticks it
+    // 0.34.0: "Allow tag scans" (Plenty Code Scanner's Home Assistant tags), off until an admin ticks it
     crate::json::set(&mut o, "tags", json!(tags_on(Some(ha))));
     o
 }
@@ -292,7 +292,7 @@ pub fn tags_on(ha: Option<&Value>) -> bool {
         .is_some_and(crate::web::truthy)
 }
 
-/// The same, from the household's settings (hello tells a phone, 0.33.0).
+/// The same, from the household's settings (hello tells a phone, 0.34.0).
 pub fn tags_allowed(s: &Store) -> Result<bool, HttpError> {
     Ok(tags_on(cfg_s(s)?.as_ref()))
 }
@@ -1333,7 +1333,7 @@ pub fn patch(c: &mut Ctx) -> Result<Answer, HttpError> {
         crate::json::set(&mut ha, "control", json!({ "entities": next }));
         save_s(&s, Some(&ha))?;
     }
-    // 0.33.0: "Allow tag scans"
+    // 0.34.0: "Allow tag scans"
     if let Some(t) = b.get("tags").filter(|v| !v.is_null()) {
         let Some(mut ha) = cfg_s(&s)? else {
             return Err(HttpError::new(
@@ -1964,7 +1964,7 @@ pub fn app_event(c: &mut Ctx) -> Result<Answer, HttpError> {
 /// What a phone is told when tag scans aren't allowed (`ha-tags-off`).
 const TAGS_OFF: &str = "Tag scans through Plenty Connect are off. An admin can turn them on in Plenty Connect's Home Assistant settings.";
 
-/// `POST /api/v1/ha/tag` `{ tag }` (0.33.0, feature `ha-tags`, Plenty Code Scanner): a Home Assistant tag read on a
+/// `POST /api/v1/ha/tag` `{ tag }` (0.34.0, feature `ha-tags`, Plenty Code Scanner): a Home Assistant tag read on a
 /// phone, passed on to Home Assistant as a tag scan (its `tag_scanned` event, which tag automations listen for), with
 /// whose phone read it. Only when an admin has ticked "Allow tag scans"; otherwise 403 `ha-tags-off`.
 pub fn app_tag(c: &mut Ctx) -> Result<Answer, HttpError> {
