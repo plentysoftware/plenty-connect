@@ -535,6 +535,7 @@ fn one(
         || PRIVATE_ONLY.contains(&c.as_str())
         || (c == "notes" && kind == Some("template"))
         || crate::bookmarks::always_private(&c, kind)
+        || crate::news::always_private(&c, kind)
     {
         share = "private".into();
     }

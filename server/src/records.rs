@@ -41,6 +41,7 @@ pub fn cascade(coll: &str) -> Option<Option<&'static str>> {
         // 0.32.0: deleting a Little Joey child takes what's logged for it
         "littlejoey" => Some(Some("child")),
         "bookmarks" => Some(Some("folder")),
+        "news" => Some(Some("folder")),
         _ => None,
     }
 }
@@ -55,6 +56,7 @@ pub fn children(parent: &str) -> Option<(&'static str, &'static str)> {
         // 0.32.0: everything logged for a Little Joey child follows the child's share
         "littlejoey" => Some(("littlejoey", "childId")),
         "bookmarks" => Some(("bookmarks", "folder")),
+        "news" => Some(("news", "folder")),
         _ => None,
     }
 }
@@ -66,6 +68,7 @@ const PARENTS: [(&str, &str, &str); 7] = [
     ("contacts", "contacts", "group"),
     ("littlejoey", "littlejoey", "childId"),
     ("bookmarks", "bookmarks", "folder"),
+    ("news", "news", "folder"),
 ];
 /// The field naming the parent, for a child collection (`PARENT_FIELD`).
 pub fn parent_field(child: &str) -> Option<&'static str> {
@@ -78,7 +81,7 @@ pub fn parent_field(child: &str) -> Option<&'static str> {
 fn container_kind(coll: &str) -> Option<&'static str> {
     match coll {
         "todo" | "places" => Some("list"),
-        "notes" | "bookmarks" => Some("folder"),
+        "notes" | "bookmarks" | "news" => Some("folder"),
         "contacts" => Some("group"),
         "littlejoey" => Some("child"),
         _ => None,

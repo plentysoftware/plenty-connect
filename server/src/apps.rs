@@ -178,6 +178,14 @@ pub const APPS: [AppEntry; 21] = [
         ["codes"],
         "scanned and made codes, folders, styles, count lists, My card and search sites"
     ),
+    // Plenty News 0.1.0: feeds and folders, what's read, liked and saved stories, how Today looks
+    app!(
+        "news",
+        "News",
+        ["news"],
+        ["news"],
+        "feeds and folders, what you've read, liked and saved stories"
+    ),
 ];
 
 /// The app with this key (`appOf`).

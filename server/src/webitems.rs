@@ -121,9 +121,13 @@ pub fn shown(
     r: &RecordRow,
     data: Option<&Value>,
 ) -> Result<bool, HttpError> {
-    // 0.32.0: nothing of Little Joey's is ever named or shown, only that it's there (and Download); 0.33.0: nor of
-    // Code Scanner's (it shares nothing with the family yet)
-    if PRIVATE_ONLY.contains(&coll) || coll == crate::logonly::COLL || coll == "codes" {
+    // 0.32.0: nothing of Little Joey's is ever named or shown, only that it's there (and Download); 0.34.0: nor of
+    // Code Scanner's (it shares nothing with the family yet), nor of Plenty News (only Download; Declan's answer 2)
+    if PRIVATE_ONLY.contains(&coll)
+        || coll == crate::logonly::COLL
+        || coll == "codes"
+        || coll == crate::news::COLL
+    {
         return Ok(false);
     }
     if coll == "wallet" && data.and_then(|d| d.get("kind")).and_then(Value::as_str) == Some("id") {
