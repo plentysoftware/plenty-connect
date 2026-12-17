@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox). (unzipStored only reads a download's zip here.)
-import { startServer, joinAs, sync, webOf, PASS, recordAs } from './blackbox/lib.mjs';
+import { startServer, joinAs, sync, webOf, PASS, recordAs, webAllowList } from './blackbox/lib.mjs';
 import { unzipStored } from '../src/download.mjs';
 
 let T;
@@ -120,6 +120,15 @@ test('note history names who changed it and on which phone; by stays as it was',
 test('Recordings: listed with format, length and whether there\'s a transcript; the transcript as .txt and .srt; search finds words', async () => {
   const p = await joinAs(T, 'Rec', { app: 'recorder' });
   await sync(p, { c: 'recordings', id: 'rec-web-1', share: 'household', data: { name: 'Planning', note: 'Weekend', ext: 'wav', format: 'wav', seconds: 75, markers: [1000, 2000], place: '-19.3,146.7', transcript: [[0, 1500, 'Hello everyone'], [1500, 3725, 'the koala is asleep']] } });
+  if (await webAllowList(p)) {
+    // 0.35.0 (Declan's web page rule): recordings are only counted and downloaded, never listed, played or searched
+    const l = (await web('GET', '/api/v1/web/list/recordings')).json;
+    assert.ok(!l.items.some((x) => x.id === 'rec-web-1'));
+    assert.ok(!JSON.stringify(l).includes('Planning'));
+    assert.equal((await get('/api/v1/web/recordings/rec-web-1/transcript?as=txt')).status, 404);
+    assert.deepEqual((await web('GET', '/api/v1/web/recordings/search?q=KOALA')).json.items, []);
+    return;
+  }
   const it = (await web('GET', '/api/v1/web/list/recordings')).json.items.find((x) => x.id === 'rec-web-1');
   assert.deepEqual([it.label, it.sub, it.format, it.seconds, it.hasTranscript, it.markers], ['Planning', 'Weekend', 'wav', 75, true, 2]);
   const txt = await get('/api/v1/web/recordings/rec-web-1/transcript?as=txt');
@@ -147,7 +156,12 @@ test('Clock: groups and saved times are listed by name, settings records are not
     { c: 'settings', id: `gallery-${c.person}`, share: 'household', data: { app: 'org.plentysoftware.gallery', values: { settings: {} } } },
   ]);
   const items = (await web('GET', '/api/v1/web/list/alarms')).json.items;
-  assert.deepEqual(items.filter((x) => x.id.startsWith(pre(c))).map((x) => [x.label, x.sub]), [['Work', 'Alarm · 6:30'], ['Weekdays', 'Alarm group'], ['Run', 'Saved times · 3 laps']]);
+  if (await webAllowList(c)) {
+    // 0.35.0 (Declan's web page rule): alarms are only counted and downloaded
+    assert.deepEqual(items.filter((x) => x.id.startsWith(pre(c))), []);
+  } else {
+    assert.deepEqual(items.filter((x) => x.id.startsWith(pre(c))).map((x) => [x.label, x.sub]), [['Work', 'Alarm · 6:30'], ['Weekdays', 'Alarm group'], ['Run', 'Saved times · 3 laps']]);
+  }
   // 0.21.3: an app's settings are always private, and private things never show on the web page
   const s = (await web('GET', '/api/v1/web/list/settings')).json.items.find((x) => x.id === `gallery-${c.person}`);
   assert.ok(!s || s.hidden, 'settings records stay private');
@@ -168,7 +182,9 @@ test('Recipes: nutrition per serve comes with each recipe on the web page', asyn
   const p = await joinAs(T, 'Cook', { app: 'recipes' });
   await sync(p, { c: 'recipes', id: `${pre(p)}r1`, share: 'household', data: { name: 'Pumpkin soup', nutrition: { energy: '320 kcal', protein: '8 g', sodium: '400 mg', weird: { no: 1 } } } });
   const it = (await web('GET', '/api/v1/web/list/recipes')).json.items.find((x) => x.id === `${pre(p)}r1`);
-  assert.deepEqual(it.nutrition, { energy: '320 kcal', protein: '8 g', sodium: '400 mg' });
+  // 0.35.0 (Declan's web page rule): recipes are only counted and downloaded
+  if (await webAllowList(p)) assert.equal(it, undefined);
+  else assert.deepEqual(it.nutrition, { energy: '320 kcal', protein: '8 g', sodium: '400 mg' });
 });
 
 // ---------------------------------------------------------------- devices using each kind, storage

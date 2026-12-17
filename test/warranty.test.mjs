@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox).
-import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
+import { startServer, signingString, recordAs, webAllowList } from './blackbox/lib.mjs';
 
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash, pbkdf2Sync, createCipheriv, createHmac } from 'node:crypto';
@@ -100,13 +100,20 @@ test('a warranty and its receipt sync, a household one reaches everyone, and som
   assert.equal(back.data.claims[0].status, 'Resolved');
   assert.equal(back.owner, sam.person);
 
-  // the web page lists them with when they end, and Download data zips them with the receipt and a Warracker spreadsheet
+  // the web page lists them with when they end (Node 0.22.0; from 0.35.0 only counted: Declan's web page rule), and
+  // Download data zips them with the receipt and a Warracker spreadsheet
   const list = await web('GET', '/api/v1/web/list/warranties');
-  const it = list.json.items.find((i) => i.label === 'Dishwasher');
-  assert.equal(it.ends, '2028-03-01');
-  assert.equal(it.vendor, 'Harvey Norman');
-  assert.equal(it.files, 1);
-  assert.equal(it.openClaims, 0);
+  if (await webAllowList(sam)) {
+    assert.equal(list.json.items.length, 0);
+    assert.ok(list.json.private >= 1);
+    assert.ok(!JSON.stringify(list.json).includes('Dishwasher'));
+  } else {
+    const it = list.json.items.find((i) => i.label === 'Dishwasher');
+    assert.equal(it.ends, '2028-03-01');
+    assert.equal(it.vendor, 'Harvey Norman');
+    assert.equal(it.files, 1);
+    assert.equal(it.openClaims, 0);
+  }
   const dl = await web('GET', '/api/v1/web/download/warranties');
   assert.equal(dl.status, 200);
   assert.equal(dl.buf.subarray(0, 2).toString(), 'PK');

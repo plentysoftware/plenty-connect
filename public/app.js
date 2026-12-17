@@ -275,8 +275,6 @@ function message(kind, text) {
   return h('p', { class: kind, role: kind === 'error' ? 'alert' : 'status' }, text);
 }
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** A card's line under its heading (an app's page says which devices sync it). */
-const subWith = (sub) => sub;
 
 // ------------------------------------------------------------------ text boxes, with their errors right next to them
 let seq = 0;
@@ -1149,7 +1147,9 @@ function appOffPage(a) {
       a.wanted ? h('p', { class: 'actions mid' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, '!'), `${a.wanted.name} tried to sync it ${ago(a.wanted.at)}.`) : h('p', { class: 'muted' }, 'Nothing is sent until you turn it on.'),
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: () => setApp(a, true) }, `Turn on ${a.name}`)))];
 }
-const HIDDEN = { calendar: 'Private calendars are', notes: 'Private notes are', todo: 'Private lists are', talk: 'Calls, messages and private contacts are', recipes: 'Private recipes are', plants: 'Private plants are', maps: 'Private places and tracks are', recorder: 'Private recordings are', warranty: 'Private warranties are', clock: 'Private alarms are' };
+// 0.35.0 (Declan's web page rule): only calendars, family contacts and the household's notes and lists are shown here;
+// every other app's data is only counted and downloaded
+const HIDDEN = { calendar: 'Private calendars are', notes: 'Private notes are', todo: 'Private lists are', talk: 'Calls, messages and private contacts are' };
 const hiddenNote = (a) => h('p', { class: 'hidden-note' }, icon(I.lock, { size: 20 }), h('span', {}, `${HIDDEN[a.key] ?? 'What\'s in it is'} never shown here. Open ${HIDDEN[a.key]?.startsWith('What') || !HIDDEN[a.key] ? 'it' : 'them'} in ${fullName(a)}, or download ${HIDDEN[a.key] ? 'them' : 'it'}.`.replace(/, or download it\./, a.colls.some((c) => c !== 'mailsettings') ? ', or download it.' : '.')));
 const MAKES = { calendar: ['calendars', 'New calendar'], notes: ['notes', 'New note'], todo: ['todo', 'New list'], talk: ['contacts', 'New family contact'] };
 async function appParts(key) {
@@ -1158,9 +1158,6 @@ async function appParts(key) {
     case 'notes': return listTab('Notes', [['notes', 'Shared notes', 'Household notes are in a Household folder in Plenty Notes.']], { make: 'notes', emptyText: 'No shared notes yet. Use New note, or share one with everyone in Plenty Notes.', groupWord: 'Folder' });
     case 'todo': return todoTab();
     case 'talk': return listTab('Talk', [['contacts', 'Family contacts', 'Everyone they\'re shared with sees these in Plenty Talk.']], { make: 'contacts', emptyText: 'No family contacts yet. Use New family contact.' });
-    case 'recipes': return listTab('Recipes', [['recipes', 'Shared recipes', 'Recipes shared with everyone.'], ['mealplan', 'Meal plan', 'The household\'s meals.']], { emptyText: 'Nothing is shared with everyone yet.' });
-    case 'recorder': return recordingsTab();
-    case 'clock': return listTab('Clock', [['alarms', 'Shared alarms and timers', 'Shared with everyone.']], { emptyText: 'Nothing is shared with everyone yet.' });
     case 'warranty': return warrantiesTab();
     case 'plants': return plantsTab();
     case 'maps': return mapsTab();
@@ -1197,7 +1194,7 @@ async function publicLinksTab(coll, what) {
 function appTabs(a) {
   const k = a.key;
   const t = [];
-  const shared = { calendar: () => calendarsTab('shared'), notes: () => appParts('notes'), todo: () => todoTab(), talk: () => appParts('talk'), recipes: () => appParts('recipes'), clock: () => appParts('clock'), recorder: () => recordingsTab() }[k];
+  const shared = { calendar: () => calendarsTab('shared'), notes: () => appParts('notes'), todo: () => todoTab(), talk: () => appParts('talk') }[k];
   if (shared) t.push(['shared', 'Shared', async () => [...await shared(), hiddenNote(a)]]);
   if (k === 'calendar') t.push(['links', 'Calendar links', () => calendarsTab('links')]);
   if (k === 'calendar') t.push(['public', 'Public links', () => publicLinksTab('calendars', 'calendar')]);
@@ -1212,7 +1209,7 @@ function appTabs(a) {
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(['littlejoey', 'codescanner', 'news', 'health', 'find', 'refuel'].includes(k) ? [hiddenNote(a)] : [])]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(shared ? [] : [hiddenNote(a)])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
@@ -1878,41 +1875,15 @@ const switchBtn = (labelId, on, onclick, { disabled = false, describedby } = {})
   disabled: disabled ? true : null, onclick,
 }, h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { class: 'knob' })), h('span', { class: 'switch-word', 'aria-hidden': 'true' }, on ? 'On' : 'Off'));
 // ------------------------------------------------------------------ Plenty Warranty
-/** Everyone's warranties (what they share with the household or keep to themselves, as admins see them), and when
- * reminders come for everyone until each person picks their own. */
+/** When Plenty Warranty's reminders come for everyone until each person picks their own. The warranties themselves
+ * are never shown here (0.35.0, Declan's web page rule): Download data has them, with their receipts. */
 async function warrantiesTab() {
-  let items = [];
   let d = null;
   try {
-    items = (await api('GET', '/api/v1/web/list/warranties')).items.filter((it) => (it.kind ?? 'warranty') === 'warranty');
     d = (await api('GET', '/api/v1/web/warranty-defaults')).defaults;
   } catch (e) {
     return [message('error', e.message)];
   }
-  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-  const today = day(0);
-  const soon = day(d.soonDays);
-  const stateOf = (it) => (it.archived ? 'Archived' : it.ends === 'lifetime' ? 'For life' : !it.ends ? 'No end date' : it.ends < today ? 'Ended' : it.ends <= soon ? 'Ending soon' : 'Covered');
-  // badge colours by state: amber when it's ending soon, grey once it's over, green while it covers
-  const BADGE = { 'Ending soon': 'warn', Ended: 'off', Archived: 'off', 'No end date': 'off' };
-  const order = { 'Ending soon': 0, Covered: 1, 'For life': 2, 'No end date': 3, Ended: 4, Archived: 5 };
-  const show = (iso) => au(new Date(`${iso}T00:00:00`), { month: 'short' });
-  items.sort((a, b) => order[stateOf(a)] - order[stateOf(b)] || String(a.ends || '9').localeCompare(String(b.ends || '9')) || a.label.localeCompare(b.label));
-  const rows = items.map((it) => {
-    const st = stateOf(it);
-    const line = [it.vendor, it.ends && it.ends !== 'lifetime' ? `${it.ends < today ? 'ended' : 'ends'} ${show(it.ends)}` : null,
-      it.files ? `${it.files} file${it.files === 1 ? '' : 's'}` : null, it.openClaims ? `${it.openClaims} open claim${it.openClaims === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
-    return h('div', { class: 'item' },
-      h('div', { class: 'grow' },
-        h('span', { class: 'name' }, it.label || '(no name)', h('span', { class: `badge ${BADGE[st] ?? ''}` }, st.toUpperCase())),
-        line ? h('span', { class: 'muted' }, line) : null),
-      h('div', { class: 'grow' }, h('span', {}, it.share), h('span', { class: 'muted' }, `${it.owner}${phoneWords(it)} · changed ${ago(it.updated)}`)));
-  });
-  const n = (k) => items.filter((it) => stateOf(it) === k).length;
-  const list = card('Warranties', rows.length ? rows : h('p', { class: 'empty' }, 'No warranties yet. They show up once Plenty Warranty syncs.'), {
-    sub: subWith(rows.length ? `${n('Covered') + n('For life')} covered, ${n('Ending soon')} ending soon, ${n('Ended')} ended. Receipts, photos and claims are kept with each one; Download data has them all.` : 'From Plenty Warranty, with their receipts, photos and claims.', 'warranties'),
-  });
-
   // when reminders come, for everyone (each person can still pick their own in the app)
   const err = h('div');
   const days = [90, 60, 30, 14, 7, 3, 1, 0];
@@ -1946,13 +1917,13 @@ async function warrantiesTab() {
     }
   });
   const defaults = card('Reminders for everyone', f, { sub: 'When Plenty Warranty reminds people before their warranties end, until they pick their own in the app (Settings › Notifications), and how long a new warranty lasts to start with (1 year is the usual maker\'s warranty in Australia). Admins can change these in the app too.' });
-  return [list, defaults];
+  return [defaults];
 }
 
 /** Plants and plant homes from Plenty Plants, and what the server does for it: identifying plants with one Pl@ntNet
  * key for everyone, and the household's own AI. Soil sensors come from Home Assistant (the Home Assistant tab). */
 async function plantsTab() {
-  const parts = await listTab('Plants', [['plants', 'Plants', 'Plants people keep in Plenty Plants, with their care journals and photos.'], ['planthomes', 'Homes and spots', 'The homes people keep plants in, and the spots in each (a room, a window, the back patio).']], { emptyText: 'Nothing yet. It shows up once Plenty Plants syncs.' });
+  const parts = [];
   let st;
   try {
     st = await api('GET', '/api/v1/web/plants');
@@ -2384,7 +2355,7 @@ async function backupsTab() {
 
 // ------------------------------------------------------------------ maps
 async function mapsTab() {
-  const parts = await listTab('Maps', [['places', 'Saved places', 'Places people have saved in Plenty Maps, and the lists they\'re in.'], ['tracks', 'Tracks', 'Walks, drives and rides people have recorded in Plenty Maps.']], { emptyText: 'Nothing yet. This fills in once Plenty Maps syncs.', groupWord: 'List' });
+  const parts = [];
   const m = await api('GET', '/api/v1/web/maps');
   const rows = m.regions.map((r) => h('div', { class: 'item' },
     h('div', { class: 'grow' }, h('span', { class: 'name' }, r.name.replace(/\.mwm$/, '').replace(/_/g, ' ')), h('span', { class: 'muted' }, `${size(r.size)}${r.version ? ` · map data ${r.version}` : ''}`)),
@@ -2627,54 +2598,6 @@ async function linkDialog(coll, it, label) {
   dlg.showModal();
   await done;
   await refresh().catch(() => {});
-}
-
-// ------------------------------------------------------------------ recordings (Plenty Voice Recorder)
-const clockTime = (sec) => {
-  const n = Math.round(Number(sec) || 0);
-  return n >= 3600 ? `${Math.floor(n / 3600)}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-};
-/** Recordings with their transcripts (as text or subtitles), and a search through what was said. Never where they were made. */
-async function recordingsTab() {
-  let items = [];
-  try {
-    items = (await api('GET', '/api/v1/web/list/recordings')).items;
-  } catch (e) {
-    return [message('error', e.message)];
-  }
-  const found = h('div');
-  const qid = uid('rec-q');
-  const q = h('input', { id: qid, name: 'q', type: 'text', autocomplete: 'off', maxlength: 100, placeholder: 'Words people said', 'aria-describedby': `${qid}-hint` });
-  const form = h('form', { class: 'card-body', novalidate: true, role: 'search' },
-    h('div', { class: 'form' }, h('label', { class: 'field', for: qid }, 'Search recordings', q, h('span', { class: 'hint', id: `${qid}-hint` }, 'Finds words in names, notes and transcripts.'))),
-    h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, icon(I.search, { size: 18 }), 'Search')), found);
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    clearErrors(form);
-    found.replaceChildren();
-    if (q.value.trim().length < 2) return fieldError(q, 'Type at least 2 letters.');
-    try {
-      const r = await api('GET', `/api/v1/web/recordings/search?q=${encodeURIComponent(q.value.trim())}`);
-      found.replaceChildren(r.items.length ? h('div', { class: 'results', 'aria-live': 'polite' }, h('p', { class: 'muted' }, `Found in ${plural(r.items.length, 'recording')}:`), r.items.map((it) => h('div', { class: 'result' },
-        h('span', { class: 'name' }, it.label || '(no name)', h('span', { class: 'muted' }, ` · ${it.owner}`)),
-        it.matches.map((m) => h('span', { class: 'muted' }, h('b', {}, clockTime(m.at / 1000)), ` ${m.text}`))))) : message('note', 'Nothing found.'));
-    } catch (ex) {
-      showError(form, found, ex);
-    }
-  });
-  const rows = items.map((it) => h('div', { class: 'item cols with-acts' },
-    h('div', { class: 'grow' },
-      h('span', { class: 'name' }, it.label || '(no name)', it.hasTranscript ? h('span', { class: 'badge' }, 'TRANSCRIPT') : null),
-      it.sub ? h('span', { class: 'muted' }, it.sub) : null,
-      h('span', { class: 'muted' }, [it.format ? it.format.toUpperCase() : null, it.seconds ? clockTime(it.seconds) : null, it.markers ? plural(it.markers, 'marker') : null].filter(Boolean).join(' · ') || 'Recording')),
-    h('div', { class: 'grow' }, h('span', {}, it.share), h('span', { class: 'muted' }, `${it.owner}${phoneWords(it)} · changed ${ago(it.updated)}`)),
-    h('div', { class: 'actions' }, it.hasTranscript ? [
-      h('a', { class: 'btn btn-small', href: `/api/v1/web/recordings/${encodeURIComponent(it.id)}/transcript?as=txt`, download: '' }, icon(I.down, { size: 16 }), '.txt', h('span', { class: 'sr' }, ` transcript of ${it.label}`)),
-      h('a', { class: 'btn btn-small', href: `/api/v1/web/recordings/${encodeURIComponent(it.id)}/transcript?as=srt`, download: '' }, icon(I.down, { size: 16 }), '.srt', h('span', { class: 'sr' }, ` subtitles of ${it.label}`))] : h('span', { class: 'muted' }, 'No transcript'))));
-  return [
-    card('Recordings', rows.length ? rows : h('p', { class: 'empty' }, 'No recordings yet. They show up once Plenty Voice Recorder syncs.'), { sub: subWith('Recordings people sync from Plenty Voice Recorder, with their transcripts. Download a transcript as text, or as subtitles (.srt). Where a recording was made is never shown here. Download data has the recordings themselves.', 'recordings') }),
-    card('Search what was said', form),
-  ];
 }
 
 // ------------------------------------------------------------------ calendars (with links the server subscribes to)
