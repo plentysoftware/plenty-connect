@@ -122,7 +122,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/ha/entities?domains=light,scene,script,switch` | A joined phone (signed), people with Home Assistant | 0.20.0, Plenty Clock: `{ entities: [{ entity, name, domain }] }`: only what an admin ticked, of the domains asked for (any other domain: 400). 409 `ha-off` without Home Assistant, 403 `ha-access` without access. |
 | POST | `/api/v1/ha/service` | The same | 0.20.0: `{ domain, service, data: { entity_id, brightness_pct?, transition? } }`. `turn_on` (or `turn_off`, not for scenes) on one ticked light, scene, script or switch; lights may add `brightness_pct` (whole number 0–100) and `transition` (0–7200 s). Anything else: 400; not ticked: 403 `not-allowed`. 30 a minute per person. |
 | POST | `/api/v1/ha/event` | The same | 0.20.0: `{ type: "plenty_…", data: { flat strings, numbers, booleans } }`, under 2 KB (413). The server sets `person` to the person's name. 30 a minute per person (with service). |
-| POST | `/api/v1/ha/tag` | The same | 0.33.0, `ha-tags` in hello.features: `{ tag }`, passed on to Home Assistant as a tag scan (`tag_scanned` with `tag_id`, `person`, `device`). Only when an admin ticked Allow tag scans (`PATCH /api/v1/web/ha { tags }`), else 403 `ha-tags-off`. `/api/ha/tag` is the same call. 30 a minute per person (with service and event). |
+| POST | `/api/v1/ha/tag` | The same | 0.34.0, `ha-tags` in hello.features: `{ tag }`, passed on to Home Assistant as a tag scan (`tag_scanned` with `tag_id`, `person`, `device`). Only when an admin ticked Allow tag scans (`PATCH /api/v1/web/ha { tags }`), else 403 `ha-tags-off`. `/api/ha/tag` is the same call. 30 a minute per person (with service and event). |
 | GET | `/api/v1/web/ha/entities` | The web page (signed in) | 0.20.0: Home Assistant's lights, scenes, scripts and switches, each with `on` (ticked for apps). Tick with `PATCH /api/v1/web/ha { control: { "<entity>": true \| false } }`; `GET /api/v1/web/ha` says `control: [ticked entities]`. |
 | GET | `/api/v1/music/accounts` | A joined phone (signed) | 0.20.0, Plenty Music: `{ accounts: [{ id, kind, name, url, awayUrl, me: { id, name } \| null, users: [{ id, name }], selfPick, quickConnect }] }`. `users`: only users nobody has, only while `selfPick` is on and `me` is null. Empty list when none is set up. Never the key. |
 | POST | `/api/v1/music/accounts/link` | A joined phone (signed) | 0.20.0: `{ account, code, userId? }` → `{ ok, user }`. Uses `me`; otherwise claims `userId` (with `selfPick` on and nobody else having it), then approves the Quick Connect code for that user with the admin key. 403 `not-linked` / `taken` / `quick-connect-off`; 409 `no-quick-connect` (Emby) or `quick-connect-failed` (Jellyfin wouldn't approve it with the key): fall back to the password form. 10 a minute per person. |
@@ -172,7 +172,7 @@ sending a signed request to the same route. Anyone who isn't an admin gets 401 (
 Routes for "the web page" also refuse requests whose `Origin` is another site. Phone routes refuse a request
 more than 10 minutes off the server clock, or one whose nonce was used before (remembered across restarts).
 
-## Plenty Find (draft, feature `find`)
+## Plenty Find (0.34.0, feature `find`)
 
 - Collection `find` (app `find`): one collection, a `kind` in each record (§9.3 of the Find handover). Phones share
   their records with the household; the server applies the owner's `<person>.vis` record to every `find` record
@@ -197,7 +197,7 @@ more than 10 minutes off the server clock, or one whose nonce was used before (r
   older than their Keep setting go to Recently deleted (30 days). The Keep setting comes in their own `visibility`
   record (`keep_days`, `drives_keep_days`; 0 = until deleted); without it the phone clears its own.
 
-## Person photos (draft, feature `people-photos`)
+## Person photos (0.34.0, feature `people-photos`)
 
 - `PUT /api/v1/people/photo` (signed, the body is a JPEG, PNG or WebP of at most 64 KB): this person's photo.
   `DELETE /api/v1/people/photo`: back to initials.
@@ -205,7 +205,7 @@ more than 10 minutes off the server clock, or one whose nonce was used before (r
 - `GET /api/v1/people/<person id>/photo` (signed, sent as it is) and `GET /api/v1/web/people/<id>/photo` (the web
   page). Kept in the database (so in the nightly backup); doesn't count to anyone's storage.
 
-## Country maps (draft, feature `maps-tiles`; Plenty Find and Plenty Refuel)
+## Country maps (0.34.0, feature `maps-tiles`; Plenty Find and Plenty Refuel)
 
 - `GET /api/v1/maps/countries` (signed): `{ countries: [{ code, name, bytes, updated, status: "ready" |
   "downloading" | "waiting", updating, percent?, error? }], token, expires, base }`. Each call gives a new

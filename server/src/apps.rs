@@ -177,7 +177,7 @@ pub const APPS: [AppEntry; 26] = [
         ["littlejoey"],
         "children, entries, timers and family notes"
     ),
-    // 0.33.0: Plenty Code Scanner (a scanner and maker for barcodes, QR codes and NFC tags)
+    // 0.34.0: Plenty Code Scanner (a scanner and maker for barcodes, QR codes and NFC tags)
     app!(
         "codescanner",
         "Code Scanner",

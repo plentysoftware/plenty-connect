@@ -888,7 +888,7 @@ pub fn to_download(
             files.push(("wallet.json".into(), pretty_bytes(&json!(list))));
             zipped(files)
         }
-        // 0.33.0: Plenty Code Scanner's records as they are, with the pictures they use (centre pictures, by hash)
+        // 0.34.0: Plenty Code Scanner's records as they are, with the pictures they use (centre pictures, by hash)
         "codes" => {
             let mut files = Vec::new();
             let mut pictures = Map::new();

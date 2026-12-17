@@ -2090,7 +2090,7 @@ async function haTab() {
   ];
 }
 
-/** "Allow tag scans" (0.33.0): Plenty Code Scanner sends Home Assistant tags read on a phone through the server. Off until ticked. */
+/** "Allow tag scans" (0.34.0): Plenty Code Scanner sends Home Assistant tags read on a phone through the server. Off until ticked. */
 function haTagsCard(st) {
   return card('Tag scans', h('div', {},
     h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: 'ha-tags' }, 'Allow tag scans'), h('span', { class: 'muted' }, 'Home Assistant tags read with Plenty Code Scanner go to Home Assistant as tag scans, with who read them')),
