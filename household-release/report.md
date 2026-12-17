@@ -3,6 +3,8 @@
 ## Problems
 
 None found.
+- screenshots allowed in org.plentysoftware.connect before its first start (su)
+
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
 
 
@@ -342,10 +344,10 @@ Settings > Language and region > Format > About Currency
 
 - Settings > Language and region > Format > About Currency: opened a dialog
 
-![Settings > Language and region > Format > Date format, Region default: 12/16/2026](shots/072-settings-language-and-region-format-date-format-region-defau.png)  
-Settings > Language and region > Format > Date format, Region default: 12/16/2026
+![Settings > Language and region > Format > Date format, Region default: 12/17/2026](shots/072-settings-language-and-region-format-date-format-region-defau.png)  
+Settings > Language and region > Format > Date format, Region default: 12/17/2026
 
-- Settings > Language and region > Format > Date format, Region default: 12/16/2026: opened a dialog
+- Settings > Language and region > Format > Date format, Region default: 12/17/2026: opened a dialog
 
 ![Settings > Language and region > Format > About Date format](shots/073-settings-language-and-region-format-about-date-format.png)  
 Settings > Language and region > Format > About Date format
@@ -407,10 +409,10 @@ Settings > Format > About Currency
 
 - Settings > Format > About Currency: opened a dialog
 
-![Settings > Format > Date format, Region default: 12/16/2026](shots/085-settings-format-date-format-region-default-12-16-2026.png)  
-Settings > Format > Date format, Region default: 12/16/2026
+![Settings > Format > Date format, Region default: 12/17/2026](shots/085-settings-format-date-format-region-default-12-17-2026.png)  
+Settings > Format > Date format, Region default: 12/17/2026
 
-- Settings > Format > Date format, Region default: 12/16/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/17/2026: opened a dialog
 
 ![Settings > Format > About Date format](shots/086-settings-format-about-date-format.png)  
 Settings > Format > About Date format
@@ -469,10 +471,10 @@ Settings > About
 
 - Settings > About: opened a new screen
 
-- Settings > About > Version, 0.33.0 (36): changed something on the page
+- Settings > About > Version, 0.34.0 (37): changed something on the page
 
-![Settings > About > Version, 0.33.0 (36) (changed)](shots/097-settings-about-version-0-33-0-36-changed.png)  
-Settings > About > Version, 0.33.0 (36) (changed)
+![Settings > About > Version, 0.34.0 (37) (changed)](shots/097-settings-about-version-0-34-0-37-changed.png)  
+Settings > About > Version, 0.34.0 (37) (changed)
 
 ![Settings > About > About Version](shots/098-settings-about-about-version.png)  
 Settings > About > About Version
@@ -490,7 +492,7 @@ Settings > About > About Privacy
 
 - Settings > About > What's new: opened another app (com.android.chrome)
 
-- Settings > About > Fossify: opened a web page in the browser
+- Settings > About > Fossify: opened another app (com.android.chrome)
 
 ![Settings > About > About Fossify](shots/100-settings-about-about-fossify.png)  
 Settings > About > About Fossify
@@ -513,5 +515,5 @@ Settings > About > About Fossify
 ## Server log
 ```
 plenty-connect: not set up yet. Open the web page and use this setup code: TEST-HOUS-EHLD
-Plenty Connect 0.33.0 on port 8787, data in /tmp/household-yKqZDI
+Plenty Connect 0.34.0 on port 8787, data in /tmp/household-cr6bwe
 ```

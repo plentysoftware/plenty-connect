@@ -1,24 +1,23 @@
 # household-release: success
 
-- commit: 464bf05e199e787f4b3758ceec88c70db69cbc42
+- commit: 2e424060e7fb49c2dc220af58f0ba44794d77706
 - ref: main
-- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49837488606
-- time: 2026-12-16T16:20:04Z
+- run: https://github.com/plentysoftware/plenty-connect/actions/runs/49979805296
+- time: 2026-12-17T05:28:19Z
 
 ## Errors
 ```
 ```
 ## End of the log
 ```
-> Task :app:expandFossReleaseArtProfileWildcards
 > Task :app:minifyFossReleaseWithR8
-> Task :app:convertShrunkResourcesToBinaryFossRelease
 > Task :app:compileFossReleaseArtProfile
+> Task :app:convertShrunkResourcesToBinaryFossRelease
 > Task :app:optimizeFossReleaseResources
 > Task :app:packageFossRelease
 > Task :app:createFossReleaseApkListingFileRedirect
 > Task :app:assembleFossRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797436129906.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797483517806.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/plenty-connect/plenty-connect/android/build/reports/problems/problems-report.html
 
@@ -28,9 +27,10 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 4m 23s
+BUILD SUCCESSFUL in 3m 19s
 69 actionable tasks: 69 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
+- screenshots allowed in org.plentysoftware.connect before its first start (su)
 Screen: normal, 1080x2400, text 1x (set up by the workflow)
 
 ## light
@@ -95,7 +95,7 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > Language and region > Format > About Temperature: opened a dialog
 - Settings > Language and region > Format > Currency, Region default: US Dollar (USD): opened a dialog
 - Settings > Language and region > Format > About Currency: opened a dialog
-- Settings > Language and region > Format > Date format, Region default: 12/16/2026: opened a dialog
+- Settings > Language and region > Format > Date format, Region default: 12/17/2026: opened a dialog
 - Settings > Language and region > Format > About Date format: opened a dialog
 - Settings > Language and region > Format > Time format, Region default: 12-hour: opened a dialog
 - Settings > Language and region > Format > About Time format: opened a dialog
@@ -108,7 +108,7 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > Format > About Temperature: opened a dialog
 - Settings > Format > Currency, Region default: US Dollar (USD): opened a dialog
 - Settings > Format > About Currency: opened a dialog
-- Settings > Format > Date format, Region default: 12/16/2026: opened a dialog
+- Settings > Format > Date format, Region default: 12/17/2026: opened a dialog
 - Settings > Format > About Date format: opened a dialog
 - Settings > Format > Time format, Region default: 12-hour: opened a dialog
 - Settings > Format > About Time format: opened a dialog
@@ -121,13 +121,13 @@ Screen: normal, 1080x2400, text 1x (set up by the workflow)
 - Settings > Privacy and security > About Hide from screenshots: opened a dialog
 - Settings > Help: opened another app (com.android.chrome)
 - Settings > About: opened a new screen
-- Settings > About > Version, 0.33.0 (36): changed something on the page
+- Settings > About > Version, 0.34.0 (37): changed something on the page
 - Settings > About > About Version: opened a dialog
 - Settings > About > Made by, Plenty Software: opened another app (com.android.chrome)
 - Settings > About > Privacy: opened another app (com.android.chrome)
 - Settings > About > About Privacy: opened a dialog
 - Settings > About > What's new: opened another app (com.android.chrome)
-- Settings > About > Fossify: opened a web page in the browser
+- Settings > About > Fossify: opened another app (com.android.chrome)
 - Settings > About > About Fossify: opened a dialog
 0 problems
 ```
