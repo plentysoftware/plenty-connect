@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 /// What can have a public link (`LINKABLE`).
 pub const LINKABLE: [&str; 3] = ["calendars", "notes", "todo"];
-const PRIVATE_ONLY: [&str; 8] = [
+const PRIVATE_ONLY: [&str; 9] = [
     "weather",
     "mailsettings",
     "budget",
@@ -23,6 +23,7 @@ const PRIVATE_ONLY: [&str; 8] = [
     "shifts",
     "health",
     "cycle",
+    "scam-reports",
 ];
 const WARRANTY_DEFAULTS: &str = "household.warranty-defaults";
 
