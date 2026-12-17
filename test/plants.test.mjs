@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox).
-import { startServer, signingString, recordAs } from './blackbox/lib.mjs';
+import { startServer, signingString, recordAs, webAllowList } from './blackbox/lib.mjs';
 
 import { join } from 'node:path';
 import { generateKeyPairSync, sign, randomBytes, createHash, pbkdf2Sync, createCipheriv, createHmac } from 'node:crypto';
@@ -118,12 +118,22 @@ test('a home and a plant with its journal photo sync to the household, and downl
   await sync(sam, { c: 'plants', id: 'phone1.p2', base: 0, share: 'private', data: { name: 'Secret cactus', scientific: 'Echinopsis' } });
   assert.equal((await jo.call('GET', '/api/v1/sync?c=plants&since=0')).json.changes.some((c) => c.id === 'phone1.p2'), false);
 
-  // the web page: the name with the scientific name under it, and the home with where it is
-  const list = (await web('GET', '/api/v1/web/list/plants')).json.items.find((i) => i.id === 'phone1.p1');
-  assert.equal(list.label, 'Monstera');
-  assert.equal(list.sub, 'Monstera deliciosa');
-  const h = (await web('GET', '/api/v1/web/list/planthomes')).json.items.find((i) => i.id === 'phone1.h1');
-  assert.equal(h.sub, 'Canberra, Queensland · 1 spot');
+  // the web page: the name with the scientific name under it, and the home with where it is (Node 0.22.0; from 0.35.0
+  // only counted: Declan's web page rule)
+  if (await webAllowList(sam)) {
+    for (const coll of ['plants', 'planthomes']) {
+      const l = (await web('GET', `/api/v1/web/list/${coll}`)).json;
+      assert.equal(l.items.length, 0, coll);
+      assert.ok(l.private >= 1, coll);
+      assert.ok(!JSON.stringify(l).includes('Monstera') && !JSON.stringify(l).includes('Canberra'), coll);
+    }
+  } else {
+    const list = (await web('GET', '/api/v1/web/list/plants')).json.items.find((i) => i.id === 'phone1.p1');
+    assert.equal(list.label, 'Monstera');
+    assert.equal(list.sub, 'Monstera deliciosa');
+    const h = (await web('GET', '/api/v1/web/list/planthomes')).json.items.find((i) => i.id === 'phone1.h1');
+    assert.equal(h.sub, 'Canberra, Queensland · 1 spot');
+  }
   const dl = await web('GET', '/api/v1/web/download/plants');
   assert.equal(dl.status, 200);
   assert.equal(dl.buf.subarray(0, 2).toString(), 'PK');
