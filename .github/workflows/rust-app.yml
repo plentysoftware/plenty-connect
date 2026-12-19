@@ -30,7 +30,7 @@ jobs:
           curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
           echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
-          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+          sed -i "s#[^\"]*trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
       - name: Fontconfig for Slint's fonts
         run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libfontconfig1-dev libxkbcommon-dev > /dev/null
       - uses: Swatinem/rust-cache@v2
@@ -70,7 +70,7 @@ jobs:
           curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
           echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
-          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+          sed -i "s#[^\"]*trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
       - name: Android's platform 36
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
       - name: Rust for Android
@@ -117,7 +117,7 @@ jobs:
           curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
           echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
-          sed -i "s#/home/dev/plenty/trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+          sed -i "s#[^\"]*trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
       - name: Android's platform 36 and the emulator's KVM
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null

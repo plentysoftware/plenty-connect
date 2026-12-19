@@ -131,7 +131,7 @@ test('Recordings: listed with format, length and whether there\'s a transcript; 
   const found = (await web('GET', '/api/v1/web/recordings/search?q=KOALA')).json.items;
   assert.deepEqual(found.map((x) => [x.id, x.matches[0].text]), [['rec-web-1', 'the koala is asleep']]);
   assert.equal((await web('GET', '/api/v1/web/recordings/search?q=k')).status, 400);
-  assert.ok(!JSON.stringify(found).includes('146.7'));
+  assert.ok(!JSON.stringify(found).includes('149.1'));
   await sync(p, { c: 'recordings', id: 'rec-web-2', data: { name: 'Untranscribed' } });
   assert.equal((await get('/api/v1/web/recordings/rec-web-2/transcript')).status, 404);
 });

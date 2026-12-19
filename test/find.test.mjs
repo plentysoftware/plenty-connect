@@ -49,7 +49,7 @@ onlyFind('everyone sees everything by default, and a hidden kind stays hidden', 
   assert.equal((await put(mum, `${mum.person}.vis`, vis)).ok, true);
   const l = await recordAs(liam, 'find', `${mum.person}.now`);
   assert.equal(l.data.battery_pct, undefined, 'battery hidden from Liam');
-  assert.equal(l.data.lat, -19.25);
+  assert.equal(l.data.lat, -35.22);
   assert.deepEqual((await recordAs(liam, 'find', `${mum.person}.d.1`)).data.events, [], 'no reports for Liam');
   assert.equal(await recordAs(emily, 'find', `${mum.person}.now`), null, 'Emily may not see where Mum is');
   assert.equal(await recordAs(liam, 'find', `${mum.person}.vis`), null, 'visibility reaches only its owner');

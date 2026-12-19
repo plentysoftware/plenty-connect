@@ -13,8 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 # Plenty Core, pinned to an exact commit (branch connect-server until it's in a released version)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "4489e7d" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "4489e7d" }
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "4c4bff5" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "4c4bff5" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge), pinned to an exact
 # commit of plenty-refuel's `rust` branch, so the server and the app read every state's prices the same way
 refuel = { git = "https://github.com/plentysoftware/plenty-refuel", rev = "45eca4b47aad44cf5731f655e402b9480371888c" }

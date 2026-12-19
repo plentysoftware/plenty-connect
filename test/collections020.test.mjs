@@ -225,7 +225,7 @@ test('a recording\'s place is only ever its owner\'s: not for people it\'s share
   const own = await T.req('GET', `/api/v1/web/download/recordings?person=${o.person}`, { headers: { Cookie: T.cookie, Origin: T.base } });
   assert.ok(unzipStored(own.buf).find((f) => f.name === 'recordings.json').bytes.toString().includes('-35.2,149.2'));
   // the web page's list never has it either
-  assert.ok(!JSON.stringify((await web('GET', '/api/v1/web/list/recordings')).json).includes('-19.2'));
+  assert.ok(!JSON.stringify((await web('GET', '/api/v1/web/list/recordings')).json).includes('-35.2'));
 });
 
 // ---------------------------------------------------------------- sizes and space
