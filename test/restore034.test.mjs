@@ -152,7 +152,8 @@ only('timing: join → hello → the first full pull → the restore list on a f
   const t2 = performance.now();
   const { records, pages } = await pullAll(fresh, 'notes');
   const t3 = performance.now();
-  assert.equal(records.size, N, 'every record came down');
+  // (the household's shared notes from the tests above come down too)
+  assert.equal([...records.keys()].filter((id) => id.startsWith(old.pre)).length, N, 'every record came down');
   assert.equal(hello.json.restore.find((x) => x.prefix === old.pre)?.records, N);
 
   const ms = (x) => Math.round(x);
