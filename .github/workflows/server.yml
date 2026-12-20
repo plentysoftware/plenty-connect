@@ -89,6 +89,13 @@ jobs:
           node --disable-warning=ExperimentalWarning -e "import('../src/server.mjs').then(({ makeServer }) => { const a = makeServer({ dataDir: 'fresh-rust', env: {}, log: () => {}, timers: false }); a.store.close(); console.log('Node opened the folder Rust made'); })"
       - name: Old and new on one folder (Node writes, Rust carries on, Node opens it again)
         run: node --test tests/switch.test.mjs
+      - name: Going back with released images (:node, and the last release before this version) on a folder this server wrote
+        run: |
+          cur=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          prev=$( { git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$'; echo "$cur"; } | sort -V -u | grep -B1 -x "$cur" | head -1)
+          [ -n "$prev" ] && [ "$prev" != "$cur" ] || { echo "no release before $cur"; exit 1; }
+          echo "Going back to :node and :$prev"
+          PLENTY_GO_BACK_IMAGES="ghcr.io/plentysoftware/plenty-connect:node ghcr.io/plentysoftware/plenty-connect:$prev" node --test tests/going-back.test.mjs
       - name: The black-box suite against the Rust server (every test must pass)
         run: |
           PLENTY_TEST_FIXTURES=1 ./target/debug/plenty-connect test-server 18997 > rust-ts.log 2>&1 &
