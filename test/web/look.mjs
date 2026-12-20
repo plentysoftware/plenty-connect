@@ -118,7 +118,7 @@ async function look(browser, { width, theme, scale }, hash) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(`script error: ${e.message}`));
   await page.goto(`${T.base}/#${hash}`);
-  await page.waitForSelector('.frame > main', { timeout: 15000 });
+  await page.waitForSelector('.frame > main', { state: 'attached', timeout: 15000 });
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(250);
   const faults = [...errors, ...await page.evaluate(faultsHere)];
@@ -170,7 +170,14 @@ try {
   variants.push({ width: 360, theme: 'dark', scale: 1.5 }, { width: 1280, theme: 'light', scale: 1.5 });
   for (const v of variants) {
     for (const hash of pages) {
-      const { ctx, page, faults } = await look(browser, v, hash);
+      let got;
+      try {
+        got = await look(browser, v, hash);
+      } catch (e) {
+        all.push(`#${hash || 'home'} at ${v.width}px, ${v.theme}, text ×${v.scale}: didn't open (${e.message.split('\n')[0]})`);
+        continue;
+      }
+      const { ctx, page, faults } = got;
       if (faults.length) {
         const name = `${hash.split('=')[0] || 'home'}-${v.width}-${v.theme}-${v.scale}`;
         await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true });
@@ -213,7 +220,7 @@ try {
   await page.locator('.search-clear').click();
   if ((await page.inputValue('input[type=search]')) !== '') all.push('Firefox: the clear button didn\'t clear the search');
   await page.goto(`${T.base}/#`);
-  await page.waitForSelector('.frame > main');
+  await page.waitForSelector('.frame > main', { state: 'attached' });
   await page.getByRole('button', { name: 'Add a device' }).first().click();
   await page.locator('dialog[open]').waitFor();
   await page.mouse.click(5, 450);
