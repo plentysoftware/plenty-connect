@@ -43,12 +43,24 @@ const cookieValue = T.cookie.slice(T.cookie.indexOf('=') + 1);
 function faultsHere() {
   const out = [];
   const de = document.documentElement;
-  if (de.scrollWidth > innerWidth + 1) out.push(`scrolls sideways: ${de.scrollWidth}px in a ${innerWidth}px window`);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.closest('[hidden], dialog:not([open])');
   };
+  // wider than the window: the page itself, or anything on it (the page area is a CSS container, so something too
+  // wide inside it may not widen the page, but it is still cut off or off the screen); a box that scrolls on purpose
+  // (the month view) and the screen-reader-only text are left out
+  if (de.scrollWidth > innerWidth + 1) out.push(`scrolls sideways: ${de.scrollWidth}px in a ${innerWidth}px window`);
+  else {
+    for (const el of document.querySelectorAll('.frame *')) {
+      const r = el.getBoundingClientRect();
+      if (r.right > innerWidth + 1 && r.left < innerWidth && visible(el) && !el.closest('.month-scroll, .sr, .skip') && getComputedStyle(el).position !== 'fixed') {
+        out.push(`scrolls sideways: <${el.tagName.toLowerCase()} class="${el.className}"> reaches ${Math.round(r.right)}px in a ${innerWidth}px window`);
+        break;
+      }
+    }
+  }
   // text over text: siblings in rows, heads and tiles
   for (const box of document.querySelectorAll('.item, .setting, .card-head, .page-head, .addr-row, .number, .actions, .head-more')) {
     if (!visible(box)) continue;
