@@ -74,6 +74,8 @@ const I = {
   box: ['M4 3h16v5H4zM5 8h14v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM10 12h4'],
   device: ['M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
   dots: [{ c: [12, 5, 1.6, 1], fill: 'currentColor' }, { c: [12, 12, 1.6, 1], fill: 'currentColor' }, { c: [12, 19, 1.6, 1], fill: 'currentColor' }],
+  refresh: ['M20 11a8 8 0 1 0-2.3 5.7', 'M20 4v7h-7'],
+  close: ['M6 6l12 12M18 6L6 18'],
 };
 /**
  * 0.30: dates and times always in Australian form, whatever the browser's language (web page handover §12):
@@ -149,7 +151,34 @@ function savePrefs() {
 applyPrefs();
 
 // ------------------------------------------------------------------ talking to the server
+/**
+ * 0.35.0: the thin loading bar at the top of the page, for anything that takes more than a moment (about 300 ms),
+ * in place of scattered "Loading…" lines. Counted, so overlapping requests keep it up until the last one ends.
+ */
+const loadBar = { n: 0, el: null };
+function barOn() {
+  loadBar.n += 1;
+  if (!loadBar.el) {
+    loadBar.el = h('div', { class: 'loadbar', role: 'progressbar', 'aria-label': 'Loading' });
+    document.body.append(loadBar.el);
+  }
+  loadBar.el.hidden = false;
+}
+function barOff() {
+  loadBar.n = Math.max(0, loadBar.n - 1);
+  if (!loadBar.n && loadBar.el) loadBar.el.hidden = true;
+}
 async function api(method, path, body) {
+  let shown = false;
+  const slow = setTimeout(() => { shown = true; barOn(); }, 300);
+  try {
+    return await apiCall(method, path, body);
+  } finally {
+    clearTimeout(slow);
+    if (shown) barOff();
+  }
+}
+async function apiCall(method, path, body) {
   const r = await fetch(path, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   let out = null;
   try {
@@ -373,6 +402,22 @@ function modal(title, { wide = false, form = false } = {}) {
   dlg.addEventListener('close', () => dlg.remove());
   return { dlg, body, foot, box };
 }
+/**
+ * 0.35.0: every dialog closes with a click outside it (a <dialog> ignores one by itself). One with something typed in
+ * it asks "Discard changes?" first, so a stray click loses nothing.
+ */
+document.addEventListener('input', (e) => {
+  const d = e.target?.closest?.('dialog');
+  if (d) d.dataset.dirty = '1';
+});
+document.addEventListener('click', async (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDialogElement) || !d.open || d.dataset.stay === '1') return;
+  const r = d.getBoundingClientRect();
+  if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+  if (d.dataset.dirty === '1' && !await confirmDialog('Discard changes?', 'What you typed here isn\'t saved yet.', { ok: 'Discard', danger: true })) return;
+  d.close();
+});
 const cancelButton = (dlg, label = 'Cancel') => h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, label);
 /** Are you sure? Resolves true for the main button, false for Cancel or Escape. */
 function confirmDialog(title, text, { ok = 'OK', danger = false } = {}) {
@@ -718,8 +763,8 @@ function qrSvg(text) {
 /** The two addresses, each on its own line, saying plainly when one isn't set. */
 function addressLines(a) {
   return h('div', { class: 'addr' },
-    h('div', { class: 'addr-row' }, h('span', { class: 'addr-k' }, 'Local (at home)'), h('span', { class: 'addr-v' }, a.home ?? 'Not set')),
-    h('div', { class: 'addr-row' }, h('span', { class: 'addr-k' }, 'Public (away from home)'), h('span', { class: 'addr-v' }, a.away ?? 'Not set: syncs only at home')));
+    h('div', { class: 'addr-row' }, h('span', { class: 'addr-k' }, 'Server address (at home)'), h('span', { class: 'addr-v' }, a.home ?? 'Not set')),
+    h('div', { class: 'addr-row' }, h('span', { class: 'addr-k' }, 'Server address (away from home)'), h('span', { class: 'addr-v' }, a.away ?? 'Not set: syncs only at home')));
 }
 /**
  * A choice in a dialog: resolves to the picked option's value, or null if cancelled.
@@ -949,9 +994,9 @@ function musicServerCards(st, tryIt) {
     const kind = h('select', { id: kid, name: 'kind' }, [['jellyfin', 'Jellyfin'], ['emby', 'Emby']].map(([v, t]) => h('option', { value: v, selected: (x?.kind ?? 'jellyfin') === v ? true : null }, t)));
     f.append(h('div', { class: 'form' },
       h('label', { class: 'field', for: kid }, 'Kind', kind),
-      field('Name', 'name', { value: x?.name ?? '', maxlength: 60, autocomplete: 'off', placeholder: 'Jellyfin', hint: 'What people see in Plenty Music.' }),
-      field('Address at home', 'url', { kind: 'address', value: x?.url ?? '', placeholder: 'http://192.168.1.10:8096', hint: 'The address you open it with at home.' }),
-      field('Address away from home', 'awayUrl', { kind: 'address', value: x?.awayUrl ?? '', placeholder: 'https://jellyfin.example.com', hint: 'Optional. An https:// address phones use when they\'re out.' }),
+      field('Server name', 'name', { value: x?.name ?? '', maxlength: 60, autocomplete: 'off', placeholder: 'Jellyfin', hint: 'What people see in Plenty Music.' }),
+      field('Server address (at home)', 'url', { kind: 'address', value: x?.url ?? '', placeholder: 'http://192.168.1.10:8096', hint: 'The address you open it with at home.' }),
+      field('Server address (away from home)', 'awayUrl', { kind: 'address', value: x?.awayUrl ?? '', placeholder: 'https://jellyfin.example.com', hint: 'Optional. An https:// address phones use when they\'re out.' }),
       field('Admin API key', 'key', { kind: 'secret', hint: `${x ? 'Leave empty to keep the current key. ' : ''}Jellyfin: Dashboard › API Keys › +. Emby: Settings › API Keys. It stays on this server: phones never get it.` })),
     ferr, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, x ? 'Save' : 'Connect')));
     f.addEventListener('submit', async (e) => {
@@ -1064,7 +1109,7 @@ function deviceItem(d, { actions = false } = {}) {
         value: d.name, hint: 'Every Plenty app on it shows this name.', save: async (name) => { await api('PATCH', `/api/v1/web/devices/${d.id}`, { name }); await refresh(); },
       }) }, 'Rename', h('span', { class: 'sr' }, ` ${d.name}`)),
       h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
-        if (!await confirmDialog(`Remove ${d.name}?`, 'Every Plenty app on it stops syncing. What it already shared stays on the server.', { ok: 'Remove', danger: true })) return;
+        if (!await confirmDialog(`Remove ${d.name}?`, 'Every Plenty app on this phone comes off, the Plenty Connect app too. To join again, scan a QR code (or paste a link) once in the Plenty Connect app; every other app then joins from it, no code needed. What it already shared stays on the server.', { ok: 'Remove', danger: true })) return;
         await act(() => api('DELETE', `/api/v1/web/devices/${d.id}`));
       } }, 'Remove', h('span', { class: 'sr' }, ` ${d.name}`))));
   }
@@ -1075,10 +1120,82 @@ function deviceItem(d, { actions = false } = {}) {
 async function updateWaiting() {
   try {
     const u = await Promise.race([api('GET', '/api/v1/web/update'), new Promise((r) => setTimeout(() => r(null), 1500))]);
-    return u?.available ? u.latest : null;
+    return u?.available ? u : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * 0.35.0: updating the server, the same from Home and from Settings: one confirm, then the updater, then the loading
+ * bar and a line that stays put while the server restarts. The wait ends when health's `started` changes (a restart),
+ * never on a version string; the page then reloads and says "Updated to … · Up to date". Nothing newer: it says so
+ * and the updater isn't called. No restart in 3 minutes: it says why, from the server's own check.
+ */
+const UPDATED_KEY = 'plenty-connect-updated';
+async function startUpdate(u) {
+  const to = u.latest;
+  if (!await confirmDialog(to ? `Update to ${to} now?` : 'Update Plenty Connect now?', 'It restarts, and phones sync again in a minute or two. Your data stays as it is.', { ok: 'Update now' })) return;
+  const line = h('p', { class: 'update-line', role: 'status' });
+  const say = (text, kind) => {
+    line.className = `update-line ${kind ?? ''}`.trim();
+    line.textContent = text;
+    if (!line.isConnected) document.body.append(line);
+  };
+  let before = u.started ?? null;
+  try {
+    if (before === null) before = (await (await fetch('/api/v1/health', { cache: 'no-store' })).json()).started ?? null;
+  } catch { /* asked below */ }
+  let r;
+  try {
+    r = await api('POST', '/api/v1/web/update', {});
+  } catch (e) {
+    await noticeDialog('The update didn\'t start', e.message);
+    return;
+  }
+  if (r.upToDate) {
+    await noticeDialog('Up to date', `Plenty Connect ${r.version} is the newest version. Nothing to install.`);
+    await route();
+    return;
+  }
+  const target = r.to ?? to;
+  barOn();
+  say(`Updating to ${target ?? 'the newest version'}… this page comes back by itself.`);
+  const began = Date.now();
+  const wait = async () => {
+    try {
+      const j = await (await fetch('/api/v1/health', { cache: 'no-store' })).json();
+      const restarted = before !== null ? j.started && j.started !== before : j.version && j.version !== u.version;
+      if (restarted) {
+        try { sessionStorage.setItem(UPDATED_KEY, j.version ?? ''); } catch { /* the reload still shows the version */ }
+        location.reload();
+        return;
+      }
+    } catch { /* restarting */ }
+    if (Date.now() - began < 3 * 60 * 1000) {
+      setTimeout(wait, 4000);
+      return;
+    }
+    barOff();
+    try {
+      const now = await api('GET', '/api/v1/web/update?fresh=1');
+      if (now.lastUpdate?.result === 'update-not-applied') say(now.lastUpdate.message, 'error');
+      else if (!now.available) say(`Nothing newer to install. Plenty Connect ${now.version} is up to date.`, 'good');
+      else say('It\'s taking a while. Check the updater\'s log in Dockge (plenty-updater).', 'error');
+    } catch (e) {
+      say(e.message, 'error');
+    }
+  };
+  setTimeout(wait, 6000);
+}
+/** After an update finished and the page reloaded: "Updated to … · Up to date", once. */
+function updatedNotice() {
+  let v = null;
+  try {
+    v = sessionStorage.getItem(UPDATED_KEY);
+    sessionStorage.removeItem(UPDATED_KEY);
+  } catch { /* nothing to say */ }
+  return v === null ? null : message('good', `Updated to ${v || 'the newest version'} · Up to date`);
 }
 const DAY = 86400000;
 async function homePage() {
@@ -1088,7 +1205,8 @@ async function homePage() {
   const is = (k) => on.some((a) => a.key === k);
   const asking = apps().filter((a) => a.wanted);
   const quiet = devices.filter((d) => d.synced && Date.now() - d.synced >= 3 * DAY);
-  const latest = await updateWaiting();
+  const upd = await updateWaiting();
+  const latest = upd?.latest ?? null;
   const made = o.backups?.last ?? null;
   const noBackup = made ? Date.now() - made > 2 * DAY : false;
   const problems = quiet.length + asking.length + (latest ? 1 : 0) + (noBackup ? 1 : 0);
@@ -1099,12 +1217,15 @@ async function homePage() {
   const needs = [
     ...asking.map((a) => need(`${a.wanted.name} is asking to sync ${a.name}.`, h('button', { class: 'btn btn-small btn-primary', onclick: () => setApp(a, true) }, 'Turn on', h('span', { class: 'sr' }, ` ${a.name}`)))),
     ...quiet.map((d) => need(`${d.who}'s ${d.name} hasn't synced for ${Math.floor((Date.now() - d.synced) / DAY)} days.`, h('a', { class: 'btn btn-small', href: `#person=${encodeURIComponent(d.person ?? o.users.find((u) => u.devices.some((x) => x.id === d.id))?.id ?? '')}` }, 'Open', h('span', { class: 'sr' }, ` ${d.name}`)))),
-    latest ? need(`Plenty Connect ${latest} is ready to install.`, h('a', { class: 'btn btn-small', href: '#settings' }, 'Update')) : null,
+    latest ? need(`Plenty Connect ${latest} is ready to install.`, upd.canUpdate
+      ? h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => startUpdate(upd) }, 'Update')
+      : h('a', { class: 'btn btn-small', href: '#settings' }, 'How to update')) : null,
     noBackup ? need(`The last backup was ${ago(made)}. Backups run every night after 3 am.`, h('a', { class: 'btn btn-small', href: '#backups' }, 'Backups')) : null,
   ].filter(Boolean);
   const recent = [...devices].filter((d) => d.synced).sort((a, b) => b.synced - a.synced).slice(0, 5);
   return [
     pageHead('Home', line, h('button', { class: 'btn btn-primary', onclick: () => addPhone() }, icon(I.plus, { size: 18 }), 'Add a device')),
+    updatedNotice(),
     !o.addresses.home && !o.addresses.away ? message('note', 'Add the server\'s address at home and away from home in Settings, so phones can find it.') : null,
     h('div', { class: 'numbers' }, num('#users', o.users.length, o.users.length === 1 ? 'Person' : 'People'), num('#users', devices.length, devices.length === 1 ? 'Device' : 'Devices'),
       num('#apps', on.length, 'Apps on'), num('#backups', made ? ago(made) : 'None yet', 'Last backup')),
@@ -1645,7 +1766,8 @@ function downloadTab() {
     out,
     h('h2', { class: 'dl-head' }, 'Choose what to download'),
     h('div', { class: 'downloads', role: 'group', 'aria-label': 'Choose what to download' }, buttons),
-    h('p', { class: 'muted' }, 'Files go straight to this computer. Locked notes stay locked (Plenty Notes opens them with their password). Mail settings backups aren\'t here: only Plenty Mail can open them.'));
+    h('p', { class: 'muted' }, 'Files go straight to this computer. Locked notes stay locked (Plenty Notes opens them with their password). Mail settings backups aren\'t here: only Plenty Mail can open them.'),
+    h('p', { class: 'muted' }, 'The people who run this server (its admins) can download a copy of anyone\'s data. Each download is logged.'));
   const one = new URLSearchParams(location.hash.split('?')[1] ?? '').get('coll');
   if (one) queueMicrotask(() => { const b = form.querySelector(`.dl[value="${CSS.escape(one)}"]`); b?.classList.add('dl-all'); b?.scrollIntoView({ block: 'center' }); });
   return [pageHead('Download data', 'The only way to see private things outside their apps'), h('section', { class: 'card' }, form)];
@@ -1653,10 +1775,10 @@ function downloadTab() {
 
 function settingsTab() {
   const o = state.overview;
-  // Server address: local (at home) and public (away from home), the same words as the join code
+  // Server addresses: at home and away from home, the same words as the join code
   const err = h('div');
-  const home = field('Local (at home)', 'home', { kind: 'address', value: o.addresses.home ?? '', placeholder: '192.168.1.20:8787', hint: 'Like 192.168.1.20:8787, a .local name or a Tailscale address. http:// is fine at home.' });
-  const away = field('Public (away from home)', 'away', { kind: 'address', value: o.addresses.away ?? '', placeholder: 'https://connect.example.com', hint: 'An https:// address, like a domain behind Cloudflare Tunnel. Leave empty if phones only sync at home.' });
+  const home = field('Server address (at home)', 'home', { kind: 'address', value: o.addresses.home ?? '', placeholder: '192.168.1.20:8787', hint: 'Like 192.168.1.20:8787, a .local name or a Tailscale address. http:// is fine at home.' });
+  const away = field('Server address (away from home)', 'away', { kind: 'address', value: o.addresses.away ?? '', placeholder: 'https://connect.example.com', hint: 'An https:// address, like a domain behind Cloudflare Tunnel. Leave empty if phones only sync at home.' });
   const addrForm = h('form', { class: 'card-body', novalidate: true }, h('div', { class: 'form' }, home, away), err, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save addresses')));
   addrForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1736,33 +1858,21 @@ function settingsTab() {
     keep.addEventListener('change', () => act(() => api('PUT', '/api/v1/web/backups', { keepMonths: Number(keep.value) })));
     keepRow.append(keep);
   }).catch(() => {});
-  api('GET', '/api/v1/web/update').then((u) => {
+  const showUpdate = (u) => {
     const line = u.available ? `Version ${u.latest} is out. This server is on ${u.version}.` : u.latest ? `Up to date (${u.version}).` : `This server is on ${u.version}. Couldn't check for a newer one just now.`;
-    const out = h('div');
-    const btn = h('button', { class: 'btn btn-primary', disabled: !u.canUpdate ? true : null, onclick: async () => {
-      if (!await confirmDialog('Update Plenty Connect now?', 'It restarts, and phones sync again in a minute or two. Your data stays as it is.', { ok: 'Update now' })) return;
-      btn.disabled = true;
+    const last = u.lastUpdate?.result === 'update-not-applied' ? h('span', { class: 'error' }, u.lastUpdate.message) : null;
+    const check = h('button', { class: 'icon-btn', type: 'button', title: 'Check now', 'aria-label': 'Check for a newer version now', onclick: async () => {
+      check.disabled = true;
       try {
-        await api('POST', '/api/v1/web/update', {});
-        out.replaceChildren(h('p', {}, 'Updating… this page comes back by itself.'));
-        const from = u.version;
-        const wait = async (tries = 0) => {
-          if (tries > 90) { out.replaceChildren(h('p', { class: 'error' }, 'It\'s taking a while. Check the updater\'s log in Dockge.')); return; }
-          try {
-            const r = await fetch('/api/v1/health', { cache: 'no-store' });
-            const j = await r.json();
-            if (j.version && j.version !== from) { location.reload(); return; }
-          } catch { /* restarting */ }
-          setTimeout(() => wait(tries + 1), 4000);
-        };
-        setTimeout(() => wait(), 8000);
+        showUpdate(await api('GET', '/api/v1/web/update?fresh=1'));
       } catch (e) {
-        btn.disabled = false;
-        out.replaceChildren(h('p', { class: 'error' }, e.message));
+        upd.replaceChildren(h('p', { class: 'error' }, e.message));
       }
-    } }, u.available ? `Update to ${u.latest}` : 'Update now');
-    upd.replaceChildren(h('div', { class: 'setting flat' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Updates'), h('span', { class: 'muted' }, line), u.canUpdate ? null : h('span', { class: 'muted' }, u.how)), btn), out);
-  }).catch((e) => upd.replaceChildren(h('p', { class: 'error' }, e.message)));
+    } }, icon(I.refresh, { size: 20 }));
+    const btn = u.available && u.canUpdate ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => startUpdate(u) }, `Update to ${u.latest}`) : null;
+    upd.replaceChildren(h('div', { class: 'setting flat' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'Updates'), h('span', { class: 'muted' }, line), last, u.canUpdate ? null : h('span', { class: 'muted' }, u.how)), btn ?? check));
+  };
+  api('GET', '/api/v1/web/update').then(showUpdate).catch((e) => upd.replaceChildren(h('p', { class: 'error' }, e.message)));
 
   // Privacy and security: two-step sign-in, signing in with a phone, your passphrase
   const ts = o.twoStep ?? { on: false, home: false, away: true, yours: false, adminsWithout: [] };
@@ -1791,13 +1901,14 @@ function settingsTab() {
     row('s-help', 'Help', 'How to set up and look after the server', link('https://github.com/plentysoftware/plenty-connect/blob/main/docs/guide.md', 'Open help')),
     row('s-feedback', 'Send feedback', 'Something wrong, or an idea? Tell us on GitHub', link('https://github.com/plentysoftware/plenty-connect/issues/new', 'Send feedback')),
     h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'About'),
-      h('span', { class: 'muted' }, `Plenty Connect ${o.version} · Made by Plenty Software · Free and open source (GPL-3.0)`),
+      h('span', { class: 'muted' }, `Plenty Connect ${o.version} · Made by Plenty Software · Free and open source (GPL-3.0-or-later)`),
       h('span', { class: 'muted' }, link('https://github.com/plentysoftware/plenty-connect', 'Source code'), ' · ', link('https://github.com/plentysoftware/plenty-connect/releases', 'What\'s new')),
       h('span', { class: 'muted' }, 'Credits: the Inter typeface by Rasmus Andersson (', link('/fonts/Inter-LICENSE.txt', 'SIL Open Font Licence 1.1'), ')'))),
     row('s-privacy', 'Privacy', 'Nothing leaves your server. No ads, no tracking, no account with us', link('https://apps.plentysoftware.org/privacy/', 'Privacy policy')));
   // the family order: Server, Make it yours, Accessibility, Privacy and security, Help and About
-  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', oninput: () => {
+  const filter = () => {
     const q = search.value.trim().toLowerCase();
+    clear.hidden = !search.value;
     for (const c of grid.querySelectorAll('.card')) {
       let any = false;
       for (const r of c.querySelectorAll('.setting, .card-body > .form > .field, .card-body > .form > label')) {
@@ -1807,9 +1918,16 @@ function settingsTab() {
       }
       c.hidden = !any && !!q;
     }
-  } });
+    const none = !!q && [...grid.querySelectorAll('.card')].every((c) => c.hidden);
+    nothing.hidden = !none;
+  };
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', oninput: filter });
+  const clear = h('button', { class: 'icon-btn search-clear', type: 'button', 'aria-label': 'Clear the search', hidden: true, onclick: () => { search.value = ''; filter(); search.focus(); } }, icon(I.close, { size: 20 }));
+  const nothing = h('p', { class: 'empty', hidden: true }, 'Nothing matches. ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); search.value = ''; filter(); search.focus(); } }, 'Show every setting'));
+  // 0.35.0: six tiles so rows fill (3 + 3, 2 + 2 + 2), in the family Settings order
   const grid = h('div', { class: 'settings-grid' },
-    card('Server', h('div', {}, addrForm, upd, keepRow), { sub: 'Phones try the local address first, then the public one.' }),
+    card('Server addresses', addrForm, { sub: 'Phones try the address at home first, then the one away from home.' }),
+    card('Updates and backups', h('div', {}, upd, keepRow), { sub: 'The updater installs new versions; backups run every night after 3 am.' }),
     card('Make it yours', look, { sub: 'Saved in this browser only.' }),
     card('Accessibility', access, { sub: 'Saved in this browser only.' }),
     card('Privacy and security', h('div', {}, security, h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
@@ -1817,7 +1935,8 @@ function settingsTab() {
   return [
     h('section', { class: 'card page-head settings-head' }, h('span', { class: 'gear-tile', 'aria-hidden': 'true' }, icon(I.gear, { size: 28 })), h('h1', {}, 'Settings'),
       h('p', { class: 'muted' }, 'The server\'s addresses and updates, how this page looks, and who can sign in')),
-    search,
+    h('div', { class: 'search-wrap' }, search, clear),
+    nothing,
     grid,
   ];
 }
@@ -2309,18 +2428,41 @@ async function backupsTab() {
   } }, 'Back up now');
   const today = b.last && new Date(b.last).toDateString() === new Date().toDateString();
   const lastWords = !b.last ? 'no backup yet' : `last one ${au(b.last, today ? { day: false, month: false, year: false, time: true } : { time: true })}${today ? ' today' : ''}`;
-  // phone backups: each phone, how many files, the newest
+  // phone backups: each phone (and whose it is), then each backup with a download for admins (0.35.0)
   const phones = new Map();
   for (const x of b.phones) {
-    if (!phones.has(x.phone)) phones.set(x.phone, { phone: x.phone, n: 0, newest: 0, apps: new Set() });
-    const g = phones.get(x.phone);
-    g.n += 1;
-    g.newest = Math.max(g.newest, x.made ?? 0);
-    g.apps.add(appName(x.app));
+    const k = `${x.device}`;
+    if (!phones.has(k)) phones.set(k, { phone: x.phone, person: x.person, list: [] });
+    phones.get(k).list.push(x);
   }
+  const dl = async (x, btn) => {
+    btn.disabled = true;
+    try {
+      barOn();
+      const r = await fetch(`/api/v1/web/backups/phone/${encodeURIComponent(x.id)}`, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.message ?? 'That download didn\'t work.');
+      const blob = await r.blob();
+      const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('content-disposition') ?? '')?.[1];
+      const a = h('a', { href: URL.createObjectURL(blob), download: name ? decodeURIComponent(name) : `${x.app}-backup` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) {
+      await noticeDialog('That didn\'t work', e.message);
+    } finally {
+      barOff();
+      btn.disabled = false;
+    }
+  };
+  const copyLine = !b.copy ? 'Backups are in the data folder, on the same disk as your data.'
+    : b.copy.ok === false ? b.copy.message
+    : b.copy.last ? `Backups are in the data folder, and copied to ${b.copy.dir} (last copy ${au(b.copy.last, { day: false, month: false, year: false, time: true })}${new Date(b.copy.last).toDateString() === new Date().toDateString() ? ' today' : `, ${au(b.copy.last)}`}).`
+    : `Backups are in the data folder, and each night's is copied to ${b.copy.dir} (none copied yet).`;
   return [
     pageHead('Backups', `A copy of everything every night after 3 am · ${lastWords}`, backUp),
     h('p', { class: 'note gold' }, 'Backups don\'t include data/keys.json, the key that unlocks them. Keep a copy of it somewhere safe, away from the server.'),
+    message(b.copy?.ok === false ? 'error' : 'muted', copyLine),
     out,
     card('Server backups', h('div', {},
       h('div', { class: 'card-body' },
@@ -2348,8 +2490,15 @@ async function backupsTab() {
           } }, 'Put back', h('span', { class: 'sr' }, ` the backup from ${when}`)));
       }) : h('p', { class: 'empty' }, 'No backups yet. The first one runs tonight after 3 am, or use Back up now.')),
       { sub: 'Put back puts the server back to that night (the server restarts itself to do it; with Docker it comes straight back).' }),
-    card('Phone backups', phones.size ? [...phones.values()].map((g) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)), h('div', { class: 'grow' }, h('span', { class: 'name' }, g.phone), h('span', { class: 'muted' }, `${plural(g.n, 'file')} · ${[...g.apps].join(', ')}`)), h('span', { class: 'muted' }, g.newest ? ago(g.newest) : ''))) : h('p', { class: 'empty' }, 'No phone backups yet.'),
-      { sub: 'Locked copies the phones keep here (the last 10 for each app on each phone). The server can\'t open them.' }),
+    card('Phone backups', phones.size ? [...phones.values()].map((g) => h('details', { class: 'device-open' },
+      h('summary', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)),
+        h('div', { class: 'grow' }, h('span', { class: 'name' }, g.person ? `${g.person}'s ${g.phone}` : g.phone), h('span', { class: 'muted' }, `${plural(g.list.length, 'file')} · ${[...new Set(g.list.map((x) => appName(x.app)))].join(', ')}`)),
+        h('span', { class: 'muted' }, ago(Math.max(...g.list.map((x) => x.made ?? 0)))), icon(I.chevron, { size: 18 })),
+      h('div', { class: 'device-body' }, g.list.map((x) => {
+        const btn = h('button', { class: 'btn btn-small', type: 'button', onclick: () => dl(x, btn) }, icon(I.down, { size: 18 }), 'Download', h('span', { class: 'sr' }, ` ${appName(x.app)} from ${au(x.made, { time: true })}`));
+        return h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, appName(x.app)), h('span', { class: 'muted' }, `${au(x.made, { time: true })} · ${size(x.size)}`)), btn);
+      })))) : h('p', { class: 'empty' }, 'No phone backups yet.'),
+      { sub: 'Locked copies the phones keep here (the last 10 for each app on each phone). The server can\'t open them: a download stays locked with that person\'s backup password, and each download is logged. Any of the same person\'s phones can bring one back.' }),
   ];
 }
 
