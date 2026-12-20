@@ -311,22 +311,56 @@ pub fn put_file(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "id": id })))
 }
 
-/// `GET /api/v1/backups`: this phone's backups.
+/// Whether two app keys are the same app on the server (Talk, Phone, Messages and Contacts share one set of data).
+fn same_app(a: &str, b: &str) -> bool {
+    a == b
+        || matches!(
+            (crate::apps::entry_for(a), crate::apps::entry_for(b)),
+            (Some(x), Some(y)) if x.key == y.key
+        )
+}
+
+/// May this phone read that backup? Its own, and since 0.35.0 (SYNC-11, `backups-person`) any backup the same person
+/// made of the same app from another of their devices, removed or replaced ones included: a reinstalled app or a new
+/// phone has a new device id. Another person's backup, or another app's, never.
+fn may_read(
+    s: &Store,
+    dev: &crate::store::Device,
+    device: &str,
+    app: &str,
+) -> rusqlite::Result<bool> {
+    if device == dev.id {
+        return Ok(true);
+    }
+    let Some(mine) = dev.app.as_deref() else {
+        return Ok(false);
+    };
+    if !same_app(app, mine) {
+        return Ok(false);
+    }
+    Ok(s.device(device)?.is_some_and(|d| d.person == dev.person))
+}
+
+/// `GET /api/v1/backups`: this phone's backups, and the same person's backups of the same app from their other
+/// devices (each with `deviceName` and `thisDevice`).
 pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let s = c.app.store()?;
-    let list: Vec<Value> = s
-        .phone_backups(Some(&dev.id))?
-        .iter()
-        .map(|b| {
-            let mut o = b.out();
-            // a big backup (0.31.0): fetched as the file it is, in parts
-            if let Ok(Some(f)) = s.backup_file(&b.id) {
-                crate::json::set(&mut o, "file", json!(f));
-            }
-            o
-        })
-        .collect();
+    let mut list: Vec<Value> = Vec::new();
+    for b in s.phone_backups(None)? {
+        if !may_read(&s, &dev, &b.device, &b.app)? {
+            continue;
+        }
+        let mut o = b.out();
+        // a big backup (0.31.0): fetched as the file it is, in parts
+        if let Ok(Some(f)) = s.backup_file(&b.id) {
+            crate::json::set(&mut o, "file", json!(f));
+        }
+        let name = s.device(&b.device)?.map(|d| d.name);
+        crate::json::set(&mut o, "deviceName", json!(name));
+        crate::json::set(&mut o, "thisDevice", json!(b.device == dev.id));
+        list.push(o);
+    }
     Ok(Answer::Json(json!({ "backups": list })))
 }
 
@@ -342,14 +376,17 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let Some((device, app, name)) = row.filter(|r| r.0 == dev.id) else {
+    let row = match row {
+        Some(r) if may_read(&s, &dev, &r.0, &r.1)? => Some(r),
+        _ => None,
+    };
+    let Some((_device, app, name)) = row else {
         return Err(HttpError::new(
             404,
             "not-found",
             "That backup isn't on the server.",
         ));
     };
-    let _ = device;
     if let Some(f) = s.backup_file(&id)? {
         let mut e = HttpError::new(
             409,
@@ -374,3 +411,57 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
         name: Some(name),
     })
 }
+
+/// `GET /api/v1/web/backups/phone/<id>`: an admin downloads a phone's backup for its person (0.35.0). It stays locked
+/// with that person's backup password (the server can't open it), and the download is written in the activity log.
+pub fn web_download(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let id = c.m.first().cloned().unwrap_or_default();
+    let by = c.me.as_ref().map(|m| m.id.clone());
+    let mut s = c.app.store()?;
+    let row: Option<(String, String, Option<String>, i64)> =
+        s.db.query_row(
+            "SELECT device, app, name, made FROM phone_backups WHERE id = ?",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
+    let Some((device, app, name, made)) = row else {
+        return Err(HttpError::new(
+            404,
+            "not-found",
+            "That backup isn't on the server.",
+        ));
+    };
+    let bytes = if let Some(f) = s.backup_file(&id)? {
+        let info = s.file_info(&f)?.ok_or_else(server_error)?;
+        if info.size > WEB_WHOLE_MAX {
+            return Err(HttpError::new(
+                413,
+                "too-big",
+                "That backup is too big to download here. Bring it back in its app on the phone.",
+            ));
+        }
+        s.read_file_part(&f, 0, info.size)?
+    } else {
+        let blob =
+            std::fs::read(s.dir.join("phone-backups").join(&id)).map_err(|_| server_error())?;
+        atrest::open(s.key(), &blob, &format!("phone-backup/{id}")).map_err(|_| server_error())?
+    };
+    let name = name
+        .map(|n| atrest::open_text(s.key(), &n, "backup-name"))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| format!("{app}-backup-{}", crate::nightly::stamp(made)));
+    let person = s.device(&device)?.map(|d| d.person);
+    s.note(
+        "backup-downloaded",
+        &json!({ "backup": id, "app": app, "device": device, "person": person, "by": by }),
+    )?;
+    Ok(Answer::File {
+        bytes,
+        content_type: "application/octet-stream".into(),
+        name: Some(name),
+    })
+}
+
+/// The biggest phone backup the web page downloads whole (as a note's file).
+const WEB_WHOLE_MAX: i64 = 48 * 1024 * 1024;

@@ -93,9 +93,14 @@ pub fn signing_string_v2(
 #[derive(Default)]
 pub struct PhoneAuth {
     seen: Mutex<HashMap<String, i64>>,
+    /// When each removed or replaced phone's refusal was last written in the activity log (at most once an hour).
+    refused: Mutex<HashMap<String, i64>>,
     /// PLENTY_ALLOW_OLD_SIGNATURES (on by default).
     pub allow_v1: bool,
 }
+
+/// A phone id this server has never had (moved, or put back from an older backup).
+pub const UNKNOWN_PHONE: &str = "This server doesn't recognise this phone. If the server was moved or put back from an older backup, join it again.";
 
 /// One request to check.
 pub struct Signed<'a> {
@@ -120,6 +125,7 @@ impl PhoneAuth {
     pub fn new(allow_v1: bool) -> PhoneAuth {
         PhoneAuth {
             seen: Mutex::new(HashMap::new()),
+            refused: Mutex::new(HashMap::new()),
             allow_v1,
         }
     }
@@ -156,21 +162,10 @@ impl PhoneAuth {
                 "This phone's clock is more than 10 minutes out. Check its date and time.",
             ));
         }
-        let d = s.device(get("d"))?;
-        if d.as_ref()
-            .is_some_and(|d| d.replaced_by.as_deref().is_some_and(|x| !x.is_empty()))
-        {
-            return Err(HttpError::new(401, "replaced", "A newer copy of this app on this phone took over from this one. Use the newer one, or join this one again."));
-        }
-        let d = match d {
-            Some(d) if !d.removed.is_some_and(|x| x != 0) => d,
-            _ => {
-                return Err(HttpError::new(
-                    401,
-                    "removed",
-                    "This phone was removed from the server. Join it again to keep syncing.",
-                ))
-            }
+        // 0.35.0 (SYNC-13): a phone this server never had is told so in its own words, and only a request signed by
+        // the phone's own key ever hears "removed" or "replaced"
+        let Some(d) = s.device(get("d"))? else {
+            return Err(HttpError::new(401, "auth", UNKNOWN_PHONE));
         };
         if !v2 {
             if !self.allow_v1 || r.need_v2 {
@@ -208,6 +203,18 @@ impl PhoneAuth {
         if !ok {
             return Err(bad());
         }
+        let replaced = d.replaced_by.as_deref().is_some_and(|x| !x.is_empty());
+        if replaced || d.removed.is_some_and(|x| x != 0) {
+            self.note_refused(s, &d, now, if replaced { "replaced" } else { "removed" });
+            if replaced {
+                return Err(HttpError::new(401, "replaced", "A newer copy of this app on this phone took over from this one. Use the newer one, or join this one again."));
+            }
+            return Err(HttpError::new(
+                401,
+                "removed",
+                "This phone was removed from the server. Join it again to keep syncing.",
+            ));
+        }
         let nk = format!("{}:{}", d.id, get("n"));
         let expires = t + SKEW_MS * 2;
         {
@@ -227,6 +234,26 @@ impl PhoneAuth {
             return Ok(Device { sig: Some(2), ..d });
         }
         Ok(d)
+    }
+}
+
+impl PhoneAuth {
+    /// A correctly signed request from a removed or replaced phone, in the activity log (`refused-removed`), at most
+    /// once an hour per phone: which app on which phone still thinks it's joined can then be read from the log.
+    fn note_refused(&self, s: &Store, d: &Device, now: i64, why: &str) {
+        let Ok(mut seen) = self.refused.lock() else {
+            return;
+        };
+        if seen.get(&d.id).is_some_and(|at| now - at < 60 * 60 * 1000) {
+            return;
+        }
+        seen.retain(|_, at| now - *at < 60 * 60 * 1000);
+        seen.insert(d.id.clone(), now);
+        let detail =
+            serde_json::json!({ "device": d.id, "app": d.app, "person": d.person, "why": why });
+        if s.note_shared("refused-removed", &detail).is_err() {
+            crate::log::line("plenty-connect: couldn't write a refused phone in the activity log");
+        }
     }
 }
 

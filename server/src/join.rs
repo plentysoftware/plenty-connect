@@ -61,7 +61,7 @@ pub const COLLECTIONS: [&str; 33] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 41] = [
+pub const FEATURES: [&str; 43] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -115,6 +115,10 @@ pub const FEATURES: [&str; 41] = [
     // 0.35.0: the web page shows only what's for the family (calendars, family contacts, household notes and lists);
     // every other app's records are only counted and downloaded (Declan's web page rule)
     "web-allow-list",
+    // 0.35.0: a person's backups of an app can be listed and fetched from any of their devices (a reinstall or a new
+    // phone), and a removed phone hears "removed" only on a request signed with its own key
+    "backups-person",
+    "rejoin-signed",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

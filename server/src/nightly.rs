@@ -40,6 +40,53 @@ fn is_day(d: &str) -> bool {
         })
 }
 
+/// Whether a folder's name is a backup's day (2026-12-20).
+fn is_stamp(name: &str) -> bool {
+    name.len() == 10
+        && name.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
+}
+
+/// Copies one backup into `to`: the database into `<date>/` (written aside, then put in place) and each stored file
+/// that isn't there yet into `files/`. Real copies, never links: `to` is meant to be another disk. Gives how many
+/// files were copied.
+fn copy_tree(from: &Path, to: &Path, date: &str) -> Result<usize, String> {
+    let words = |e: std::io::Error| e.kind().to_string();
+    std::fs::create_dir_all(to.join("files")).map_err(words)?;
+    let day = to.join(date);
+    let tmp = to.join(format!(".{date}.tmp"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(words)?;
+    std::fs::copy(from.join("plenty.db"), tmp.join("plenty.db")).map_err(words)?;
+    let _ = std::fs::remove_dir_all(&day);
+    std::fs::rename(&tmp, &day).map_err(words)?;
+    let mut n = 0;
+    if let Ok(it) = std::fs::read_dir(from.join("files")) {
+        for e in it.flatten() {
+            let target = to.join("files").join(e.file_name());
+            let same = std::fs::metadata(&target)
+                .ok()
+                .zip(e.metadata().ok())
+                .is_some_and(|(a, b)| a.len() == b.len());
+            if same {
+                continue;
+            }
+            let part = to
+                .join("files")
+                .join(format!(".{}.tmp", e.file_name().to_string_lossy()));
+            std::fs::copy(e.path(), &part).map_err(words)?;
+            std::fs::rename(&part, &target).map_err(words)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 fn chmod(p: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
@@ -188,7 +235,74 @@ impl Store {
         }
         self.note("backed-up", &json!({ "date": date }))?;
         self.prune()?;
+        self.copy_backup(&date);
         Ok(date)
+    }
+
+    /// 0.35.0 (SYNC-12): with PLENTY_BACKUP_COPY_DIR set, the night's backup is really copied there (another disk):
+    /// `<date>/plenty.db`, and `files/` shared by every copy (a stored file's name is its hash, so one that's there
+    /// already is the same file and isn't copied again). Never keys.json. How it went is kept in meta `backup-copy`
+    /// for the Backups page.
+    fn copy_backup(&mut self, date: &str) {
+        let Some(to) = self.copy_dir.clone() else {
+            return;
+        };
+        let from = self.dir.join("backups").join(date);
+        let now = self.clock.now();
+        let result = copy_tree(&from, &to, date);
+        let status = match &result {
+            Ok(n) => {
+                json!({ "dir": to.display().to_string(), "last": now, "ok": true, "files": n, "message": null })
+            }
+            Err(e) => {
+                crate::log::line(&format!(
+                    "plenty-connect: copying the backup to {} failed: {e}",
+                    to.display()
+                ));
+                json!({ "dir": to.display().to_string(), "last": now, "ok": false, "message": format!("Copying the backup to {} didn't work: {e}. Check the folder is mounted and the server's user may write there.", to.display()) })
+            }
+        };
+        let _ = self.meta_set("backup-copy", &status);
+        let _ = self.note(
+            if result.is_ok() {
+                "backup-copied"
+            } else {
+                "backup-copy-failed"
+            },
+            &json!({ "date": date }),
+        );
+        if result.is_ok() {
+            self.prune_copies(&to);
+        }
+    }
+
+    /// The copies older than the backups kept here go too, and any stored file no kept backup has any more.
+    fn prune_copies(&self, to: &Path) {
+        let kept: std::collections::BTreeSet<String> =
+            self.backups().into_iter().map(|b| b.date).collect();
+        let mut wanted = std::collections::BTreeSet::new();
+        for d in &kept {
+            if let Ok(it) = std::fs::read_dir(self.dir.join("backups").join(d).join("files")) {
+                for e in it.flatten() {
+                    wanted.insert(e.file_name().to_string_lossy().to_string());
+                }
+            }
+        }
+        if let Ok(it) = std::fs::read_dir(to) {
+            for e in it.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if is_stamp(&name) && !kept.contains(&name) {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+        if let Ok(it) = std::fs::read_dir(to.join("files")) {
+            for e in it.flatten() {
+                if !wanted.contains(&e.file_name().to_string_lossy().to_string()) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
     }
 
     /// Old backups, half-made ones, old note versions, the old log and unused files go (`prune`).
@@ -414,15 +528,26 @@ pub fn web_list(c: &mut crate::api::Ctx) -> Result<crate::api::Answer, HttpError
     let mut list = Vec::new();
     for b in s.phone_backups(None)? {
         let mut o = b.out_value();
-        let phone = phones
-            .iter()
-            .find(|d| d.id == b.device_id())
-            .map_or_else(|| json!("A removed phone"), |d| json!(d.name));
+        let dev = phones.iter().find(|d| d.id == b.device_id());
+        let phone = dev.map_or_else(|| json!("A removed phone"), |d| json!(d.name));
         crate::json::set(&mut o, "phone", phone);
+        // 0.35.0: whose it is, so an admin can download it for them (it stays locked with their backup password)
+        let owner = match s.device(b.device_id())? {
+            Some(d) => s.person(&d.person)?.map(|p| p.name),
+            None => None,
+        };
+        crate::json::set(&mut o, "person", json!(owner));
         list.push(o);
     }
+    // 0.35.0 (SYNC-12): where the backups are, said plainly
+    let copy = match &s.copy_dir {
+        None => Value::Null,
+        Some(d) => s.meta_get("backup-copy")?.filter(Value::is_object).unwrap_or_else(
+            || json!({ "dir": d.display().to_string(), "last": null, "ok": null, "message": null }),
+        ),
+    };
     Ok(crate::api::Answer::Json(
-        json!({ "server": server, "keepMonths": keep, "last": last, "choices": [1, 3, 6, 12, 0], "phones": list }),
+        json!({ "server": server, "keepMonths": keep, "last": last, "choices": [1, 3, 6, 12, 0], "phones": list, "copy": copy }),
     ))
 }
 

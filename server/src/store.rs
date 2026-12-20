@@ -100,6 +100,8 @@ pub struct Store {
     /// PLENTY_SETUP_CODE, when given.
     setup_code_env: Option<String>,
     notes: u64,
+    /// PLENTY_BACKUP_COPY_DIR (0.35.0): a folder on another disk where each night's backup is really copied.
+    pub copy_dir: Option<PathBuf>,
 }
 
 /// A phone, as the database keeps it (names opened).
@@ -175,6 +177,11 @@ impl Store {
             clock,
             setup_code_env: env.get("PLENTY_SETUP_CODE").map(str::to_string),
             notes: 0,
+            copy_dir: env
+                .get("PLENTY_BACKUP_COPY_DIR")
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from),
             removed: Vec::new(),
         };
         s.add_columns()?;
@@ -385,6 +392,17 @@ impl Store {
                 params![now - LOG_DAYS * 86_400_000],
             )?;
         }
+        Ok(())
+    }
+
+    /// The same as `note`, through a shared borrow (the phone check holds one): no clean-up of old lines here.
+    pub fn note_shared(&self, kind: &str, detail: &Value) -> Result<(), rusqlite::Error> {
+        let now = self.clock.now();
+        let sealed = atrest::seal_text(&self.key, &json::stringify(detail), "log");
+        self.db.execute(
+            "INSERT INTO log (ts, kind, detail) VALUES (?, ?, ?)",
+            params![now, kind, sealed],
+        )?;
         Ok(())
     }
 

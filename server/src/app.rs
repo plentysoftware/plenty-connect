@@ -60,6 +60,27 @@ pub struct App {
     pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
     pub wanted: Mutex<std::collections::BTreeMap<String, (String, i64)>>,
+    /// When this process started (ms, the machine's own clock): health's `started`, which changes with every restart,
+    /// so the web page and the app know an update finished without comparing version strings.
+    pub started: i64,
+}
+
+/// The machine's own time in ms (not the tests' clock, which can stand still across a restart), and never the same
+/// twice in one process (the test server restarts within a millisecond or two).
+fn started_ms() -> i64 {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    let mut prev = LAST.load(Ordering::SeqCst);
+    loop {
+        let next = now.max(prev.saturating_add(1));
+        match LAST.compare_exchange(prev, next, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return next,
+            Err(p) => prev = p,
+        }
+    }
 }
 
 /// Which forwarded addresses are believed.
@@ -152,11 +173,14 @@ impl App {
             },
             signins: Mutex::new(crate::signin::SignIns::default()),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
+            started: started_ms(),
             store: Mutex::new(store),
             env,
             clock,
         };
         app.warn_weak_update_token();
+        // after an update asked for from the web page: did the new version come up?
+        app.note_update_result();
         // after an update: Home Assistant's things shared the 0.6 way (`applyAccess` at start)
         if let Ok(s) = app.store() {
             if let Err(e) = crate::ha::apply_access(&s) {

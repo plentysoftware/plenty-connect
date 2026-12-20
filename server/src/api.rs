@@ -559,6 +559,12 @@ impl Routes {
         );
         r.on(
             "GET",
+            "/api/v1/web/backups/phone/(bak_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::backups::web_download,
+        );
+        r.on(
+            "GET",
             "/api/v1/web/deleted",
             Kind::Web,
             crate::weblists::deleted,
@@ -1503,10 +1509,14 @@ impl Default for Routes {
     }
 }
 
-fn health(_: &mut Ctx) -> Result<Answer, HttpError> {
-    Ok(Answer::Json(
-        json!({ "ok": true, "version": crate::VERSION }),
-    ))
+fn health(c: &mut Ctx) -> Result<Answer, HttpError> {
+    Ok(Answer::Json(health_json(c.app.started)))
+}
+
+/// Health's answer: the version this server was built as (server/Cargo.toml's), and when this process started, which
+/// changes with every restart (the update flow waits for that, never for a version string).
+fn health_json(started: i64) -> Value {
+    json!({ "ok": true, "version": crate::VERSION, "started": started })
 }
 
 /// The server's key for the encrypted link; phones check it against the fingerprint in the QR code.
@@ -1530,8 +1540,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn health_reports_the_version_in_cargo_toml() {
+        let h = health_json(5);
+        assert_eq!(
+            h.get("version").and_then(Value::as_str),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
+        assert_eq!(h.get("started").and_then(Value::as_i64), Some(5));
+        // read from server/Cargo.toml itself, so a typed version can never come back
+        let toml = include_str!("../Cargo.toml");
+        let line = toml
+            .lines()
+            .find(|l| l.starts_with("version = "))
+            .unwrap_or_default();
+        assert_eq!(line, format!("version = \"{}\"", crate::VERSION));
+        assert_ne!(crate::VERSION, "0.32.0");
+    }
+
+    #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 203);
+        assert_eq!(Routes::new().0.len(), 204);
     }
 
     #[test]

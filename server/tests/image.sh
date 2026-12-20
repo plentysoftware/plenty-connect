@@ -25,6 +25,11 @@ start() {
 start
 [ "$($RUN exec "$NAME" id -u)" = 1000 ] || fail "not uid 1000"
 $RUN exec "$NAME" /app/plenty-connect health || fail "its health check failed"
+# 0.35.0: it says the version it was built as (EXPECT_VERSION: server/Cargo.toml's, or the release tag's)
+if [ -n "${EXPECT_VERSION:-}" ]; then
+  SAYS="$(curl -fs "http://127.0.0.1:$PORT/api/v1/health" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+  [ "$SAYS" = "$EXPECT_VERSION" ] || fail "its health says version $SAYS, not $EXPECT_VERSION"
+fi
 $RUN exec "$NAME" /app/pmtiles version > /dev/null || fail "the map tool (pmtiles) doesn't run"
 $RUN exec "$NAME" test -f "/app/map-fonts/Noto Sans Regular/0-255.pbf" || fail "the map fonts aren't in the image"
 # set up over HTTP (the setup code is in its log)

@@ -76,8 +76,9 @@ mod webpeople;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-/// The server's version, the same as the Node server's (`VERSION` in src/api.mjs).
-pub const VERSION: &str = "0.32.0";
+/// The server's version: always the one in server/Cargo.toml, read when it is built, so it can never be left behind
+/// (0.33.0 and 0.34.0 went out still calling themselves 0.32.0, so the web page kept offering an update).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Lower-case hex.
 pub fn hex(bytes: &[u8]) -> String {
