@@ -415,7 +415,7 @@ main > div:empty { display: none; }
 /* ---- 0.30: the redesign (web page handover 1.1.0) ---- */
 /* buttons: 48px (40px small), 24px corners; the second kind outlined */
 .btn { min-height: 48px; border-radius: 24px; border-color: var(--button-line); font-weight: 600; }
-.btn-small { min-height: 40px; border-radius: 20px; }
+.btn-small { min-height: 44px; border-radius: 22px; }
 .btn-primary { color: var(--on-deep); }
 .card { border-radius: var(--radius); border-color: transparent; }
 :root[data-theme='light'] .card { border-color: var(--line); }
