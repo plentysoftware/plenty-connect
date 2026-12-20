@@ -292,3 +292,75 @@ pub fn switch_on(
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plenty_model::family::FAMILY;
+    use std::collections::BTreeSet;
+
+    /// The app key a phone sends for a family package (`org.plentysoftware.notes` → `notes`).
+    fn key_of(package: &str) -> &str {
+        package
+            .strip_prefix("org.plentysoftware.")
+            .unwrap_or(package)
+    }
+
+    /// One family list (plan S8, SYNC-06, CORE-03): every Plenty app that syncs, in Plenty Core's generated list at
+    /// the pinned tag, has an entry here, and every app key here is a family app that syncs. The next new app can't
+    /// be missing from either side again.
+    #[test]
+    fn apps_agree_with_core() {
+        let core: BTreeSet<&str> = FAMILY
+            .iter()
+            .filter(|a| a.syncs)
+            .map(|a| key_of(a.package))
+            .collect();
+        let here: BTreeSet<&str> = APPS.iter().flat_map(|e| e.apps.iter().copied()).collect();
+        let missing_here: Vec<_> = core.difference(&here).collect();
+        let missing_in_core: Vec<_> = here.difference(&core).collect();
+        assert!(
+            missing_here.is_empty(),
+            "Plenty Core's family list has apps that sync, with no entry in APPS: {missing_here:?}"
+        );
+        assert!(
+            missing_in_core.is_empty(),
+            "APPS has app keys that aren't family apps that sync in Plenty Core's list: {missing_in_core:?}"
+        );
+        // an app that doesn't sync (Plenty Connect itself, Calculator, Camera) has no entry
+        for a in FAMILY.iter().filter(|a| !a.syncs) {
+            assert!(entry_for(a.package).is_none(), "{}", a.package);
+        }
+    }
+
+    /// Once Plenty Core lists an app's collections (the data-kind contract), they are the ones the server keeps for
+    /// it: each package's are among its entry's, and together the entry's packages name all of them.
+    #[test]
+    fn collections_agree_with_core() {
+        for e in &APPS {
+            let mut named = BTreeSet::new();
+            for a in FAMILY
+                .iter()
+                .filter(|a| e.apps.contains(&key_of(a.package)))
+            {
+                for c in a.collections {
+                    assert!(
+                        e.colls.contains(c),
+                        "{} names collection {c}, which the server's {} entry doesn't keep",
+                        a.package,
+                        e.key
+                    );
+                    named.insert(*c);
+                }
+            }
+            if !named.is_empty() {
+                let here: BTreeSet<&str> = e.colls.iter().copied().collect();
+                assert_eq!(
+                    named, here,
+                    "{}: Plenty Core's collections and the server's differ",
+                    e.key
+                );
+            }
+        }
+    }
+}
