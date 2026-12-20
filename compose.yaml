@@ -25,10 +25,13 @@ services:
       # PLENTY_TRUSTED_PROXIES: "172.18.0.5"
       # Keep the data key off the data disk (see docs/configuration.md): a copy of ./data alone then can't be read.
       # PLENTY_DATA_KEY_FILE: /run/secrets/plenty-data-key
+      # A second copy of each night's backup on another disk (the volume below; see docs/configuration.md):
+      # PLENTY_BACKUP_COPY_DIR: /backup-copy
     labels:
       com.centurylinklabs.watchtower.enable: "true"
     volumes:
       - ./data:/data
+      # - /mnt/other-disk/plenty-backups:/backup-copy
     read_only: true
     tmpfs:
       - /tmp
@@ -38,7 +41,8 @@ services:
       - ALL
 
   plenty-updater:
-    image: nickfedor/watchtower:latest
+    # pinned by version and digest (it holds Docker's socket): see docs/configuration.md to move it
+    image: nickfedor/watchtower:1.25.1@sha256:9d46211c4dcdb089b8a7e5245feb4be86e5c7c8ea099c13366cbd73db46106b6
     container_name: plenty-updater
     restart: unless-stopped
     volumes:

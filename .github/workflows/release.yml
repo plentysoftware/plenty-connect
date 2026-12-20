@@ -1,36 +1,67 @@
 name: Release
-# Publishes the image to ghcr.io/plentysoftware/plenty-connect for amd64 and arm64 when a version tag is pushed.
-# From 0.30.0 the image is the Rust server (Dockerfile.rust). 0.30.0 and 0.30.1 went out as pre-releases, off :latest,
-# until Declan's own server had switched (14 December 2026). From 0.30.2 every release is :latest again, and GitHub's
-# latest release, which servers read to offer an update. :node is the last Node release (0.22.0), kept to go back to.
-# promote.yml (run by hand) can still point :latest at an earlier release if one has to be taken back.
-# Started by the v<version> tag only, pushed by hand (since 0.30.1 the Actions token can't make v* tags, so a run
-# from a package.json change would build the image twice and fail at the release).
+# Publishes the image to ghcr.io/plentysoftware/plenty-connect for amd64 and arm64 when a version tag is pushed. The
+# image is the Rust server (Dockerfile.rust). Every release is :latest and GitHub's latest release, which servers read
+# to offer an update (a pre-release there would switch off every Update button). :node is the last Node release
+# (0.22.0), kept to go back to. promote.yml (run by hand) can still point :latest at an earlier release.
+# Started by the v<version> tag only, pushed by hand. 0.35.0 (CONN-03): nothing goes out unless
+#   1. the tag is server/Cargo.toml's version (tools/version-check.sh),
+#   2. server.yml (lints, unit tests, the black-box suite, cargo deny, the image test) is green on this commit,
+#   3. one amd64 image, built and started on an empty folder, says that version in its health.
+# Run by hand with dry_run (and a tag) to check the gates without pushing anything.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag to check the gates against (like v0.35.0)'
+        required: true
+      dry_run:
+        description: 'Check the gates only: build nothing for ghcr, release nothing'
+        type: boolean
+        default: true
 permissions:
   contents: write
   packages: write
 jobs:
-  image:
+  gate:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: The tag is server/Cargo.toml's version
+        id: v
+        env:
+          TAG_IN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          echo "tag=$TAG_IN" >> "$GITHUB_OUTPUT"
+          tools/version-check.sh --tag "$TAG_IN"
+
+  checks:
+    needs: gate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/server.yml
+
+  image:
+    needs: [gate, checks]
+    runs-on: ubuntu-latest
+    env:
+      DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Which version
         id: v
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="v$(node -p 'require("./package.json").version')"; fi
+          tag="${{ needs.gate.outputs.tag }}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" != refs/tags/* ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.v.outputs.go == 'true'
-        with:
-          node-version: 22
-      - run: npm test
-        if: steps.v.outputs.go == 'true'
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [ "$DRY" = "true" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - name: One amd64 image, started on an empty folder, says this version
+        run: |
+          docker build -f Dockerfile.rust -t plenty-connect:release-check .
+          sudo EXPECT_VERSION="${{ steps.v.outputs.version }}" server/tests/image.sh plenty-connect:release-check docker
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         if: steps.v.outputs.go == 'true'
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -60,21 +91,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-      - name: Release notes
+      - name: Release notes (the image tag without its v)
         if: steps.v.outputs.go == 'true'
-        run: |
-          {
-            echo "Plenty Connect ${{ steps.v.outputs.tag }} (beta)"
-            echo
-            echo '```'
-            echo "docker pull ghcr.io/plentysoftware/plenty-connect:${{ steps.v.outputs.tag }}"
-            echo '```'
-            echo "See the README for the compose file, and docs/guide.md for everything else."
-            echo
-            echo "This is the Rust server. To go back to the last Node server: ghcr.io/plentysoftware/plenty-connect:node (the same data folder)."
-            # a note for this release only (.github/release-note.md), when there is one
-            if [ -f .github/release-note.md ]; then echo; cat .github/release-note.md; fi
-          } > notes.md
+        run: tools/release-notes.sh "${{ steps.v.outputs.tag }}" > notes.md
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         if: steps.v.outputs.go == 'true'
         with:
@@ -82,7 +101,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: false
           body_path: notes.md
-          name: Plenty Connect ${{ steps.v.outputs.tag }} (beta)
+          name: Plenty Connect ${{ steps.v.outputs.version }} (beta)
           # GitHub's "latest" release is what servers read to offer an update (the Update button)
           prerelease: false
           make_latest: true

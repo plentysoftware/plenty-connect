@@ -1,0 +1,126 @@
+name: Server
+# The Rust server (server/) and its web page (public/): the code that ships in the image. Runs on every push to every
+# branch and on every PR that touches them, and is called by release.yml before an image goes out (0.35.0, CONN-03:
+# the checks on main used to test the Node server, which nobody installs any more).
+#   rust:  format, lints, unit tests, the version check, the text and pin checks, the data summary beside Node's,
+#          going back to the Node server on one folder, and the black-box suite against the Rust server
+#   deny:  known security advisories, licences and where every crate comes from (cargo deny)
+#   image: the image as compose.yaml runs it; its health must report server/Cargo.toml's version
+# The Node server's own tests (test.yml) stay until the old server leaves main (plan S3, step 4).
+on:
+  push:
+    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml']
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+# a newer push replaces a run still waiting or running on the same branch (never for a release's call)
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23'
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: server
+      - name: One version, from server/Cargo.toml
+        run: ../tools/version-check.sh
+      - name: The release notes' pull line has no "v" (the image's tags don't)
+        run: |
+          ../tools/release-notes.sh v9.8.7 > notes.md
+          grep -qx 'docker pull ghcr.io/plentysoftware/plenty-connect:9.8.7' notes.md
+          if grep -q ':v9' notes.md; then echo "a v in an image tag"; exit 1; fi
+      - name: Every image pinned by version and digest (plenty-connect's own stays :latest, for the Update button)
+        working-directory: .
+        run: |
+          bad=$(grep -nE '^\s*image:' compose.yaml README.md | grep -v 'ghcr.io/plentysoftware/plenty-connect:latest' | grep -v '@sha256:[0-9a-f]\{64\}' || true)
+          bad="$bad$(grep -nE '^ARG [A-Z_]+_IMAGE=' Dockerfile.rust | grep -v '@sha256:[0-9a-f]\{64\}' || true)"
+          if [ -n "$bad" ]; then echo "Not pinned by digest:"; echo "$bad"; exit 1; fi
+      - name: Every action pinned to a commit
+        working-directory: .
+        run: |
+          bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
+          if [ -n "$bad" ]; then echo "Not pinned to a commit:"; echo "$bad"; exit 1; fi
+      - name: The privacy promises are true (admins can download a copy; EXT-H1)
+        working-directory: .
+        run: |
+          if grep -n -i -E 'only you can open|private to you|Only you see it\.' README.md SECURITY.md docs/*.md; then
+            echo "Say instead: the people who run your server (its admins) can download a copy of your data. Each download is logged."
+            exit 1
+          fi
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build
+      - name: Data summary, Node and Rust, on a filled folder
+        run: |
+          PLENTY_TEST_FIXTURES=1 NODE_ENV=test node --disable-warning=ExperimentalWarning ../test/blackbox/start-node.mjs 18990 > server.log 2>&1 &
+          for i in $(seq 1 50); do grep -q listening server.log && break; sleep 0.2; done
+          PLENTY_TEST_URL=http://127.0.0.1:18990 node tests/fill.mjs
+          d=$(ls -dt /tmp/pc-blackbox-* | head -1)
+          sleep 0.5
+          cp -a "$d" filled
+          node --disable-warning=ExperimentalWarning ../tools/data-summary.mjs filled > node.txt
+          ./target/debug/plenty-connect check filled > rust.txt
+          diff node.txt rust.txt
+          echo "The same: $(wc -l < rust.txt) lines"
+      - name: A fresh data folder is the one Node makes, and Node opens it
+        run: |
+          mkdir fresh-rust fresh-node
+          DATA_DIR=fresh-rust PORT=18995 ./target/debug/plenty-connect > rust.log 2>&1 &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:18995/api/v1/health > /dev/null && break; sleep 0.2; done
+          kill %1
+          node --disable-warning=ExperimentalWarning -e "import('../src/store.mjs').then(({ openStore }) => openStore('fresh-node', { env: {} }).close?.())"
+          node --disable-warning=ExperimentalWarning tests/schema.mjs fresh-node > schema-node.txt
+          node --disable-warning=ExperimentalWarning tests/schema.mjs fresh-rust > schema-rust.txt
+          diff schema-node.txt schema-rust.txt
+          node --disable-warning=ExperimentalWarning -e "import('../src/server.mjs').then(({ makeServer }) => { const a = makeServer({ dataDir: 'fresh-rust', env: {}, log: () => {}, timers: false }); a.store.close(); console.log('Node opened the folder Rust made'); })"
+      - name: Old and new on one folder (Node writes, Rust carries on, Node opens it again)
+        run: node --test tests/switch.test.mjs
+      - name: The black-box suite against the Rust server (every test must pass)
+        run: |
+          PLENTY_TEST_FIXTURES=1 ./target/debug/plenty-connect test-server 18997 > rust-ts.log 2>&1 &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:18997/api/v1/health > /dev/null && break; sleep 0.2; done
+          cd .. && PLENTY_TEST_URL=http://127.0.0.1:18997 timeout 1500 node --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=120000 "test/*.test.mjs" > suite.txt 2>&1 || status=$?
+          grep -E "^# (tests|pass|fail|skipped)" suite.txt || true
+          grep -E -A30 "^not ok" suite.txt || true
+          status=${status:-0}
+          exit $status
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-deny
+      - name: Advisories, licences and sources
+        working-directory: server
+        run: cargo deny --locked check advisories licenses sources
+
+  image:
+    # the Rust image as compose.yaml runs it: read-only, every capability dropped, uid 1000, 0600 files, its health
+    # check, setup, Restock's helper and a restart; and its health reports server/Cargo.toml's version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: compose.yaml still reads
+        run: docker compose -f compose.yaml config > /dev/null
+      - name: Build the Rust image
+        run: docker build -f Dockerfile.rust -t plenty-connect-rust:ci .
+      - name: The image test, and its version
+        run: |
+          v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' server/Cargo.toml | head -1)
+          sudo EXPECT_VERSION="$v" server/tests/image.sh plenty-connect-rust:ci docker

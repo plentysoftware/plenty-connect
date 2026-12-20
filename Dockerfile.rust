@@ -3,9 +3,10 @@
 # sees: the same labels, the "node" user (uid 1000), everything in /data, port 8787, a read-only root filesystem and
 # the same health check (now `plenty-connect health`, no Node needed for it). Node stays in the image only for the
 # Restock helper (restock-helper.mjs with vendor/restock), which runs only while Restock is turned on.
-ARG RUST_IMAGE=rust:1-alpine
-ARG NODE_IMAGE=node:22.23-alpine
-ARG GO_IMAGE=golang:1.25-alpine
+# every image pinned by version and digest (0.35.0), so a build can't change under us; pins.yml says when there's newer
+ARG RUST_IMAGE=rust:1.100.1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0
+ARG NODE_IMAGE=node:22.23.5-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
+ARG GO_IMAGE=golang:1.25.14-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59
 
 FROM ${RUST_IMAGE} AS build
 RUN apk add --no-cache build-base perl
@@ -36,7 +37,7 @@ RUN git init -q /assets && cd /assets \
 FROM ${NODE_IMAGE}
 LABEL org.opencontainers.image.title="Plenty Connect" \
       org.opencontainers.image.description="Self-hosted household server for the Plenty apps: sync and backups at home and away, Home Assistant, and a web page to see and download your data" \
-      org.opencontainers.image.licenses="GPL-3.0-only" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/plentysoftware/plenty-connect"
 ENV NODE_ENV=production PORT=8787 DATA_DIR=/data
 WORKDIR /app

@@ -5,6 +5,10 @@ Plenty Connect is the household's own server. It's designed so that only your ho
 possible: the household's data is sealed, and so is most of what's about it. What stays readable is listed below.
 How much a copied disk gives away also depends on where the data key is: see "Encrypted at rest".
 
+The people who run your server (its admins) can download a copy of your data. Each download is logged. Locked notes
+and Bookmarks' locked folders are the exception: they're sealed on the phone, end to end, and a download keeps them
+locked. Phones' own backups stay locked with their person's backup password.
+
 ## How it's protected
 
 - **First set-up needs a code from the server's log** (or `PLENTY_SETUP_CODE`), so nobody who reaches a new

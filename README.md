@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/plentysoftware/plenty-connect/releases"><img alt="Beta version" src="https://img.shields.io/github/v/release/plentysoftware/plenty-connect?include_prereleases&label=beta&color=ffcd00"></a>
   <img alt="Android 8.0 or newer" src="https://img.shields.io/badge/Android-8.0%2B-0B6E4F">
-  <img alt="Licence: GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-0F1F3A">
+  <img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-0F1F3A">
   <img alt="No account, no ads, no tracking" src="https://img.shields.io/badge/no%20account%20·%20no%20ads%20·%20no%20tracking-grey">
 </p>
 
@@ -48,7 +48,7 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 - **Send files**: Plenty Files sends a file to someone in the household at full quality, sealed on the phone so the server can't read it or its name. It waits up to 7 days, then it's gone.
 - **Music for the household**: Connect your Jellyfin once and everyone signs in to Plenty Music without a password; requests go to Lidarr, and Carry on elsewhere picks up the same song on your other device.
 - **Encrypted**: Data is encrypted on the server's disk, and the link between phone and server is encrypted too, even at home: from 0.20.0 it's required. Names, settings and the activity log (kept 90 days) are sealed on disk, and 0.20.0 had a full security review with every finding fixed.
-- **Country maps for Plenty Find and Refuel** (coming with Plenty Find): the server cuts a country's map out of Protomaps' daily build when someone in the household is there, keeps it up to date weekly, and phones get their map from home. The server, never a phone, reaches Protomaps' build server (`build.protomaps.com`) for this; country maps don't count to anyone's storage, and only an admin removes one.
+- **Country maps for Plenty Find and Refuel**: the server cuts a country's map out of Protomaps' daily build when someone in the household is there, keeps it up to date weekly, and phones get their map from home. The server, never a phone, reaches Protomaps' build server (`build.protomaps.com`) for this; country maps don't count to anyone's storage, and only an admin removes one.
 - **Home and away**: Phones try the home address first, then the away address (Cloudflare Tunnel, a reverse proxy or Tailscale).
 - **Share in the household**: Keep things to yourself, share with everyone (view only or can change), or with picked people. Taking a share away takes it off their phones.
 - **The Plenty Connect app**: Join once and every Plenty app on the phone joins with it. Admins run the whole server from their phone, and sign in to the web page by scanning its code: "Is this you signing in?", with big number buttons.
@@ -57,7 +57,8 @@ Run Plenty Connect at home, on any NAS, mini PC or old laptop with Docker, and e
 - **Home Assistant**: Household to-do lists in step with Home Assistant, both ways, and Home Assistant's calendars in Plenty Calendar (two-way where Home Assistant can change them).
 - **Home Assistant for apps**: Tick the scenes, lights and scripts people may use, and Plenty Clock can start one when an alarm rings. Nothing else in Home Assistant is reachable from a phone.
 - **Your data, your way**: Download contacts (.vcf), calls and lists (.csv), calendars (.ics) and notes (.md), everyone's or one person's.
-- **Nightly backups**: A copy of everything every night, kept as long as you choose, and put back from the web page or the app in a tap.
+- **Nightly backups**: A copy of everything every night, kept as long as you choose, and put back from the web page or the app in a tap. Optionally copied to a second folder on another disk ([how](docs/configuration.md#a-second-copy-of-the-backups-on-another-disk)). A phone's own backups come back on the same person's reinstalled app or new phone.
+- **Honest about admins**: The people who run your server (its admins) can download a copy of your data. Each download is logged.
 - **Room for everyone**: Each person gets 20 GB on the server for their things, pictures, recordings and phone backups (of any size). An admin changes one person's room on the web page, or gives them no limit.
 - **Leaving and removing**: Leave keeping your data, or have it deleted after 30 days. People an admin takes off wait in a recycle bin for 30 days, their data kept or deleted.
 - **Updates in a tap**: Update the server from its web page or the app, with the small updater container beside it.
@@ -140,7 +141,8 @@ services:
       - ALL
 
   plenty-updater:
-    image: nickfedor/watchtower:latest
+    # pinned by version and digest (it holds Docker's socket): see docs/configuration.md to move it
+    image: nickfedor/watchtower:1.25.1@sha256:9d46211c4dcdb089b8a7e5245feb4be86e5c7c8ea099c13366cbd73db46106b6
     container_name: plenty-updater
     restart: unless-stopped
     volumes:
@@ -283,9 +285,10 @@ Still stuck? [Open an issue](https://github.com/plentysoftware/plenty-connect/is
   `app/plenty-core` submodule): `cd app/crates/app && cargo test`, and for a phone `cargo ndk --platform 26 -t arm64-v8a
   -o jniLibs build --release`, then `android/gradlew -p app/android assembleDebug`. `android/` is the Kotlin app it
   replaced.
-- **Releases:** raising the version in `package.json` on `main` makes a server release and image; raising
-  `VERSION_NAME` in `android/gradle.properties` makes an app release tagged `android-v<version>`, which the F-Droid
-  repo picks up. Both always share one version number.
+- **Releases:** the server's version is raised in `server/Cargo.toml` only (the server reads it when it's built);
+  pushing the `v<version>` tag makes a server release and image, once the tag matches it, the Server checks pass and
+  the built image reports that version. The app's release is tagged `android-v<version>`, which the F-Droid repo picks
+  up. Both always share one version number.
 
 ## Credits
 
@@ -306,4 +309,4 @@ check, and built to keep working for years without anyone's cloud.</p>
 
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE).

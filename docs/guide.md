@@ -199,7 +199,7 @@ the phone is told its space is full.
 
 Each app has the same **Share** (or **Who sees it**) sheet, with three places a thing can be kept:
 
-- **On your account** (the usual): backed up to the server and on all your phones. Only you see it.
+- **On your account** (the usual): backed up to the server and on all your phones. Only you see it in the apps and on the web page. The server's admins can download a copy of your data; each download is logged. Locked notes and Bookmarks' locked folders are the exception: they're sealed end to end, and a download keeps them locked.
 - **Shared with family**: on your account, and shared with **everyone in the household** or **the people you pick**,
   each able to **edit** or **view only**.
 - **This phone only**: not synced or backed up at all, and can't be shared. If you lose the phone, it's gone.

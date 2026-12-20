@@ -18,6 +18,7 @@ are safe for a server at home.
 | `PLENTY_MIN_FREE_MB` | `512` | 0.20.0: with less free space than this on the data disk, the server takes nothing new (deleting still works), so a full disk can't break its database or backups. `0`: off. |
 | `PLENTY_LIVE_HOLD_MS` | `25000` | 0.32.0: how long the live channel (`POST /api/v1/live`, Little Joey) holds a poll when nothing changes. Leave it as it is; the tests make it short. |
 | `PLENTY_DOWNLOAD_MAX_GB` | `2` | 0.20.0: downloads on the web page are made in memory; one bigger than this (recordings, say) is refused with a note to download one person's at a time. |
+| `PLENTY_BACKUP_COPY_DIR` | (none) | 0.35.0: a folder on another disk, mounted into the container, where each night's backup is really copied (see "A second copy of the backups on another disk" below). Never holds `keys.json`. |
 | `PLENTY_RESTOCK_MAX_MB` | `2048` | 0.21.0: how much Restock's phones can put on the server, in all. |
 | `PLENTY_UPDATE_TOKEN` | none | The updater's token, the same as `WATCHTOWER_HTTP_API_TOKEN` on the updater container. Turns on the Update button on the web page and in the Plenty Connect app. 0.20.0: 24 characters or more, random (`openssl rand -hex 24`); the compose file's example (`change-me…`) and other weak ones are refused, with a line in the log. The updater can replace containers (it holds Docker's socket), so treat the token like a root password. |
 | `PLENTY_UPDATE_URL` | `http://plenty-updater:8080` | Where the updater is, on the stack's own network. |
@@ -42,8 +43,15 @@ Settings.
   `PLENTY_ALLOW_OLD_SIGNATURES: "0"`.
 - Behind a tunnel or proxy: set `PLENTY_TRUST_PROXY`, and `PLENTY_TRUSTED_PROXIES` to just that proxy's address.
 - The updater (Watchtower) holds Docker's socket, which is as good as root on the machine. Give it a long random token,
-  never publish its port, and consider pinning images to a version tag (`ghcr.io/plentysoftware/plenty-connect:0.20.0`)
-  or digest instead of `:latest` if you'd rather update by hand.
+  and never publish its port. Its image is **pinned by version and digest** in `compose.yaml` and the README
+  (`nickfedor/watchtower:1.25.1@sha256:…`), so a changed or taken-over `:latest` can never reach your machine by
+  itself. Watchtower never updates itself either (its own label, `com.centurylinklabs.watchtower.enable: "false"`,
+  stays). To move it to a newer Watchtower, change the `image:` line in your stack to the new version and digest
+  (from the README of a newer Plenty Connect release, or `docker buildx imagetools inspect nickfedor/watchtower:<version>`),
+  then pull and start the stack again. We check each month for a newer Watchtower (`pins.yml`) and say so in an issue;
+  nothing changes the pin by itself.
+- Plenty Connect's own image stays on `:latest`, so the Update button can update it. A compose file that names a
+  version (`:0.34`) can't be updated by the updater: the web page says so if an update didn't happen.
 - The data folder: the server makes its files readable by its own user only (database 0600, folders 0700). Check
   that a bind-mounted `./data` isn't readable by other users on the machine either.
 
@@ -64,3 +72,25 @@ services:
     tmpfs:
       - /tmp
 ```
+
+## A second copy of the backups on another disk
+
+Each night after 3 am the server backs everything up into `data/backups/<date>/`. Those backups sit on the same disk
+as your data (the stored files in them are hard links, not copies), so a failed disk takes both. To keep a real copy
+somewhere else, mount a folder on another disk into the container and name it in `PLENTY_BACKUP_COPY_DIR`:
+
+```yaml
+    environment:
+      PLENTY_BACKUP_COPY_DIR: /backup-copy
+    volumes:
+      - ./data:/data
+      - /mnt/other-disk/plenty-backups:/backup-copy
+```
+
+- Each night, after the backup, the database is copied into `<date>/plenty.db`, and every stored file that isn't
+  there yet into `files/` (a stored file's name is its hash, so one that's there already is the same file). Copies
+  older than the backups you keep (Settings, "Keep server backups for") go.
+- `keys.json` is **never** copied there: keep it somewhere else, away from both disks' backups.
+- The folder must be writable by the server's user: uid 1000 in the image, or the `user:` your compose file sets
+  (for example `user: 568:568` on TrueNAS). With `read_only: true` that's fine, because the copy folder is a volume.
+- The Backups page says where your backups are, when the last copy was made, and what went wrong if it couldn't copy.
