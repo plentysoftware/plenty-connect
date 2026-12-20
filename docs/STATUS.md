@@ -1,6 +1,6 @@
 # Plenty Connect: status
 ## Version
-**0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 45eca4b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up). The server's Plenty Core pieces: rev 4c4bff5.
+**0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 88f208b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up, 21 Dec; was 45eca4b). The server's Plenty Core pieces: rev 4c4bff5.
 
 ## What it does now
 

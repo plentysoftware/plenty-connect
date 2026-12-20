@@ -962,7 +962,7 @@ dependencies = [
 [[package]]
 name = "plenty-crypto"
 version = "0.28.0"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=45eca4b47aad44cf5731f655e402b9480371888c#45eca4b47aad44cf5731f655e402b9480371888c"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=88f208bc2d0ce87f546da2b71d45e28ce29a7d4e#88f208bc2d0ce87f546da2b71d45e28ce29a7d4e"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -991,7 +991,7 @@ dependencies = [
 [[package]]
 name = "plenty-model"
 version = "0.28.0"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=45eca4b47aad44cf5731f655e402b9480371888c#45eca4b47aad44cf5731f655e402b9480371888c"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=88f208bc2d0ce87f546da2b71d45e28ce29a7d4e#88f208bc2d0ce87f546da2b71d45e28ce29a7d4e"
 dependencies = [
  "serde",
  "serde_json",
@@ -1000,7 +1000,7 @@ dependencies = [
 [[package]]
 name = "plenty-protocol"
 version = "0.28.0"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=45eca4b47aad44cf5731f655e402b9480371888c#45eca4b47aad44cf5731f655e402b9480371888c"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=88f208bc2d0ce87f546da2b71d45e28ce29a7d4e#88f208bc2d0ce87f546da2b71d45e28ce29a7d4e"
 dependencies = [
  "serde_json",
 ]
@@ -1008,7 +1008,7 @@ dependencies = [
 [[package]]
 name = "plenty-sync"
 version = "0.28.0"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=45eca4b47aad44cf5731f655e402b9480371888c#45eca4b47aad44cf5731f655e402b9480371888c"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=88f208bc2d0ce87f546da2b71d45e28ce29a7d4e#88f208bc2d0ce87f546da2b71d45e28ce29a7d4e"
 dependencies = [
  "base64 0.22.1",
  "p256",
@@ -1155,7 +1155,7 @@ dependencies = [
 [[package]]
 name = "refuel"
 version = "0.1.0"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=45eca4b47aad44cf5731f655e402b9480371888c#45eca4b47aad44cf5731f655e402b9480371888c"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=88f208bc2d0ce87f546da2b71d45e28ce29a7d4e#88f208bc2d0ce87f546da2b71d45e28ce29a7d4e"
 dependencies = [
  "csv",
  "jiff",
