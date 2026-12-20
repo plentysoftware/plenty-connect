@@ -29,10 +29,10 @@ const only = (name, fn) => test(name, async (t) => {
 });
 
 const codeOf = (link) => new URL(link.replace('plentyconnect://', 'http://x/')).searchParams.get('c');
-/** An app joining with a code (an invite, or one the Connect app made), on phone group [group]. */
+/** An app joining with a code (an invite, or one the Connect app made), on phone group [group], as a fresh install (apps since 0.11 say which install they are). */
 async function joinWith(code, { app, group = G, name = 'Pia' }) {
   const p = phoneOf(T, () => T.now());
-  const r = await T.boxed('POST', '/api/v1/join', { code, name, device: { pub: p.pub, name: 'Pixel 3a', app, version: '0.23.0', group } });
+  const r = await T.boxed('POST', '/api/v1/join', { code, name, device: { pub: p.pub, name: 'Pixel 3a', app, version: '0.23.0', group, install: randomBytes(16).toString('base64url') } });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   p.id = r.json.deviceId;
   p.person = r.json.person.id;

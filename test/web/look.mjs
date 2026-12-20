@@ -22,7 +22,8 @@ const OUT = process.argv[2] ?? 'web-look';
 mkdirSync(OUT, { recursive: true });
 const WIDTHS = [360, 768, 1280, 1920, 2560];
 const PAGES = ['', 'apps', 'people', 'server', 'backups', 'download', 'deleted', 'settings', 'notes', 'calendar', 'talk', 'refuel'];
-const LONG = 'Wilhelmina-Constantinople Featherstonehaugh-Montgomery';
+// a long name that still fits the server's 60 characters with "'s phone" after it
+const LONG = 'Wilhelmina Featherstonehaugh-Montgomery';
 
 // ---- made-up data: a household with a long name, people, phones, shared things and a phone backup ----
 const T = await startServer({ host: '127.0.0.1' });
@@ -35,7 +36,8 @@ await pia.call('PUT', '/api/v1/backups?app=notes&name=notes.zip.locked', null, {
 await T.web('POST', '/api/v1/web/backups', {});
 const person = (await T.web('GET', '/api/v1/web/users')).json.users.find((u) => u.name === LONG)?.id;
 const pages = [...PAGES, ...(person ? [`person=${person}`] : [])];
-const [cookieName, cookieValue] = T.cookie.split('=');
+const cookieName = T.cookie.slice(0, T.cookie.indexOf('='));
+const cookieValue = T.cookie.slice(T.cookie.indexOf('=') + 1);
 
 /** Everything wrong on the page as it is now (run in the page). */
 function faultsHere() {
