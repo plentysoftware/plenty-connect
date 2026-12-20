@@ -135,6 +135,7 @@ try {
       const wide = document.createElement('div');
       wide.style.width = '4000px';
       wide.style.height = '2px';
+      wide.textContent = 'Too wide'; // not empty: the page hides an empty div in main
       document.querySelector('.frame > main').append(wide);
       const small = document.createElement('button');
       small.className = 'btn';
