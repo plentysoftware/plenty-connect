@@ -123,7 +123,7 @@ input[type='text'], input[type='password'], input[type='url'], input[type='tel']
 input[aria-invalid='true'] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 /* 0.35.0: a text box or a choice never makes its field wider than the screen (Largest text on a phone) */
 label.field { min-width: 0; max-width: 100%; }
-label.field > input, label.field > select, label.field > textarea { width: 100%; min-width: 0; max-width: 100%; }
+label.field > input:not([type='checkbox']):not([type='radio']):not([type='color']), label.field > select, label.field > textarea { width: 100%; min-width: 0; max-width: 100%; }
 .hint { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
 .form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
 
