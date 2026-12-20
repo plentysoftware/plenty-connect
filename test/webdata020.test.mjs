@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox). (unzipStored only reads a download's zip here.)
 import { startServer, joinAs, sync, webOf, PASS, recordAs, webAllowList } from './blackbox/lib.mjs';
-import { unzipStored } from '../src/download.mjs';
+import { unzipStored } from './lib/zip.mjs';
 
 let T;
 let web;

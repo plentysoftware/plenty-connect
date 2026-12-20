@@ -4,7 +4,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, joinAs, sync } from './blackbox/lib.mjs';
-import { testFixturesRefusal } from '../src/server.mjs';
 
 let T;
 before(async () => {
@@ -56,16 +55,6 @@ test('the pretend web answers the server, and sees what it sent', async () => {
   const seen = await T.fakeWeb(() => new Response('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', { headers: { 'Content-Type': 'text/calendar' } }));
   await T.work();
   assert.ok(Array.isArray(seen));
-});
-
-test('the test switch is refused in production and inside containers', () => {
-  const none = () => false;
-  assert.equal(testFixturesRefusal({}, none), null);
-  assert.equal(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'test' }, none), null);
-  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'production' }, none), /never allowed with NODE_ENV=production/);
-  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: 'yes' }, (p) => p === '/.dockerenv'), /inside a container/);
-  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: 'true' }, (p) => p === '/run/.containerenv'), /inside a container/);
-  assert.equal(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '0', NODE_ENV: 'production' }, none), null);
 });
 
 test('the data-file fixture only reads inside the data folder', async () => {

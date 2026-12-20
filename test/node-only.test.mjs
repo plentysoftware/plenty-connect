@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore } from '../src/store.mjs';
 import { hashPassphrase } from '../src/auth.mjs';
+import { testFixturesRefusal } from '../src/server.mjs';
 
 const skip = process.env.PLENTY_TEST_URL ? 'Node-only: inside the Node server' : false;
 
@@ -141,4 +142,16 @@ test('an old server (before 0.21.0) keeps the apps it already syncs', { skip }, 
   } finally {
     await U.close();
   }
+});
+
+// (moved from blackbox.test.mjs in 0.35.0: it calls the Node server's own function; the Rust server's is
+// config::test_fixtures_refusal, with its unit test)
+test('the test switch is refused in production and inside containers', () => {
+  const none = () => false;
+  assert.equal(testFixturesRefusal({}, none), null);
+  assert.equal(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'test' }, none), null);
+  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'production' }, none), /never allowed with NODE_ENV=production/);
+  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: 'yes' }, (p) => p === '/.dockerenv'), /inside a container/);
+  assert.match(testFixturesRefusal({ PLENTY_TEST_FIXTURES: 'true' }, (p) => p === '/run/.containerenv'), /inside a container/);
+  assert.equal(testFixturesRefusal({ PLENTY_TEST_FIXTURES: '0', NODE_ENV: 'production' }, none), null);
 });

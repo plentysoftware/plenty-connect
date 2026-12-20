@@ -3,8 +3,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 // Black-box: the server is reached only over HTTP (test/blackbox). (unzipStored only reads a download's zip here.)
-import { startServer, joinAs, sync, webOf, recordAs } from './blackbox/lib.mjs';
-import { unzipStored } from '../src/download.mjs';
+import { startServer, joinAs, sync, webOf, recordAs, phoneOf } from './blackbox/lib.mjs';
+import { unzipStored } from './lib/zip.mjs';
 
 /** Whether the record is deleted, as its owner's phone [p] sees it. */
 const isDeleted = async (p, c, id) => !!(await recordAs(p, c, id))?.deleted;
@@ -40,7 +40,6 @@ test('hello lists weather and mailsettings, Clock\'s new label, and the features
 test('Weather: two phones of one person sync <person>.places both ways (last change wins); nobody else sees or takes it', async () => {
   const a1 = await joinAs(T, 'Wendy', { app: 'weather' });
   const inv = await web('POST', '/api/v1/web/invite', { person: a1.person });
-  const { phoneOf } = await import('./secure-lib.mjs');
   const a2 = phoneOf(T);
   const j = await T.boxed('POST', '/api/v1/join', { code: inv.json.code, device: { pub: a2.pub, name: 'Tablet', app: 'weather', version: '0.2.0' } });
   a2.id = j.json.deviceId;

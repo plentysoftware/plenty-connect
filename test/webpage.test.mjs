@@ -1,8 +1,7 @@
-import { APPS } from '../src/apps.mjs';
 // The web page (public/): rules it keeps, checked from its files.
 // Not about the server (black-box tests, test/blackbox/README.md): these are the web page's own files, served the same
-// by the Node and the Rust server, so they're checked as files. It reads the app list from src/apps.mjs to check
-// every app has a name on the page; the Rust server must keep the same list (the black-box suite checks its answers).
+// by the server, so they're checked as files. It reads the app list from the server's own table (server/src/apps.rs)
+// to check every app has its icon on the page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -10,6 +9,8 @@ import { readFileSync, existsSync } from 'node:fs';
 const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/app.css', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+// the server's app table (server/src/apps.rs): each `app!("key", ...)`'s key
+const APPS = [...readFileSync(new URL('../server/src/apps.rs', import.meta.url), 'utf8').matchAll(/app!\(\s*"([a-z][a-z-]*)"/g)].map((m) => ({ key: m[1] }));
 
 test('the page uses its own dialogs, never the browser\'s prompt, confirm or alert', () => {
   const found = js.match(/(?<![\w.])(prompt|confirm|alert)\s*\(/g);

@@ -291,7 +291,10 @@ The server restarts by itself, in a few seconds. By hand, with the server stoppe
 `node scripts/restore.mjs 2026-12-01` inside the container.
 
 **Phone backups:** apps that make automatic backups also keep their last 10 from each phone on the server, under
-**Backups › Phone backups**.
+**Backups › Phone backups** (each phone with whose it is). They stay locked with that person's backup password: the
+server can't open them. Any of the same person's phones can bring one back for the same app, so a reinstalled app or a
+new phone finds its backups (Talk, Phone, Messages and Contacts count as one app). An admin can **Download** one for
+its person; the file stays locked, and each download is logged.
 
 **Recently deleted:** anything deleted from a phone or the web page is kept for 30 days. **Recently deleted** (on the
 web page or in the app) lists it, and **Put back** brings it back on every phone it was on.
@@ -301,15 +304,25 @@ web page or in the app) lists it, and **Put back** brings it back on every phone
 - **`data/keys.json`** (or your `PLENTY_DATA_KEY_FILE`). Without it, nothing on the server or in its backups can be read.
   It's deliberately not inside the backups. Copy it somewhere safe: a password manager, or a USB stick in a drawer.
 - **The backups themselves** are in `data/backups/`, on the same disk as the server. If that disk dies, so do they.
-  Copy `data/` to another disk or machine regularly, with your NAS's snapshots, replication or cloud backup, so a dead
-  disk isn't the end.
+  Set `PLENTY_BACKUP_COPY_DIR` to a folder on another disk and each night's backup is copied there too (see
+  [configuration](configuration.md#a-second-copy-of-the-backups-on-another-disk)); **Backups** says where your
+  backups are and when the last copy was made. Copying `data/` elsewhere with your NAS's snapshots, replication or
+  cloud backup works as well.
 
 ## 10. Updating
 
 **With the updater (one tap):** add the small `plenty-updater` container to the stack (see the
-[README](../README.md#updating-from-the-web-page)). Then **Settings › Update** on the web page, or **Update** in the
-Plenty Connect app, gets the newest version and restarts the server, which takes about a minute. Phones carry on as
-soon as it's back.
+[README](../README.md#updating-from-the-web-page)). When a new version is out, **Home** shows it under Needs you with an
+**Update** button (also in **Settings › Updates and backups**, and in the Plenty Connect app). Tap it and confirm: the
+server gets the newest version and restarts, which takes about a minute, and the page comes back by itself saying
+"Updated to … · Up to date". Phones carry on as soon as it's back. When you're up to date there's no button, just
+"Up to date" and a **Check now** icon.
+
+**If the update didn't happen,** the page says so after three minutes. The usual reason: your compose file names a
+version (like `:0.34`) instead of `:latest`. Change it to `:latest` (or the new version) and try again.
+
+**The updater itself** is pinned to one version and digest in the compose file, because it holds Docker's socket. It
+never updates itself; [configuration](configuration.md) says how to move it to a newer one.
 
 **Without it:** pull the newest image and restart. In Dockge, open the stack and click **Update**. From a terminal,
 run `docker compose pull && docker compose up -d` in the stack's folder.

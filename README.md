@@ -90,9 +90,11 @@ Open `http://<your server>:8787`. The first time, it asks for the **setup code**
 open the container's log and look for "setup code"; or set `PLENTY_SETUP_CODE`), so nobody else can claim your
 server first. Then set up your household and your own passphrase (you're the first admin).
 
-On each phone, install the **Plenty Connect app** (from the [Plenty F-Droid repo](https://apps.plentysoftware.org/) or the
-[releases](https://github.com/plentysoftware/plenty-connect/releases) marked "Android app"), scan the QR code from the web
-page's **Add a phone**, then tap **Join all my apps**: every Plenty app on the phone joins as you, no more scanning.
+On each phone, install the **Plenty Connect app** from the Plenty F-Droid repo (add
+`https://apps.plentysoftware.org/repo?fingerprint=DA44D65827E471D60B6237021C0DF362D208F990466E1C71A360FDCD469E2A87`
+in your F-Droid client, or open [apps.plentysoftware.org](https://apps.plentysoftware.org/)) or from the
+[releases](https://github.com/plentysoftware/plenty-connect/releases) marked "Android app", scan the QR code from the web
+page's **Add a device**, then tap **Join all my apps**: every Plenty app on the phone joins as you, no more scanning.
 You can still join one app on its own from its Settings → Plenty Connect.
 
 Admins can make other people admins and give them a passphrase, and anyone who's an admin can sign in to the web page

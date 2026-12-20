@@ -9,9 +9,9 @@ name: Server
 # The Node server's own tests (test.yml) stay until the old server leaves main (plan S3, step 4).
 on:
   push:
-    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml']
+    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml', '.github/workflows/release.yml', '.github/workflows/android-release.yml']
   pull_request:
-    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml']
+    paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml', '.github/workflows/release.yml', '.github/workflows/android-release.yml']
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -51,7 +51,7 @@ jobs:
       - name: Every action pinned to a commit
         working-directory: .
         run: |
-          bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
+          bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml .github/workflows/android-release.yml .github/workflows/pins.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
           if [ -n "$bad" ]; then echo "Not pinned to a commit:"; echo "$bad"; exit 1; fi
       - name: The privacy promises are true (admins can download a copy; EXT-H1)
         working-directory: .

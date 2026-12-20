@@ -2,7 +2,7 @@
 // the other apps, and goes from the Restock inside when its phone leaves.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, joinAs, phoneOf, webOf } from './blackbox/lib.mjs';
+import { startServer, joinAs, phoneOf, webOf, sync } from './blackbox/lib.mjs';
 import { V3Phone } from '../vendor/restock/test/client.mjs';
 
 let T;
@@ -101,7 +101,6 @@ test('a Restock phone made on the web page (by QR code) is never tied to a devic
 });
 
 test('your own: anyone sees what they deleted, puts it back, and downloads only their own things', async () => {
-  const { sync } = await import('./secure-lib.mjs');
   const a = await joinAs(T, 'Mina', { app: 'notes' });
   const b = await joinAs(T, 'Bodhi', { app: 'notes' });
   const pre = (await a.call('GET', '/api/v1/hello?app=notes')).json.you.prefix;

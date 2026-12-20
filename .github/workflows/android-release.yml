@@ -1,56 +1,67 @@
 name: Android app (release)
-# The Plenty Connect phone app. From 0.30.0 it's the Rust app (app/, on Plenty Core); android/ is today's Kotlin app,
-# kept for its history. Tagged android-v<version>, so its releases don't mix with the server's (v<version>, see
-# release.yml). One signed APK per phone processor (arm64, armv7, x86_64), each with its own version code, as Plenty
-# Calculator. The Plenty F-Droid repo (plentysoftware/plenty-fdroid) picks them up straight
-# away (the last job: plentysoftware/.github's plenty-release-notify.yml, org secret PLENTY_RELEASE_TOKEN, then
-# the website); Obtainium reads the release.
-# Needs these repository secrets: PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS (the app key,
-# shared by all Plenty apps).
-# Run it by hand (Actions > Android app (release) > Run workflow) to make signed APKs without publishing anything.
-# It also runs when the version in android/gradle.properties changes on main: if that version hasn't been released
-# yet, it's released straight away. Raising VERSION_NAME is how a release is made.
+# The Plenty Connect phone app (app/, in Rust on Plenty Core). Tagged android-v<version>, so its releases don't mix
+# with the server's (v<version>, release.yml). One APK per phone processor (arm64, armv7, x86_64), each with its own
+# version code. The Plenty F-Droid repo picks them up straight away (the last job: plentysoftware/.github's
+# plenty-release-notify.yml, org secret PLENTY_RELEASE_TOKEN, then the website); Obtainium reads the release.
+#
+# 0.35.0 (CONN-03, EXT-H4): started by the android-v* tag only (no more "a changed gradle.properties on main"), and
+#   gate:    the tag is the server's version (server/Cargo.toml: one version for both);
+#   build:   the APKs, unsigned, with no secrets in the job at all;
+#   sign:    the only job that holds the family key (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS);
+#            it runs no third-party code: GitHub's own artifact download and the Android SDK's apksigner. Each APK
+#            must say the tag's version and carry the family fingerprint, or nothing is released;
+#   release: the GitHub pre-release (the server's release stays the repo's "latest": servers read that);
+#   tell-fdroid: F-Droid and the website.
+# Run by hand with a tag to check every gate and get signed APKs as an artifact, releasing nothing.
 on:
   push:
     tags: ['android-v*']
-    branches: [main]
-    paths: ['android/gradle.properties']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The app tag to check against (like android-v0.35.0)'
+        required: true
 permissions:
-  contents: write
+  contents: read
 env:
   SLINT_COMMIT: a7e339888d0b4067f283789df3dc60b3f446e124
   SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
+  # the family key's SHA-256 fingerprint: every released APK carries it
+  FAMILY_FINGERPRINT: 1a5e1a45d5a311f2806e65d273ced968aea737f7d70c9c5c8eb4bfe62a45d83b
 jobs:
-  release:
+  gate:
     runs-on: ubuntu-latest
     outputs:
-      published: ${{ steps.version.outputs.publish }}
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: The tag is the server's version (one version for both)
+        id: v
+        env:
+          TAG_IN: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG_IN" in android-v*) ;; *) echo "::error::An app tag looks like android-v0.35.0, not $TAG_IN"; exit 1 ;; esac
+          v="${TAG_IN#android-v}"
+          tools/version-check.sh --tag "v$v"
+          echo "tag=$TAG_IN" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+
+  build:
+    # no secrets here: whatever runs in this job (Gradle, cargo, their downloads) never sees the family key
+    needs: gate
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
-      - name: Which version
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            v=$(grep '^VERSION_NAME=' android/gradle.properties | cut -d= -f2)
-            echo "tag=android-v$v" >> "$GITHUB_OUTPUT"
-            if [ "$GITHUB_EVENT_NAME" = push ] && ! gh release view "android-v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "publish=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "publish=false" >> "$GITHUB_OUTPUT"
-            fi
-          fi
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
-      - name: Slint with its screen-reader changes (fidderr/slint@a7e3398, the same download as on Declan's computer)
+      - name: Slint with its screen-reader changes (fidderr/slint@a7e3398)
         run: |
           curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
           echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
@@ -68,64 +79,90 @@ jobs:
           export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - name: Signing key
+      - name: The release APKs, unsigned
         env:
-          KEYSTORE_B64: ${{ secrets.PLENTY_KEYSTORE_B64 }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::The signing secrets aren't set on this repo yet (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS). Nothing was published."
-            exit 1
-          fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/plenty.jks"
-      - name: Build the release APKs
-        env:
-          SIGNING_STORE_FILE: ${{ runner.temp }}/plenty.jks
-          SIGNING_STORE_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.PLENTY_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
-          TAG: ${{ steps.version.outputs.tag }}
+          V: ${{ needs.gate.outputs.version }}
         run: |
           android/gradlew --no-daemon -p app/android assembleRelease
-          mkdir -p out
+          mkdir -p unsigned
           d=app/android/app/build/outputs/apk/release
-          v="${TAG#android-v}"
-          cp "$d/app-arm64-v8a-release.apk" "out/plenty-connect-$v-arm64.apk"
-          cp "$d/app-armeabi-v7a-release.apk" "out/plenty-connect-$v-armv7.apk"
-          cp "$d/app-x86_64-release.apk" "out/plenty-connect-$v-x86_64.apk"
-          # check each is signed with the Plenty key (fingerprint in the README)
-          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          for apk in out/*.apk; do echo "$apk"; "$APKSIGNER" verify --print-certs "$apk" | grep -i "SHA-256"; done
+          cp "$d/app-arm64-v8a-release-unsigned.apk" "unsigned/plenty-connect-$V-arm64.apk"
+          cp "$d/app-armeabi-v7a-release-unsigned.apk" "unsigned/plenty-connect-$V-armv7.apk"
+          cp "$d/app-x86_64-release-unsigned.apk" "unsigned/plenty-connect-$V-x86_64.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: plenty-connect-android-unsigned
+          path: unsigned/*.apk
+          retention-days: 3
+
+  sign:
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: plenty-connect-android-unsigned
+          path: unsigned
+      - name: Sign with the family key, then check each APK's version and fingerprint
+        env:
+          KEYSTORE_B64: ${{ secrets.PLENTY_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.PLENTY_KEY_ALIAS }}
+          V: ${{ needs.gate.outputs.version }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::The signing secrets aren't set (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS). Nothing was published."
+            exit 1
+          fi
+          ks="$RUNNER_TEMP/plenty.jks"
+          (umask 077; echo "$KEYSTORE_B64" | base64 -d > "$ks")
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          mkdir -p out
+          for apk in unsigned/*.apk; do
+            name=$(basename "$apk")
+            "${tools}zipalign" -f -p 4 "$apk" "out/$name"
+            # the passwords come from the environment, never the command line
+            "${tools}apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --key-pass env:KS_PASS "out/$name"
+            fp=$("${tools}apksigner" verify --print-certs "out/$name" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+            [ "$fp" = "$FAMILY_FINGERPRINT" ] || { echo "::error::$name is signed with $fp, not the family key"; exit 1; }
+            says=$("${tools}aapt2" dump badging "out/$name" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+            [ "$says" = "$V" ] || { echo "::error::$name says version $says, not $V"; exit 1; }
+            echo "$name: version $says, family fingerprint"
+          done
+          rm -f "$ks"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plenty-connect-android-release
           path: out/*.apk
-      - name: GitHub release
-        if: steps.version.outputs.publish == 'true'
+
+  release:
+    needs: [gate, sign]
+    if: needs.gate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: plenty-connect-android-release
+          path: out
+      - name: GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          V: ${{ needs.gate.outputs.version }}
         run: |
-          v="${TAG#android-v}"
-          # 0.x versions are beta releases: say so on the release page
-          if [ "${v%%.*}" = "0" ]; then
-            title="Plenty Connect (Android app) $v (beta)"
-            notes="Beta release. Please report anything wrong in Issues. One APK per phone processor: most phones want the arm64 one."
-            pre="--prerelease"
-          else
-            pre=""
-            title="Plenty Connect (Android app) $v"
-            notes=""
-          fi
-          # --latest=false: the newest server release stays the repo's "latest" (Docker users read that)
-          # a note for this release only (.github/release-note.md), when there is one
+          notes="Beta release. Please report anything wrong in Issues. One APK per phone processor: most phones want the arm64 one."
           if [ -f .github/release-note.md ]; then notes="$notes"$'\n\n'"$(cat .github/release-note.md)"; fi
-          gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "$title" --notes "$notes" --generate-notes --latest=false $pre
+          # --latest=false: the server's release stays the repo's "latest" (servers read it to offer an update)
+          gh release create "$TAG" out/*.apk --target "$GITHUB_SHA" --title "Plenty Connect app $V (beta)" --notes "$notes" --generate-notes --latest=false --prerelease
+
   # F-Droid and the website, straight away: the shared workflow starts plenty-fdroid's repo.yml, which starts
-  # plentysoftware.org's deploy.yml when it's done (org secret PLENTY_RELEASE_TOKEN).
+  # plentysoftware.org's deploy.yml when it's done (org secret PLENTY_RELEASE_TOKEN)
   tell-fdroid:
     needs: release
-    if: needs.release.outputs.published == 'true'
     permissions: {}
-    uses: plentysoftware/.github/.github/workflows/plenty-release-notify.yml@main
+    uses: plentysoftware/.github/.github/workflows/plenty-release-notify.yml@b901445698a66ff53301b0c7899943c4b9b8bb0a
     secrets:
       PLENTY_RELEASE_TOKEN: ${{ secrets.PLENTY_RELEASE_TOKEN }}

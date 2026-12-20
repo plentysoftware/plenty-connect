@@ -1,14 +1,14 @@
 // The black-box test helpers: everything a test needs to talk to a Plenty Connect server only over the network.
 //
-// With PLENTY_TEST_URL set (for example http://127.0.0.1:18990), the tests use that server: today's Node server
-// through test/blackbox/start-node.mjs, or later the Rust one. Without it, each test file starts its own Node server
-// through start-node.mjs, so `npm test` works as before. Either way, the server is reached only over HTTP, set up
+// With PLENTY_TEST_URL set (for example http://127.0.0.1:18990), the tests use that server. Without it, each test file
+// starts its own: the Rust server when it's built (server/target/debug/plenty-connect test-server), or the old Node
+// server with PLENTY_TEST_SERVER=node (or when there's no Rust build). Either way, the server is reached only over HTTP, set up
 // through its API, and steered only through the /__test/ fixtures (see README.md here).
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,8 +57,18 @@ export const signingStringV2 = (method, path, t, n, body, hash, box) =>
 
 // ---- The server under test ----
 
-async function startNode() {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(HERE, 'start-node.mjs'), '0'], {
+/**
+ * The server under test when no PLENTY_TEST_URL is given: the Rust server (`plenty-connect test-server`, built in
+ * server/target/debug), which is what ships. PLENTY_TEST_SERVER=node starts the old Node server instead (test.yml,
+ * until it leaves main); with no Rust build there yet, Node too.
+ */
+const RUST_BIN = join(HERE, '../../server/target/debug/plenty-connect');
+async function startLocal() {
+  const node = process.env.PLENTY_TEST_SERVER === 'node' || !existsSync(RUST_BIN);
+  const [cmd, args] = node
+    ? [process.execPath, ['--disable-warning=ExperimentalWarning', join(HERE, 'start-node.mjs'), '0']]
+    : [RUST_BIN, ['test-server', '0']];
+  const child = spawn(cmd, args, {
     env: { ...process.env, PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'test' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -81,7 +91,7 @@ async function startNode() {
  * answers through the pretend web, so the server's requests really go over HTTP).
  */
 export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787', fetchFn } = {}) {
-  const own = process.env.PLENTY_TEST_URL ? null : await startNode();
+  const own = process.env.PLENTY_TEST_URL ? null : await startLocal();
   const base = (process.env.PLENTY_TEST_URL ?? own.url).replace(/\/+$/, '');
   const T = { base, cookie: null, adminId: null, fakeWebs: [] };
 

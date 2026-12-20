@@ -13,6 +13,9 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+        env:
+          # the old Node server's own run (it leaves main with src/, plan S3 step 4); Server tests the Rust one
+          PLENTY_TEST_SERVER: node
   blackbox:
     # The same tests, pointed at one separately started server, the way the Rust server will be checked
     # (test/blackbox/README.md). Node-only tests are skipped here.

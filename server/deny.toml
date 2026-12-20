@@ -13,13 +13,14 @@ yanked = "warn"
 # Each one ignored says why and what moves it. Nothing else is ignored; a new advisory fails Server.
 ignore = [
   # quick-xml 0.37.5, through Plenty Refuel's engine (pinned rev). Refuel reads WA's FuelWatch feed with a plain
-  # `Reader` and never iterates attributes or uses `NsReader`, so neither path is reached. Goes when Refuel takes
-  # quick-xml 0.41 and its pin moves.
-  { id = "RUSTSEC-2026-0194", reason = "not reached: Refuel's WA parser never reads attributes; fixed by Refuel moving to quick-xml 0.41" },
-  { id = "RUSTSEC-2026-0195", reason = "not reached: Refuel's WA parser uses Reader, not NsReader; fixed by Refuel moving to quick-xml 0.41" },
+  # `Reader` and never iterates attributes or uses `NsReader`, so neither path is reached. Both go with the Refuel
+  # release that takes quick-xml 0.41, when the server's Refuel pin moves to it.
+  { id = "RUSTSEC-2026-0194", reason = "not reached: Refuel's WA parser never reads attributes; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it" },
+  { id = "RUSTSEC-2026-0195", reason = "not reached: Refuel's WA parser uses Reader, not NsReader; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it" },
   # crypto-bigint 0.5.5, through elliptic-curve 0.13 (p256 0.13, as Plenty Core's plenty-crypto). The fix is only in
-  # crypto-bigint 0.7.9, which needs the RustCrypto 0.14 line in Core and here together. Asked of Plenty Core 0.34.1.
-  { id = "RUSTSEC-2026-0387", reason = "fix needs p256 0.14 in Plenty Core and the server together; asked of Core 0.34.1" },
+  # crypto-bigint 0.7.9, which needs the RustCrypto 0.14 line in Core and here together: Plenty Core 0.34.1's step 0.3
+  # (library upgrades) brings it, and this ignore goes when the Core pin moves there.
+  { id = "RUSTSEC-2026-0387", reason = "fix needs p256 0.14 in Plenty Core and the server together; removed in Plenty Core 0.34.1 (step 0.3, library upgrades), when the server's Core pin moves to it" },
 ]
 
 [licenses]
