@@ -6,6 +6,10 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## App 0.35.0 released (22 December 2026)
+
+**Plenty Connect app 0.35.0 (beta)**, a GitHub pre-release (`android-v0.35.0`, from `main` at 3ba3330), on Plenty Core 0.34.0: Track B (A1 to A4, the app sides of S2, S6 and S9) and the look round brought in line with Standard 4.7.0 (A5: one centred menu, the loading bar, pull to refresh, the top bar by kind; no anchored menus). Every APK (arm64, armv7, x86_64) carries the family fingerprint `1a5e1a45…d83b`. Checks: App run 50835070853 on 3ba3330 (version, tests, APKs, older apps, takeover, the door and joining again, the screens walk in all seven variants) and Server 50835070958, both green; Android release 50842624828 (its own checks again, build, sign, release, F-Droid) green. plenty-apps `household-rust-connect` merged into its `main` (1414eb8) with this release, after Notes' green trial 50803924476. Next: the quick update onto Plenty Core 0.34.1 (the choice circle, row lines, centred tiles, header cards, the 8 px gap, the walk from the Core tag again).
+
 ## 0.35.0 (UI round; server and web page on branch `connect-0350-server`; not released)
 
 Plan: inbox `4-Apps/Plenty-Connect/20261220 Plenty Connect 0.35.0 plan 1.0.0.md` (Track A). Made fresh from the rewritten `main` (e125da2) after the 20 Dec history clean-up; the older `connect-0350` (PR #13) survived the rewrite and its commits are taken in, **except its Refuel pin move** (Refuel's rev `45eca4b` is moved by the history clean-up after Refuel's own rewrite). Declan's server runs **0.34.0** (since 17 Dec; it calls itself 0.32.0, see S1).
