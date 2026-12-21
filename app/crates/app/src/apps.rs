@@ -530,6 +530,44 @@ pub fn draw_page(app: &App) {
     };
     win.set_ap_main(main.into());
     win.set_ap_main_id(main_id.into());
+    // the header card's shortcuts (Plenty Core 0.34.1, the Standard 4.7.0 §0b point 3): the main button first, in
+    // the accent, then Sync now and Resync for a joined app; short words, as the card already names the app
+    let (word, icon) = match button {
+        Main::TurnOn => (w("rd_sc_turn_on"), "check"),
+        Main::Join => (w("rd_join"), "link"),
+        Main::Open => (w("rd_sc_open"), "open-elsewhere"),
+        Main::Install => (w("rd_sc_install"), "download"),
+    };
+    let mut shortcuts = vec![(word.to_string(), icon, main_id)];
+    if both {
+        let sync = if busy(family::SYNC) {
+            w("cn_page_syncing")
+        } else {
+            w("cn_page_sync")
+        };
+        let resync = if busy(family::RESYNC) {
+            w("cn_page_syncing")
+        } else {
+            w("cn_page_resync")
+        };
+        shortcuts.push((sync.to_string(), "sync", "sync"));
+        shortcuts.push((resync.to_string(), "again", "resync"));
+    }
+    win.set_ap_shortcut_ids(ModelRc::new(VecModel::from(
+        shortcuts
+            .iter()
+            .map(|(_, _, id)| SharedString::from(*id))
+            .collect::<Vec<_>>(),
+    )));
+    win.set_ap_shortcuts(ModelRc::new(VecModel::from(
+        shortcuts
+            .into_iter()
+            .map(|(label, icon, _)| crate::HeaderShortcut {
+                icon: crate::icon(icon),
+                label: label.into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
     // This phone and the phones using it
     win.set_ap_this_phone_label(w("rd_this_phone").into());
     win.set_ap_this_phone(

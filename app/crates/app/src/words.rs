@@ -89,6 +89,10 @@ const NEW: &[(&str, &str)] = &[
     // 0.35.0: the Apps tab's Open, the server's two addresses (CORE-37, STD-08), Update in one step (plan S2)
     ("rd_open", "Open %1$s"),
     ("rd_install", "Install %1$s"),
+    // the shortcuts on an app page's header card (0.35.1): short, as the card already names the app
+    ("rd_sc_open", "Open"),
+    ("rd_sc_turn_on", "Turn on"),
+    ("rd_sc_install", "Install"),
     ("cn_home", "Server address (at home)"),
     ("cn_away", "Server address (away from home)"),
     ("cn_home_line", "Server address (at home): %1$s"),

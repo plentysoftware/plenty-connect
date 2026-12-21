@@ -491,7 +491,26 @@ pub fn draw(app: &App) {
     let Some(win) = app.w.upgrade() else { return };
     let page = build(app, &id);
     win.set_settings_title(page.title.clone().into());
-    win.set_settings_header(page.title.clone().into());
+    // a person's or a device's page is a detail page: it starts with the header card (Plenty Core 0.34.1; the
+    // Standard 4.7.0 §0b point 3), the person's initial or the device's icon at 72px, the name and the main detail;
+    // the other pages keep Settings' own header
+    let person = id.starts_with(PERSON);
+    let detail = person || id.starts_with(PHONE);
+    win.set_hc_show(detail);
+    win.set_hc_name(page.title.clone().into());
+    win.set_hc_detail(page.description.clone().into());
+    win.set_hc_initial(initial_of(&page.title).into());
+    win.set_hc_has_icon(detail && !person);
+    win.set_hc_icon(if detail && !person {
+        crate::icon("device")
+    } else {
+        Image::default()
+    });
+    win.set_settings_header(if detail {
+        SharedString::new()
+    } else {
+        page.title.clone().into()
+    });
     win.set_settings_line(page.description.clone().into());
     win.set_settings_sections(crate::settings_sections(&page));
     app.admin.borrow_mut().shown = Some(page);

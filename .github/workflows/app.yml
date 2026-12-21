@@ -177,8 +177,8 @@ jobs:
       # only the walk's tools from Plenty Core: 0.34.0's, with one fix for 0.34.1 (plenty-core screens-joined-check
       # ae1c9b6: a joined app's page known by Sync now, Leave or Disconnect anywhere on it; sideways, the walk looked
       # only where its search for Join had flung to and said this app had no Join Plenty Connect, App runs
-      # 50740538431 and 50804253054). The app itself is built on the v0.34.0 tag; back to the tag's walk when the
-      # app moves to Plenty Core 0.34.1.
+      # 50740538431 and 50804253054). The app itself is built on its pinned Plenty Core (0.35.1: plenty-core branch
+      # core-0341, which doesn't have the fix yet); back to the pinned Core's own walk once it does (Core 0.34.1).
       - name: Plenty Core's screens walk
         env:
           WALK_COMMIT: ae1c9b683210e68d4cbe95ff659e322ec99ab07d

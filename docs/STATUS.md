@@ -6,6 +6,24 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## App 0.35.1 (branch `connect-0351`; the quick update onto Plenty Core 0.34.1; not released)
+
+From `main` 3ba3330 (= `android-v0.35.0`). Plan: Plenty Core 0.34.1 plan §8 (inbox `3-Plenty-Core/20261221 Plenty Core 0.34.1 plan 1.0.0.md`). Declan, 21 Dec, 23:00: everything is approved; built straight from the Standard 4.7.0 and look book 1.1.0, same look throughout.
+
+- **Core:** `app/plenty-core` at plenty-core branch `core-0341` (6c0906d, its Check 50841154733 green) until the `v0.34.1` tag, which it moves to before release. The server's Core pin stays at `v0.34.0` until the tag (with track E's p256 0.14 it moves with the server's `deny.toml`).
+- **From Core, no app change:** the one choice circle in every pick-one menu and the Choice dialog; every menu centred with Cancel at the bottom right; thin lines between Settings' rows and the 8 px gap under a group's label; centred tiles; the app's Text size on top of the phone's (PlentyWindow reads both); "Nothing matches"; the gear cog (already `BarKind.settings`, and the app has no Settings icon of its own); JoinScreen's fixed footer.
+- **In the app:** thin lines (`RowLine`) between the rows of every card of its own (Home's apps, Apps on and More apps, People, Devices, Server, the web page, This phone, an app's page) and each labelled group in its own block with the 8 px gap under the label; **header cards**: an app's page starts with its icon at 72 px in its own colours, name and what it keeps, and round shortcuts (the main button in the accent: Open, Join, Turn on or Install; then Sync now and Resync once joined), which replace the full-width buttons; a person's page starts with Core's HeaderCard (their initial at 72 px), a device's page with it too (the device icon).
+- **Version:** 0.35.1 (app, server and Gradle's name; version code 39). The server's code is unchanged.
+- **Checks:** see "Runs" below.
+- **Decisions made for Declan (22 Dec):**
+  - An app's page uses the header card's exact sizes but draws the app's icon in its own colours (Core's HeaderCard draws a thing's icon white on the app colour, which would hide whose icon it is; the Standard §0b point 14: an app's icon is never changed). It goes over to Core's HeaderCard once that takes an icon in its own colours (in the inbox's Later improvements).
+  - The shortcuts' words are short ("Open", not "Open Plenty Notes"), as the card above names the app; a screen reader reads the card's name first.
+  - A person's and a device's page have no shortcuts: their actions (Add a device, Rename, Remove, Download) stay as rows and in ⋮, as before; the Standard allows "at most three".
+  - Your own person page's ⋮ still holds only Rename: Core 0.34.1's SettingsPage has no top-bar action besides ⋮ (checked on `core-0341`), so the ⋮ stays until it does (in Later improvements).
+  - The screens walk stays on plenty-core `ae1c9b6` (`WALK_COMMIT`): `core-0341` doesn't have that fix yet, so the override and `app/tests/screens-join.sh` stay until the pinned Core has it and D.4.
+  - The one-colour launcher icon was already in the app (`ic_launcher_monochrome.xml`, from the family's drafts); nothing to add.
+- **Runs:** (filled in as they finish)
+
 ## App 0.35.0 released (22 December 2026)
 
 **Plenty Connect app 0.35.0 (beta)**, a GitHub pre-release (`android-v0.35.0`, from `main` at 3ba3330), on Plenty Core 0.34.0: Track B (A1 to A4, the app sides of S2, S6 and S9) and the look round brought in line with Standard 4.7.0 (A5: one centred menu, the loading bar, pull to refresh, the top bar by kind; no anchored menus). Every APK (arm64, armv7, x86_64) carries the family fingerprint `1a5e1a45…d83b`. Checks: App run 50835070853 on 3ba3330 (version, tests, APKs, older apps, takeover, the door and joining again, the screens walk in all seven variants) and Server 50835070958, both green; Android release 50842624828 (its own checks again, build, sign, release, F-Droid) green. plenty-apps `household-rust-connect` merged into its `main` (1414eb8) with this release, after Notes' green trial 50803924476. Next: the quick update onto Plenty Core 0.34.1 (the choice circle, row lines, centred tiles, header cards, the 8 px gap, the walk from the Core tag again).
