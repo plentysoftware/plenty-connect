@@ -932,10 +932,7 @@ mod tests {
             }
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
     /// The engine is Refuel's released v0.1.0, the one the app reads prices with (its place search is new there).
     #[test]
     fn engine_is_refuels_release() {
