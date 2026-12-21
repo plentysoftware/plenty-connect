@@ -14,6 +14,7 @@ mod apps;
 mod dialog;
 pub mod door;
 mod home;
+mod join;
 pub mod phone;
 mod settings;
 mod signin;
@@ -29,6 +30,7 @@ slint::include_modules!();
 plenty_ui::slint_glue!(ConnectWindow, app_icon);
 plenty_ui::colour_glue!(ConnectWindow, 6);
 plenty_ui::lock_glue!(ConnectWindow);
+plenty_ui::join_glue!(ConnectWindow);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -183,6 +185,42 @@ pub trait System: Send + Sync {
     fn join_door(&self, _pkg: &str, _link: &str, _device: &str, _interval: i32) -> Option<String> {
         Some("This app needs updating first.".into())
     }
+    /// The joined Plenty apps here to ask for a join code, best first (Plenty Core 0.34.0's donor order).
+    fn donors(&self) -> Vec<(String, plenty_sync::family::Status)> {
+        Vec::new()
+    }
+    /// Asks another app here for a join code for this app (its door's `code`), waiting a few seconds at most.
+    fn ask_code(&self, _pkg: &str) -> Option<plenty_sync::family::Bundle> {
+        None
+    }
+    /// Scans a join QR code (the camera asked for first when it must be); `then` gets what came back.
+    fn scan_qr(
+        &self,
+        _prompt: &str,
+        then: Box<dyn FnOnce(plenty_ui::join_start::Scanned) + Send + 'static>,
+    ) {
+        then(plenty_ui::join_start::Scanned::NoCamera);
+    }
+    /// The clipboard's words, for Paste a join link.
+    fn paste(&self) -> Option<String> {
+        None
+    }
+    /// Every Plenty app on this phone this app trusts (packages, with their names on the phone): Core's family list
+    /// and any Plenty app Android finds by the family door's sign (Plenty Core 0.34.0's `family::installed`).
+    fn installed(&self) -> Vec<(String, Option<String>)> {
+        self.others().into_iter().map(|p| (p, None)).collect()
+    }
+    /// Opens a Plenty app's listing to install it: the phone's F-Droid app, or its page on plentysoftware.org.
+    fn install(&self, package: &str) {
+        self.open_link(&format!(
+            "https://plentysoftware.org/apps/{}/",
+            plenty_sync::family::find(package).map_or("", |a| a.slug)
+        ));
+    }
+    /// The app's own folder (its kept icons), when there is one.
+    fn files_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 thread_local! {
@@ -262,6 +300,9 @@ pub fn run(
         ss_back: std::cell::Cell::new(0),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+    // Home as kept last time, drawn before anything is asked (plan A4)
+    app.home.borrow_mut().opened = Some(std::time::Instant::now());
+    home::load_cache(&app);
     settings::load(&app);
     settings::wire_lock(&app);
     // first open shows once; a phone that's already joined (through another app, or the old app's join screen)
@@ -274,6 +315,12 @@ pub fn run(
                 .is_some()
     });
     show_main(&app);
+    if let Some(t) = app.home.borrow().opened {
+        app.sys.log(&format!(
+            "timing: first-frame {} ms",
+            t.elapsed().as_millis()
+        ));
+    }
     first_open(&app, welcome_done);
     win.on_scan({
         let app = app.clone();
@@ -539,7 +586,7 @@ fn show_main(app: &App) {
 }
 
 fn refresh(app: &Rc<App>) {
-    home::check(app);
+    home::check_now(app);
 }
 
 fn first_open(app: &Rc<App>, done: bool) {
@@ -548,79 +595,33 @@ fn first_open(app: &Rc<App>, done: bool) {
         win.set_screen(0);
         return;
     }
-    // "Use Plenty Connect?" first when another Plenty app here is already joined (Plenty Core's step), then the one
-    // screen (the redesign: no step dots, no "I agree" step)
-    let here = app
-        .sys
-        .joined_here()
-        .map(|(pkg, st)| plenty_ui::first_open::JoinedHere {
-            app: app.sys.label(&pkg).unwrap_or_default(),
-            house: st.house.unwrap_or_default(),
-            person: st.person,
-        });
-    let asking = Rc::new(std::cell::Cell::new(here.is_some()));
-    let show: Rc<dyn Fn()> = {
-        let app = app.clone();
-        let asking = asking.clone();
-        let here = Rc::new(here);
-        Rc::new(move || {
-            let Some(win) = app.w.upgrade() else { return };
-            let s = if asking.get() {
-                let all = [plenty_ui::first_open::Step::Connect];
-                plenty_ui::first_open::screen(&all, 0, w("app_name"), here.as_ref().as_ref())
-            } else {
-                let mut s = plenty_ui::first_open::one_screen(w("app_name"), w("rd_fo_body"));
-                s.main = w("rd_fo_join").into();
-                s.second = w("rd_fo_backup").into();
-                s.link = w("rd_fo_privacy").into();
-                s
-            };
-            win.set_fo_title(s.title.into());
-            win.set_fo_body(s.body.into());
-            win.set_fo_tagline(s.tagline.into());
-            win.set_fo_points(ModelRc::new(VecModel::from(Vec::<Point>::new())));
-            win.set_fo_main(s.main.into());
-            win.set_fo_second(s.second.into());
-            win.set_fo_link(if asking.get() { String::new() } else { s.link }.into());
-            win.set_fo_footer(if asking.get() { "" } else { w("rd_fo_footer") }.into());
-            win.set_fo_footer_link(
-                if asking.get() {
-                    ""
-                } else {
-                    w("rd_fo_footer_link")
-                }
-                .into(),
-            );
-            win.set_fo_label(SharedString::new());
-            win.set_fo_step(0);
-            win.set_fo_steps(1);
-            win.set_screen(2);
-        })
-    };
-    show();
+    // the one screen (the redesign: no step dots, no "I agree" step). Join opens Plenty Core's one join flow, which
+    // asks "Use Plenty Connect?" first when another Plenty app here is joined, else Scan and Paste on one page
+    let mut s = plenty_ui::first_open::one_screen(w("app_name"), w("rd_fo_body"));
+    s.main = w("rd_fo_join").into();
+    s.second = w("rd_fo_backup").into();
+    s.link = w("rd_fo_privacy").into();
+    win.set_fo_title(s.title.into());
+    win.set_fo_body(s.body.into());
+    win.set_fo_tagline(s.tagline.into());
+    win.set_fo_points(ModelRc::new(VecModel::from(Vec::<Point>::new())));
+    win.set_fo_main(s.main.into());
+    win.set_fo_second(s.second.into());
+    win.set_fo_link(s.link.into());
+    win.set_fo_footer(w("rd_fo_footer").into());
+    win.set_fo_footer_link(w("rd_fo_footer_link").into());
+    win.set_fo_label(SharedString::new());
+    win.set_fo_step(0);
+    win.set_fo_steps(1);
+    win.set_screen(2);
     win.on_fo_next({
         let app = app.clone();
-        let asking = asking.clone();
-        move || {
-            if asking.get() {
-                // "Yes, use Plenty Connect": joins through the other app
-                settings::join_through_other(&app);
-                finish_first_open(&app);
-                return;
-            }
-            // Join your household: the camera, to scan a join code
-            finish_first_open(&app);
-            scan(&app);
-        }
+        // Join your household: Plenty Core's join flow; first open ends once it's joined ("Got it")
+        move || join::open(&app)
     });
     win.on_fo_other({
         let app = app.clone();
         move || {
-            if asking.get() {
-                asking.set(false);
-                show();
-                return;
-            }
             // Bring in a backup: Settings' Your data (Plenty Core's bring-in); it never joins by itself
             finish_first_open(&app);
             settings::open_page(&app, plenty_ui::settings::ids::YOUR_DATA);

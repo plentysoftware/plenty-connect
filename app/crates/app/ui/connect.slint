@@ -1,9 +1,9 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, BigChoices, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, ScreenshotBlocked } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, BigChoices, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, ScreenshotBlocked, PlentyJoin, JoinStart } from "@plenty/plenty.slint";
 import { ScrollView } from "std-widgets.slint";
-export { PlentyTheme, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
+export { PlentyTheme, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string, initial: string, value: string }
@@ -18,9 +18,11 @@ export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
-    depth: root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open || root.settings-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0);
+    // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
+    depth: (PlentyJoin.open ? 1 : 0) + (root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open || root.settings-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0));
     go-back => {
         if (root.lock-shown) { root.lock-cancel(); }
+        else if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.ap-menu-open) { root.ap-menu-open = false; }
         else if (root.settings-menu-open) { root.settings-menu-open = false; }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -812,12 +814,13 @@ export component ConnectWindow inherits PlentyWindow {
                             Text { text: root.ap-keeps; color: PlentyTheme.quiet; horizontal-alignment: center; wrap: word-wrap; accessible-role: text; }
                         }
                     }
+                    // the one main button (Turn on, Join, Open or Install), then Sync now and Resync for a joined app
+                    if root.ap-main != "": Button { label: root.ap-main; main: true; clicked => { root.ap-action(root.ap-main-id); } }
                     if root.ap-two: HorizontalLayout {
                         spacing: 12px;
-                        Button { label: root.ap-sync; main: true; clicked => { root.ap-action("sync"); } }
+                        Button { label: root.ap-sync; clicked => { root.ap-action("sync"); } }
                         Button { label: root.ap-resync; clicked => { root.ap-action("resync"); } }
                     }
-                    if root.ap-main != "": Button { label: root.ap-main; main: true; clicked => { root.ap-action(root.ap-main-id); } }
                     Card {
                         VerticalLayout {
                             Row { label: root.ap-this-phone-label; line: root.ap-this-phone; }
@@ -866,4 +869,7 @@ export component ConnectWindow inherits PlentyWindow {
         }
         cancel => { root.big-picked(-1, false); }
     }
+
+    // Join Plenty Connect, over everything (Plenty Core 0.33.0: the last piece in the window)
+    if PlentyJoin.open: JoinStart { }
 }

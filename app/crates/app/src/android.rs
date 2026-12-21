@@ -44,7 +44,8 @@ impl crate::System for Android {
         plenty_shell::family::others(self.0)
     }
     fn status(&self, pkg: &str) -> Option<plenty_sync::family::Status> {
-        plenty_shell::family::ask(self.0, pkg, "status", None, None)
+        // a short wait: a cold app after a reboot can take seconds, and Home moves on (plan A4)
+        plenty_shell::family::ask_within(self.0, pkg, "status", None, None, 3_000)
             .map(|b| plenty_sync::family::Status::from_bundle(&b))
     }
     fn label(&self, pkg: &str) -> Option<String> {
@@ -166,6 +167,54 @@ impl crate::System for Android {
     fn leave_app(&self, pkg: &str) -> bool {
         plenty_shell::family::ask(self.0, pkg, "leave", None, None)
             .is_some_and(|b| plenty_sync::family::said(Some(&b), "").is_none())
+    }
+    fn donors(&self) -> Vec<(String, plenty_sync::family::Status)> {
+        plenty_shell::family::donors(self.0)
+    }
+    fn ask_code(&self, pkg: &str) -> Option<plenty_sync::family::Bundle> {
+        plenty_shell::family::ask_within(self.0, pkg, "code", None, None, 5_000)
+    }
+    fn scan_qr(
+        &self,
+        prompt: &str,
+        then: Box<dyn FnOnce(plenty_ui::join_start::Scanned) + Send + 'static>,
+    ) {
+        // the answer goes to `then` once: from the scanner, or (when it couldn't open) straight away
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(then)));
+        let answer = slot.clone();
+        let pick = plenty_shell::files::Pick::Qr(prompt.into());
+        let out = plenty_shell::files::pick(self.0, &pick, move |a| {
+            let t = answer.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(t) = t {
+                t(plenty_shell::join::scanned(
+                    plenty_shell::scan::Qr::from_answer(a.as_deref()),
+                ));
+            }
+        });
+        if out.is_err() {
+            self.0.log("join: the scanner couldn't open");
+            let t = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(t) = t {
+                t(plenty_ui::join_start::Scanned::Cancelled);
+            }
+        }
+    }
+    fn paste(&self) -> Option<String> {
+        plenty_shell::files::paste_text(self.0)
+    }
+    fn installed(&self) -> Vec<(String, Option<String>)> {
+        plenty_shell::family::installed(self.0)
+            .into_iter()
+            .map(|i| (i.package, i.label))
+            .collect()
+    }
+    fn install(&self, package: &str) {
+        if let Err(e) = plenty_shell::apps::open(self.0, package, None) {
+            self.0.log(&format!("install: nothing could open ({e})"));
+        }
+    }
+    fn files_dir(&self) -> Option<std::path::PathBuf> {
+        self.0.files()
     }
     fn join_door(&self, pkg: &str, link: &str, device: &str, interval: i32) -> Option<String> {
         let group = plenty_shell::phone::group(self.0);

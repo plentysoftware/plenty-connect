@@ -1,6 +1,8 @@
-//! The app's calls against both servers (the outline's Part B, step 2): the same admin phone, joined the way the app
-//! joins, makes the same calls to the Node test server and the Rust test server, and the answers must agree (statuses,
-//! the shape of each answer, and the words of each problem). Skipped when Node or the Rust test server isn't there.
+//! The app's calls against the Rust test server (`plenty-connect test-server`, the server that ships): an admin phone,
+//! joined the way the app joins, makes the app's admin calls, and each answers as the app expects (the statuses, and
+//! the app's own words where it has them). Until 0.35.0 the same calls were also compared with the old Node server;
+//! that server stays at 0.22.0 (`:node`) and is no longer the one the app talks to. Skipped when the Rust test server
+//! isn't built (cd server && cargo build).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -94,7 +96,7 @@ fn web(
     )
 }
 
-/// Starts one server, sets up a household with Alice as its admin, and gives her web sign-in.
+/// Starts the Rust test server, sets up a household with Alice as its admin, and gives her web sign-in.
 fn start(which: &str) -> Option<Server> {
     let repo = repo();
     let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -102,27 +104,13 @@ fn start(which: &str) -> Option<Server> {
         .local_addr()
         .unwrap()
         .port();
-    let mut cmd = if which == "node" {
-        let script = repo.join("test/blackbox/start-node.mjs");
-        if !script.exists() || Command::new("node").arg("--version").output().is_err() {
-            eprintln!("skipped: no Node");
-            return None;
-        }
-        let mut c = Command::new("node");
-        c.arg("--disable-warning=ExperimentalWarning")
-            .arg(script)
-            .arg(port.to_string());
-        c
-    } else {
-        let bin = repo.join("server/target/debug/plenty-connect");
-        if !bin.exists() {
-            eprintln!("skipped: build the Rust server first (cd server && cargo build)");
-            return None;
-        }
-        let mut c = Command::new(bin);
-        c.arg("test-server").arg(port.to_string());
-        c
-    };
+    let bin = repo.join("server/target/debug/plenty-connect");
+    if !bin.exists() {
+        eprintln!("skipped: build the Rust server first (cd server && cargo build)");
+        return None;
+    }
+    let mut cmd = Command::new(bin);
+    cmd.arg("test-server").arg(port.to_string());
     let mut child = cmd
         .current_dir(&repo)
         .env("PLENTY_TEST_FIXTURES", "1")
@@ -270,19 +258,36 @@ fn admin_calls(api: &Api) -> Vec<(&'static str, (u16, String))> {
 }
 
 #[test]
-fn the_apps_admin_calls_answer_the_same_on_node_and_rust() {
-    let (Some(node), Some(rust)) = (start("node"), start("rust")) else {
+fn the_apps_admin_calls_answer_as_the_app_expects() {
+    let Some(rust) = start("rust") else {
         return;
     };
-    let (dn, dr) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (pn, pr) = (admin_phone(&node, dn.path()), admin_phone(&rust, dr.path()));
-    let (a, b) = (admin_calls(&Api::new(&pn)), admin_calls(&Api::new(&pr)));
-    assert_eq!(a.len(), b.len());
-    for ((what, x), (_, y)) in a.iter().zip(b.iter()) {
-        assert_eq!(x, y, "{what}: Node and Rust differ");
+    let dir = tempfile::tempdir().unwrap();
+    let phone = admin_phone(&rust, dir.path());
+    let calls = admin_calls(&Api::new(&phone));
+    let status = |what: &str| calls.iter().find(|(w, _)| *w == what).unwrap().1 .0;
+    // what the app needs to work
+    for what in [
+        "overview",
+        "rename",
+        "users",
+        "apps",
+        "an app on",
+        "backups",
+        "an invite",
+        "remove the person",
+        "their own things",
+    ] {
+        assert_eq!(status(what), 200, "{what}: {calls:?}");
     }
+    // refusals are answered, never a server error or no answer
+    for (what, (code, words)) in &calls {
+        assert!(*code != 0 && *code < 500, "{what}: {code} {words}");
+    }
+    assert!(status("not a yes or no") >= 400, "{calls:?}");
+    assert!(status("nobody") >= 400, "{calls:?}");
     // and the app's own words where it has them
-    let taken = &a
+    let taken = &calls
         .iter()
         .find(|(w, _)| *w == "a name that's taken")
         .unwrap()
@@ -293,5 +298,4 @@ fn the_apps_admin_calls_answer_the_same_on_node_and_rust() {
             .contains("Someone on this server already has that name"),
         "{taken:?}"
     );
-    assert_eq!(a.iter().find(|(w, _)| *w == "overview").unwrap().1 .0, 200);
 }

@@ -1,5 +1,12 @@
 //! Home: the server card and the Plenty apps on this phone, with "Join all my apps" (the Kotlin `MainActivity`'s
 //! `drawHome`, `check`, `joinAll` and `nextJoin`, in the same words and order).
+//!
+//! 0.35.0 (plan A2 and A4): the apps are every Plenty app Android says is here (Plenty Core's family list, and any
+//! Plenty app found by the family door's sign), each with its own icon; whether each is joined comes from the
+//! server's list for this phone (hello's `you.apps`) first, then its door. Home draws at once from what was kept last
+//! time, then hello, the overview and the apps on the phone are asked at the same time; the doors are asked only for
+//! apps that are here and joined, four at a time, each with a short wait; coming back to the screen checks again only
+//! after a minute (Refresh always does).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -14,6 +21,15 @@ use crate::{later, App, AppRow};
 /// How big the apps' icons are drawn (pixels).
 const ICON: i32 = 96;
 
+/// What Home kept from its last check, drawn at once next time.
+const CACHE: &str = "connect_app.home_cache";
+
+/// Coming back to the screen checks again only after this long (ms); Refresh always does.
+const RECHECK_MS: i64 = 60_000;
+
+/// An app's kept icon is drawn again from the phone after this long (ms).
+const ICON_DAYS_MS: u64 = 86_400_000;
+
 /// The sync interval for the phone's Plenty apps, as the Kotlin app keeps it (`sync_minutes`, 15 by default).
 pub const SYNC_MINUTES: &str = "connect_app.sync_minutes";
 
@@ -27,9 +43,6 @@ pub enum State {
     /// It didn't work.
     Problem,
 }
-
-/// One app found on the phone: its package, name, door status and icon pixels.
-type Found = (String, String, Option<Status>, Option<Vec<u8>>);
 
 /// What Home knows.
 #[derive(Default)]
@@ -53,6 +66,13 @@ pub struct Home {
     pub overview: Option<Value>,
     /// What each "Needs you" row does, in order.
     needs: Vec<Need>,
+    /// When the last check finished (ms), for coming back to the screen.
+    checked_at: i64,
+    /// The check under way has its hello and its list of apps (the doors are asked once both are in).
+    got_hello: bool,
+    got_apps: bool,
+    /// When the app opened, for the timing lines in the log (`first-frame`, `all-rows`).
+    pub opened: Option<std::time::Instant>,
 }
 
 /// What a "Needs you" row is about.
@@ -102,12 +122,36 @@ impl Home {
     }
 
     fn is_joined(&self, pkg: &str, here: &BTreeSet<String>) -> bool {
-        self.status
+        here.contains(key(pkg))
+            || self
+                .status
+                .get(pkg)
+                .cloned()
+                .flatten()
+                .is_some_and(|s| s.joined)
+    }
+
+    /// When the app last synced: the server's time for it on this phone (hello's `you.apps[].synced`), or its own
+    /// door's (Restock syncs with the Restock inside the server, so only the phone knows).
+    fn last_sync(&self, pkg: &str) -> i64 {
+        let server = self
+            .hello
+            .as_ref()
+            .and_then(|h| h.pointer("/you/apps"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|a| a.get("app").and_then(Value::as_str).map(key) == Some(key(pkg)))
+            .filter_map(|a| a.get("synced").and_then(Value::as_i64))
+            .max()
+            .unwrap_or(0);
+        let door = self
+            .status
             .get(pkg)
             .cloned()
             .flatten()
-            .is_some_and(|s| s.joined)
-            || here.contains(key(pkg))
+            .map_or(0, |s| s.last_sync);
+        server.max(door)
     }
 
     /// The apps that aren't joined yet.
@@ -256,12 +300,7 @@ pub fn draw(app: &App) {
         .map(|(pkg, name)| {
             // a joined app says when it last synced, whether it was joined just now or before ("Already joined"
             // only until its first sync), so every row on the list reads the same way
-            let last = h
-                .status
-                .get(pkg)
-                .cloned()
-                .flatten()
-                .map_or(0, |s| s.last_sync);
+            let last = h.last_sync(pkg);
             let synced = (last > 0).then(|| {
                 fill(
                     "cn_app_synced_when",
@@ -277,7 +316,12 @@ pub fn draw(app: &App) {
                 ),
                 (None, _) => (w("cn_app_waiting").to_string(), State::Waiting),
             };
-            let icon = h.icons.get(pkg).cloned();
+            // its own icon, or the server's logo for it (the web page's); never a generic one
+            let icon = h
+                .icons
+                .get(pkg)
+                .cloned()
+                .or_else(|| crate::apps::web_icon_image(&crate::apps::key_of(pkg)));
             AppRow {
                 has_icon: icon.is_some(),
                 icon: icon.unwrap_or_default(),
@@ -316,79 +360,320 @@ fn image(px: &[u8]) -> Option<Image> {
     Some(Image::from_rgba8_premultiplied(buf))
 }
 
-/// Hello, then each app's own word on how it's doing through its door; then draws again (the Kotlin `check`, each
-/// time the screen comes back).
+/// Coming back to the screen: checks again when the last check is over a minute old (else just draws).
 pub fn check(app: &Rc<App>) {
+    let fresh = {
+        let h = app.home.borrow();
+        h.hello.is_some() && now() - h.checked_at < RECHECK_MS
+    };
+    if fresh {
+        draw(app);
+        return;
+    }
+    check_now(app);
+}
+
+/// One app on Home: its package and its name on the phone (its family name when Android gave none). Plenty
+/// Connect itself is never on its own Home.
+pub(crate) fn home_apps(installed: &[(String, Option<String>)]) -> Vec<(String, String)> {
+    installed
+        .iter()
+        .filter(|(pkg, _)| family::app_id(pkg) != family::CONNECT)
+        .map(|(pkg, label)| {
+            let name = label
+                .clone()
+                .filter(|l| !l.trim().is_empty())
+                .or_else(|| family::find(pkg).map(|a| format!("Plenty {}", a.short)))
+                .unwrap_or_else(|| key(pkg).to_string());
+            (pkg.clone(), name)
+        })
+        .collect()
+}
+
+/// The apps whose doors are asked: here and joined (by the server's list), or every app here when the server
+/// couldn't be asked.
+pub(crate) fn to_ask(h: &Home) -> Vec<String> {
+    let here = h.joined_here();
+    h.apps
+        .iter()
+        .map(|(p, _)| p.clone())
+        .filter(|p| h.hello.is_none() || here.contains(key(p)))
+        .collect()
+}
+
+/// Checks now (Refresh, after a join, the first open): hello (then the overview for admins) and the apps on the
+/// phone at the same time, each drawn as it comes; then the doors of the apps here that are joined, four at a time.
+pub fn check_now(app: &Rc<App>) {
     let Some(p) = app.phone.clone() else { return };
     if !p.client.is_joined() || app.home.borrow().checking {
         draw(app);
         return;
     }
-    app.home.borrow_mut().checking = true;
+    {
+        let mut h = app.home.borrow_mut();
+        h.checking = true;
+        h.got_hello = false;
+        h.got_apps = false;
+    }
     draw(app);
-    let sys = app.sys.clone();
+    // the server: hello, then the overview for Home at a glance (a phone that isn't an admin's never calls admin
+    // routes)
     std::thread::spawn(move || {
         let r = p.client.hello();
-        let apps: Vec<Found> = sys
-            .others()
-            .into_iter()
-            .filter(|pkg| family::app_id(pkg) != family::CONNECT)
-            .map(|pkg| {
-                let name = sys.label(&pkg).unwrap_or_else(|| key(&pkg).to_string());
-                let st = sys.status(&pkg);
-                let icon = sys.icon(&pkg, ICON);
-                (pkg, name, st, icon)
-            })
-            .collect();
         let (hello, problem) = match r {
             Ok(v) => (Some(v), None),
             Err(e) => (None, Some(connect_api::problem(&e).text)),
         };
-        // admins: the overview for Home at a glance (a phone that isn't an admin's never calls admin routes)
         let admin = hello
             .as_ref()
             .and_then(|h| h.pointer("/you/person/admin"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let overview = if admin {
-            p.client.call("GET", "/api/v1/web/overview", None).ok()
-        } else {
-            None
-        };
         later(move |app| {
             {
                 let mut h = app.home.borrow_mut();
-                h.checking = false;
                 if hello.is_some() {
                     h.hello = hello;
                 }
-                if admin {
-                    if overview.is_some() {
-                        h.overview = overview;
-                    }
-                } else {
-                    h.overview = None;
-                }
                 h.problem = problem;
-                h.status.clear();
-                h.apps.clear();
-                for (pkg, name, st, icon) in apps {
-                    if let Some(img) = icon.as_deref().and_then(image) {
-                        h.icons.insert(pkg.clone(), img);
-                    }
-                    h.status.insert(pkg.clone(), st);
-                    h.apps.push((pkg, name));
+                h.got_hello = true;
+                if !admin {
+                    h.overview = None;
                 }
             }
             draw(app);
             crate::apps::draw(app);
             crate::admin::tabs_stale(app);
             crate::admin::draw_tabs(app);
-            if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
-                crate::apps::load_server(app);
+            ask_doors(app);
+        });
+        if admin {
+            let overview = p.client.call("GET", "/api/v1/web/overview", None).ok();
+            later(move |app| {
+                if overview.is_some() {
+                    app.home.borrow_mut().overview = overview;
+                }
+                draw(app);
+                crate::admin::tabs_stale(app);
+                crate::admin::draw_tabs(app);
+                if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
+                    crate::apps::load_server(app);
+                }
+            });
+        }
+    });
+    // the phone: which Plenty apps are here, then their icons (kept, drawn again once a day)
+    let sys = app.sys.clone();
+    std::thread::spawn(move || {
+        let found = home_apps(&sys.installed());
+        let packages: Vec<String> = found.iter().map(|(p, _)| p.clone()).collect();
+        later(move |app| {
+            {
+                let mut h = app.home.borrow_mut();
+                h.apps = found;
+                h.got_apps = true;
+            }
+            draw(app);
+            crate::apps::draw(app);
+            ask_doors(app);
+        });
+        let dir = sys.files_dir().map(|d| d.join("icons"));
+        for pkg in packages {
+            let kept = dir.as_ref().and_then(|d| kept_icon(d, &pkg, true));
+            let px = kept.or_else(|| {
+                let px = sys.icon(&pkg, ICON)?;
+                if let Some(d) = dir.as_ref() {
+                    let _ = std::fs::create_dir_all(d);
+                    let _ = std::fs::write(d.join(icon_file(&pkg)), &px);
+                }
+                Some(px)
+            });
+            if let Some(px) = px {
+                later(move |app| {
+                    if let Some(img) = image(&px) {
+                        app.home.borrow_mut().icons.insert(pkg, img);
+                        draw(app);
+                        crate::apps::draw(app);
+                    }
+                });
+            }
+        }
+    });
+}
+
+/// Once the check has its hello and its apps: each joined app's door, at most four at a time and three seconds
+/// each, every answer drawn as it comes; then the check is done and kept for next time.
+fn ask_doors(app: &Rc<App>) {
+    let ask = {
+        let h = app.home.borrow();
+        if !(h.got_hello && h.got_apps) {
+            return;
+        }
+        to_ask(&h)
+    };
+    let sys = app.sys.clone();
+    std::thread::spawn(move || {
+        for four in ask.chunks(4) {
+            let asks: Vec<_> = four
+                .iter()
+                .map(|pkg| {
+                    let (sys, pkg) = (sys.clone(), pkg.clone());
+                    std::thread::spawn(move || {
+                        let st = sys.status(&pkg);
+                        later(move |app| {
+                            app.home.borrow_mut().status.insert(pkg, st);
+                            draw(app);
+                        });
+                    })
+                })
+                .collect();
+            for a in asks {
+                let _ = a.join();
+            }
+        }
+        later(|app| {
+            {
+                let mut h = app.home.borrow_mut();
+                h.checking = false;
+                h.checked_at = now();
+                if let Some(t) = h.opened.take() {
+                    app.sys
+                        .log(&format!("timing: all-rows {} ms", t.elapsed().as_millis()));
+                }
+            }
+            save_cache(app);
+            draw(app);
+            crate::apps::draw(app);
+            if app.page.borrow().is_some() {
+                crate::apps::draw_page(app);
             }
         });
     });
+}
+
+/// An app's kept icon file.
+fn icon_file(pkg: &str) -> String {
+    format!(
+        "{}.rgba",
+        pkg.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_')
+            .collect::<String>()
+    )
+}
+
+/// An app's kept icon, if there is one (and, with `fresh`, only when it's less than a day old).
+fn kept_icon(dir: &std::path::Path, pkg: &str, fresh: bool) -> Option<Vec<u8>> {
+    let path = dir.join(icon_file(pkg));
+    if fresh {
+        let age = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|m| m.elapsed().ok())?;
+        if age.as_millis() > u128::from(ICON_DAYS_MS) {
+            return None;
+        }
+    }
+    std::fs::read(path)
+        .ok()
+        .filter(|b| b.len() == (ICON * ICON * 4) as usize)
+}
+
+/// What the check found, as kept: hello, the overview, the apps here and what each door said.
+pub(crate) fn cache_of(h: &Home) -> Value {
+    let status: serde_json::Map<String, Value> = h
+        .status
+        .iter()
+        .filter_map(|(pkg, st)| {
+            let st = st.as_ref()?;
+            Some((
+                pkg.clone(),
+                serde_json::json!({ "joined": st.joined, "lastSync": st.last_sync, "can": st.can }),
+            ))
+        })
+        .collect();
+    serde_json::json!({
+        "hello": h.hello,
+        "overview": h.overview,
+        "apps": h.apps.iter().map(|(p, n)| serde_json::json!([p, n])).collect::<Vec<_>>(),
+        "status": status,
+        "at": h.checked_at,
+    })
+}
+
+/// Home as kept (`cache_of`), before anything is asked.
+pub(crate) fn from_cache(v: &Value) -> Home {
+    let apps = v
+        .get("apps")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            let pair = x.as_array()?;
+            Some((
+                pair.first()?.as_str()?.to_string(),
+                pair.get(1)?.as_str()?.to_string(),
+            ))
+        })
+        .collect();
+    let status = v
+        .get("status")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(pkg, s)| {
+            let st = Status {
+                joined: s.get("joined").and_then(Value::as_bool).unwrap_or(false),
+                last_sync: s.get("lastSync").and_then(Value::as_i64).unwrap_or(0),
+                can: s
+                    .get("can")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c.as_str().map(str::to_string))
+                    .collect(),
+                ..Status::default()
+            };
+            (pkg.clone(), Some(st))
+        })
+        .collect();
+    Home {
+        hello: v.get("hello").filter(|x| !x.is_null()).cloned(),
+        overview: v.get("overview").filter(|x| !x.is_null()).cloned(),
+        apps,
+        status,
+        ..Home::default()
+    }
+}
+
+fn save_cache(app: &App) {
+    let Some(p) = app.phone.as_ref() else { return };
+    let text = cache_of(&app.home.borrow()).to_string();
+    let _ = plenty_model::source::Ledger::put(p.store.as_ref(), CACHE, &text);
+}
+
+/// Home as kept last time, with the icons kept on the phone, drawn before anything is asked (plan A4: nothing
+/// waits on the network before the first frame).
+pub fn load_cache(app: &App) {
+    let Some(p) = app.phone.as_ref() else { return };
+    if !p.client.is_joined() {
+        return;
+    }
+    let kept = plenty_model::source::Ledger::get(p.store.as_ref(), CACHE)
+        .ok()
+        .flatten()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let Some(kept) = kept else { return };
+    let mut h = from_cache(&kept);
+    if let Some(dir) = app.sys.files_dir().map(|d| d.join("icons")) {
+        for (pkg, _) in &h.apps {
+            if let Some(img) = kept_icon(&dir, pkg, false).as_deref().and_then(image) {
+                h.icons.insert(pkg.clone(), img);
+            }
+        }
+    }
+    let opened = app.home.borrow_mut().opened.take();
+    h.opened = opened;
+    *app.home.borrow_mut() = h;
 }
 
 /// "Join all my apps": one set of join codes for the apps waiting (or all of them, when a join just ran), then each
@@ -470,7 +755,7 @@ fn next_join(app: &Rc<App>) {
                 );
             }
         }
-        check(app);
+        check_now(app);
         return;
     };
     let device = app.sys.device_name();
@@ -654,11 +939,16 @@ pub fn draw_glance(app: &App) {
     let here = h.joined_here();
     let mut needs = Vec::new();
     let mut rows = Vec::new();
-    let join_icon = crate::icon("sync");
     for (pkg, name) in h.apps.clone() {
         if !h.is_joined(&pkg, &here) {
+            let icon = h
+                .icons
+                .get(&pkg)
+                .cloned()
+                .or_else(|| crate::apps::web_icon_image(&crate::apps::key_of(&pkg)))
+                .unwrap_or_default();
             rows.push(crate::NeedRow {
-                icon: join_icon.clone(),
+                icon,
                 text: fill("rd_need_join", &[&name]).into(),
                 button: w("rd_join").into(),
             });
@@ -727,10 +1017,9 @@ pub fn draw_glance(app: &App) {
     // This phone: how many of its Plenty apps are joined, and its last sync
     let joined_here_n = h.apps.iter().filter(|(p, _)| h.is_joined(p, &here)).count();
     let last = h
-        .status
-        .values()
-        .flatten()
-        .map(|s| s.last_sync)
+        .apps
+        .iter()
+        .map(|(p, _)| h.last_sync(p))
         .max()
         .unwrap_or(0);
     let mut line = crate::words::plural("rd_apps_joined", joined_here_n, &[]);
@@ -851,6 +1140,100 @@ mod tests {
         assert_eq!(key("org.plentysoftware.restock"), "restock");
         assert_eq!(people(1), "1 person");
         assert_eq!(people(3), "3 people");
+    }
+
+    fn installed() -> Vec<(String, Option<String>)> {
+        vec![
+            (
+                "org.plentysoftware.connect".into(),
+                Some("Plenty Connect".into()),
+            ),
+            (
+                "org.plentysoftware.bookmarks".into(),
+                Some("Plenty Bookmarks".into()),
+            ),
+            (
+                "org.plentysoftware.notes".into(),
+                Some("Plenty Notes".into()),
+            ),
+            // a family app newer than this Core's list, found by the family door's sign
+            (
+                "org.plentysoftware.newapp".into(),
+                Some("Plenty New App".into()),
+            ),
+            // Android gave no name
+            ("org.plentysoftware.todo".into(), None),
+        ]
+    }
+
+    #[test]
+    fn home_lists_every_plenty_app_here_with_its_own_name() {
+        let apps = home_apps(&installed());
+        let names: Vec<&str> = apps.iter().map(|(_, n)| n.as_str()).collect();
+        // never Plenty Connect itself; a newer app is listed; a missing name is the family list's
+        assert_eq!(
+            names,
+            vec![
+                "Plenty Bookmarks",
+                "Plenty Notes",
+                "Plenty New App",
+                "Plenty To Do"
+            ]
+        );
+    }
+
+    #[test]
+    fn joined_by_the_server_first_and_only_joined_doors_are_asked() {
+        // Bookmarks joined (the server says so); Notes here, not joined; Health joined on the server but not here
+        let hello = serde_json::json!({ "you": { "apps": [
+            { "app": "bookmarks", "synced": 7_000 }, { "app": "health", "synced": 9_000 }
+        ] } });
+        let h = Home {
+            hello: Some(hello),
+            apps: home_apps(&installed()),
+            ..Home::default()
+        };
+        let here = h.joined_here();
+        assert!(h.is_joined("org.plentysoftware.bookmarks", &here));
+        assert_eq!(h.last_sync("org.plentysoftware.bookmarks"), 7_000);
+        // Notes: a Join row (Needs you); Health isn't on Home at all
+        let waiting = h.waiting();
+        assert!(waiting.contains(&"org.plentysoftware.notes".to_string()));
+        assert!(!h.apps.iter().any(|(p, _)| p.contains("health")));
+        // only Bookmarks' door is asked
+        assert_eq!(to_ask(&h), vec!["org.plentysoftware.bookmarks".to_string()]);
+        // the server couldn't be asked: every app here's door is
+        let offline = Home {
+            apps: home_apps(&installed()),
+            ..Home::default()
+        };
+        assert_eq!(to_ask(&offline).len(), 4);
+    }
+
+    #[test]
+    fn home_draws_from_what_was_kept() {
+        let mut h = Home {
+            hello: Some(serde_json::json!({ "you": { "apps": [{ "app": "notes" }] } })),
+            apps: vec![("org.plentysoftware.notes".into(), "Plenty Notes".into())],
+            checked_at: 5,
+            ..Home::default()
+        };
+        h.status.insert(
+            "org.plentysoftware.notes".into(),
+            Some(Status {
+                joined: true,
+                last_sync: 42,
+                can: vec!["sync".into()],
+                ..Status::default()
+            }),
+        );
+        let back = from_cache(&cache_of(&h));
+        assert_eq!(back.apps, h.apps);
+        assert_eq!(back.hello, h.hello);
+        assert_eq!(back.last_sync("org.plentysoftware.notes"), 42);
+        assert!(back.waiting().is_empty());
+        // nothing kept yet: an empty Home, never a crash
+        assert!(from_cache(&serde_json::Value::Null).apps.is_empty());
     }
 
     #[test]

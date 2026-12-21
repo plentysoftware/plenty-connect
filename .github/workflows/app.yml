@@ -150,6 +150,9 @@ jobs:
   screens:
     name: screens (${{ matrix.variant }})
     needs: [tests, apk]
+    # the walk needs only the APK and the test server (uploaded before the tests run), so a failing test or lint
+    # elsewhere never hides what the walk finds: every fault in one run
+    if: ${{ !cancelled() && needs.apk.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:

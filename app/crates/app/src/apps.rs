@@ -12,35 +12,67 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::words::{fill, w};
 use crate::{later, App, AppRow};
 
-/// The server's app names, for people who aren't admins (admins get them from the server), as in `apps.mjs`.
-pub const NAMES: &[(&str, &str)] = &[
-    ("calendar", "Calendar"),
-    ("notes", "Notes"),
-    ("todo", "To Do"),
-    ("talk", "Talk"),
-    ("restock", "Restock"),
-    ("recipes", "Recipes"),
-    ("wallet", "Wallet"),
-    ("budget", "Budget"),
-    ("pricetracker", "Price Tracker"),
-    ("refuel", "Refuel"),
-    ("music", "Music"),
-    ("maps", "Maps"),
-    ("plants", "Plants"),
-    ("clock", "Clock"),
-    ("recorder", "Voice Recorder"),
-    ("warranty", "Warranty"),
-    ("weather", "Weather"),
-    ("mail", "Mail"),
-    ("files", "Files"),
-    ("gallery", "Gallery"),
-    ("littlejoey", "Little Joey"),
-    ("bookmarks", "Bookmarks"),
-    ("codescanner", "Code Scanner"),
-    ("news", "News"),
-    ("health", "Health"),
-    ("find", "Find"),
-];
+/// The household's apps that sync, from Plenty Core's one family list (`family.toml`, plan A1: never a list typed
+/// here): each server key once, with its name (Phone, Messages and Contacts are Talk's).
+pub fn family_apps() -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for a in family::FAMILY.iter().filter(|a| a.syncs) {
+        let key = key_of(a.package);
+        if !out.iter().any(|(k, _)| *k == key) {
+            out.push((key, a.short.to_string()));
+        }
+    }
+    out
+}
+
+/// The package Plenty Core's family list gives the server's app `key` (Talk's own for `talk`).
+pub fn package_of(key: &str) -> Option<&'static str> {
+    family::FAMILY
+        .iter()
+        .find(|a| a.syncs && key_of(a.package) == key)
+        .map(|a| a.package)
+}
+
+/// What an app page's main button does (plan A3), in this order: the admin has the app off, Turn on; installed and
+/// not joined, Join; installed and joined, Open (Sync now and Resync stay beside it); not on this phone, Install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Main {
+    /// Turn the app on for the household (admins).
+    TurnOn,
+    /// Join this app on this phone.
+    Join,
+    /// Open it.
+    Open,
+    /// Install it (the phone's F-Droid app, or its page on plentysoftware.org).
+    Install,
+}
+
+/// The main button for an app that's `on` for the household, `installed` here and `joined` here.
+pub fn main_button(on: bool, installed: bool, joined: bool) -> Main {
+    if !on {
+        Main::TurnOn
+    } else if installed && !joined {
+        Main::Join
+    } else if installed {
+        Main::Open
+    } else {
+        Main::Install
+    }
+}
+
+/// Whether the app with the server key `key` is joined on this phone: the server's own list for this phone (hello's
+/// `you.apps`) first, then the app's own door.
+pub fn joined_here(hello: Option<&Value>, key: &str, door: Option<&Status>) -> bool {
+    let by_server = hello
+        .and_then(|h| h.pointer("/you/apps"))
+        .and_then(Value::as_array)
+        .is_some_and(|a| {
+            a.iter()
+                .filter_map(|x| x.get("app").and_then(Value::as_str))
+                .any(|app| key_of(app) == key)
+        });
+    by_server || door.is_some_and(|s| s.joined)
+}
 
 /// The admin pages each app's page links to (`AdminActivity.pagesFor`): the word for its title, and the page.
 fn admin_pages(key: &str) -> Vec<(&'static str, &'static str)> {
@@ -96,8 +128,13 @@ fn web_icon(key: &str) -> Option<&'static [u8]> {
     })
 }
 
+/// The server's logo for the app `key` (the web page's), drawn.
+pub(crate) fn web_icon_image(key: &str) -> Option<slint::Image> {
+    web_icon(key).and_then(|b| slint::Image::load_from_svg_data(b).ok())
+}
+
 /// An app's icon: its own on this phone, else the web page's.
-fn icon_for(app: &App, key: &str, pkg: Option<&String>) -> Option<slint::Image> {
+pub(crate) fn icon_for(app: &App, key: &str, pkg: Option<&String>) -> Option<slint::Image> {
     pkg.and_then(|p| app.home.borrow().icon(p))
         .or_else(|| web_icon(key).and_then(|b| slint::Image::load_from_svg_data(b).ok()))
 }
@@ -198,14 +235,14 @@ pub fn draw(app: &App) {
                 )
             })
             .collect(),
-        _ => NAMES
-            .iter()
+        _ => family_apps()
+            .into_iter()
             .map(|(k, n)| {
                 // hello's apps missing counts as on
                 let on = hello_on
                     .as_ref()
-                    .is_none_or(|o| o.get(*k).and_then(Value::as_bool).unwrap_or(false));
-                (k.to_string(), n.to_string(), None, on)
+                    .is_none_or(|o| o.get(&k).and_then(Value::as_bool).unwrap_or(false));
+                (k, n, None, on)
             })
             .collect(),
     };
@@ -404,10 +441,10 @@ fn name_of(app: &App, pg: &AppPage) -> String {
             })
         })
         .or_else(|| {
-            NAMES
-                .iter()
+            family_apps()
+                .into_iter()
                 .find(|(k, _)| *k == pg.key)
-                .map(|(_, n)| n.to_string())
+                .map(|(_, n)| n)
         })
         .unwrap_or_else(|| pg.key.clone())
 }
@@ -419,7 +456,7 @@ pub fn draw_page(app: &App) {
     let Some(pg) = pg.as_ref() else { return };
     let name = name_of(app, pg);
     let st = pg.status.clone();
-    let joined = st.as_ref().is_some_and(|s| s.joined);
+    let joined = joined_here(app.home.borrow().hello.as_ref(), &pg.key, st.as_ref());
     let hello_on = app
         .home
         .borrow()
@@ -466,7 +503,8 @@ pub fn draw_page(app: &App) {
     win.set_ap_on(on);
     let can = |m: &str| st.as_ref().is_some_and(|s| s.can.iter().any(|c| c == m));
     let busy = |m: &str| pg.busy == Some(m);
-    let both = on && installed && joined && (can(family::SYNC) || can(family::RESYNC));
+    let button = main_button(on, installed, joined);
+    let both = button == Main::Open && (can(family::SYNC) || can(family::RESYNC));
     win.set_ap_two(both);
     win.set_ap_sync(
         if busy(family::SYNC) {
@@ -484,16 +522,11 @@ pub fn draw_page(app: &App) {
         }
         .into(),
     );
-    let (main, main_id) = if !on {
-        (fill("rd_turn_on", &[&name]), "turn_on")
-    } else if both {
-        (String::new(), "")
-    } else if installed && !joined && pg.asked {
-        (fill("cn_page_join", &[&name]), "join")
-    } else if !installed {
-        (fill("rd_install", &[&name]), "install")
-    } else {
-        (String::new(), "")
+    let (main, main_id) = match button {
+        Main::TurnOn => (fill("rd_turn_on", &[&name]), "turn_on"),
+        Main::Join => (fill("cn_page_join", &[&name]), "join"),
+        Main::Open => (fill("rd_open", &[&name]), "open"),
+        Main::Install => (fill("rd_install", &[&name]), "install"),
     };
     win.set_ap_main(main.into());
     win.set_ap_main_id(main_id.into());
@@ -506,11 +539,11 @@ pub fn draw_page(app: &App) {
             match &st {
                 _ if !pg.asked => w("cn_loading").into(),
                 None => w("cn_page_old").into(),
-                Some(s) if s.joined && s.last_sync > 0 => fill(
+                Some(s) if joined && s.last_sync > 0 => fill(
                     "cn_app_synced_when",
                     &[&plenty_ui::settings::ago(s.last_sync, now())],
                 ),
-                Some(s) if s.joined => w("cn_app_already").into(),
+                Some(_) if joined => w("cn_app_already").into(),
                 Some(_) => w("cn_app_waiting").into(),
             }
         }
@@ -596,7 +629,17 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
             );
         }
         "join" => join(app),
-        "install" => app.sys.open_link("https://apps.plentysoftware.org/"),
+        "open" => {
+            if let Some(p) = app.page.borrow().as_ref().and_then(|pg| pg.pkg.clone()) {
+                app.sys.open_app(&p);
+            }
+        }
+        // the app's own listing in the phone's F-Droid app, or its page on plentysoftware.org (decision 7)
+        "install" => {
+            if let Some(p) = package_of(&key) {
+                app.sys.install(p);
+            }
+        }
         "turn_on" => set_on(app, true),
         "turn_off" => crate::dialog::ask(
             app,
@@ -860,6 +903,57 @@ pub fn info(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_main_button_follows_one_rule() {
+        // the admin has it off: Turn on, whatever the phone has
+        assert_eq!(main_button(false, true, true), Main::TurnOn);
+        assert_eq!(main_button(false, false, false), Main::TurnOn);
+        // Notes installed, not joined: Join
+        assert_eq!(main_button(true, true, false), Main::Join);
+        // Declan's Bookmarks: installed and joined is Open, never Install
+        assert_eq!(main_button(true, true, true), Main::Open);
+        // Health not on this phone: Install
+        assert_eq!(main_button(true, false, false), Main::Install);
+        assert_eq!(main_button(true, false, true), Main::Install);
+    }
+
+    #[test]
+    fn joined_comes_from_the_server_first_then_the_door() {
+        let hello = json!({ "you": { "apps": [{ "app": "org.plentysoftware.bookmarks" }, { "app": "talk" }] } });
+        // the server says Bookmarks is joined here, though its door said nothing (too slow, or an older app)
+        assert!(joined_here(Some(&hello), "bookmarks", None));
+        assert!(joined_here(Some(&hello), "talk", None));
+        // the door alone
+        let st = Status {
+            joined: true,
+            ..Status::default()
+        };
+        assert!(joined_here(None, "notes", Some(&st)));
+        assert!(!joined_here(Some(&hello), "notes", None));
+        assert!(!joined_here(
+            Some(&hello),
+            "notes",
+            Some(&Status::default())
+        ));
+    }
+
+    #[test]
+    fn the_apps_come_from_cores_family_list() {
+        let apps = family_apps();
+        let keys: Vec<&str> = apps.iter().map(|(k, _)| k.as_str()).collect();
+        for k in ["notes", "talk", "bookmarks", "restock", "health", "find"] {
+            assert!(keys.contains(&k), "{k} missing from {keys:?}");
+        }
+        // Phone, Messages and Contacts are Talk's: one row
+        assert_eq!(keys.iter().filter(|k| **k == "talk").count(), 1);
+        assert!(!keys.contains(&"phone") && !keys.contains(&"connect"));
+        assert_eq!(
+            package_of("bookmarks"),
+            Some("org.plentysoftware.bookmarks")
+        );
+        assert_eq!(package_of("talk"), Some("org.plentysoftware.talk"));
+    }
 
     #[test]
     fn talk_keeps_phone_messages_and_contacts() {

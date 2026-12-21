@@ -46,7 +46,6 @@ const NEW: &[(&str, &str)] = &[
     ("rd_keeps", "Keeps %1$s on the server."),
     ("rd_turn_on", "Turn on %1$s"),
     ("rd_turn_off", "Turn off %1$s"),
-    ("rd_install", "Install %1$s from F-Droid"),
     ("rd_phones_using", "Phones using it"),
     ("rd_shared_household", "Shared with the household"),
     ("rd_new_calendar", "New calendar"),
@@ -87,6 +86,22 @@ const NEW: &[(&str, &str)] = &[
     ("rd_whose_phone", "%1$s's %2$s"),
     ("rd_app_not_synced", "%1$s %2$s · not synced yet"),
     ("rd_app_restock_own", "%1$s %2$s · syncs with Restock on the server"),
+    // 0.35.0: the Apps tab's Open, the server's two addresses (CORE-37, STD-08), Update in one step (plan S2)
+    ("rd_open", "Open %1$s"),
+    ("rd_install", "Install %1$s"),
+    ("cn_home", "Server address (at home)"),
+    ("cn_away", "Server address (away from home)"),
+    ("cn_home_line", "Server address (at home): %1$s"),
+    ("cn_away_line", "Server address (away from home): %1$s"),
+    // removing a phone says what happens, as the web page does (plan S6)
+    ("cn_remove_phone_sure", "Remove %1$s? Every Plenty app on this phone comes off, the Plenty Connect app too. To join again, scan a QR code (or paste a link) once in the Plenty Connect app; every other app then joins from it, no code needed. What it already shared stays on the server."),
+    // the privacy line (EXT-H1, plan S9): the admins can download a copy, and each download is logged
+    ("cn_download_desc", "Everyone's data, or one person's, as files your other apps can open. Each download is logged."),
+    ("cn_update_check", "Check for an update"),
+    ("cn_update_done", "Updated to %1$s · Up to date"),
+    ("cn_update_none", "Nothing newer to install. Up to date (%1$s)."),
+    ("cn_update_same", "The server restarted, still on %1$s: the updater didn't install the new version. Check the server's compose file names :latest, then try again."),
+    ("cn_update_slow", "The server hasn't restarted after 3 minutes, so the update didn't happen. Check the updater in Dockge, then try again."),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 

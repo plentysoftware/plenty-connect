@@ -5571,8 +5571,15 @@ fn update_row(app: &App) -> Row {
             _ => fill("cn_update_latest", &[s(u, "version").unwrap_or("")]),
         },
     };
+    // nothing newer: the row is Check now (it asks GitHub again)
+    let available = u.as_ref().is_some_and(|u| flag(u, "available"));
     action_with(
-        w("cn_update").into(),
+        if available || u.is_none() {
+            w("cn_update")
+        } else {
+            w("cn_update_check")
+        }
+        .into(),
         "update",
         Some(w("cn_update_info").into()),
         Some(value),
@@ -5580,7 +5587,9 @@ fn update_row(app: &App) -> Row {
     )
 }
 
-/// Update server: asks, then waits for the server to come back (a new version, or the same one restarted).
+/// Update server (plan S2): with something newer, one confirm, then the thin loading bar until the server has
+/// restarted (health's `started` changes), then "Updated to 0.35.0 · Up to date". Nothing newer: Check now asks
+/// GitHub again and says so; the server never calls its updater for nothing.
 fn update(app: &Rc<App>) {
     if app.admin.borrow().updating {
         return;
@@ -5589,6 +5598,13 @@ fn update(app: &Rc<App>) {
         return;
     };
     let now_v = s(&u, "version").unwrap_or("").to_string();
+    let Some(latest) = s(&u, "latest")
+        .filter(|_| flag(&u, "available"))
+        .map(str::to_string)
+    else {
+        check_for_update(app);
+        return;
+    };
     if !flag(&u, "canUpdate") {
         dialog::problem(
             app,
@@ -5597,65 +5613,186 @@ fn update(app: &Rc<App>) {
         );
         return;
     }
-    let body = match (flag(&u, "available"), s(&u, "latest")) {
-        (true, Some(l)) => fill("cn_update_sure", &[&now_v, l]),
-        _ => fill("cn_update_sure_same", &[&now_v]),
-    };
+    let started = u.get("started").and_then(Value::as_i64).unwrap_or(0);
     dialog::ask(
         app,
         w("cn_update").into(),
-        body,
+        fill("cn_update_sure", &[&now_v, &latest]),
         w("cn_update_now").into(),
         false,
         move |app| {
-            change(app, "POST", UPDATE_PATH.into(), None, &[], move |app, _| {
-                app.admin.borrow_mut().updating = true;
-                draw(app);
-                wait_for_server(app, now_v);
-            })
+            change(
+                app,
+                "POST",
+                UPDATE_PATH.into(),
+                None,
+                &[],
+                move |app, answer| {
+                    if flag(&answer, "upToDate") {
+                        forget(app, &[UPDATE_PATH]);
+                        say(app, &fill("cn_update_none", &[&now_v]));
+                        return;
+                    }
+                    // the loading bar and "Updating…" until the server has restarted
+                    app.admin.borrow_mut().updating = true;
+                    wait_for_server(app, started, now_v, latest);
+                },
+            );
         },
         |_| {},
     );
 }
 
-/// Asks the server for its version every few seconds until it's back.
-fn wait_for_server(app: &App, was: String) {
+/// Check now: asks GitHub again (past the server's hour-long cache), then says what it found.
+fn check_for_update(app: &Rc<App>) {
+    if app.admin.borrow().updating {
+        return;
+    }
+    let Some(p) = app.phone.clone() else { return };
+    app.admin.borrow_mut().updating = true;
+    draw(app);
+    std::thread::spawn(move || {
+        let r = p
+            .client
+            .call("GET", &format!("{UPDATE_PATH}?fresh=1"), None)
+            .map_err(|e| connect_api::problem(&e).text);
+        later(move |app| {
+            app.admin.borrow_mut().updating = false;
+            match r {
+                Ok(u) => {
+                    let said = match (flag(&u, "available"), s(&u, "latest")) {
+                        (true, Some(l)) => fill("cn_update_to", &[l]),
+                        _ => fill("cn_update_latest", &[s(&u, "version").unwrap_or("")]),
+                    };
+                    app.admin
+                        .borrow_mut()
+                        .data
+                        .insert(UPDATE_PATH.to_string(), u);
+                    say(app, &said);
+                }
+                Err(words) => dialog::problem(app, w("cn_update"), &words),
+            }
+            draw(app);
+        });
+    });
+}
+
+fn say(app: &App, words: &str) {
+    if let Some(win) = app.w.upgrade() {
+        win.set_message(words.into());
+    }
+}
+
+/// What the wait ended with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Waited {
+    /// It restarted on this version.
+    Restarted(String),
+    /// No restart: the server's own words on why (the updater didn't install it), or none.
+    NotApplied(Option<String>),
+}
+
+/// The wait's next step from one health answer: done when the server restarted (its `started` changed; a server
+/// before 0.35.0 has no `started`, so its version changing counts), or after 3 minutes without a restart; None to keep
+/// waiting.
+fn waited(was_started: i64, was: &str, health: Option<&Value>, gone_ms: i64) -> Option<Waited> {
+    let started = health
+        .and_then(|h| h.get("started"))
+        .and_then(Value::as_i64);
+    let version = health
+        .and_then(|h| h.get("version"))
+        .and_then(Value::as_str);
+    match (started, version) {
+        (Some(s), Some(v)) if s != was_started => Some(Waited::Restarted(v.to_string())),
+        (None, Some(v)) if was_started == 0 && v != was => Some(Waited::Restarted(v.to_string())),
+        _ if gone_ms > 3 * 60_000 => Some(Waited::NotApplied(None)),
+        _ => None,
+    }
+}
+
+/// Asks the server how it is every few seconds until it has restarted (health's `started`), then says how it went:
+/// "Updated to 0.35.0 · Up to date", or the server's own words on why the update didn't happen.
+fn wait_for_server(app: &App, was_started: i64, was: String, to: String) {
     let Some(p) = app.phone.clone() else { return };
     std::thread::spawn(move || {
         let since = now();
-        loop {
+        let result = loop {
             std::thread::sleep(std::time::Duration::from_secs(4));
-            let v = p
-                .client
-                .call("GET", "/api/v1/health", None)
-                .ok()
-                .and_then(|h| h.get("version").and_then(Value::as_str).map(str::to_string));
-            let gone = now() - since;
-            let done = match &v {
-                Some(v) if *v != was || gone > 60_000 => Some(Some(v.clone())),
-                _ if gone > 5 * 60_000 => Some(None),
-                _ => None,
-            };
-            if let Some(result) = done {
-                let was = was.clone();
-                later(move |app| {
-                    app.admin.borrow_mut().updating = false;
-                    forget(app, &[UPDATE_PATH, OVERVIEW]);
-                    draw(app);
-                    match result {
-                        Some(v) if v != was => {
-                            dialog::problem(app, w("cn_update"), &fill("cn_update_done", &[&v]))
-                        }
-                        Some(v) => {
-                            dialog::problem(app, w("cn_update"), &fill("cn_update_same", &[&v]))
-                        }
-                        None => dialog::problem(app, w("cn_update"), w("cn_update_slow")),
-                    }
-                });
-                return;
+            let h = p.client.call("GET", "/api/v1/health", None).ok();
+            if let Some(r) = waited(was_started, &was, h.as_ref(), now() - since) {
+                break r;
             }
-        }
+        };
+        // no restart: the server's last update says why (its compose file names a version, say)
+        let result = match result {
+            Waited::NotApplied(_) => Waited::NotApplied(
+                p.client
+                    .call("GET", &format!("{UPDATE_PATH}?fresh=1"), None)
+                    .ok()
+                    .and_then(|u| {
+                        u.pointer("/lastUpdate/message")
+                            .and_then(Value::as_str)
+                            .map(str::to_string)
+                    }),
+            ),
+            r => r,
+        };
+        later(move |app| {
+            app.admin.borrow_mut().updating = false;
+            forget(app, &[UPDATE_PATH, OVERVIEW]);
+            draw(app);
+            match result {
+                Waited::Restarted(v) if v == to => say(app, &fill("cn_update_done", &[&v])),
+                Waited::Restarted(v) => {
+                    dialog::problem(app, w("cn_update"), &fill("cn_update_same", &[&v]))
+                }
+                Waited::NotApplied(Some(words)) => dialog::problem(app, w("cn_update"), &words),
+                Waited::NotApplied(None) => {
+                    dialog::problem(app, w("cn_update"), w("cn_update_slow"))
+                }
+            }
+        });
     });
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_wait_ends_on_a_restart_not_on_a_version() {
+        let before = json!({ "version": "0.35.0", "started": 100 });
+        // the same process: keep waiting, even though the version is there
+        assert_eq!(waited(100, "0.35.0", Some(&before), 10_000), None);
+        // the server away while it restarts: keep waiting
+        assert_eq!(waited(100, "0.35.0", None, 10_000), None);
+        // restarted on the new version
+        let after = json!({ "version": "0.36.0", "started": 200 });
+        assert_eq!(
+            waited(100, "0.35.0", Some(&after), 30_000),
+            Some(Waited::Restarted("0.36.0".into()))
+        );
+        // restarted on the same version (the updater found nothing): still a restart, said plainly
+        let same = json!({ "version": "0.35.0", "started": 300 });
+        assert_eq!(
+            waited(100, "0.35.0", Some(&same), 30_000),
+            Some(Waited::Restarted("0.35.0".into()))
+        );
+        // three minutes and no restart: not applied
+        assert_eq!(
+            waited(100, "0.35.0", Some(&before), 3 * 60_000 + 1),
+            Some(Waited::NotApplied(None))
+        );
+        // a server before 0.35.0 (no started, and it calls itself 0.32.0): the version changing is the restart
+        let old = json!({ "version": "0.32.0" });
+        assert_eq!(waited(0, "0.32.0", Some(&old), 30_000), None);
+        let new = json!({ "version": "0.35.0", "started": 400 });
+        assert_eq!(
+            waited(0, "0.32.0", Some(&new), 30_000),
+            Some(Waited::Restarted("0.35.0".into()))
+        );
+    }
 }
 
 /// Where the web page is signed in, with Sign out for each.
@@ -6217,7 +6354,7 @@ pub fn add_phone_button(app: &Rc<App>, what: &str) {
             forget(app, &[OVERVIEW]);
             draw(app);
             if !showing(app) {
-                crate::home::check(app);
+                crate::home::check_now(app);
             }
         }
     }

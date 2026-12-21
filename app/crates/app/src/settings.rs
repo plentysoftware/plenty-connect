@@ -464,7 +464,7 @@ pub fn tapped(app: &Rc<App>, s_: usize, r: usize) {
         // Connect has no Transfer between devices (it keeps nothing of its own)
         Tapped::Move(_) => {}
         // Settings › Plenty Connect's Join (not joined): the one join flow
-        Tapped::Join => crate::scan(app),
+        Tapped::Join => crate::join::open(app),
         Tapped::Colour => {
             if let (
                 Some(win),
@@ -527,7 +527,8 @@ fn act(app: &Rc<App>, id: &str) {
         "sync_now" => check_server(app),
         "scan" => crate::scan(app),
         "paste" => paste(app),
-        "connect_this" => connect_this(app),
+        // "Welcome back": Plenty Core's join flow, which asks "Use Plenty Connect?" first
+        "connect_this" => crate::join::open(app),
         "join_all" => crate::home::join_all(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
@@ -651,34 +652,6 @@ fn paste(app: &Rc<App>) {
             crate::open_join_link(app, &text, true);
         },
     );
-}
-
-/// "Use Plenty Connect?" in first open: the same as Welcome back's "Connect this app".
-pub fn join_through_other(app: &Rc<App>) {
-    connect_this(app);
-}
-
-/// "Welcome back": joins this app through another joined Plenty app here (a one-time code from it).
-fn connect_this(app: &Rc<App>) {
-    let Some(p) = app.phone.clone() else { return };
-    let sys = app.sys.clone();
-    std::thread::spawn(move || {
-        let result = (|| -> Result<(), String> {
-            let (from, _) = sys.joined_here().ok_or_else(|| "not joined".to_string())?;
-            let link = sys.code_from(&from)?;
-            p.client
-                .join(&link, &sys.device_name(), None)
-                .map(|_| ())
-                .map_err(|e| connect_api::problem(&e).text)
-        })();
-        later(move |app| {
-            if let Err(e) = result {
-                dialog::problem(app, w("app_name"), &e);
-            }
-            draw(app);
-            crate::home::check(app);
-        });
-    });
 }
 
 /// "Disconnect this app": only this app leaves the server.
