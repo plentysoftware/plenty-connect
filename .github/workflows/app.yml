@@ -278,10 +278,12 @@ jobs:
         run: |
           old/android/gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 -p old/app/android assembleDebug
           mkdir -p older && cp old/app/android/app/build/outputs/apk/debug/app-x86_64-debug.apk older/connect-0.34.0.apk
+      # with libc++_shared.so in the APK, as Core's own Screens builds it (whisper.cpp is C++): without it the sample
+      # closed at its first start ("libc++_shared.so" not found, App run 50811221113's door check)
       - name: Plenty Core 0.33.0's sample, as a debug app (org.plentysoftware.sample.debug)
         run: |
           bash core033/tools/slint.sh
-          (cd core033/samples/plenty-sample && export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" && cargo ndk --platform 30 -t x86_64 -o jniLibs build --release)
+          (cd core033/samples/plenty-sample && export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" && cargo ndk --platform 30 -t x86_64 --link-libcxx-shared -o jniLibs build --release)
           app/android/gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 -p core033/samples/android-sample assembleDebug -PappSuffix=.debug
           cp "$(ls core033/samples/android-sample/app/build/outputs/apk/debug/*.apk | head -1)" older/sample-0.33.0.apk
       # the Gradle of 0.34.0's tag doesn't take the runner's debug key, so its APK came out under another key and the new

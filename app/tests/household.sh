@@ -36,6 +36,15 @@ allow_screenshots() {
   adb shell "run-as $1 cat shared_prefs/Prefs.xml" | grep -q 'plenty_secure_screen" value="false"'
 }
 
+# the emulator's launcher stops answering again and again after boot, and Android's "Pixel Launcher isn't responding"
+# covered the app (App runs 50804253054 and 50811221113: Wait didn't keep it away). On an emulator only, Android is
+# told not to show such dialogs; an app that stops answering is closed instead, so a stuck Plenty app still fails.
+quiet_system_dialogs() {
+  if [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ]; then
+    adb shell settings put global hide_error_dialogs 1
+  fi
+}
+
 # the server, set up with Alex as its admin and its address, signed in on the web page
 household_up() {
   mkdir -p "$OUT"
@@ -51,12 +60,7 @@ household_up() {
   ALEX=$(curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c 'import json,sys; print(json.load(sys.stdin)["me"]["id"])')
   [ -n "$ALEX" ] || fail "no admin"
   adb reverse "tcp:$PORT" "tcp:$PORT" > /dev/null || fail "adb reverse"
-  # the emulator's launcher stops answering again and again after boot, and Android's "Pixel Launcher isn't
-  # responding" covered the app (App run 50804253054: Wait didn't keep it away). On an emulator only, Android is told
-  # not to show such dialogs; an app that stops answering is closed instead, so a stuck Plenty app still fails here.
-  if [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ]; then
-    adb shell settings put global hide_error_dialogs 1
-  fi
+  quiet_system_dialogs
   say "test household up (Alex, an admin)"
 }
 
