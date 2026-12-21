@@ -6,13 +6,15 @@
 # The walk's own join step (PLENTY_SCREENS_JOIN) taps Join where Android is told it is, which on the emulator's small
 # screen is below the end of the page, so the tap landed on nothing (App run 50732596483); this joins the same way a
 # person would, and fails the check if the app doesn't join.
-# Usage: app/tests/screens-join.sh <join link>
+# The test server is on this computer at PORT; the emulator reaches it at 127.0.0.1 through adb reverse.
+# Usage: app/tests/screens-join.sh <join link> <port>
 set -u
 LINK=$1
+PORT=$2
 OUT=${OUT:-screens-out}
-PORT=${PORT:-0}
 . "$(dirname "$0")/household.sh"
 mkdir -p "$OUT"
+adb reverse "tcp:$PORT" "tcp:$PORT" > /dev/null || fail "adb reverse"
 allow_screenshots "$PKG" || fail "screenshots not allowed"
 say "screenshots allowed"
 join_by_link "$LINK"

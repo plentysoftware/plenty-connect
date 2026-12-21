@@ -208,7 +208,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             adb install -r apk/app-x86_64-debug.apk
-            bash app/tests/screens-join.sh "$JOIN_LINK"
+            bash app/tests/screens-join.sh "$JOIN_LINK" 18990
             bash -c 'set -o pipefail; PLENTY_SCREEN_VARIANTS="${{ matrix.variant }}" python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out 2>&1 | tee walk.log || { echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80; exit 1; }'
       - name: The pictures and the report
         if: ${{ !cancelled() }}

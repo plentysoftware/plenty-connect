@@ -84,8 +84,23 @@ for u in o.get("users", []):
 '
 }
 
-# opens a join link in the Connect app (the phone's camera or a tapped link would do the same) and taps Join
+# Android's own "<app> isn't responding" over the screen (the emulator's launcher, just after boot): Wait
+system_dialog_away() {
+  if $UI wait "isn't responding" 1 > /dev/null 2>&1; then
+    $UI tap "Wait" 5 >> "$OUT/log.txt"
+    say "Android said an app wasn't responding: Wait"
+    sleep 2
+  fi
+}
+
+# opens a join link in the Connect app (the phone's camera or a tapped link would do the same) and taps Join; once
+# more after a system dialog covered it
 join_by_link() {
-  adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" > /dev/null
-  $UI tap "Join" 60 >> "$OUT/log.txt" || fail "the join link showed no Join button"
+  for try in 1 2; do
+    system_dialog_away
+    adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" > /dev/null
+    system_dialog_away
+    $UI tap "Join" 60 >> "$OUT/log.txt" && return 0
+  done
+  fail "the join link showed no Join button"
 }
