@@ -716,7 +716,10 @@ mod tests {
     /// only is ever on it. Every other collection is counted and downloaded, never shown (test/weballow.test.mjs).
     #[test]
     fn web_allow_list_is_the_shared_kinds_only() {
-        assert_eq!(WEB_SHOWN, ["calendars", "events", "contacts", "notes", "todo"]);
+        assert_eq!(
+            WEB_SHOWN,
+            ["calendars", "events", "contacts", "notes", "todo"]
+        );
         for c in WEB_SHOWN {
             assert!(is_collection(c), "{c} is not a collection");
             assert!(!PRIVATE_ONLY.contains(&c), "{c} is private only");
