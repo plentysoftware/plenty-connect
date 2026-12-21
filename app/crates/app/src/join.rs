@@ -172,7 +172,7 @@ impl Host for ConnectJoin {
     }
 
     fn home(&self) {
-        later(|app| crate::finish_first_open(app));
+        later(crate::finish_first_open);
     }
 
     fn log(&self, line: &str) {

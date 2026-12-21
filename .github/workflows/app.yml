@@ -76,20 +76,30 @@ jobs:
           name: test-server
           path: server/target/debug/plenty-connect
           retention-days: 2
-      - name: The app's calls (crates/api) against the test servers
+      - name: The app's calls (crates/api) against the test server, formatted
         if: ${{ !cancelled() }}
         working-directory: app
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --no-fail-fast
-      - name: The app's own tests and lints (crates/app, on the computer)
+        run: cargo fmt --check
+      - name: The app's calls, lints
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: cargo clippy --all-targets -- -D warnings
+      - name: The app's calls, tests
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: cargo test --no-fail-fast
+      - name: The app's own code (crates/app), formatted
         if: ${{ !cancelled() }}
         working-directory: app/crates/app
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --no-fail-fast
+        run: cargo fmt --check
+      - name: The app's own lints (on the computer)
+        if: ${{ !cancelled() }}
+        working-directory: app/crates/app
+        run: cargo clippy --all-targets -- -D warnings
+      - name: The app's own tests (on the computer)
+        if: ${{ !cancelled() }}
+        working-directory: app/crates/app
+        run: cargo test --no-fail-fast
       - name: The lock files as Cargo left them (to compare with the repo's)
         if: ${{ !cancelled() }}
         run: git diff --stat -- app/Cargo.lock app/crates/app/Cargo.lock
@@ -138,10 +148,13 @@ jobs:
           export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        if: ${{ !cancelled() }}
       - name: The debug APKs (the family's debug key; never the family key)
+        if: ${{ !cancelled() }}
         working-directory: app/android
         run: ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
         with:
           name: plenty-connect-debug
           path: app/android/app/build/outputs/apk/debug/*.apk
@@ -152,7 +165,7 @@ jobs:
     needs: [tests, apk]
     # the walk needs only the APK and the test server (uploaded before the tests run), so a failing test or lint
     # elsewhere never hides what the walk finds: every fault in one run
-    if: ${{ !cancelled() && needs.apk.result == 'success' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -271,7 +284,7 @@ jobs:
   # is removed (door.sh)
   phone-checks:
     needs: [tests, apk, older-apps]
-    if: ${{ !cancelled() && needs.apk.result == 'success' && needs.older-apps.result == 'success' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
