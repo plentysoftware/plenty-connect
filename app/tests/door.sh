@@ -3,8 +3,8 @@
 # compatibility, S6's and A2's household scenario), on an emulator:
 #   1. the new Connect app joins a test server by link;
 #   2. Plenty Core 0.33.0's sample app (what every 0.22.0 family app is built on; a debug build with the family's debug
-#      key) opens Join Plenty Connect: it must ask the Connect app (status) and offer "Use Plenty Connect?", and one
-#      tap must join it through a code from the Connect app (code), as the same person;
+#      key) opens Join Plenty Connect: it must ask the Connect app (status) and offer "Use Plenty Connect?", and Yes
+#      must bring a code from the Connect app (code) made for the same person, which joins on Join (no QR);
 #   3. the web page removes the whole phone (every app on it, the Connect app too), the Connect app joins again by
 #      link, and a fresh install of the sample joins through it on the first try (no QR, no "removed" shown).
 # Usage: app/tests/door.sh <new Connect debug APK> <Core 0.33.0 sample APK> <test server binary>
@@ -27,6 +27,11 @@ sample_joins() {
   shot "$1-use-plenty-connect"
   $UI gone "removed" >> "$OUT/log.txt" || fail "$1: the sample showed a removal that isn't its own"
   $UI tap "Yes, use Plenty Connect" 20 >> "$OUT/log.txt" || fail "$1: no Yes, use Plenty Connect"
+  # Plenty Core 0.33.0 (what the 0.22.0 apps are built on) shows the code it got from the Connect app on its own join
+  # page ("Joining The Testers", "This code was made for Alex"), and joins on Join: no QR and no typing (App run
+  # 50817178887 found it waiting there)
+  $UI wait "This code was made for" 30 >> "$OUT/log.txt" || fail "$1: the sample didn't get a code made for the person from the Connect app"
+  $UI tap "Join" 20 >> "$OUT/log.txt" || fail "$1: the sample's join page had no Join"
   for _ in $(seq 1 60); do
     [ "$(devices | grep -vc ' connect ')" -ge 1 ] && break
     sleep 1
