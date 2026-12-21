@@ -1,14 +1,15 @@
 # The black-box tests
 
-The server's tests talk to a server **only over the network**, so the same tests can check today's Node server and, later, the Rust one (Plenty Rust plan, Phase 0; Plenty Connect in Rust handover, step 0).
+The server's tests talk to a server **only over the network**. They were written that way so the same tests could check the old Node server and the Rust one; since 0.35.0 they check the Rust server (the Node server left `main`).
 
 ## Running them
 
 ```
-npm test                                   # each test file starts its own Node server (as before)
+(cd server && cargo build)                 # first
+npm test                                   # each test file starts its own Rust test server
 
-# or: one server, started separately (Node now, Rust later), and every test pointed at it
-PLENTY_TEST_FIXTURES=1 node test/blackbox/start-node.mjs 18990
+# or: one server, started separately, and every test pointed at it
+PLENTY_TEST_FIXTURES=1 server/target/debug/plenty-connect test-server 18990
 PLENTY_TEST_URL=http://127.0.0.1:18990 npm test
 ```
 
@@ -34,9 +35,8 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 
 **Safety:**
 - `test/` is never copied into the Docker image.
-- `src/server.mjs` never offers the switch itself, and refuses to start if `PLENTY_TEST_FIXTURES` is on.
-- `start-node.mjs` (and any other server under test) refuses to start with the switch on when `NODE_ENV=production` (as the image sets) or inside a container (Docker or Podman).
-- The Rust server must keep the same promises.
+- The server never offers the switch outside `test-server`, and `test-server` refuses to start when `NODE_ENV=production` (as the image sets) or inside a container (Docker or Podman).
+- `start-node.mjs` keeps its name for the family apps' Household checks, which start the test server through it: it runs the Rust test server (built here, or copied out of the released image).
 
 ## Writing a test
 

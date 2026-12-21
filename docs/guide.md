@@ -287,8 +287,9 @@ one straight away.
 
 **Put a backup back:** **Backups ›** tap a night **›** put it back. The server goes back to how it was then. Changes
 since are set aside in `data/before-restore-<time>/`, not deleted, and phones added since then need adding again.
-The server restarts by itself, in a few seconds. By hand, with the server stopped:
-`node scripts/restore.mjs 2026-12-01` inside the container.
+The server restarts by itself, in a few seconds. If the web page can't be opened at all, ask for the same by hand: put a
+file `restore-pending.json` holding `{"date":"2026-12-01"}` (the night's date) in the data folder, then restart the
+server. It puts that night back as it starts, exactly as the web page's button does, once.
 
 **Phone backups:** apps that make automatic backups also keep their last 10 from each phone on the server, under
 **Backups › Phone backups** (each phone with whose it is). They stay locked with that person's backup password: the
@@ -511,9 +512,6 @@ anything.
   ```
   curl -fsSL https://raw.githubusercontent.com/plentysoftware/plenty-connect/main/tools/check-data.mjs | docker exec -i plenty-connect node --input-type=module - 3
   ```
-- **`tools/tidy-duplicates.mjs`**: removes exact copies left on the server by old installs (from before the move to
-  the new app IDs). It lists first, and only removes with `apply`. Removed copies are kept for 30 days.
-- **`tools/clear-calendars.mjs`**: clears one person's own calendars from the server, to start them again from a backup.
-  It lists first, and only removes with `apply`. Disconnect Calendar on their phones first.
-- **`scripts/restore.mjs`**: puts a nightly backup back by hand (see [section 9](#9-backups-and-putting-things-back)).
+- **`plenty-connect check /data`**: a read-only summary of the data folder (each table's rows, the indexes, and whether
+  everything sealed opens), counts only, never a name: `docker exec plenty-connect /app/plenty-connect check /data`.
 - **`touch /data/reset-passphrase`**: makes a one-time recovery code for setting a new passphrase (see [Forgot a passphrase?](#forgot-a-passphrase)).

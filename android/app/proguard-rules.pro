@@ -1,1 +1,0 @@
--keep class org.plentysoftware.connect.app.** { *; }

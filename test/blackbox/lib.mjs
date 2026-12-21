@@ -1,8 +1,7 @@
 // The black-box test helpers: everything a test needs to talk to a Plenty Connect server only over the network.
 //
 // With PLENTY_TEST_URL set (for example http://127.0.0.1:18990), the tests use that server. Without it, each test file
-// starts its own: the Rust server when it's built (server/target/debug/plenty-connect test-server), or the old Node
-// server with PLENTY_TEST_SERVER=node (or when there's no Rust build). Either way, the server is reached only over HTTP, set up
+// starts its own: the Rust server (server/target/debug/plenty-connect test-server; build it first). The server is reached only over HTTP, set up
 // through its API, and steered only through the /__test/ fixtures (see README.md here).
 
 import assert from 'node:assert/strict';
@@ -59,15 +58,12 @@ export const signingStringV2 = (method, path, t, n, body, hash, box) =>
 
 /**
  * The server under test when no PLENTY_TEST_URL is given: the Rust server (`plenty-connect test-server`, built in
- * server/target/debug), which is what ships. PLENTY_TEST_SERVER=node starts the old Node server instead (test.yml,
- * until it leaves main); with no Rust build there yet, Node too.
+ * server/target/debug), which is what ships (the old Node server left main in 0.35.0; `:node` is its image).
  */
 const RUST_BIN = join(HERE, '../../server/target/debug/plenty-connect');
 async function startLocal() {
-  const node = process.env.PLENTY_TEST_SERVER === 'node' || !existsSync(RUST_BIN);
-  const [cmd, args] = node
-    ? [process.execPath, ['--disable-warning=ExperimentalWarning', join(HERE, 'start-node.mjs'), '0']]
-    : [RUST_BIN, ['test-server', '0']];
+  if (!existsSync(RUST_BIN)) throw new Error('Build the server first: cd server && cargo build');
+  const [cmd, args] = [RUST_BIN, ['test-server', '0']];
   const child = spawn(cmd, args, {
     env: { ...process.env, PLENTY_TEST_FIXTURES: '1', NODE_ENV: 'test' },
     stdio: ['ignore', 'pipe', 'inherit'],

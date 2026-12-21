@@ -124,4 +124,4 @@ Ids, owners and shares, times, sizes, file types, app keys and versions, and the
 
 ## Checking a copy
 
-`plenty-connect check <folder>` (Rust) and `node tools/data-summary.mjs <folder>` (Node, using the server's own `open` and `openText`) print the same read-only summary: each table's rows and columns, the indexes, the `meta` keys, and whether everything sealed opens with the data key. Counts only, never a name. They agree on Plenty Core's backup vector (`vectors/backup/`) and on a folder filled by the black-box helpers (13 December 2026); CI compares them on every push (`.github/workflows/rust-server.yml`).
+`plenty-connect check <folder>` prints a read-only summary (until 0.35.0 the Node server's `tools/data-summary.mjs` printed the same one, and CI compared them): each table's rows and columns, the indexes, the `meta` keys, and whether everything sealed opens with the data key. Counts only, never a name. They agree on Plenty Core's backup vector (`vectors/backup/`) and on a folder filled by the black-box helpers (13 December 2026); CI compares them on every push (`.github/workflows/rust-server.yml`).

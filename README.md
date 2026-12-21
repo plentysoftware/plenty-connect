@@ -277,16 +277,16 @@ Still stuck? [Open an issue](https://github.com/plentysoftware/plenty-connect/is
 ## Develop
 
 - **The server** is in [`server/`](server), in Rust (`cd server && cargo build`, then `cargo test`). It serves the web
-  page from [`public/`](public): HTML, CSS and JavaScript, no outside code. The Node server it replaces (`src/`) stays
-  for the tests and to go back to, until 1.0.
-- **The tests** are black-box: `npm test` runs them against the Node server (Node 22.13 or newer, no npm packages);
-  with `PLENTY_TEST_URL` set, against any server, like the Rust one (`PLENTY_TEST_FIXTURES=1
-  server/target/debug/plenty-connect test-server 18990`). [docs/protocol.md](docs/protocol.md) is what the apps and the
+  page from [`public/`](public): HTML, CSS and JavaScript, no outside code. The old Node server left `main` in 0.35.0
+  (it's on the branch `old/node-and-kotlin`); its image `:node` stays the way back.
+- **The tests** are black-box: after `cd server && cargo build`, `npm test` runs them against the Rust server's test
+  mode (Node 22.13 or newer, no npm packages); with `PLENTY_TEST_URL` set, against a server started separately
+  (`PLENTY_TEST_FIXTURES=1 server/target/debug/plenty-connect test-server 18990`). [docs/protocol.md](docs/protocol.md) is what the apps and the
   server agree on, including the encrypted link.
 - **The phone app** is in [`app/`](app), in Rust on [Plenty Core](https://github.com/plentysoftware/plenty-core) (the
   `app/plenty-core` submodule): `cd app/crates/app && cargo test`, and for a phone `cargo ndk --platform 26 -t arm64-v8a
-  -o jniLibs build --release`, then `android/gradlew -p app/android assembleDebug`. `android/` is the Kotlin app it
-  replaced.
+  -o jniLibs build --release`, then `app/android/gradlew -p app/android assembleDebug`. Slint comes from Plenty Core's
+  `app/plenty-core/tools/slint.sh`. The Kotlin app it replaced left `main` in 0.35.0 (branch `old/node-and-kotlin`).
 - **Releases:** the server's version is raised in `server/Cargo.toml` only (the server reads it when it's built);
   pushing the `v<version>` tag makes a server release and image, once the tag matches it, the Server checks pass and
   the built image reports that version. The app's release is tagged `android-v<version>`, which the F-Droid repo picks
