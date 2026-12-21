@@ -38,11 +38,25 @@ def label(n):
     return (n.get("text") or n.get("content-desc") or "").strip()
 
 
-def find(match):
-    for n in dump().iter("node"):
+def find(match, root=None):
+    for n in (dump() if root is None else root).iter("node"):
         if match(label(n)):
             return n
     return None
+
+
+def other_app_stuck(root):
+    """Android's "<app> isn't responding" for another app (the emulator's launcher, just after boot) over the screen:
+    Wait is tapped and True given. One naming a Plenty app is left alone, so the check sees it."""
+    if find(lambda l: l.endswith("isn't responding") and "Plenty" not in l, root) is None:
+        return False
+    wait = find(lambda l: l == "Wait", root)
+    if wait is not None:
+        x, y = centre(wait)
+        adb("shell", "input", "tap", str(x), str(y))
+        print("Android said another app wasn't responding: Wait")
+        time.sleep(2)
+    return True
 
 
 def centre(n):
@@ -81,7 +95,10 @@ def scroll_to(match, n):
 def until(match, seconds):
     end = time.time() + seconds
     while time.time() < end:
-        n = find(match)
+        root = dump()
+        if other_app_stuck(root):
+            continue
+        n = find(match, root)
         if n is not None:
             return n
         time.sleep(1)

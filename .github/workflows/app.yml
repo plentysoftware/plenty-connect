@@ -175,12 +175,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # only the walk's tools from Plenty Core: 0.34.0's, with one fix for 0.34.1 (plenty-core screens-joined-check
-      # dc9d6b5: a joined app's Sync now looked for from the page's top; sideways, the search for Join had scrolled
-      # it out of sight and the walk said this app had no Join Plenty Connect, App run 50740538431). The app itself
-      # is built on the v0.34.0 tag; back to the tag's walk when the app moves to Plenty Core 0.34.1.
+      # ae1c9b6: a joined app's page known by Sync now, Leave or Disconnect anywhere on it; sideways, the walk looked
+      # only where its search for Join had flung to and said this app had no Join Plenty Connect, App runs
+      # 50740538431 and 50804253054). The app itself is built on the v0.34.0 tag; back to the tag's walk when the
+      # app moves to Plenty Core 0.34.1.
       - name: Plenty Core's screens walk
         env:
-          WALK_COMMIT: dc9d6b5fc3eb82057bc33911cb1d08d86d886416
+          WALK_COMMIT: ae1c9b683210e68d4cbe95ff659e322ec99ab07d
         run: |
           git submodule update --init --depth 1 app/plenty-core
           git -C app/plenty-core fetch --depth 1 origin "$WALK_COMMIT"
