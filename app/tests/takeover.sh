@@ -13,6 +13,7 @@ PORT=${PORT:-18321}
 household_up
 adb uninstall "$PKG" > /dev/null 2>&1
 adb install "$OLD" > /dev/null || fail "installing 0.34.0"
+allow_screenshots "$PKG" || say "screenshots not allowed in 0.34.0: its pictures will be black"
 LINK=$(invite)
 [ -n "$LINK" ] || fail "no join link"
 join_by_link "$LINK"

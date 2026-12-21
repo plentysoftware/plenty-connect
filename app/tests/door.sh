@@ -42,6 +42,7 @@ adb uninstall "$PKG" > /dev/null 2>&1
 adb uninstall "$SPKG" > /dev/null 2>&1
 adb install "$NEW" > /dev/null || fail "installing the Connect app"
 adb install "$SAMPLE" > /dev/null || fail "installing Plenty Core 0.33.0's sample"
+for p in "$PKG" "$SPKG"; do allow_screenshots "$p" || say "screenshots not allowed in $p: its pictures will be black"; done
 join_by_link "$(invite)"
 for _ in $(seq 1 30); do [ "$(devices | grep -c ' connect ')" = 1 ] && break; sleep 1; done
 [ "$(devices | grep -c ' connect ')" = 1 ] || fail "the Connect app didn't join"
@@ -65,6 +66,7 @@ for _ in $(seq 1 30); do [ "$(devices | grep -c ' connect ')" = 1 ] && break; sl
 say "the Connect app joined again"
 adb uninstall "$SPKG" > /dev/null 2>&1
 adb install "$SAMPLE" > /dev/null || fail "installing the sample again"
+allow_screenshots "$SPKG" || say "screenshots not allowed in $SPKG: its pictures will be black"
 sample_joins rejoin
 devices > "$OUT/devices-2.txt"
 say "PASSED: 0.33.0's door questions answered; after the phone was removed, one link in Connect and the next app joined first time"

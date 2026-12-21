@@ -2,7 +2,8 @@
 """A few taps on an emulator or test phone, by the words on screen (uiautomator), for the app's own checks
 (takeover.sh, door.sh, rejoin.sh). Plenty Core's screens walk does the full walk; this only finds and taps.
 
-  ui.py tap "Join" [seconds]       taps the first thing whose words or description are exactly that (waits for it)
+  ui.py tap "Join" [seconds]       taps the first thing whose words or description are exactly that (waits for it);
+                                   one below the screen's end (a long page on a small screen) is scrolled to first
   ui.py tap-start "Use Plenty" [s] the same, by the words' start
   ui.py wait "Got it" [seconds]    waits until those words are on screen
   ui.py gone "Join your household" fails if those words are on screen
@@ -49,6 +50,34 @@ def centre(n):
     return (a + c) // 2, (b + d) // 2
 
 
+def screen():
+    """The screen's width and height in pixels (an override, as the screens walk's variants set, wins)."""
+    sizes = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    return tuple(map(int, sizes[-1])) if sizes else (1080, 2400)
+
+
+def off_screen(n):
+    """Below the screen's end, or too thin to tap: Slint tells Android of a button further down a scrolling page
+    than the screen reaches, and a tap there lands on nothing (Connect's Join on the emulator's small screen)."""
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]")))
+    w, h = screen()
+    return d - b < 8 or c - a < 8 or (b + d) // 2 > h - h // 12
+
+
+def scroll_to(match, n):
+    """Swipes up until `n` (found by `match`) is on screen; it, found again, or None."""
+    w, h = screen()
+    for _ in range(8):
+        if not off_screen(n):
+            return n
+        adb("shell", "input", "swipe", str(w // 2), str(h * 3 // 4), str(w // 2), str(h // 4), "400")
+        time.sleep(1)
+        n = find(match)
+        if n is None:
+            return None
+    return None if off_screen(n) else n
+
+
 def until(match, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -68,7 +97,10 @@ def main():
         return 0
     if what in ("tap", "tap-start"):
         exact = what == "tap"
-        n = until(lambda l: l == words if exact else l.startswith(words), seconds)
+        match = (lambda l: l == words) if exact else (lambda l: l.startswith(words))
+        n = until(match, seconds)
+        if n is not None:
+            n = scroll_to(match, n)
         if n is None:
             print(f"not on screen: {words}")
             return 1

@@ -11,10 +11,30 @@ fail() {
   say "FAILED: $*"
   adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null
   $UI words > "$OUT/failed-words.txt" 2>/dev/null
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml > "$OUT/failed-ui.xml" 2>/dev/null
   adb logcat -d > "$OUT/logcat.txt" 2>/dev/null
   exit 1
 }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
+
+# Before an app's first start: the made-up person has already answered "Allow screenshots in this app?" with Allow
+# (shared_prefs/Prefs.xml, which the app takes over at its first start). Until it's answered a Plenty app hides itself
+# from screenshots, and every picture comes out black (App run 50732596483; Notes' tools/screens-before.sh does the
+# same). Usage: allow_screenshots <package>
+allow_screenshots() {
+  local tmp
+  tmp="$(mktemp)"
+  printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
+    '    <boolean name="plenty_screenshots_asked" value="true" />' \
+    '    <boolean name="plenty_secure_screen" value="false" />' '</map>' > "$tmp"
+  adb shell am force-stop "$1"
+  adb push "$tmp" /data/local/tmp/plenty-prefs.xml > /dev/null || return 1
+  rm -f "$tmp"
+  adb shell chmod 644 /data/local/tmp/plenty-prefs.xml
+  adb shell "run-as $1 sh -c 'mkdir -p shared_prefs && cp /data/local/tmp/plenty-prefs.xml shared_prefs/Prefs.xml'"
+  adb shell rm -f /data/local/tmp/plenty-prefs.xml
+  adb shell "run-as $1 cat shared_prefs/Prefs.xml" | grep -q 'plenty_secure_screen" value="false"'
+}
 
 # the server, set up with Alex as its admin and its address, signed in on the web page
 household_up() {

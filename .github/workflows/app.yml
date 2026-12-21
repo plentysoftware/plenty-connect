@@ -197,7 +197,7 @@ jobs:
           chmod +x bin/plenty-connect
           PLENTY_TEST_FIXTURES=1 NODE_ENV=test nohup bin/plenty-connect test-server 18990 > test-server.log 2>&1 &
           for i in $(seq 1 50); do curl -sf http://127.0.0.1:18990/api/v1/health > /dev/null && break; sleep 0.5; done
-          echo "PLENTY_SCREENS_JOIN=$(PLENTY_TEST_URL=http://127.0.0.1:18990 node app/tests/screens-household.mjs)" >> "$GITHUB_ENV"
+          echo "JOIN_LINK=$(PLENTY_TEST_URL=http://127.0.0.1:18990 node app/tests/screens-household.mjs)" >> "$GITHUB_ENV"
       - name: Go through every screen
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -208,6 +208,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             adb install -r apk/app-x86_64-debug.apk
+            bash app/tests/screens-join.sh "$JOIN_LINK"
             bash -c 'set -o pipefail; PLENTY_SCREEN_VARIANTS="${{ matrix.variant }}" python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out 2>&1 | tee walk.log || { echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80; exit 1; }'
       - name: The pictures and the report
         if: ${{ !cancelled() }}
@@ -274,6 +275,16 @@ jobs:
           (cd core033/samples/plenty-sample && export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" && cargo ndk --platform 30 -t x86_64 -o jniLibs build --release)
           app/android/gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 -p core033/samples/android-sample assembleDebug -PappSuffix=.debug
           cp "$(ls core033/samples/android-sample/app/build/outputs/apk/debug/*.apk | head -1)" older/sample-0.33.0.apk
+      # the Gradle of 0.34.0's tag doesn't take the runner's debug key, so its APK came out under another key and the new
+      # app wouldn't install over it (App run 50732596483): both are signed again with the family's debug key, the one
+      # app/android/app/build.gradle.kts signs the new debug app with (no secret: it signs only .debug apps)
+      - name: Both older apps signed with the family's debug key
+        run: |
+          signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          for apk in older/connect-0.34.0.apk older/sample-0.33.0.apk; do
+            "$signer" sign --ks app/android/app/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android "$apk"
+            "$signer" verify --print-certs "$apk" | grep -m1 'SHA-256'
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: older-apps
@@ -301,6 +312,14 @@ jobs:
         with:
           name: test-server
           path: bin
+      - name: One debug key for the new app and both older ones (else nothing installs over 0.34.0)
+        run: |
+          signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          for apk in apk/app-x86_64-debug.apk older/connect-0.34.0.apk older/sample-0.33.0.apk; do
+            echo "$apk: $("$signer" verify --print-certs "$apk" | grep -m1 'SHA-256')"
+            "$signer" verify --print-certs "$apk" | grep -m1 'SHA-256' >> certs.txt
+          done
+          [ "$(sort -u certs.txt | wc -l)" = 1 ] || { echo "the three APKs aren't signed with one key"; exit 1; }
       - name: Let the emulator use KVM
         run: |
           chmod +x bin/plenty-connect
