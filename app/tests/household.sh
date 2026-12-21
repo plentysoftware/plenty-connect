@@ -82,6 +82,20 @@ for u in o.get("users", []):
 '
 }
 
+# every phone group (the web page's "devices") on the server, one id per line: the emulator is one phone, but Plenty
+# Core 0.33.0's sample joins without a group (its AppInfo has none; the family apps send theirs), so the web page
+# shows it as a phone of its own (App run 50827311901)
+phone_groups() {
+  curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c '
+import json, sys
+o = json.load(sys.stdin)
+for u in o.get("users", []):
+    for d in u.get("devices", []):
+        if d.get("apps"):
+            print(d.get("id"))
+'
+}
+
 # the phone group (the web page's "device") holding the Connect app's device, for Remove device
 phone_group() {
   curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c '

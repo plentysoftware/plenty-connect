@@ -56,10 +56,13 @@ say "the Connect app joined"
 sample_joins door
 devices > "$OUT/devices-1.txt"
 
-# the web page removes the whole phone: every app on it comes off, the Connect app too
+# the web page removes the whole phone: every app on it comes off, the Connect app too (the Connect app's phone, and
+# the sample's, which the web page lists on its own because 0.33.0's sample sends no group)
 DEV=$(phone_group)
 [ -n "$DEV" ] || fail "no phone to remove"
-curl "${J[@]}" "${W[@]}" -X DELETE "$B/api/v1/web/devices/$DEV" > "$OUT/remove.json" || fail "removing the phone"
+for D in $(phone_groups); do
+  curl "${J[@]}" "${W[@]}" -X DELETE "$B/api/v1/web/devices/$D" >> "$OUT/remove.json" || fail "removing the phone"
+done
 for _ in $(seq 1 10); do [ -z "$(devices)" ] && break; sleep 1; done
 [ -z "$(devices)" ] || fail "the phone's apps are still on the server after Remove"
 say "the web page removed the phone"
