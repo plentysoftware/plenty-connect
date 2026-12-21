@@ -232,7 +232,10 @@ fn get(app: &App, key: &str) -> Option<Value> {
     a.loading.insert(key.to_string());
     let p = app.phone.clone()?;
     let k = key.to_string();
+    // the loading bar while it's asked (Plenty Core 0.34.0's busy count)
+    let busy = plenty_ui::busy::start();
     std::thread::spawn(move || {
+        let _busy = busy;
         let r = p.client.call("GET", &k, None);
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
@@ -288,7 +291,9 @@ fn change(
 ) {
     let reload: Vec<String> = reload.iter().map(|k| k.to_string()).collect();
     let Some(p) = app.phone.clone() else { return };
+    let busy = plenty_ui::busy::start();
     std::thread::spawn(move || {
+        let _busy = busy;
         let r = p.client.call(method, &path, body.as_ref());
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
@@ -352,7 +357,9 @@ fn form(
         let path = path.clone();
         let then = then.clone();
         let reload = reload.clone();
+        let busy = plenty_ui::busy::start();
         std::thread::spawn(move || {
+            let _busy = busy;
             let r = p.client.call(method, &path, Some(&body));
             later(move |app| match r {
                 Ok(v) => {
@@ -2915,7 +2922,7 @@ fn music_server_form(app: &Rc<App>, x: Option<Value>, kind: &str) {
             Field {
                 initial: get_s("name"),
                 help: w("cn_music_name_help").into(),
-                ..Field::new("name", w("cn_name_hint").into())
+                ..Field::new("name", w("cn_server_name").into())
             },
             Field {
                 initial: get_s("url"),
@@ -5840,7 +5847,8 @@ fn sessions(app: &App) -> Page {
     }
 }
 
-/// The server's addresses: Local (at home) and Public (away from home), the same words as the join code.
+/// The server's addresses: Server address (at home) and Server address (away from home), the same words as the join
+/// code.
 fn addresses(app: &App) -> Page {
     let o = get(app, OVERVIEW);
     let a = o

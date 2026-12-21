@@ -93,6 +93,23 @@ const NEW: &[(&str, &str)] = &[
     ("cn_away", "Server address (away from home)"),
     ("cn_home_line", "Server address (at home): %1$s"),
     ("cn_away_line", "Server address (away from home): %1$s"),
+    ("cn_addresses", "Server addresses"),
+    ("cn_addresses_desc", "Phones try the address at home first, then the one away from home."),
+    ("cn_home_help", "For example, http://192.168.1.20:8787, a .local name or a Tailscale address. http:// is fine at home."),
+    ("cn_away_help", "For example, https://connect.example.com, behind Cloudflare Tunnel. Leave it empty if phones only sync at home."),
+    ("cn_feed_home_only", "only works at home until the server has an address away from home"),
+    ("cn_feed_no_public", "Add the server address (away from home) first, so the link works from anywhere."),
+    // every server form in the family's words (Plenty Core 0.34.0's ServerForm): Server name, the two server
+    // addresses with examples. Jellyfin and Home Assistant are reached by the server itself, at home, so the address
+    // at home is the one they need
+    ("cn_server_name", "Server name"),
+    ("cn_music_name_help", "For example, Music at home. It's what people see in Plenty Music."),
+    ("cn_music_url", "Server address (at home)"),
+    ("cn_music_url_help", "For example, http://192.168.1.10:8096. Plenty Connect reaches it from home, so this one's needed."),
+    ("cn_music_away_url", "Server address (away from home)"),
+    ("cn_music_away_help", "Optional. For example, https://music.example.com, for phones when they're out."),
+    ("cn_ha_url", "Server address (at home)"),
+    ("cn_ha_url_help", "For example, http://homeassistant.local:8123: the address you open Home Assistant with at home."),
     // removing a phone says what happens, as the web page does (plan S6)
     ("cn_remove_phone_sure", "Remove %1$s? Every Plenty app on this phone comes off, the Plenty Connect app too. To join again, scan a QR code (or paste a link) once in the Plenty Connect app; every other app then joins from it, no code needed. What it already shared stays on the server."),
     // the privacy line (EXT-H1, plan S9): the admins can download a copy, and each download is logged
