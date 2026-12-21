@@ -5677,12 +5677,6 @@ fn check_for_update(app: &Rc<App>) {
     });
 }
 
-fn say(app: &App, words: &str) {
-    if let Some(win) = app.w.upgrade() {
-        win.set_message(words.into());
-    }
-}
-
 /// What the wait ended with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Waited {

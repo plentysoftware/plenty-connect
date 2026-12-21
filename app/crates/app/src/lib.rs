@@ -709,11 +709,33 @@ pub(crate) fn open_join_link(app: &Rc<App>, text: &str, inside: bool) {
         win.set_message(plenty_ui::words::word(what).into());
         return;
     };
-    if let Some(p) = app.phone.as_ref() {
+    if let Some(p) = app.phone.clone() {
         if p.client.is_joined() {
-            let house = p.client.server_name().unwrap_or_default();
-            win.set_message(plenty_ui::words::fill("plenty_connect_already", &[&house]).into());
-            win.set_screen(0);
+            // joined, as far as this phone knows: ask the server first, since a phone removed on the web page only
+            // finds out when it next asks (plan S6: joining again by link works the first time)
+            let text = text.to_string();
+            std::thread::spawn(move || {
+                let _ = p.client.hello();
+                later(move |app| {
+                    let still = app.phone.as_ref().is_some_and(|p| p.client.is_joined());
+                    if !still {
+                        open_join_link(app, &text, inside);
+                        return;
+                    }
+                    if let Some(win) = app.w.upgrade() {
+                        let house = app
+                            .phone
+                            .as_ref()
+                            .and_then(|p| p.client.server_name())
+                            .unwrap_or_default();
+                        win.set_message(
+                            plenty_ui::words::fill("plenty_connect_already", &[&house]).into(),
+                        );
+                        win.set_screen(0);
+                    }
+                    home::draw(app);
+                });
+            });
             return;
         }
     }

@@ -208,3 +208,107 @@ jobs:
           name: screens-${{ env.variant }}
           path: screens-out
           retention-days: 14
+
+  # what's already on phones, built from its own tags as debug apps with the family's debug key: Plenty Connect
+  # 0.34.0 (on Plenty Core 0.11.1) for the takeover, and Plenty Core 0.33.0's sample (what the 0.22.0 family apps are
+  # built on) for the door's older questions
+  older-apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OLD_SLINT: a7e339888d0b4067f283789df3dc60b3f446e124
+      OLD_SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: android-v0.34.0
+          path: old
+          submodules: recursive
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plentysoftware/plenty-core
+          ref: v0.33.0
+          path: core033
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: The family's debug key as this runner's debug key (both older builds sign with it)
+        run: mkdir -p ~/.android && cp app/android/app/debug.keystore ~/.android/debug.keystore
+      - name: Android's platform 36, and Rust for the emulator
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Plenty Connect 0.34.0's library (as it was built then, with its own Slint)
+        working-directory: old/app/crates/app
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/slint.tgz" "https://codeload.github.com/fidderr/slint/tar.gz/$OLD_SLINT"
+          echo "$OLD_SLINT_SHA256  $RUNNER_TEMP/slint.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oldslint" && tar -xzf "$RUNNER_TEMP/slint.tgz" -C "$RUNNER_TEMP/oldslint" --strip-components=1
+          sed -i "s#[^\"]*trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/oldslint#g" Cargo.toml
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk --platform 26 -t x86_64 -o jniLibs build --release
+      - name: Plenty Connect 0.34.0's debug APK
+        run: |
+          old/android/gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 -p old/app/android assembleDebug
+          mkdir -p older && cp old/app/android/app/build/outputs/apk/debug/app-x86_64-debug.apk older/connect-0.34.0.apk
+      - name: Plenty Core 0.33.0's sample, as a debug app (org.plentysoftware.sample.debug)
+        run: |
+          bash core033/tools/slint.sh
+          (cd core033/samples/plenty-sample && export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" && cargo ndk --platform 30 -t x86_64 -o jniLibs build --release)
+          app/android/gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 -p core033/samples/android-sample assembleDebug -PappSuffix=.debug
+          cp "$(ls core033/samples/android-sample/app/build/outputs/apk/debug/*.apk | head -1)" older/sample-0.33.0.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: older-apps
+          path: older/*.apk
+          retention-days: 7
+
+  # the new app over 0.34.0 still joined (takeover.sh), the door with 0.33.0's apps and joining again after the phone
+  # is removed (door.sh)
+  phone-checks:
+    needs: [tests, apk, older-apps]
+    if: ${{ !cancelled() && needs.apk.result == 'success' && needs.older-apps.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: plenty-connect-debug
+          path: apk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: older-apps
+          path: older
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: test-server
+          path: bin
+      - name: Let the emulator use KVM
+        run: |
+          chmod +x bin/plenty-connect
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Takeover, the door, and joining again
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: |
+            OUT=phone-out/takeover bash app/tests/takeover.sh older/connect-0.34.0.apk apk/app-x86_64-debug.apk bin/plenty-connect || touch takeover-failed
+            OUT=phone-out/door bash app/tests/door.sh apk/app-x86_64-debug.apk older/sample-0.33.0.apk bin/plenty-connect || touch door-failed
+            test ! -f takeover-failed
+            test ! -f door-failed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: phone-checks
+          path: phone-out
+          retention-days: 14

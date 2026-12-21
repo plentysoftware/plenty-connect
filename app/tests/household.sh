@@ -1,0 +1,71 @@
+# A test household on the Rust test server for the app's emulator checks (sourced by takeover.sh, door.sh and
+# rejoin.sh). Made-up people only; the server runs on this computer and the emulator reaches it through adb reverse.
+# Needs: SERVER (the test server binary), PORT, OUT (a folder for logs).
+PKG=${PKG:-org.plentysoftware.connect.debug}
+B=http://127.0.0.1:$PORT
+J=(-s -H "Content-Type: application/json" -H "Host: 127.0.0.1:$PORT")
+UI="python3 $(dirname "${BASH_SOURCE[0]}")/ui.py"
+
+say() { echo "== $*" | tee -a "$OUT/log.txt"; }
+fail() {
+  say "FAILED: $*"
+  adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null
+  $UI words > "$OUT/failed-words.txt" 2>/dev/null
+  adb logcat -d > "$OUT/logcat.txt" 2>/dev/null
+  exit 1
+}
+shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
+
+# the server, set up with Alex as its admin and its address, signed in on the web page
+household_up() {
+  mkdir -p "$OUT"
+  PLENTY_TEST_FIXTURES=1 NODE_ENV=test "$SERVER" test-server "$PORT" > "$OUT/server.log" 2>&1 &
+  SRV=$!
+  trap 'kill $SRV 2>/dev/null; adb reverse --remove tcp:$PORT >/dev/null 2>&1' EXIT
+  for _ in $(seq 1 50); do curl -sf "$B/api/v1/health" > /dev/null && break; sleep 0.3; done
+  curl "${J[@]}" -c "$OUT/cookies" -X POST "$B/api/v1/setup" \
+    -d '{"setupCode":"ABCD-EFGH-IJKL","houseName":"The Testers","yourName":"Alex","passphrase":"bin night kettle reef","apps":["notes","calendar","todo"]}' \
+    > "$OUT/setup.json" || fail "setting up the test household"
+  W=(-b "$OUT/cookies" -H "Origin: $B")
+  curl "${J[@]}" "${W[@]}" -X PUT "$B/api/v1/web/addresses" -d "{\"home\":\"$B\"}" > /dev/null || fail "the server's address"
+  ALEX=$(curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c 'import json,sys; print(json.load(sys.stdin)["me"]["id"])')
+  [ -n "$ALEX" ] || fail "no admin"
+  adb reverse "tcp:$PORT" "tcp:$PORT" > /dev/null || fail "adb reverse"
+  say "test household up (Alex, an admin)"
+}
+
+# a join link for Alex
+invite() {
+  curl "${J[@]}" "${W[@]}" -X POST "$B/api/v1/web/invite" -d "{\"person\":\"$ALEX\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["link"])'
+}
+
+# every live device on the server, one per line: "<id> <app> <seen>"
+devices() {
+  curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c '
+import json, sys
+o = json.load(sys.stdin)
+for u in o.get("users", []):
+    for d in u.get("devices", []):
+        for a in d.get("apps", []):
+            print(a.get("device"), a.get("app"), a.get("seen") or 0)
+'
+}
+
+# the phone group (the web page's "device") holding the Connect app's device, for Remove device
+phone_group() {
+  curl "${J[@]}" "${W[@]}" "$B/api/v1/web/overview" | python3 -c '
+import json, sys
+o = json.load(sys.stdin)
+for u in o.get("users", []):
+    for d in u.get("devices", []):
+        if any(a.get("app") == "connect" for a in d.get("apps", [])):
+            print(d.get("id")); sys.exit(0)
+'
+}
+
+# opens a join link in the Connect app (the phone's camera or a tapped link would do the same) and taps Join
+join_by_link() {
+  adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" > /dev/null
+  $UI tap "Join" 60 >> "$OUT/log.txt" || fail "the join link showed no Join button"
+}
