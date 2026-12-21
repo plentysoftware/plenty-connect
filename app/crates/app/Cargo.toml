@@ -1,10 +1,12 @@
-# The Plenty Connect phone app in Rust (outline Part B, step 3). Its own workspace, as Plenty Calculator's: it builds
-# against Slint's screen-reader branch (the pinned tarball in ~/plenty/trial-deps) until those changes are released.
+# The Plenty Connect phone app in Rust, on Plenty Core 0.34.0. Its own workspace, as every family app's: it builds
+# against Slint's screen-reader branch with the private keyboard (Plenty Core's tools/slint.sh puts it in slint/ beside
+# the repository; this crate is four folders down from there). Its version is the server's (server/Cargo.toml; one
+# version for both, checked by tools/version-check.sh --app), and Gradle reads it from here.
 [package]
 name = "plenty-connect-app"
-version = "0.30.0"
+version = "0.35.0"
 edition = "2021"
-license = "GPL-3.0-only"
+license = "GPL-3.0-or-later"
 publish = false
 
 [lib]
@@ -19,7 +21,7 @@ plenty-model = { path = "../../plenty-core/crates/plenty-model" }
 plenty-store = { path = "../../plenty-core/crates/plenty-store" }
 plenty-sync = { path = "../../plenty-core/crates/plenty-sync", features = ["http"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-slint = { path = "../../../../trial-deps/slint-a11y-a7e339888/api/rs/slint", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "accessibility", "renderer-femtovg"] }
+slint = { path = "../../../../slint/api/rs/slint", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "accessibility", "renderer-femtovg"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 plenty-shell = { path = "../../plenty-core/crates/plenty-shell" }
@@ -28,7 +30,7 @@ plenty-shell = { path = "../../plenty-core/crates/plenty-shell" }
 tempfile = "3"
 
 [build-dependencies]
-slint-build = { path = "../../../../trial-deps/slint-a11y-a7e339888/api/rs/build" }
+slint-build = { path = "../../../../slint/api/rs/build" }
 plenty-ui = { path = "../../plenty-core/crates/plenty-ui" }
 
 [profile.release]

@@ -2,8 +2,13 @@ import java.util.Properties
 
 plugins { id("com.android.application") }
 
-// the version: the same file as the Kotlin app (raised together with the server)
-val props = Properties().apply { file("../../../android/gradle.properties").inputStream().use { load(it) } }
+// the version name is the app's Cargo version (app/crates/app/Cargo.toml), which is the server's (one version for both,
+// raised in server/Cargo.toml and held to it by tools/version-check.sh --app); the version code is a counter in
+// app/android/gradle.properties (38 for 0.35.0), raised with each release
+val props = Properties().apply { file("../gradle.properties").inputStream().use { load(it) } }
+val cargoVersion: String = file("../../crates/app/Cargo.toml").readLines()
+    .first { it.startsWith("version = ") }
+    .substringAfter('"').substringBefore('"')
 
 android {
     namespace = "org.plentysoftware.connect.app"
@@ -14,11 +19,21 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = props.getProperty("VERSION_CODE").toInt()
-        versionName = props.getProperty("VERSION_NAME")
+        versionName = cargoVersion
     }
     sourceSets["main"].jniLibs.directories.add("../../crates/app/jniLibs")
-    // releases are signed with the Plenty Apps key, in GitHub Actions only (its secrets)
     signingConfigs {
+        // debug builds (GitHub's and any computer's) signed with the family's one debug key kept here (the same file
+        // as every family app's), so a debug Connect and debug family apps trust each other's door, and each new
+        // debug build installs over the last. A debug key is no secret: it signs only the .debug apps, never a release
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        // releases are signed with the Plenty Apps key in android-release.yml's sign job only (apksigner); this stays
+        // for a build signed by hand
         create("release") {
             System.getenv("SIGNING_STORE_FILE")?.let { storeFile = file(it) }
             storePassword = System.getenv("SIGNING_STORE_PASSWORD")
@@ -37,7 +52,7 @@ android {
         }
     }
     buildTypes {
-        // built here to check on the phone: its own ID beside the real app, signed with this computer's key
+        // built to check on a phone: its own ID beside the real app, signed with the family's debug key
         debug {
             applicationIdSuffix = ".debug"
         }

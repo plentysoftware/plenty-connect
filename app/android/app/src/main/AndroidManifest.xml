@@ -2,18 +2,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- talks to the household's server; the camera is asked for only when scanning a code (from plenty-shell) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- App lock with a fingerprint or face (Plenty Core 0.15.0: without it Android refused the prompt) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:extractNativeLibs="false"
         android:usesCleartextTraffic="true">
         <!-- the Rust library plenty-shell loads when the app isn't open (the family door) -->
         <meta-data android:name="org.plentysoftware.rust_lib" android:value="plenty_connect" />
-        <activity android:name="android.app.NativeActivity" android:exported="false" android:label="@string/app_home_name"
-            android:launchMode="singleTask"
+        <!-- plenty-shell's PlentyActivity: Android's NativeActivity, which also keeps a new intent handed to the open
+             screen (Plenty Core 0.16.0) -->
+        <activity android:name="org.plentysoftware.shell.PlentyActivity" android:exported="false" android:label="@string/app_home_name"
+            android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density|fontScale|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="plenty_connect" />
         </activity>
         <!-- 0.22.0's main activity's name, kept so home-screen icons keep working -->
         <activity-alias android:name="org.plentysoftware.connect.app.MainActivity" android:exported="true"
-            android:label="@string/app_home_name" android:targetActivity="android.app.NativeActivity">
+            android:label="@string/app_home_name" android:targetActivity="org.plentysoftware.shell.PlentyActivity">
             <!-- NativeActivity reads the library from the component it was started as: the alias needs it too -->
             <meta-data android:name="android.app.lib_name" android:value="plenty_connect" />
             <intent-filter>
@@ -21,11 +25,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <!-- the join link, from the phone's camera or a tapped link (0.22.0's ConnectJoinActivity): a small screen that
-             leaves the link for the app and brings it forward, so a link reaches the app when it's already open too -->
+        <!-- the join link, from the phone's camera or a tapped link, under 0.22.0's name (other apps may open it):
+             Plenty Core's PlentyOpen (a one-line stub) opens the app's screen afresh with the link as its data, so a link
+             reaches the app when it's already open too (plenty_shell::widget::opened_link) -->
         <activity android:name="org.plentysoftware.connect.ConnectJoinActivity" android:exported="true"
-            android:label="@string/app_name" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true"
+            android:label="@string/app_name" android:theme="@android:style/Theme.NoDisplay" android:noHistory="true"
             android:excludeFromRecents="true" android:taskAffinity="">
+            <meta-data android:name="org.plentysoftware.open_place" android:value="join" />
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -35,7 +41,7 @@
         </activity>
         <!-- Android's App settings button (0.22.0's SettingsEntry): opens the app -->
         <activity-alias android:name="org.plentysoftware.connect.app.SettingsEntry" android:exported="true"
-            android:label="@string/app_name" android:targetActivity="android.app.NativeActivity">
+            android:label="@string/app_name" android:targetActivity="org.plentysoftware.shell.PlentyActivity">
             <meta-data android:name="android.app.lib_name" android:value="plenty_connect" />
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />

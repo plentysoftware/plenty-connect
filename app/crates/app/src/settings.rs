@@ -53,6 +53,8 @@ fn app_info() -> settings::App {
         home_assistant: false,
         widgets: Vec::new(),
         bottom_bar: true,
+        // Connect keeps nothing of its own to export (the household's data is under Server › Download data)
+        export: settings::Export::default(),
     }
 }
 
@@ -84,14 +86,16 @@ fn ctx(app: &App) -> Ctx {
         bar: crate::BAR,
         accent: crate::ACCENT,
         phone_country: app.sys.country(),
+        phone_first_day: None,
         today: today(app),
-        licence: "GPL-3.0".into(),
+        licence: "GPL-3.0-or-later".into(),
         credits: vec!["Slint".into()],
         internet: true,
         your_data: Vec::new(),
         lock: (s.lock.on, s.lock.after_ms),
         // Plenty Connect reaches only the household's own server: no outside website or service
         online: Vec::new(),
+        privacy: Default::default(),
     }
 }
 
@@ -455,6 +459,12 @@ pub fn tapped(app: &Rc<App>, s_: usize, r: usize) {
         }
         Tapped::Set(key, v) => set(app, &key, v),
         Tapped::Action(id) => act(app, &id),
+        // Help's Plenty Software row (Plenty Core 0.30.0)
+        Tapped::Open(url) => app.sys.open_link(&url),
+        // Connect has no Transfer between devices (it keeps nothing of its own)
+        Tapped::Move(_) => {}
+        // Settings › Plenty Connect's Join (not joined): the one join flow
+        Tapped::Join => crate::scan(app),
         Tapped::Colour => {
             if let (
                 Some(win),
@@ -574,6 +584,19 @@ fn do_action(app: &Rc<App>, d: plenty_ui::actions::Do) {
             move |app| act(app, &then),
             |_| {},
         ),
+        // Help: the app's help page on plentysoftware.org (Plenty Core 0.33.0's More help on the web)
+        Do::Help => app.sys.open_link(&plenty_ui::help::web_page(&app_info())),
+        // Send feedback: the person's email app, with the app and version filled in
+        Do::Feedback => {
+            let info = app_info();
+            let subject = plenty_ui::feedback::subject(&info.name, Some(&info.version));
+            let body = plenty_ui::feedback::body(None);
+            app.sys.open_link(&plenty_ui::feedback::mailto(
+                plenty_ui::feedback::SUPPORT_EMAIL,
+                &subject,
+                &body,
+            ));
+        }
         Do::ResetSettings => {
             app.settings.borrow_mut().shared = Shared::default();
             save(app);
@@ -729,11 +752,12 @@ fn leave_server(app: &Rc<App>) {
 fn leave_go(app: &Rc<App>, delete_data: bool) {
     use plenty_ui::words::{fill as pfill, word};
     let Some(p) = app.phone.clone() else { return };
+    let server = p.client.server_name().unwrap_or_default();
     let sys = app.sys.clone();
     std::thread::spawn(move || {
+        // leaving always works on the phone (Plenty Core 0.34.0): told is false when the server couldn't be reached
         let r = p.client.leave_server(delete_data);
         if r.is_ok() {
-            let _ = p.client.leave(false);
             // every other Plenty app on this phone forgets the server too (the Kotlin `leaveAll`)
             for pkg in sys.others() {
                 sys.leave_app(&pkg);
@@ -749,16 +773,16 @@ fn leave_go(app: &Rc<App>, delete_data: bool) {
                         &[&connect_api::problem(&e).text],
                     ),
                 ),
-                Ok(_) => {
+                Ok(left) => {
                     if let Some(win) = app.w.upgrade() {
-                        win.set_message(
-                            word(if delete_data {
-                                "plenty_connect_left_delete"
-                            } else {
-                                "plenty_connect_left_keep"
-                            })
-                            .into(),
-                        );
+                        let said = if !left.told {
+                            pfill("plenty_core_left_not_told", &[&server])
+                        } else if delete_data {
+                            word("plenty_connect_left_delete").to_string()
+                        } else {
+                            word("plenty_connect_left_keep").to_string()
+                        };
+                        win.set_message(said.into());
                     }
                 }
             }

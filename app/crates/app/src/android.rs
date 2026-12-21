@@ -6,9 +6,6 @@ use plenty_shell::phone::Phone as ShellPhone;
 
 use crate::ConnectWindow;
 
-/// The phone, kept for the door and for answers that come later (the scanner's).
-static PHONE: std::sync::OnceLock<ShellPhone> = std::sync::OnceLock::new();
-
 /// The client, for the door when another app asks while this one is closed.
 static CLIENT: std::sync::OnceLock<Option<std::sync::Arc<crate::phone::Phone>>> =
     std::sync::OnceLock::new();
@@ -17,7 +14,13 @@ struct Android(&'static ShellPhone);
 
 impl crate::System for Android {
     fn arrived_link(&self) -> Option<String> {
-        take_arrived(self.0)
+        // a join link while the app was open: ConnectJoinActivity (Plenty Core's PlentyOpen) opens the screen again
+        // with the link as its data
+        if plenty_shell::widget::took_new_intent(self.0) {
+            plenty_shell::widget::opened_link(self.0, "plentyconnect")
+        } else {
+            None
+        }
     }
     fn scan(&self, prompt: &str, then: Box<dyn FnOnce(Option<String>) + Send>) {
         let pick = plenty_shell::files::Pick::Code(prompt.into());
@@ -185,7 +188,7 @@ fn android_main(app: slint::android::AndroidApp) {
             PollEvent::Main(MainEvent::Start) => {
                 crate::signin::FOREGROUND.store(true, std::sync::atomic::Ordering::Relaxed)
             }
-            // a join link that came in while the app was open (ConnectJoinActivity left it, and only paused this)
+            // a join link that came in while the app was open (PlentyActivity keeps the new intent)
             PollEvent::Main(MainEvent::Resume { .. }) => {
                 let _ = slint::invoke_from_event_loop(crate::link_arrived);
             }
@@ -195,30 +198,22 @@ fn android_main(app: slint::android::AndroidApp) {
     if listened.is_err() {
         return;
     }
-    let Ok(made) = ShellPhone::from_app(&app2) else {
+    // the phone kept for the whole process, and told about this screen each time it starts (Plenty Core 0.12.0: a
+    // screen started again in the same process kept the first one's, so pickers and permissions did nothing)
+    let Ok(phone) = ShellPhone::kept(&app2) else {
         return;
     };
-    let phone: &'static ShellPhone = PHONE.get_or_init(|| made);
     let client = CLIENT
         .get_or_init(|| crate::phone::Phone::open(phone))
         .clone();
     if client.is_none() {
         phone.log("the Plenty Connect client couldn't be made");
     }
-    let opened =
-        take_arrived(phone).or_else(|| plenty_shell::widget::opened_link(phone, "plentyconnect"));
+    let opened = plenty_shell::widget::opened_link(phone, "plentyconnect");
     if let Ok(w) = ConnectWindow::new() {
         crate::run(&w, client, Arc::new(Android(phone)), opened);
         let _ = slint::ComponentHandle::run(&w);
     }
-}
-
-/// The link ConnectJoinActivity left in the app's files ("opened-link"), taken once.
-fn take_arrived(phone: &ShellPhone) -> Option<String> {
-    let path = phone.files()?.join("opened-link");
-    let text = std::fs::read_to_string(&path).ok()?;
-    let _ = std::fs::remove_file(&path);
-    Some(text.trim().to_string()).filter(|t| t.to_ascii_lowercase().starts_with("plentyconnect:"))
 }
 
 /// The door, for the other Plenty apps on the phone; it works with the app closed too (the shell starts the library).

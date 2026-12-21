@@ -6,6 +6,8 @@ name: Android app (release)
 #
 # 0.35.0 (CONN-03, EXT-H4): started by the android-v* tag only (no more "a changed gradle.properties on main"), and
 #   gate:    the tag is the server's version (server/Cargo.toml: one version for both);
+#   checks:  app.yml (the version, the app's tests and lints, the APKs, the screens walk in every variant) must be
+#            green on the tagged commit;
 #   build:   the APKs, unsigned, with no secrets in the job at all;
 #   sign:    the only job that holds the family key (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS);
 #            it runs no third-party code: GitHub's own artifact download and the Android SDK's apksigner. Each APK
@@ -24,8 +26,6 @@ on:
 permissions:
   contents: read
 env:
-  SLINT_COMMIT: a7e339888d0b4067f283789df3dc60b3f446e124
-  SLINT_SHA256: db4cfb48af49db3b717be18ac5c778db4ca66bc21262413992828c5fe4abf79b
   # the family key's SHA-256 fingerprint: every released APK carries it
   FAMILY_FINGERPRINT: 1a5e1a45d5a311f2806e65d273ced968aea737f7d70c9c5c8eb4bfe62a45d83b
 jobs:
@@ -49,9 +49,13 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = push ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
 
+  checks:
+    needs: gate
+    uses: ./.github/workflows/app.yml
+
   build:
     # no secrets here: whatever runs in this job (Gradle, cargo, their downloads) never sees the family key
-    needs: gate
+    needs: [gate, checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -61,12 +65,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Slint with its screen-reader changes (fidderr/slint@a7e3398)
-        run: |
-          curl -sSL -o slint.tgz "https://codeload.github.com/fidderr/slint/tar.gz/$SLINT_COMMIT"
-          echo "$SLINT_SHA256  slint.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/slint" && tar -xzf slint.tgz -C "$RUNNER_TEMP/slint" --strip-components=1
-          sed -i "s#[^\"]*trial-deps/slint-a11y-a7e339888#$RUNNER_TEMP/slint#g" app/crates/app/Cargo.toml
+      - name: Slint from Plenty Core's one pinned source, with the private keyboard (beside the checkout)
+        run: bash app/plenty-core/tools/slint.sh
       - name: Android's platform 36, and Rust for Android
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
@@ -83,7 +83,7 @@ jobs:
         env:
           V: ${{ needs.gate.outputs.version }}
         run: |
-          android/gradlew --no-daemon -p app/android assembleRelease
+          (cd app/android && ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 assembleRelease)
           mkdir -p unsigned
           d=app/android/app/build/outputs/apk/release
           cp "$d/app-arm64-v8a-release-unsigned.apk" "unsigned/plenty-connect-$V-arm64.apk"

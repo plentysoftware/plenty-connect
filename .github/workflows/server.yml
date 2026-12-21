@@ -51,7 +51,7 @@ jobs:
       - name: Every action pinned to a commit
         working-directory: .
         run: |
-          bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml .github/workflows/android-release.yml .github/workflows/pins.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
+          bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml .github/workflows/android-release.yml .github/workflows/app.yml .github/workflows/pins.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
           if [ -n "$bad" ]; then echo "Not pinned to a commit:"; echo "$bad"; exit 1; fi
       - name: The privacy promises are true (admins can download a copy; EXT-H1)
         working-directory: .
