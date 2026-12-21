@@ -933,3 +933,14 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The engine is Refuel's released v0.1.0, the one the app reads prices with (its place search is new there).
+    #[test]
+    fn engine_is_refuels_release() {
+        let saved = [("Home".to_string(), -35.3, 149.1)];
+        let found = refuel::find::place("home", &saved, &[]).map(|f| f.name);
+        assert_eq!(found.as_deref(), Some("Home"));
+    }
+}

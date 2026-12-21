@@ -696,3 +696,30 @@ pub fn may_manage(s: &Store, person: &str, owner: &str, share: &str) -> Result<b
     Ok(s.owns(person, owner)?
         || ((owner == HOUSEHOLD || owner == "ha") && s.can_edit(person, owner, share)?))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::webitems::WEB_SHOWN;
+
+    /// Plenty Talk's scam reports (0.35.0): a collection phones sync, private only (a share asked for is kept
+    /// private), and never named or shown on the web page; Download data has them.
+    #[test]
+    fn scam_reports_are_private_and_never_on_the_web_page() {
+        assert!(is_collection("scam-reports"));
+        assert!(PRIVATE_ONLY.contains(&"scam-reports"));
+        assert!(!WEB_SHOWN.contains(&"scam-reports"));
+    }
+
+    /// The web page's allow-list (Declan's web page rule): only family and view-only calendars and their events,
+    /// family contacts, and the household's notes and lists; each is a collection phones sync, and nothing private
+    /// only is ever on it. Every other collection is counted and downloaded, never shown (test/weballow.test.mjs).
+    #[test]
+    fn web_allow_list_is_the_shared_kinds_only() {
+        assert_eq!(WEB_SHOWN, ["calendars", "events", "contacts", "notes", "todo"]);
+        for c in WEB_SHOWN {
+            assert!(is_collection(c), "{c} is not a collection");
+            assert!(!PRIVATE_ONLY.contains(&c), "{c} is private only");
+        }
+    }
+}
