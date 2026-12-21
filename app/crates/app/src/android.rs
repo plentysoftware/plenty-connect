@@ -73,6 +73,9 @@ impl crate::System for Android {
     fn copy(&self, text: &str) -> bool {
         plenty_shell::files::copy_text(self.0, "Plenty Connect", text).is_ok()
     }
+    fn send_email(&self, url: &str) -> bool {
+        plenty_shell::files::open_link(self.0, url).is_ok()
+    }
     fn save_file(&self, name: &str, bytes: Vec<u8>, then: Box<dyn FnOnce(bool) + Send>) {
         let phone = self.0;
         let pick = plenty_shell::files::Pick::Create("*/*".into(), name.into());

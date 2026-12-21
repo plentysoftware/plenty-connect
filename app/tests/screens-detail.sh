@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# After Plenty Core's screens walk (app.yml's screens job), with the app joined to the test household: the detail
+# pages the walk doesn't open (it walks the tabs and Settings), each pictured in this variant. An app's page (Calendar,
+# on the Apps tab) and a person's page (Alex, on the People tab) start with the header card (0.35.1, Plenty Core
+# 0.34.1; the Standard 4.7.0 §0b point 3); the check fails if either page doesn't open or its header card's words
+# aren't there, or if the app stops.
+# The test server is on this computer at PORT (already reached through adb reverse by screens-join.sh).
+# Usage: app/tests/screens-detail.sh <port>
+set -u
+PORT=${1:-18990}
+OUT=${OUT:-screens-out}
+. "$(dirname "$0")/household.sh"
+mkdir -p "$OUT"
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+system_dialog_away
+$UI tap "Apps" 30 >> "$OUT/log.txt" || fail "no Apps tab"
+$UI tap-start "Calendar" 20 >> "$OUT/log.txt" || fail "no Calendar on the Apps tab"
+$UI wait "Phones using it" 20 >> "$OUT/log.txt" || fail "Calendar's page didn't open"
+$UI wait "Keeps calendars, events and saved shifts" 5 >> "$OUT/log.txt" || fail "Calendar's page has no header card"
+sleep 1
+shot detail-app-page
+say "an app's page: pictured (detail-app-page.png)"
+adb shell input keyevent BACK
+$UI tap "People" 30 >> "$OUT/log.txt" || fail "no People tab"
+$UI tap-start "Alex (you)" 20 >> "$OUT/log.txt" || fail "no Alex on the People tab"
+$UI wait "Their devices" 20 >> "$OUT/log.txt" || fail "Alex's page has no header card"
+sleep 1
+shot detail-person-page
+say "a person's page: pictured (detail-person-page.png)"
+adb shell input keyevent BACK
+sleep 1
+adb shell pidof "$PKG" > /dev/null || fail "the app stopped"
+say "detail pages done"

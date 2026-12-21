@@ -116,6 +116,11 @@ pub trait System: Send + Sync {
     fn copy(&self, _text: &str) -> bool {
         false
     }
+    /// Opens a `mailto:` link in the person's email app; false when there's none (Send feedback says so).
+    fn send_email(&self, url: &str) -> bool {
+        self.open_link(url);
+        true
+    }
     /// Saves `bytes` in a file the person picks (named `name` to start with); `then` says whether it worked.
     fn save_file(&self, _name: &str, _bytes: Vec<u8>, then: Box<dyn FnOnce(bool) + Send>) {
         then(false);

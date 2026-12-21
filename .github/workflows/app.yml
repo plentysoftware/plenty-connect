@@ -1,5 +1,5 @@
 name: App
-# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.0, the Android wrapper in app/android). It
+# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.x, the Android wrapper in app/android). It
 # replaces rust-app.yml, and with step 14 of the 0.35.0 plan also the Kotlin app's android-build.yml, screens.yml and
 # household.yml. Runs on every branch and pull request that touches the app, and from android-release.yml before an
 # app release is built (workflow_call). Every action is pinned to a commit.
@@ -11,7 +11,8 @@ name: App
 #   apk:      clippy for Android, then the debug APKs (one per processor), signed with the family's debug key only
 #             (no secrets here: the family key signs only in android-release.yml's sign job);
 #   screens:  Plenty Core's screens walk (app/plenty-core/tools/screens.py) on an emulator in every variant, joined
-#             to the Rust test server with made-up people; its pictures and report as workflow artifacts.
+#             to the Rust test server with made-up people, then the detail pages it doesn't open (an app's page and a
+#             person's page, app/tests/screens-detail.sh); its pictures and report as workflow artifacts.
 on:
   push:
     paths: ['app/**', 'tools/version-check.sh', 'server/Cargo.toml', '.github/workflows/app.yml']
@@ -219,6 +220,7 @@ jobs:
             adb install -r apk/app-x86_64-debug.apk
             bash app/tests/screens-join.sh "$JOIN_LINK" 18990
             bash -c 'set -o pipefail; PLENTY_SCREEN_VARIANTS="${{ matrix.variant }}" python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out 2>&1 | tee walk.log || { echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80; exit 1; }'
+            bash app/tests/screens-detail.sh 18990
       - name: The pictures and the report
         if: ${{ !cancelled() }}
         run: |

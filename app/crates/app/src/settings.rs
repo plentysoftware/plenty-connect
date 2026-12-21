@@ -594,11 +594,25 @@ fn do_action(app: &Rc<App>, d: plenty_ui::actions::Do) {
             let info = app_info();
             let subject = plenty_ui::feedback::subject(&info.name, Some(&info.version));
             let body = plenty_ui::feedback::body(None);
-            app.sys.open_link(&plenty_ui::feedback::mailto(
+            let sent = app.sys.send_email(&plenty_ui::feedback::mailto(
                 plenty_ui::feedback::SUPPORT_EMAIL,
                 &subject,
                 &body,
             ));
+            // no email app on the phone (the Pixel check, 22 Dec: the tap did nothing): the address is copied and
+            // the message says where to write, in Plenty Core's words
+            if !sent {
+                app.sys.copy(plenty_ui::feedback::SUPPORT_EMAIL);
+                if let Some(win) = app.w.upgrade() {
+                    win.set_message(
+                        plenty_ui::words::fill(
+                            "plenty_feedback_no_email",
+                            &[plenty_ui::feedback::SUPPORT_EMAIL],
+                        )
+                        .into(),
+                    );
+                }
+            }
         }
         Do::ResetSettings => {
             app.settings.borrow_mut().shared = Shared::default();
