@@ -13,9 +13,9 @@ name = "plenty-connect"
 path = "src/main.rs"
 
 [dependencies]
-# Plenty Core, pinned to an exact commit (branch connect-server until it's in a released version)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "4c4bff5" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "4c4bff5" }
+# Plenty Core, pinned to its release tag (a history clean-up can never strand a tag)
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", tag = "v0.34.0" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", tag = "v0.34.0" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge), pinned to an exact
 # commit of plenty-refuel's `rust` branch, so the server and the app read every state's prices the same way
 refuel = { git = "https://github.com/plentysoftware/plenty-refuel", rev = "88f208bc2d0ce87f546da2b71d45e28ce29a7d4e" }
