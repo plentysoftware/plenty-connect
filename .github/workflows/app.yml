@@ -174,9 +174,17 @@ jobs:
         variant: [normal, large-text, small-phone, small-phone+large-text, tablet, sideways, dark]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # only the walk's tools from Plenty Core
+      # only the walk's tools from Plenty Core: 0.34.0's, with one fix for 0.34.1 (plenty-core screens-joined-check
+      # dc9d6b5: a joined app's Sync now looked for from the page's top; sideways, the search for Join had scrolled
+      # it out of sight and the walk said this app had no Join Plenty Connect, App run 50740538431). The app itself
+      # is built on the v0.34.0 tag; back to the tag's walk when the app moves to Plenty Core 0.34.1.
       - name: Plenty Core's screens walk
-        run: git submodule update --init --depth 1 app/plenty-core
+        env:
+          WALK_COMMIT: dc9d6b5fc3eb82057bc33911cb1d08d86d886416
+        run: |
+          git submodule update --init --depth 1 app/plenty-core
+          git -C app/plenty-core fetch --depth 1 origin "$WALK_COMMIT"
+          git -C app/plenty-core checkout --detach "$WALK_COMMIT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: plenty-connect-debug
@@ -312,20 +320,27 @@ jobs:
         with:
           name: test-server
           path: bin
+      # the digest alone is compared: the line before it names the scheme ("V2 Signer" for the new app, "V3.0 Signer"
+      # for the re-signed older ones), so the same key had looked like three (App run 50740538431)
       - name: One debug key for the new app and both older ones (else nothing installs over 0.34.0)
         run: |
           signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
           for apk in apk/app-x86_64-debug.apk older/connect-0.34.0.apk older/sample-0.33.0.apk; do
-            echo "$apk: $("$signer" verify --print-certs "$apk" | grep -m1 'SHA-256')"
-            "$signer" verify --print-certs "$apk" | grep -m1 'SHA-256' >> certs.txt
+            digest="$("$signer" verify --print-certs "$apk" | grep -m1 'certificate SHA-256 digest' | grep -oE '[0-9a-f]{64}')"
+            echo "$apk: $digest"
+            echo "$digest" >> certs.txt
           done
+          [ "$(grep -c . certs.txt)" = 3 ] || { echo "a key's digest couldn't be read"; exit 1; }
           [ "$(sort -u certs.txt | wc -l)" = 1 ] || { echo "the three APKs aren't signed with one key"; exit 1; }
+      # the phone checks still run when the key check fails, so one run shows every fault
       - name: Let the emulator use KVM
+        if: ${{ !cancelled() }}
         run: |
           chmod +x bin/plenty-connect
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Takeover, the door, and joining again
+        if: ${{ !cancelled() }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
