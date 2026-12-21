@@ -236,6 +236,8 @@ pub fn draw(app: &App) {
         return;
     }
     let h = app.home.borrow();
+    // the refresh icon spins, and the loading bar and pull to refresh show, while Home checks
+    win.set_checking(h.checking);
     let house = c
         .server_name()
         .filter(|h| !h.is_empty())

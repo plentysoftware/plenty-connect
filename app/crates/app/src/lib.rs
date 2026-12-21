@@ -31,6 +31,9 @@ plenty_ui::slint_glue!(ConnectWindow, app_icon);
 plenty_ui::colour_glue!(ConnectWindow, 6);
 plenty_ui::lock_glue!(ConnectWindow);
 plenty_ui::join_glue!(ConnectWindow);
+// the loading bar (Plenty Core 0.34.0): `wire_busy`, and the menus Rust opens: `open_centred` and the rest
+plenty_ui::busy_glue!(ConnectWindow);
+plenty_ui::menu_glue!(ConnectWindow);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -284,6 +287,7 @@ pub fn run(
         ACCENT,
     );
     words_on(win);
+    wire_busy(win);
     let app = Rc::new(App {
         w: win.as_weak(),
         phone,
@@ -451,10 +455,6 @@ pub fn run(
     win.on_qr_button({
         let app = app.clone();
         move |what| admin::add_phone_button(&app, &what)
-    });
-    win.on_radio_picked({
-        let app = app.clone();
-        move |i| dialog::radio_picked(&app, (i >= 0).then_some(i as usize))
     });
     win.on_sh_place({
         let app = app.clone();

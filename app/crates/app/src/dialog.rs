@@ -7,13 +7,10 @@ use std::rc::Rc;
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::words::{fill, w};
-use crate::{App, ChoiceRow, FormField};
+use crate::{App, ChoiceRow, FormField, MenuItem};
 
 /// What happens when a dialog is answered.
 pub type Then = Box<dyn FnOnce(&Rc<App>)>;
-
-/// What a list does with the one picked.
-type Picked = Box<dyn FnOnce(&Rc<App>, usize)>;
 
 /// What a form does with its boxes' words (trimmed, in order).
 type Submit = Box<dyn Fn(&Rc<App>, Vec<String>)>;
@@ -66,11 +63,8 @@ pub struct Open {
     codes: Vec<(&'static str, &'static str)>,
     submit: Option<Submit>,
     choices: Vec<Option<Then>>,
-    radio: Option<Picked>,
     /// Big choices (two-step's numbers): what each does, and the red action's.
     big: Vec<Option<Then>>,
-    /// The dialog to go back to when the list is cancelled (Add a device's "Whose device is it?").
-    under: i32,
 }
 
 fn set(app: &App, f: impl FnOnce(&mut Open)) {
@@ -322,7 +316,9 @@ pub fn chosen(app: &Rc<App>, i: Option<usize>) {
     }
 }
 
-/// A list to pick one from (a choice row's options, "Whose device is it?"): `then` gets the one picked.
+/// A list to pick one from (a choice row's options, "Whose device is it?"): Plenty Core's one menu, centred, the one
+/// chosen now ticked; `then` gets the one picked. Cancelled (Cancel, a tap outside, Back): nothing changes, and a
+/// dialog under it (Add a device's code) stays as it was.
 pub fn radio(
     app: &App,
     title: String,
@@ -331,35 +327,22 @@ pub fn radio(
     then: impl FnOnce(&Rc<App>, usize) + 'static,
 ) {
     let Some(win) = app.w.upgrade() else { return };
-    let under = win.get_dialog();
-    {
-        let mut o = app.dialog.borrow_mut();
-        o.radio = Some(Box::new(then));
-        o.under = under;
-    }
-    win.set_radio_title(title.into());
-    win.set_radio_names(ModelRc::new(VecModel::from(
-        names
-            .into_iter()
-            .map(SharedString::from)
-            .collect::<Vec<_>>(),
-    )));
-    win.set_radio_chosen(chosen.map_or(-1, |c| c as i32));
-    win.set_dialog(5);
-}
-
-/// One of the list was picked (None: cancelled).
-pub fn radio_picked(app: &Rc<App>, i: Option<usize>) {
-    let (then, under) = {
-        let mut o = app.dialog.borrow_mut();
-        (o.radio.take(), o.under)
-    };
-    if let Some(win) = app.w.upgrade() {
-        win.set_dialog(under);
-    }
-    if let (Some(f), Some(i)) = (then, i) {
-        f(app, i);
-    }
+    let items: Vec<MenuItem> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| MenuItem {
+            title: n.as_str().into(),
+            line: SharedString::new(),
+            ticked: chosen == Some(i),
+            danger: false,
+        })
+        .collect();
+    crate::open_centred(&win, &title, items, move |picked| {
+        let Some(i) = picked else { return };
+        if let Some(app) = crate::APP.with(|a| a.borrow().clone()) {
+            then(&app, i);
+        }
+    });
 }
 
 /// Big choice buttons (two-step's numbers) with a red action in words under them (the redesign's two-step dialog).

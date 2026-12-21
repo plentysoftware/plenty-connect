@@ -1,9 +1,8 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, IconButton, Message, SectionTitle, Dialog, TextBox, Choice, ColourPicker, ShareSheet, MainAction, BigChoices, PlentyMenu, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, ScreenshotBlocked, PlentyJoin, JoinStart } from "@plenty/plenty.slint";
-import { ScrollView } from "std-widgets.slint";
-export { PlentyTheme, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, ScreenshotBlocked, PlentyJoin, JoinStart } from "@plenty/plenty.slint";
+export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string, initial: string, value: string }
@@ -19,17 +18,14 @@ export component ConnectWindow inherits PlentyWindow {
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.ap-menu-open || root.settings-menu-open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0));
+    depth: (PlentyJoin.open ? 1 : 0) + (root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 ? 1 : 0));
     go-back => {
         if (root.lock-shown) { root.lock-cancel(); }
         else if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
-        else if (root.ap-menu-open) { root.ap-menu-open = false; }
-        else if (root.settings-menu-open) { root.settings-menu-open = false; }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
         else if (root.dialog == 2) { root.form-cancel(); }
         else if (root.dialog == 3) { root.choice-picked(-1); }
         else if (root.dialog == 4) { root.qr-button("done"); }
-        else if (root.dialog == 5) { root.radio-picked(-1); }
         else if (root.dialog == 7) { root.code-done-pressed(); }
         else if (root.dialog == 8) { root.dialog = 0; root.sh-finish(false); }
         else if (root.dialog == 9) { root.big-picked(-1, false); }
@@ -54,6 +50,26 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> w-refresh: "Refresh";
     callback open-settings();
     callback refresh();
+    // Home is checking: the refresh icon spins, the loading bar and pull to refresh show
+    in property <bool> checking;
+    // the main screen's search words (Apps and People), cleared when the tab changes
+    in-out property <string> main-search;
+    in property <string> w-nothing-matches: "Nothing matches that.";
+    in property <string> w-clear-search: "Clear search";
+    in property <string> w-pull: "Pull to check again";
+    in property <string> w-release: "Release to check";
+    // the top bar's actions by kind (Plenty Core 0.34.0): Core draws them in the family order
+    property <[TopAction]> home-actions: [
+        { kind: BarKind.refresh, id: "refresh", label: root.w-refresh, busy: root.checking },
+        { kind: BarKind.settings, id: "settings", label: root.w-settings },
+    ];
+    property <[TopAction]> apps-actions: [
+        { kind: BarKind.own, id: "about", icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/info.svg"), label: root.w-about-apps },
+        { kind: BarKind.settings, id: "settings", label: root.w-settings },
+    ];
+    property <[TopAction]> other-actions: [
+        { kind: BarKind.settings, id: "settings", label: root.w-settings },
+    ];
     // not joined
     in property <string> nj-title;
     in property <string> nj-body;
@@ -111,7 +127,6 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> ap-download;
     in property <string> ap-put-back;
     in property <[MenuItem]> ap-menu;
-    in-out property <bool> ap-menu-open;
     callback ap-action(string);
     callback ap-back();
     // the Apps tab
@@ -169,11 +184,6 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> qr-link;
     in property <string> qr-done;
     callback qr-button(string);
-    // a list to pick one from (5)
-    in property <string> radio-title;
-    in property <[string]> radio-names;
-    in property <int> radio-chosen;
-    callback radio-picked(int);
     // big choices (9): two-step's numbers and It's not me
     in property <[string]> big-choices;
     in property <string> big-danger;
@@ -317,6 +327,15 @@ export component ConnectWindow inherits PlentyWindow {
     in property <[MenuItem]> settings-menu;
     in-out property <bool> settings-menu-open;
     callback settings-menu-picked(int);
+    // the page's ⋮ opens Core's one centred menu, titled with the page's name (Standard 4.7.0 §6.6: there is no corner
+    // or anchored menu; the dangerous choice last, in red)
+    property <int> menu-answered: PlentyMenuHost.answered;
+    changed menu-answered => {
+        if (root.settings-menu-open) {
+            root.settings-menu-open = false;
+            if (PlentyMenuHost.answer >= 0) { root.settings-menu-picked(PlentyMenuHost.answer); }
+        }
+    }
 
     if root.screen == 0: Rectangle {
         background: PlentyTheme.page;
@@ -327,18 +346,29 @@ export component ConnectWindow inherits PlentyWindow {
                 // Apps and People: a search bar (and Apps' words behind its ⓘ)
                 searchable: root.joined && root.is-admin && (root.tab == 1 || root.tab == 2);
                 search-hint: root.tab == 2 ? root.w-search-people : root.w-search-apps;
+                search <=> root.main-search;
                 searched(t) => { if (root.tab == 2) { root.people-searched(t); } else { root.apps-searched(t); } }
                 subtitle: root.subtitle;
-                if root.joined && root.tab == 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sync.svg"); label: root.w-refresh; clicked => { root.refresh(); } }
-                if root.joined && root.is-admin && root.tab == 1: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/info.svg"); label: root.w-about-apps; clicked => { root.apps-info-pressed(); } }
-                IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/gear.svg"); label: root.w-settings; clicked => { root.open-settings(); } }
+                busy: root.checking;
+                // Home: refresh, then the cog; Apps: About Apps, then the cog; the rest: the cog
+                actions: root.joined && root.tab == 0 ? root.home-actions : root.joined && root.is-admin && root.tab == 1 ? root.apps-actions : root.other-actions;
+                action(id) => {
+                    if (id == "refresh") { root.refresh(); }
+                    else if (id == "about") { root.apps-info-pressed(); }
+                    else if (id == "settings") { root.open-settings(); }
+                }
             }
-            ScrollView {
+            // pull to refresh on Home, Apps and People (Plenty Core 0.34.0, CORE-35); the cards in the family's gaps
+            PullToRefresh {
                 vertical-stretch: 1;
-                VerticalLayout {
-                    alignment: start;
-                    padding: PlentyTheme.gap;
-                    spacing: PlentyTheme.gap;
+                enabled: root.joined && root.tab != 3;
+                checking: root.checking;
+                at-top: main-list.at-top;
+                pull-line: root.w-pull;
+                release-line: root.w-release;
+                refresh => { root.refresh(); }
+                main-list := CardList {
+                    has-main-action: root.joined && root.is-admin && root.tab == 2;
                     if !root.joined: Card {
                         VerticalLayout {
                             padding: 16px;
@@ -449,8 +479,21 @@ export component ConnectWindow inherits PlentyWindow {
                             }
                         }
                     }
-                    if root.joined && root.tab == 2: SectionTitle { text: root.people-label; letter-spacing: 1.5px; }
-                    if root.joined && root.tab == 2: Card {
+                    // a search that finds nothing: say so, with a way back (Plenty Core 0.34.0, CORE-29)
+                    if root.joined && root.tab == 1 && root.main-search != "" && root.apps-on.length == 0 && root.apps-off.length == 0: EmptyScreen {
+                        line: root.w-nothing-matches;
+                        matches-nothing: true;
+                        clear-label: root.w-clear-search;
+                        clear => { root.main-search = ""; root.apps-searched(""); }
+                    }
+                    if root.joined && root.tab == 2 && root.main-search != "" && root.people-rows.length == 0: EmptyScreen {
+                        line: root.w-nothing-matches;
+                        matches-nothing: true;
+                        clear-label: root.w-clear-search;
+                        clear => { root.main-search = ""; root.people-searched(""); }
+                    }
+                    if root.joined && root.tab == 2 && root.people-rows.length > 0: SectionTitle { text: root.people-label; letter-spacing: 1.5px; }
+                    if root.joined && root.tab == 2 && root.people-rows.length > 0: Card {
                         VerticalLayout {
                             for r in root.people-rows: Row { initial: r.initial; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
                         }
@@ -481,7 +524,11 @@ export component ConnectWindow inherits PlentyWindow {
             if root.joined && root.is-admin: BottomBar {
                 tabs: [{ label: root.w-home, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/home.svg") }, { label: root.w-apps, icon: @image-url("icons/apps.svg") }, { label: root.w-people, icon: @image-url("icons/people.svg") }, { label: root.w-server, icon: @image-url("icons/server.svg") }];
                 current <=> root.tab;
-                chosen(i) => { root.tab-chosen(i); }
+                // the search words belong to the tab they were typed on
+                chosen(i) => {
+                    if (root.main-search != "") { root.main-search = ""; root.apps-searched(""); root.people-searched(""); }
+                    root.tab-chosen(i);
+                }
             }
         }
         // People's one main action: Add a person (the round +)
@@ -554,7 +601,14 @@ export component ConnectWindow inherits PlentyWindow {
         go-back => { root.settings-back(); }
         searched(text) => { root.settings-searched(text); }
         has-menu: root.settings-has-menu;
-        menu => { root.settings-menu-open = true; }
+        menu => {
+            PlentyMenuHost.place = MenuPlace.centred;
+            PlentyMenuHost.title = root.settings-title;
+            PlentyMenuHost.items = root.settings-menu;
+            PlentyMenuHost.groups = [];
+            root.settings-menu-open = true;
+            PlentyMenuHost.open = true;
+        }
         SettingsList {
             sections: root.settings-sections;
             tapped(s, r) => { root.settings-tapped(s, r); }
@@ -576,12 +630,6 @@ export component ConnectWindow inherits PlentyWindow {
         interval: 1500ms;
         running: root.screen != 9 && root.screen != 2;
         triggered => { root.check-screenshot(); }
-    }
-
-    if root.screen == 1 && root.settings-menu-open: PlentyMenu {
-        items: root.settings-menu;
-        picked(i) => { root.settings-menu-open = false; root.settings-menu-picked(i); }
-        closed => { root.settings-menu-open = false; }
     }
 
     if root.dialog == 1: Dialog {
@@ -615,9 +663,11 @@ export component ConnectWindow inherits PlentyWindow {
         cancel => { root.form-cancel(); }
     }
 
+    // a choice of ways: a tap outside is Cancel (Plenty Core 0.34.0, CORE-19); forms and "Are you sure?" keep it off
     if root.dialog == 3: Dialog {
         title: root.dialog-title;
         main-label: "";
+        tap-outside: true;
         Text { text: root.dialog-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
         for c[i] in root.choices: Row { label: c.title; line: c.info; danger: c.danger; opens: true; clicked => { root.choice-picked(i); } }
         cancel => { root.choice-picked(-1); }
@@ -627,6 +677,7 @@ export component ConnectWindow inherits PlentyWindow {
         title: root.qr-title;
         main-label: root.qr-done;
         cancel-label: "";
+        tap-outside: true;
         Row { label: root.qr-who-label; value: root.qr-who; opens: true; clicked => { root.qr-button("who"); } }
         Text { text: root.qr-who-hint; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
         if root.qr-making != "": Text { text: root.qr-making; color: PlentyTheme.quiet; horizontal-alignment: center; accessible-role: text; }
@@ -657,13 +708,6 @@ export component ConnectWindow inherits PlentyWindow {
         cancel => { root.qr-button("done"); }
     }
 
-    if root.dialog == 5: Dialog {
-        title: root.radio-title;
-        main-label: "";
-        for n[i] in root.radio-names: Choice { label: n; chosen: root.radio-chosen == i; clicked => { root.radio-picked(i); } }
-        cancel => { root.radio-picked(-1); }
-    }
-
     if root.dialog == 6: Dialog {
         title: root.colour-title;
         main-label: "Use";
@@ -690,6 +734,7 @@ export component ConnectWindow inherits PlentyWindow {
         title: root.code-title;
         main-label: root.code-done;
         cancel-label: "";
+        tap-outside: true;
         HorizontalLayout {
             alignment: center;
             Rectangle {
@@ -752,11 +797,10 @@ export component ConnectWindow inherits PlentyWindow {
         background: PlentyTheme.page;
         VerticalLayout {
             TopBar { title: root.this-phone-title; back: true; go-back => { root.screen = 0; } }
-            ScrollView {
+            // the cards in the family's gaps (Plenty Core 0.34.0's CardList)
+            CardList {
                 vertical-stretch: 1;
                 VerticalLayout {
-                    alignment: start;
-                    padding: PlentyTheme.gap;
                     spacing: PlentyTheme.gap;
                     Card {
                         VerticalLayout {
@@ -792,13 +836,11 @@ export component ConnectWindow inherits PlentyWindow {
                 title: root.ap-title;
                 back: true;
                 go-back => { root.ap-back(); }
-                if root.ap-menu.length > 0: IconButton { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/more.svg"); label: "More options"; clicked => { root.ap-menu-open = true; } }
             }
-            ScrollView {
+            // the cards in the family's gaps (Plenty Core 0.34.0's CardList)
+            CardList {
                 vertical-stretch: 1;
                 VerticalLayout {
-                    alignment: start;
-                    padding: PlentyTheme.gap;
                     spacing: PlentyTheme.gap;
                     // the header card: the app's icon, its name, what it keeps
                     Card {
@@ -847,19 +889,20 @@ export component ConnectWindow inherits PlentyWindow {
                             Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bin.svg"); has-icon: true; label: root.ap-put-back; opens: true; clicked => { root.ap-action("put_back"); } }
                         }
                     }
+                    // Turn off, the page's one action besides these: a menu of one isn't a menu (Plenty Core 0.34.0,
+                    // CORE-20), so it's a row of its own, in red, at the end (it asks first)
+                    if root.ap-menu.length > 0: Card {
+                        Row { label: root.ap-menu[0].title; line: root.ap-menu[0].line; danger: true; opens: true; clicked => { root.ap-action("turn_off"); } }
+                    }
                 }
             }
-        }
-        if root.ap-menu-open: PlentyMenu {
-            items: root.ap-menu;
-            picked(i) => { root.ap-menu-open = false; root.ap-action("turn_off"); }
-            closed => { root.ap-menu-open = false; }
         }
     }
 
     if root.dialog == 9: Dialog {
         title: root.dialog-title;
         main-label: "";
+        tap-outside: true;
         Text { text: root.dialog-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
         BigChoices {
             choices: root.big-choices;
