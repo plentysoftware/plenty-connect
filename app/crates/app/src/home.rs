@@ -703,6 +703,14 @@ pub fn join_all(app: &Rc<App>) {
         h.already_now = 0;
         packages
     };
+    // nothing here to join (no other Plenty app on this phone): say so, where the person is (Settings › Plenty
+    // Connect's Join all my apps did nothing on screen, 0.35.1's screens walk)
+    if packages.is_empty() {
+        if let Some(win) = app.w.upgrade() {
+            win.set_message(w("cn_apps_none").into());
+        }
+        return;
+    }
     draw(app);
     std::thread::spawn(move || {
         let ids: Vec<&str> = packages.iter().map(|p| family::app_id(p)).collect();
