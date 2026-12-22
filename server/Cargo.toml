@@ -2,7 +2,7 @@
 name = "plenty-connect"
 # The one place the server's version is raised: the server reads it when it is built (env!("CARGO_PKG_VERSION")),
 # and tools/version-check.sh holds the release tag (and the app) to it
-version = "0.35.2"
+version = "0.35.3"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "The Plenty Connect server in Rust: the same protocol, answers and data folder as the Node server"
@@ -14,13 +14,15 @@ path = "src/main.rs"
 
 [dependencies]
 # Plenty Core, pinned to its release tag (a history clean-up can never strand a tag); until v0.34.2 is tagged, the
-# commit on core-0342-e whose Check is green (0.35.2 moves to the tag before it's released)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "633ce0a87fd60189f8d31d70928ad7f477d39b87" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "633ce0a87fd60189f8d31d70928ad7f477d39b87" }
+# commit on core-0342 whose Check is green (moves to the tag before release; Refuel's engine takes the same Plenty Core,
+# so there is one copy of it)
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge, and from v0.1.0 fill-up
-# reminders and place search), pinned to Refuel's release tag (a history clean-up can never strand a tag), so the
-# server and the app read every state's prices the same way
-refuel = { git = "https://github.com/plentysoftware/plenty-refuel", tag = "v0.1.0" }
+# reminders and place search; engine 0.22.1: Plenty Core 0.34.2 and quick-xml 0.41), pinned to Refuel's release tag
+# (a history clean-up can never strand a tag), so the server and the app read every state's prices the same way. Until
+# the engine-v0.22.1 tag is pushed, the commit on Refuel's engine-0342 whose Build is green
+refuel = { git = "https://github.com/plentysoftware/plenty-refuel", rev = "f0a5832b80eb5d4126e32fe6e59dd10bda4e0fd5" }
 # the database: SQLite bundled (3.55, newer than Node 22.23's 3.51.2; the file format is the same)
 rusqlite = { version = "0.44", features = ["bundled"] }
 # JSON keeps keys in the order they were added, as JavaScript does (answers must be the same, byte for byte)

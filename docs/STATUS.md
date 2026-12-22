@@ -6,6 +6,35 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## 0.35.3 (branch `connect-0353`; everything held for Connect; not released)
+
+From `connect-0352` at 804e5b7 (cut before Plenty Core's `v0.34.2` tag; `connect-0352` is merged in once it's released).
+Releases straight after 0.35.2. Plan: inbox `3-Plenty-Core/20261223 Coordinator rules and current state 1.0.0.md` §7
+and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
+
+- **RUSTSEC-2026-0387, -0194 and -0195 gone; `server/deny.toml` ignores nothing.** Plenty Refuel's engine 0.22.1
+  (Refuel branch `engine-0342`, draft PR plentysoftware/plenty-refuel#1; the only Refuel work allowed): the engine takes
+  Plenty Core's call budget from the Plenty Core release by git (the same `plenty_sync::budget` code since 0.31.2), not
+  from Refuel's app submodule, and quick-xml 0.41 for WA's feed. The server's lock now has one Plenty Core (the engine's
+  `plenty-sync` and the server's `plenty-crypto` and `plenty-model` from the same commit), p256 0.14 only, crypto-bigint
+  0.7 only and quick-xml 0.41.0 only. The server pins the engine's commit until the `engine-v0.22.1` tag is pushed, and
+  both move to Plenty Core's `v0.34.2` tag before release.
+- **`talk-extras`** (Plenty Core 0.34.3's family store, for Talk 0.24.2's TALK-05: colours and call notes): in
+  `join::COLLECTIONS` and hello's `features`, under Talk's switch (`apps.rs`), private only (`sync::PRIVATE_ONLY`), never
+  on the web page (not in `webitems::WEB_SHOWN`), named in Download data (`webpeople.rs`). docs/protocol.md describes it.
+  Rust unit test `sync::tests::talk_extras_are_private_and_never_on_the_web_page`; black-box `test/talkextras.test.mjs`
+  (hello for Talk, Phone, Messages and Contacts; private, the person's other phone, nobody else; a `null` value kept as
+  the newest change; nothing on the web page, in Download data; Talk's other collections untouched).
+- **Version:** 0.35.3 (server, app, Gradle's name; version code 41).
+
+**Decisions made for Declan (23 Dec):**
+- Refuel's engine release is a tag only (`engine-v0.22.1`), with no GitHub release, APKs or F-Droid change: a `v*` tag
+  would start Refuel's app release, and Refuel's users would see a new version with nothing new. The engine crate has
+  its own version (0.22.1); Refuel's app stays 0.22.0 on its Plenty Core 0.33.0 submodule until its own round.
+- `talk-extras` is also in hello's `features` (as `scam-reports` is), though Core looks only at `collections`.
+
+**Runs:** (filled in as they finish)
+
 ## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; not released)
 
 From `connect-0351` at 06edcbf (app 344465c, server 1b8f44b). Releases straight after 0.35.1. Plan: Plenty Core 0.34.2's notes (CHANGES 0.34.2, `templates/app/README.md`; inbox `3-Plenty-Core/20261222 Core 0.34.2 track E rebuild 1.0.0.md`). Nothing a person sees changes, so no designs were needed (Standard rule 13).

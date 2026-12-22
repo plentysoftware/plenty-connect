@@ -365,6 +365,10 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 
 - **`scam-reports`** (feature `scam-reports`): Plenty Talk's own "This is a scam" numbers, `{ number: <the last nine digits>, at: <ms> }`, one record per number, under Talk's switch. **Private only**: a share asked for is kept private, as Health's records are; the person's other phones get them, nobody else does. The web page never names or shows them, only that Talk has data, with Download data. Talk checks `hello.collections` for `scam-reports` before it syncs them; on an older server they wait on the phone and contacts, calls and texts sync as before.
 
+### 0.35.3: Plenty Talk's colours and call notes
+
+- **`talk-extras`** (feature `talk-extras`): Plenty Core 0.34.3's family store for Plenty Talk, shared by Talk, Phone, Messages and Contacts on one phone: a person's colours and call notes, one record per key, id `<person>.<key>` with keys `colour:<…>` and `note:<the last nine digits>:<start ms>` (a long or odd key is hashed into the id by Core), data `{ value, changed }` where the newest `changed` wins on the phone and a `null` value is a removal that travels. Under Talk's switch. **Private only**: a share asked for is kept private, as scam reports are; the person's other phones get them, nobody else does. The web page never names or shows them, only that Talk has data, with Download data. Core checks `hello.collections` for `talk-extras` before it syncs them; on an older server they stay on the phone.
+
 ### Public links (0.21.0)
 
 Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.

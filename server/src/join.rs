@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 33] = [
+pub const COLLECTIONS: [&str; 34] = [
     "contacts",
     "calls",
     "messages",
@@ -58,10 +58,13 @@ pub const COLLECTIONS: [&str; 33] = [
     "refuel",
     // Plenty Talk 0.21.0: the person's own "This is a scam" numbers (private only, never shown on the web page)
     "scam-reports",
+    // 0.35.3: Plenty Talk's colours and call notes, Plenty Core 0.34.3's family store shared by Talk, Phone, Messages
+    // and Contacts (private only, never shown on the web page)
+    "talk-extras",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 43] = [
+pub const FEATURES: [&str; 44] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -119,6 +122,9 @@ pub const FEATURES: [&str; 43] = [
     // phone), and a removed phone hears "removed" only on a request signed with its own key
     "backups-person",
     "rejoin-signed",
+    // 0.35.3: Plenty Talk's colours and call notes (Plenty Core's family store checks hello's `collections` for
+    // `talk-extras` before it syncs them)
+    "talk-extras",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 const LEAVE_DAYS: i64 = 30;
 
 /// Every collection and what people call it (`COLLECTIONS`, in order).
-pub const COLLECTION_NAMES: [(&str, &str); 33] = [
+pub const COLLECTION_NAMES: [(&str, &str); 34] = [
     ("contacts", "Contacts"),
     ("calls", "Call history"),
     ("messages", "Messages"),
@@ -76,6 +76,7 @@ pub const COLLECTION_NAMES: [(&str, &str); 33] = [
         "Find: where people are, history, places, drives and alerts",
     ),
     ("scam-reports", "Your own scam reports (Talk)"),
+    ("talk-extras", "Talk: colours and call notes"),
 ];
 
 /// An app's name from its key or whole id (`appNameOf`).

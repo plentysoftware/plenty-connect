@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 const RECORD_MAX: usize = 2 * 1024 * 1024;
 const NOTE_MAX: usize = 6 * 1024 * 1024;
 const BIG_RECORDS: [&str; 2] = ["notes", "recordings"];
-const PRIVATE_ONLY: [&str; 9] = [
+const PRIVATE_ONLY: [&str; 10] = [
     "weather",
     "mailsettings",
     "budget",
@@ -24,6 +24,7 @@ const PRIVATE_ONLY: [&str; 9] = [
     "health",
     "cycle",
     "scam-reports",
+    "talk-extras",
 ];
 
 fn is_collection(c: &str) -> bool {
@@ -709,6 +710,16 @@ mod tests {
         assert!(is_collection("scam-reports"));
         assert!(PRIVATE_ONLY.contains(&"scam-reports"));
         assert!(!WEB_SHOWN.contains(&"scam-reports"));
+    }
+
+    /// Plenty Talk's colours and call notes (0.35.3, Plenty Core 0.34.3's family store): a collection phones sync,
+    /// under Talk's switch, private only, never named or shown on the web page; Download data has them.
+    #[test]
+    fn talk_extras_are_private_and_never_on_the_web_page() {
+        assert!(is_collection("talk-extras"));
+        assert!(PRIVATE_ONLY.contains(&"talk-extras"));
+        assert!(!WEB_SHOWN.contains(&"talk-extras"));
+        assert!(crate::join::FEATURES.contains(&"talk-extras"));
     }
 
     /// The web page's allow-list (Declan's web page rule): only family and view-only calendars and their events,
