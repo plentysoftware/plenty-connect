@@ -93,7 +93,7 @@ fn secret(app: &App, sealed: Option<&Value>, label: &str) -> Result<Option<Strin
 
 fn seal_it(app: &App, v: &str, label: &str) -> Result<String, HttpError> {
     let s = app.store()?;
-    Ok(b64u(&atrest::seal(s.key(), v.as_bytes(), label)))
+    Ok(b64u(&atrest::seal(s.key(), v.as_bytes(), label)?))
 }
 
 struct Got {

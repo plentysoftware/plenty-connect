@@ -498,11 +498,8 @@ pub fn connect(c: &mut Ctx) -> Result<Answer, HttpError> {
     let s = app.store()?;
     let mut next = old.clone().unwrap_or_else(|| json!({}));
     crate::json::set(&mut next, "url", json!(u));
-    crate::json::set(
-        &mut next,
-        "token",
-        json!(b64u(&atrest::seal(s.key(), t.as_bytes(), "ha-token"))),
-    );
+    let sealed = atrest::seal(s.key(), t.as_bytes(), "ha-token")?;
+    crate::json::set(&mut next, "token", json!(b64u(&sealed)));
     crate::json::set(&mut next, "auto", json!(auto));
     let owner = old
         .as_ref()

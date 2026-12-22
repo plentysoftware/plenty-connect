@@ -1,0 +1,55 @@
+# cargo deny for the Plenty Connect phone app (Plenty Core 0.34.2's template, templates/app/deny.toml), run by App's tests
+# job on both of the app's workspaces (app/ and app/crates/app): `cargo deny check advisories licenses`.
+[graph]
+targets = [
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+    "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+version = 2
+# a RustSec vulnerability always fails; so does a yanked crate, and an unmaintained one the app uses directly
+yanked = "deny"
+unmaintained = "workspace"
+# Each ignore: { id = "RUSTSEC-YYYY-NNNN", reason = "why it can wait (review by YYYY-MM-DD)" }, looked at again by
+# its date (Plenty Core's tools/deny_dates.py holds Core's own to it)
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+# the apps are GPL-3.0-or-later, so anything compatible with it may come in
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Zlib",
+    "Unlicense",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "BSL-1.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+    "OFL-1.1",
+    # LAME (Plenty Core's plenty-audio mp3), which GPL-3.0 takes in
+    "LGPL-3.0",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "LicenseRef-Slint-Royalty-free-2.0",
+    "LicenseRef-Slint-Software-3.0",
+]
+unused-allowed-license = "allow"
+
+[licenses.private]
+# the app's own crates (publish = false): GPL-3.0-or-later
+ignore = true

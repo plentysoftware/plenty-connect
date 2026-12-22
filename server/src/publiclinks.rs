@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::error::HttpError;
 use crate::jsstr::{js_len, js_slice, js_string};
 use crate::records::{parent_ref, RecordRow, HOUSEHOLD};
-use crate::store::Store;
+use crate::store::{seal_column, Store};
 use plenty_crypto::atrest;
 use plenty_crypto::encoding::{b64u, sha256};
 use rusqlite::{params, OptionalExtension};
@@ -48,9 +48,10 @@ impl Store {
             return Ok(f.token);
         }
         let token = b64u(&plenty_crypto::keys::random_bytes(24));
+        let sealed = seal_column(self.key(), &token, "feed-token")?;
         self.db.execute(
             "INSERT INTO feeds (token, coll, id, owner, made, sealed, expires) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![b64u(&sha256(token.as_bytes())), coll, id, owner, self.clock.now(), atrest::seal_text(self.key(), &token, "feed-token"), expires],
+            params![b64u(&sha256(token.as_bytes())), coll, id, owner, self.clock.now(), sealed, expires],
         )?;
         Ok(token)
     }

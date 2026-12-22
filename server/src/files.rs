@@ -5,7 +5,7 @@ use crate::api::{Answer, Ctx};
 use crate::error::{server_error, HttpError};
 use crate::people::prefix_of;
 use crate::records::refers;
-use crate::store::{atomic_write, Store};
+use crate::store::{atomic_write, seal_bytes, Store};
 use plenty_crypto::atrest;
 use plenty_crypto::encoding::{b64u, sha256};
 use rusqlite::{params, OptionalExtension};
@@ -68,7 +68,7 @@ impl Store {
         } else {
             atomic_write(
                 &path,
-                &atrest::seal(self.key(), bytes, &format!("file/{hash}")),
+                &atrest::seal(self.key(), bytes, &format!("file/{hash}"))?,
                 &self.dir.join("tmp"),
             )
             .map_err(|_| server_error())?;
@@ -297,7 +297,7 @@ impl Store {
         let tmp = self.dir.join("tmp");
         atomic_write(
             &self.dir.join("uploads").join(format!("{id}.p{i:06}")),
-            &atrest::seal(self.key(), bytes, &format!("file/{}/{i}", u.sha)),
+            &atrest::seal(self.key(), bytes, &format!("file/{}/{i}", u.sha))?,
             &tmp,
         )
         .map_err(|_| server_error())?;
@@ -363,7 +363,7 @@ impl Store {
         };
         for (rev, saved, by, blob) in rows {
             if let Ok(plain) = atrest::open(self.key(), &blob, &format!("{coll}/{from}")) {
-                let sealed = atrest::seal(self.key(), &plain, &format!("{coll}/{to}"));
+                let sealed = seal_bytes(self.key(), &plain, &format!("{coll}/{to}"))?;
                 self.db.execute("INSERT OR IGNORE INTO versions (coll, id, rev, saved, by, data) VALUES (?, ?, ?, ?, ?, ?)", params![coll, to, rev, saved, by, sealed])?;
             }
         }
@@ -394,7 +394,7 @@ impl Store {
                     .as_ref()
                     .and_then(|b| atrest::open(self.key(), b, &format!("{coll}/{from}")).ok())
                 {
-                    let sealed = atrest::seal(self.key(), &plain, &format!("{coll}/{to}"));
+                    let sealed = atrest::seal(self.key(), &plain, &format!("{coll}/{to}"))?;
                     self.db.execute("INSERT OR IGNORE INTO versions (coll, id, rev, saved, by, data) VALUES (?, ?, ?, ?, ?, ?)", params![coll, to, r.rev, now, r.by, sealed])?;
                 }
                 self.move_versions(coll, from, to)?;

@@ -1,0 +1,24 @@
+# The permissions Plenty Connect's APKs may ask for (Plenty Core 0.34.2's template, templates/app/android/permissions.txt):
+# App's apk job (Plenty Core's tools/apk_check.py) fails on any other, and unless Android's own backup and device
+# transfer are off. One a line: the name, then why the app needs it. ${applicationId} stands for the app's package.
+# A new permission comes with a line here, with its reason.
+
+# Every Plenty app (Plenty Core's shell)
+org.plentysoftware.permission.FAMILY  the family door between Plenty apps (signature: only apps with the Plenty Apps key)
+org.plentysoftware.permission.SHARE_PAIR  pairing once for the whole phone (signature)
+android.permission.DETECT_SCREEN_CAPTURE  noticing a screenshot, to ask once whether to allow them (granted at install)
+android.permission.DETECT_SCREEN_RECORDING  knowing when the screen is recorded or shared (granted at install)
+android.permission.HIDE_OVERLAY_WINDOWS  hiding other apps' overlays during an important step (granted at install)
+${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION  androidx's own, so only this app reaches its receivers
+
+# Syncing with the household's Plenty Connect server (Plenty Connect is the household's own app for it)
+android.permission.INTERNET  talking to the household's Plenty Connect server
+android.permission.ACCESS_NETWORK_STATE  syncing only when there's a network (WorkManager)
+android.permission.RECEIVE_BOOT_COMPLETED  the background sync carrying on after a restart (WorkManager)
+android.permission.WAKE_LOCK  finishing a sync with the screen off (WorkManager)
+android.permission.FOREGROUND_SERVICE  a long sync or transfer showing its notification (WorkManager)
+android.permission.POST_NOTIFICATIONS  saying a sync or transfer needs the person, once they allow it
+android.permission.CAMERA  scanning a household's join code (only while the scanner is open)
+
+# Plenty Connect's own
+android.permission.USE_BIOMETRIC  App lock with a fingerprint or face (Android refuses the prompt without it)

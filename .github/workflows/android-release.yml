@@ -8,12 +8,18 @@ name: Android app (release)
 #   gate:    the tag is the server's version (server/Cargo.toml: one version for both);
 #   checks:  app.yml (the version, the app's tests and lints, the APKs, the screens walk in every variant) must be
 #            green on the tagged commit;
-#   build:   the APKs, unsigned, with no secrets in the job at all;
-#   sign:    the only job that holds the family key (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS);
-#            it runs no third-party code: GitHub's own artifact download and the Android SDK's apksigner. Each APK
-#            must say the tag's version and carry the family fingerprint, or nothing is released;
-#   release: the GitHub pre-release (the server's release stays the repo's "latest": servers read that);
+#   build:   the APKs, unsigned, with no secrets in the job at all (contents: read);
+#   sign:    the only job that holds the family key (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS),
+#            in the repo's plenty-release environment (open only to main and tags), with no permissions; it runs no
+#            third-party code: GitHub's own artifact download and upload and the Android SDK's zipalign, apksigner and
+#            aapt2. Each APK must say the tag's version and carry the family fingerprint, or nothing is released;
+#   publish: the GitHub pre-release (the server's release stays the repo's "latest": servers read that);
 #   tell-fdroid: F-Droid and the website.
+#
+# 0.35.2 (Plenty Core 0.34.2, plan 5.3): build, sign and publish have the shape of Plenty Core's shared release
+#   (app-release.yml), which App holds this file to with Core's own check (tools/release_check.py). Connect keeps
+#   its own jobs, as the template's guide allows, for what the shared release doesn't do: the android-v* tags beside
+#   the server's v* ones, one version for the server and the app, and app.yml's checks before anything is built.
 # Run by hand with a tag to check every gate and get signed APKs as an artifact, releasing nothing.
 on:
   push:
@@ -25,9 +31,6 @@ on:
         required: true
 permissions:
   contents: read
-env:
-  # the family key's SHA-256 fingerprint: every released APK carries it
-  FAMILY_FINGERPRINT: 1a5e1a45d5a311f2806e65d273ced968aea737f7d70c9c5c8eb4bfe62a45d83b
 jobs:
   gate:
     runs-on: ubuntu-latest
@@ -57,6 +60,14 @@ jobs:
     # no secrets here: whatever runs in this job (Gradle, cargo, their downloads) never sees the family key
     needs: [gate, checks]
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    # the gate's answers, handed on (sign and publish need build alone, as in Plenty Core's shared release)
+    outputs:
+      tag: ${{ needs.gate.outputs.tag }}
+      version: ${{ needs.gate.outputs.version }}
+      publish: ${{ needs.gate.outputs.publish }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -95,9 +106,14 @@ jobs:
           path: unsigned/*.apk
           retention-days: 3
 
+  # the only job that ever holds the key: no permissions, the plenty-release environment, nothing but the runner's own
+  # Android SDK and GitHub's artifact download and upload
   sign:
-    needs: [gate, build]
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    environment: plenty-release
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -108,14 +124,18 @@ jobs:
           KEYSTORE_B64: ${{ secrets.PLENTY_KEYSTORE_B64 }}
           KS_PASS: ${{ secrets.PLENTY_KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.PLENTY_KEY_ALIAS }}
-          V: ${{ needs.gate.outputs.version }}
+          V: ${{ needs.build.outputs.version }}
+          # the family key's SHA-256 fingerprint: every released APK carries it
+          FAMILY_FINGERPRINT: 1a5e1a45d5a311f2806e65d273ced968aea737f7d70c9c5c8eb4bfe62a45d83b
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::The signing secrets aren't set (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS). Nothing was published."
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ]; then
+            echo "::error::The signing secrets aren't there for the plenty-release environment (PLENTY_KEYSTORE_B64, PLENTY_KEYSTORE_PASSWORD, PLENTY_KEY_ALIAS). Nothing was published."
             exit 1
           fi
           ks="$RUNNER_TEMP/plenty.jks"
-          (umask 077; echo "$KEYSTORE_B64" | base64 -d > "$ks")
+          trap 'rm -f "$ks"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks")
           tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           mkdir -p out
           for apk in unsigned/*.apk; do
@@ -123,22 +143,26 @@ jobs:
             "${tools}zipalign" -f -p 4 "$apk" "out/$name"
             # the passwords come from the environment, never the command line
             "${tools}apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --key-pass env:KS_PASS "out/$name"
-            fp=$("${tools}apksigner" verify --print-certs "out/$name" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
-            [ "$fp" = "$FAMILY_FINGERPRINT" ] || { echo "::error::$name is signed with $fp, not the family key"; exit 1; }
+            rm -f "out/$name.idsig"
+            # every certificate digest apksigner names (its wording differs between build-tools and signing schemes,
+            # as Plenty Core 0.34.2's dry run found): at least one, and each the family key's
+            "${tools}apksigner" verify --print-certs "out/$name" > "$RUNNER_TEMP/certs.txt" 2>&1
+            fp=$( (grep -ioE 'certificate SHA-256 digest: [0-9a-f:]{64,95}' "$RUNNER_TEMP/certs.txt" || true) | awk '{print tolower($NF)}' | tr -d ':' | sort -u | tr '\n' ' ' | sed 's/ $//')
+            [ "$fp" = "$FAMILY_FINGERPRINT" ] || { echo "::error::$name is signed with '${fp:-nothing apksigner could read}', not the family key"; exit 1; }
             says=$("${tools}aapt2" dump badging "out/$name" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
             [ "$says" = "$V" ] || { echo "::error::$name says version $says, not $V"; exit 1; }
             echo "$name: version $says, family fingerprint"
           done
-          rm -f "$ks"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plenty-connect-android-release
           path: out/*.apk
 
-  release:
-    needs: [gate, sign]
-    if: needs.gate.outputs.publish == 'true'
+  publish:
+    needs: [build, sign]
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -150,8 +174,8 @@ jobs:
       - name: GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.gate.outputs.tag }}
-          V: ${{ needs.gate.outputs.version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          V: ${{ needs.build.outputs.version }}
         run: |
           notes="Beta release. Please report anything wrong in Issues. One APK per phone processor: most phones want the arm64 one."
           if [ -f .github/release-note.md ]; then notes="$notes"$'\n\n'"$(cat .github/release-note.md)"; fi
@@ -161,7 +185,7 @@ jobs:
   # F-Droid and the website, straight away: the shared workflow starts plenty-fdroid's repo.yml, which starts
   # plentysoftware.org's deploy.yml when it's done (org secret PLENTY_RELEASE_TOKEN)
   tell-fdroid:
-    needs: release
+    needs: publish
     permissions: {}
     uses: plentysoftware/.github/.github/workflows/plenty-release-notify.yml@b901445698a66ff53301b0c7899943c4b9b8bb0a
     secrets:

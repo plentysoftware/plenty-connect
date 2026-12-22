@@ -10,6 +10,8 @@
 use super::db::Db;
 use super::{interval, num, state_cfg, state_mut, unseal, update, DAY, HOUR, MIN};
 use crate::app::App;
+use plenty_crypto::atrest;
+use plenty_crypto::encoding::b64u;
 use refuel::fuel::Fuel;
 use refuel::prices::{Price, Station};
 use refuel::sources::{informed, nsw, vic, wa, Request};
@@ -343,16 +345,14 @@ fn nsw_state(app: &App, db: &Db, key: &str, secret: &str, st: &Value, now: i64) 
             )
         })?;
         token = t;
-        let sealed = app
-            .store()
-            .map(|s| {
-                plenty_crypto::encoding::b64u(&plenty_crypto::atrest::seal(
-                    s.key(),
-                    token.as_bytes(),
-                    "refuel/nsw/token",
-                ))
-            })
-            .unwrap_or_default();
+        // a token that can't be sealed isn't kept (NSW is asked for a new one next time), never kept unsealed
+        let sealed = match app.store() {
+            Ok(s) => match atrest::seal(s.key(), token.as_bytes(), "refuel/nsw/token") {
+                Ok(b) => b64u(&b),
+                Err(_) => String::new(),
+            },
+            Err(_) => String::new(),
+        };
         notes.push(("token", json!(sealed)));
         notes.push(("tokenUntil", json!(now + ms)));
     }

@@ -281,6 +281,12 @@ pub fn create(c: &mut Ctx) -> Result<Answer, HttpError> {
         .as_ref()
         .is_some_and(|b| s.dir.join("parcels").join(b).exists());
     let expires = now + DAYS * 86_400_000;
+    let sealed_keys = atrest::seal_text(
+        s.key(),
+        &crate::json::stringify(&Value::Object(keys)),
+        &format!("parcel-keys/{id}"),
+    )?;
+    let sealed_name = atrest::seal_text(s.key(), &name, &format!("parcel-name/{id}"))?;
     s.db.execute(
         "INSERT INTO parcels (id, from_person, from_device, to_person, keys, name, size, sha, sent, expires, uploaded, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
@@ -288,8 +294,8 @@ pub fn create(c: &mut Ctx) -> Result<Answer, HttpError> {
             dev.person,
             dev.id,
             to,
-            atrest::seal_text(s.key(), &crate::json::stringify(&Value::Object(keys)), &format!("parcel-keys/{id}")),
-            atrest::seal_text(s.key(), &name, &format!("parcel-name/{id}")),
+            sealed_keys,
+            sealed_name,
             size_i,
             sha,
             now,

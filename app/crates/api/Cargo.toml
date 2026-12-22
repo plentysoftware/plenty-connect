@@ -13,7 +13,7 @@ serde_json = "1"
 [dev-dependencies]
 plenty-crypto = { path = "../../plenty-core/crates/plenty-crypto" }
 plenty-store = { path = "../../plenty-core/crates/plenty-store" }
-p256 = { version = "0.13", features = ["ecdsa"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
 tempfile = "3"
 ureq = { version = "3", default-features = false }
 

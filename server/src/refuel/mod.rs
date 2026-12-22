@@ -113,11 +113,12 @@ pub fn history_months(c: &Value) -> i64 {
 
 /// Seals a key for the settings.
 fn seal(app: &App, label: &str, plain: &str) -> Result<String, HttpError> {
-    Ok(b64u(&atrest::seal(
+    let sealed = atrest::seal(
         app.store()?.key(),
         plain.as_bytes(),
         &format!("refuel/{label}"),
-    )))
+    )?;
+    Ok(b64u(&sealed))
 }
 
 /// Opens a sealed key (empty when there's none or it can't be read).

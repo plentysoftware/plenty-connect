@@ -1,11 +1,11 @@
-**Plenty Connect app 0.35.1 (beta): the family look, on Plenty Core 0.34.1**
+**Plenty Connect 0.35.2 (beta): security work, on Plenty Core 0.34.2**
 
-The phone app now looks and feels like the rest of the Plenty family. Nothing about syncing changes, and the server needs no update for it.
+Nothing you see changes, and nothing about syncing changes. Under the hood:
 
-- **Thin lines between rows** in every card, and each group in its own card with the small gap under its label.
-- **Header cards:** an app's page starts with the app's own icon, its name and what it keeps, with round shortcuts for its main button (Open, Join, Turn on or Install) and, once joined, Sync now and Resync. A person's page starts with their initial, and a device's page with its icon.
-- **One choice circle** in every list you pick one from, and every menu opens in the middle of the screen with Cancel at the bottom.
-- **Text size** in Settings › Accessibility now works on top of your phone's own text size.
-- Centred tiles, the 8 px small gap and the Settings cog, the same as every other Plenty app.
+- **Newer security libraries:** the app and the server use the newer P-256 encryption library, and the app the newer SQLite, past the published advisories for the old ones.
+- **Never sent unlocked:** if something ever can't be encrypted, it isn't stored or sent at all; the request stops with an error instead.
+- **Android's own backup and device transfer are off** for the app: your data leaves the phone only the Plenty ways (Plenty Connect, Transfer between devices, Bring in).
+- **Only the permissions it lists:** every build checks that the app asks for nothing beyond its list, each permission with its reason.
+- **Signed apart:** app releases are signed in a locked-down step of their own, and every library is checked for advisories and licences on each change.
 
-Server and app: 0.35.1. Built on Plenty Core 0.34.1.
+Server and app: 0.35.2. Built on Plenty Core 0.34.2.

@@ -1,7 +1,7 @@
 //! Records in the store (`src/store.mjs`, "records"): reading, writing with history kept, who may see and change
 //! what, things inside things, files a record points at, and what a person's things take up. The same SQL as Node.
 
-use crate::store::Store;
+use crate::store::{seal_bytes, Store};
 use plenty_crypto::atrest;
 use plenty_model::share::{Right, Share};
 use rusqlite::{params, OptionalExtension, Row};
@@ -325,11 +325,8 @@ impl Store {
         let blob = if deleted {
             None
         } else {
-            Some(atrest::seal(
-                self.key(),
-                crate::json::stringify(data.unwrap_or(&Value::Null)).as_bytes(),
-                &format!("{coll}/{id}"),
-            ))
+            let plain = crate::json::stringify(data.unwrap_or(&Value::Null));
+            Some(seal_bytes(self.key(), plain.as_bytes(), &format!("{coll}/{id}"))?)
         };
         let before: Vec<String> = {
             let mut st = self

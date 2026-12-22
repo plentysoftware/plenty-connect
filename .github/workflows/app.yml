@@ -1,5 +1,5 @@
 name: App
-# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.x, the Android wrapper in app/android). It
+# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.2, the Android wrapper in app/android). It
 # replaces rust-app.yml, and with step 14 of the 0.35.0 plan also the Kotlin app's android-build.yml, screens.yml and
 # household.yml. Runs on every branch and pull request that touches the app, and from android-release.yml before an
 # app release is built (workflow_call). Every action is pinned to a commit.
@@ -7,9 +7,13 @@ name: App
 #   version:  the app's version is the server's (server/Cargo.toml = app Cargo = Gradle's versionName, through
 #             tools/version-check.sh --app), and its version code is above the last released app's;
 #   tests:    the app's calls against the test servers (crates/api) and the app's own tests and lints (crates/app),
-#             on the computer;
+#             on the computer; cargo deny's advisories and licences for both (app/deny.toml, Plenty Core 0.34.2's
+#             template); every action pinned to a commit and the release's signing kept to a job of its own (Plenty
+#             Core's tools/pins.sh and tools/release_check.py);
 #   apk:      clippy for Android, then the debug APKs (one per processor), signed with the family's debug key only
-#             (no secrets here: the family key signs only in android-release.yml's sign job);
+#             (no secrets here: the family key signs only in android-release.yml's sign job); their permissions held
+#             to app/android/permissions.txt, with Android's own backup and device transfer off (Plenty Core's
+#             tools/apk_check.py);
 #   screens:  Plenty Core's screens walk (app/plenty-core/tools/screens.py) on an emulator in every variant, joined
 #             to the Rust test server with made-up people, then the detail pages it doesn't open (an app's page and a
 #             person's page, app/tests/screens-detail.sh); its pictures and report as workflow artifacts.
@@ -101,9 +105,45 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: app/crates/app
         run: cargo test --no-fail-fast
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        if: ${{ !cancelled() }}
+        with:
+          tool: cargo-deny
+      # Plenty Core 0.34.2 (plan 5.2): a RustSec vulnerability or a yanked crate fails, and so does a licence that
+      # doesn't sit with GPL-3.0-or-later
+      - name: Advisories and licences of every crate in the app (app/deny.toml)
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: |
+          bad=0
+          cargo deny --manifest-path Cargo.toml --config deny.toml check advisories licenses || bad=1
+          cargo deny --manifest-path crates/app/Cargo.toml --config deny.toml check advisories licenses || bad=1
+          exit $bad
+      # Plenty Core 0.34.2 (plan 5.3): every `uses:` names a full commit id, and android-release.yml keeps the family
+      # key in its sign job alone (the plenty-release environment, no permissions, nothing but artifact download and
+      # upload), held to the shape of Plenty Core's shared release by Core's own check
+      - name: Every action pinned, and the release's signing in a job of its own
+        if: ${{ !cancelled() }}
+        run: |
+          bad=0
+          bash app/plenty-core/tools/pins.sh .github/workflows || bad=1
+          python3 - <<'PY' || bad=1
+          import sys
+          sys.path.insert(0, "app/plenty-core/tools")
+          import release_check
+          with open(".github/workflows/android-release.yml", encoding="utf-8") as f:
+              wrong = release_check.check_release(f.read())
+          for w in wrong:
+              print(f"::error file=.github/workflows/android-release.yml::{w}")
+          if not wrong:
+              print("android-release.yml keeps the family key to its sign job, as Plenty Core's shared release does.")
+          sys.exit(1 if wrong else 0)
+          PY
+          exit $bad
       - name: The lock files as Cargo left them (to compare with the repo's)
         if: ${{ !cancelled() }}
-        run: git diff --stat -- app/Cargo.lock app/crates/app/Cargo.lock
+        run: |
+          git diff --stat --exit-code -- app/Cargo.lock app/crates/app/Cargo.lock || echo "::warning::Cargo changed the app's lock files (commit the cargo-locks artifact)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
@@ -154,6 +194,11 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: app/android
         run: ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g --max-workers=2 assembleDebug
+      # Plenty Core 0.34.2 (plan 5.4): every permission the APKs ask for is in app/android/permissions.txt with why,
+      # and the shell's backup and device-transfer lines reached the merged manifest
+      - name: The APKs' permissions, and Android's backup and transfer off
+        if: ${{ !cancelled() }}
+        run: python3 app/plenty-core/tools/apk_check.py app/android/permissions.txt app/android/app/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
@@ -175,8 +220,9 @@ jobs:
         variant: [normal, large-text, small-phone, small-phone+large-text, tablet, sideways, dark]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # only the walk's tools from Plenty Core: the pinned Core's own (0.34.1's walk, with the joined-page fix that
-      # 0.35.0 ran from plenty-core ae1c9b6, and dead taps failing unless app/tests/screens-inert.txt gives a reason)
+      # only the walk's tools from Plenty Core: the pinned Core's own (0.34.2's, which is 0.34.1's walk with the
+      # joined-page fix that 0.35.0 ran from plenty-core ae1c9b6, and dead taps failing unless
+      # app/tests/screens-inert.txt gives a reason)
       - name: Plenty Core's screens walk
         run: git submodule update --init --depth 1 app/plenty-core
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

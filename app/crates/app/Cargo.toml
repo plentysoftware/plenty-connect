@@ -1,10 +1,10 @@
-# The Plenty Connect phone app in Rust, on Plenty Core 0.34.0. Its own workspace, as every family app's: it builds
+# The Plenty Connect phone app in Rust, on Plenty Core 0.34.2. Its own workspace, as every family app's: it builds
 # against Slint's screen-reader branch with the private keyboard (Plenty Core's tools/slint.sh puts it in slint/ beside
 # the repository; this crate is four folders down from there). Its version is the server's (server/Cargo.toml; one
 # version for both, checked by tools/version-check.sh --app), and Gradle reads it from here.
 [package]
 name = "plenty-connect-app"
-version = "0.35.1"
+version = "0.35.2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

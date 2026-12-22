@@ -9,18 +9,22 @@ targets = [
 
 [advisories]
 version = 2
-yanked = "warn"
-# Each one ignored says why and what moves it. Nothing else is ignored; a new advisory fails Server.
+# a yanked crate fails, as in Plenty Core 0.34.2's template
+yanked = "deny"
+# Each one ignored says why, what moves it and when it's looked at again. Nothing else is ignored; a new advisory fails
+# Server.
 ignore = [
-  # quick-xml 0.37.5, through Plenty Refuel's engine (pinned rev). Refuel reads WA's FuelWatch feed with a plain
+  # quick-xml 0.37.5, through Plenty Refuel's engine (its v0.1.0 tag). Refuel reads WA's FuelWatch feed with a plain
   # `Reader` and never iterates attributes or uses `NsReader`, so neither path is reached. Both go with the Refuel
   # release that takes quick-xml 0.41, when the server's Refuel pin moves to it.
-  { id = "RUSTSEC-2026-0194", reason = "not reached: Refuel's WA parser never reads attributes; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it" },
-  { id = "RUSTSEC-2026-0195", reason = "not reached: Refuel's WA parser uses Reader, not NsReader; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it" },
-  # crypto-bigint 0.5.5, through elliptic-curve 0.13 (p256 0.13, as Plenty Core's plenty-crypto). The fix is only in
-  # crypto-bigint 0.7.9, which needs the RustCrypto 0.14 line in Core and here together: Plenty Core 0.34.1's step 0.3
-  # (library upgrades) brings it, and this ignore goes when the Core pin moves there.
-  { id = "RUSTSEC-2026-0387", reason = "fix needs p256 0.14 in Plenty Core and the server together; removed in Plenty Core 0.34.1 (step 0.3, library upgrades), when the server's Core pin moves to it" },
+  { id = "RUSTSEC-2026-0194", reason = "not reached: Refuel's WA parser never reads attributes; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it (review by 2027-01-31)" },
+  { id = "RUSTSEC-2026-0195", reason = "not reached: Refuel's WA parser uses Reader, not NsReader; removed by the Refuel release that takes quick-xml 0.41, when the server's Refuel pin moves to it (review by 2027-01-31)" },
+  # crypto-bigint 0.5.5, now only through Plenty Refuel's engine: its v0.1.0 tag carries its own copy of Plenty Core
+  # 0.31.2 (p256 0.13). The server's own P-256 and its Plenty Core pin are on p256 0.14 since 0.35.2 (Plenty Core
+  # 0.34.2, crypto-bigint 0.7). The engine uses only Plenty Core's call budget from that copy (`plenty_sync::budget`),
+  # never its keys or signing, so the timing issue isn't reached. It goes with the Refuel release on Plenty Core 0.34.2,
+  # when the server's Refuel pin moves to it.
+  { id = "RUSTSEC-2026-0387", reason = "only through Refuel v0.1.0's own Plenty Core 0.31.2 copy (p256 0.13), of which the engine uses only the call budget, never keys or signing; the server and its Core are on p256 0.14; removed when the server's Refuel pin moves to a Refuel release on Plenty Core 0.34.2 (review by 2027-01-31)" },
 ]
 
 [licenses]

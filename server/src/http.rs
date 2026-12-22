@@ -73,7 +73,14 @@ fn send(
     ];
     headers.extend(extra);
     if let Some(k) = box_key {
-        body = boxv1::seal(k, &body);
+        match boxv1::seal(k, &body) {
+            Ok(sealed) => body = sealed,
+            // never sent unlocked: the answer becomes the server's plain 500, with nothing of what it held
+            Err(e) => {
+                crate::log::line(&format!("plenty-connect: couldn't lock an answer: {e}"));
+                return send(500, &server_error().body(), Vec::new(), None, https);
+            }
+        }
         headers.push(("x-plenty-box", "v1".into()));
         headers.retain(|(n, _)| *n != "content-type");
         headers.insert(0, ("content-type", "application/octet-stream".into()));
@@ -346,10 +353,16 @@ pub async fn serve(
                 name,
             }) => {
                 let (body, ty) = match &answer_key {
-                    Some(k) => (
-                        boxv1::seal(k, &bytes),
-                        "application/octet-stream".to_string(),
-                    ),
+                    Some(k) => match boxv1::seal(k, &bytes) {
+                        Ok(sealed) => (sealed, "application/octet-stream".to_string()),
+                        // never sent unlocked: the server's plain 500 instead
+                        Err(e) => {
+                            crate::log::line(&format!(
+                                "plenty-connect: couldn't lock a file answer: {e}"
+                            ));
+                            return Ok(send(500, &server_error().body(), Vec::new(), None, https));
+                        }
+                    },
                     None => (bytes, content_type),
                 };
                 let mut h = vec![

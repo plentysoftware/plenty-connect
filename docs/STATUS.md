@@ -6,6 +6,26 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; not released)
+
+From `connect-0351` at 06edcbf (app 344465c, server 1b8f44b). Releases straight after 0.35.1. Plan: Plenty Core 0.34.2's notes (CHANGES 0.34.2, `templates/app/README.md`; inbox `3-Plenty-Core/20261222 Core 0.34.2 track E rebuild 1.0.0.md`). Nothing a person sees changes, so no designs were needed (Standard rule 13).
+
+- **Core:** `app/plenty-core` and the server's `plenty-crypto` and `plenty-model` at plenty-core `core-0342-e` 633ce0a (its Check 50979717335 and Release dry run 50979740382 green) until the `v0.34.2` tag, which both move to before release.
+- **Libraries:** `p256` 0.14 in the server and in the app's calls test (`crates/api`), the same as Plenty Core's; the app's SQLite through Core's `rusqlite` 0.41 (`libsqlite3-sys` 0.39, past RUSTSEC-2026-0459); the app uses no `rusqlite` or `quick-xml` of its own. All three `Cargo.lock` files written to match crates.io (the server's checked by `--locked` in Server's deny and image; the app's compared in App's tests job).
+- **Seal functions return `Result`:** every one of the server's 28 calls to `atrest::seal`, `atrest::seal_text` and `boxv1::seal` all handle it. Nothing that can't be sealed is ever written or sent: in a route it's the Node server's 500 (`From<CryptoError> for HttpError`); in the store's own functions the statement never runs (`error::not_sealed`, `store::seal_bytes`, `store::seal_column`); an answer that can't be locked becomes the plain 500 with nothing of what it held; an NSW token that can't be sealed isn't kept (a new one is asked for next time). Unit test `error::tests::a_value_that_cannot_be_sealed_is_the_servers_500_and_never_stored`. The app has no seal calls of its own; Plenty Core's "box" refusal (a request the phone couldn't lock) shows Core's words (`connect_api` test `a_request_the_phone_could_not_lock_says_plenty_cores_words`).
+- **Permissions and backup:** `app/android/permissions.txt` from Core's template, every one the APKs ask for with why (the shell's, the sync ones, the camera for join codes, and Connect's own `USE_BIOMETRIC` for App lock); the app's manifest never set `allowBackup` or `fullBackupContent`, so the shell's backup and device transfer off reach it. App's apk job runs Core's `tools/apk_check.py` on the debug APKs.
+- **cargo deny:** `app/deny.toml` (Core's template: vulnerabilities and yanked crates fail, unmaintained ones when the app uses them directly, the family's licence list) on both app workspaces in App's tests job. The server's `deny.toml` takes the template's `yanked = "deny"` and a review date on each ignore.
+- **Pins and the release's shape:** Core's `tools/pins.sh` on every workflow and Core's `tools/release_check.py` on `android-release.yml`, in App's tests job. `android-release.yml` keeps its own jobs (the android-v* tags, one version for server and app, app.yml's checks first; the template's guide allows it) held to the shared release's shape: build (contents: read, no secrets) → sign (`permissions: {}`, environment `plenty-release`, only artifact download and upload, every certificate digest checked against the family fingerprint, as Core's dry run found build-tools 37 needs) → publish (contents: write) → tell-fdroid.
+- **Version:** 0.35.2 (server, app, Gradle's name; version code 40).
+
+**Decisions made for Declan (22 Dec):**
+- **RUSTSEC-2026-0387 stays ignored in `server/deny.toml`** (with a new reason and review date): the server and its Core are on p256 0.14, but crypto-bigint 0.5.5 still comes in through Plenty Refuel's engine, whose `v0.1.0` tag carries its own Plenty Core 0.31.2 copy (p256 0.13). The engine uses only Core's call budget from it (`plenty_sync::budget`), never keys or signing. It goes when Refuel releases on Plenty Core 0.34.2 and the server's Refuel pin moves (Refuel is outside the current focus; in Later improvements).
+- Connect keeps its own release jobs rather than calling `app-release.yml`: the shared one tags `v*` and reads a top-level `gradle.properties`, which would clash with the server's releases.
+
+**For the coordinator, before `android-v0.35.2`:** the sign job runs in the **`plenty-release` environment**, which has to exist in plenty-connect. Its tag rule must take **`android-v*`** (Connect's app tags), as well as `main` and `v*`, or the sign job won't start. No secret moves yet (the organisation's three still reach it).
+
+**Runs:** (below as they come)
+
 ## App 0.35.1 (branch `connect-0351`; the quick update onto Plenty Core 0.34.1; not released)
 
 From `main` 3ba3330 (= `android-v0.35.0`). Plan: Plenty Core 0.34.1 plan §8 (inbox `3-Plenty-Core/20261221 Plenty Core 0.34.1 plan 1.0.0.md`). Declan, 21 Dec, 23:00: everything is approved; built straight from the Standard 4.7.0 and look book 1.1.0, same look throughout.

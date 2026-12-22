@@ -129,4 +129,11 @@ mod tests {
         assert_eq!(p.text, "That person isn't on this server.");
         assert_eq!(problem(&SyncError::new("", " ")).text, UNKNOWN);
     }
+
+    #[test]
+    fn a_request_the_phone_could_not_lock_says_plenty_cores_words() {
+        // Plenty Core 0.34.2: a request that can't be sealed isn't sent (no status), and isn't the server's 400 `box`
+        let words = "This phone couldn't lock the request, so it wasn't sent. Try again.";
+        assert_eq!(problem(&SyncError::new("box", words)).text, words);
+    }
 }

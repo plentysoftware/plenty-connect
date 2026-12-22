@@ -362,7 +362,7 @@ mod tests {
     #[test]
     fn text_counts_as_the_node_summary_does() {
         let k = Key::from_slice(&[9; 32]).unwrap();
-        let sealed = atrest::seal_text(&k, "Alice", "person-name");
+        let sealed = atrest::seal_text(&k, "Alice", "person-name").unwrap();
         assert!(text_opens(Some(&k), None, "person-name"), "nothing there");
         assert!(
             text_opens(Some(&k), Some("Alice"), "person-name"),

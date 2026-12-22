@@ -3,6 +3,7 @@
 //! same sealing. Nothing here adds anything the Node server wouldn't (DATA.md, "The rules for the Rust server").
 
 use crate::clock::Clock;
+use crate::error::not_sealed;
 use crate::json;
 use p256::SecretKey;
 use plenty_crypto::atrest;
@@ -11,6 +12,17 @@ use plenty_crypto::keys::{self, Key};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+
+/// Seals bytes for a column or file (Plenty Core's `atrest::seal`), in the store's own error: a value that can't be
+/// sealed is never written (`error::not_sealed`).
+pub fn seal_bytes(key: &Key, plain: &[u8], label: &str) -> Result<Vec<u8>, rusqlite::Error> {
+    atrest::seal(key, plain, label).map_err(not_sealed)
+}
+
+/// Seals text for a column (Plenty Core's `atrest::seal_text`), in the store's own error.
+pub fn seal_column(key: &Key, text: &str, label: &str) -> Result<String, rusqlite::Error> {
+    atrest::seal_text(key, text, label).map_err(not_sealed)
+}
 
 /// Something wrong with the data folder, in plain words (the Node server's where it has them).
 #[derive(Debug, thiserror::Error)]
@@ -335,11 +347,11 @@ impl Store {
         let out = if k == "rev" {
             json::stringify(v)
         } else {
-            let blob = atrest::seal(
+            let blob = seal_bytes(
                 &self.key,
                 json::stringify(v).as_bytes(),
                 &format!("meta/{k}"),
-            );
+            )?;
             let mut m = Map::new();
             m.insert("$sealed".into(), Value::String(b64u(&blob)));
             json::stringify(&Value::Object(m))
@@ -380,7 +392,7 @@ impl Store {
     /// Adds a line to the audit log, its detail sealed (`note`).
     pub fn note(&mut self, kind: &str, detail: &Value) -> Result<(), rusqlite::Error> {
         let now = self.clock.now();
-        let sealed = atrest::seal_text(&self.key, &json::stringify(detail), "log");
+        let sealed = seal_column(&self.key, &json::stringify(detail), "log")?;
         self.db.execute(
             "INSERT INTO log (ts, kind, detail) VALUES (?, ?, ?)",
             params![now, kind, sealed],
@@ -398,7 +410,7 @@ impl Store {
     /// The same as `note`, through a shared borrow (the phone check holds one): no clean-up of old lines here.
     pub fn note_shared(&self, kind: &str, detail: &Value) -> Result<(), rusqlite::Error> {
         let now = self.clock.now();
-        let sealed = atrest::seal_text(&self.key, &json::stringify(detail), "log");
+        let sealed = seal_column(&self.key, &json::stringify(detail), "log")?;
         self.db.execute(
             "INSERT INTO log (ts, kind, detail) VALUES (?, ?, ?)",
             params![now, kind, sealed],

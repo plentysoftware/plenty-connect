@@ -2,7 +2,7 @@
 name = "plenty-connect"
 # The one place the server's version is raised: the server reads it when it is built (env!("CARGO_PKG_VERSION")),
 # and tools/version-check.sh holds the release tag (and the app) to it
-version = "0.35.1"
+version = "0.35.2"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "The Plenty Connect server in Rust: the same protocol, answers and data folder as the Node server"
@@ -13,9 +13,10 @@ name = "plenty-connect"
 path = "src/main.rs"
 
 [dependencies]
-# Plenty Core, pinned to its release tag (a history clean-up can never strand a tag)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", tag = "v0.34.0" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", tag = "v0.34.0" }
+# Plenty Core, pinned to its release tag (a history clean-up can never strand a tag); until v0.34.2 is tagged, the
+# commit on core-0342-e whose Check is green (0.35.2 moves to the tag before it's released)
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "633ce0a87fd60189f8d31d70928ad7f477d39b87" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "633ce0a87fd60189f8d31d70928ad7f477d39b87" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge, and from v0.1.0 fill-up
 # reminders and place search), pinned to Refuel's release tag (a history clean-up can never strand a tag), so the
 # server and the app read every state's prices the same way
@@ -51,8 +52,9 @@ sha1 = "0.10"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Home Assistant's WebSocket API (changing and deleting calendar events), with rustls as the rest
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
-# the same P-256 types as plenty-crypto (the server's own key)
-p256 = "0.13"
+# the same P-256 types as plenty-crypto (the server's own key): 0.14 with Plenty Core 0.34.2 (crypto-bigint 0.7.9 or
+# newer, past RUSTSEC-2026-0387)
+p256 = "0.14"
 # the countries' cells for cutting a country's map out of Protomaps' build (Apache-2.0; its data ODbL, © OpenStreetMap contributors)
 country-boundaries = "1.2"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone

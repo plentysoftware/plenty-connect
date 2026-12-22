@@ -1,7 +1,7 @@
 //! People, phones, join codes and web sign-ins in the store (`src/store.mjs`, "people", "phones", "join codes",
 //! "web sessions"), with the same SQL, so the database is written as the Node server writes it.
 
-use crate::store::Store;
+use crate::store::{seal_column, Store};
 use plenty_crypto::atrest;
 use plenty_crypto::encoding::{b64u, sha256};
 use rusqlite::{params, OptionalExtension, Row};
@@ -216,14 +216,10 @@ impl Store {
     /// A new person (`addPerson`).
     pub fn add_person(&self, name: &str, admin: bool) -> rusqlite::Result<Option<Person>> {
         let id = new_id("per", 6);
+        let sealed = seal_column(self.key(), name, "person-name")?;
         self.db.execute(
             "INSERT INTO people (id, name, admin, added) VALUES (?, ?, ?, ?)",
-            params![
-                id,
-                atrest::seal_text(self.key(), name, "person-name"),
-                i64::from(admin),
-                self.clock.now()
-            ],
+            params![id, sealed, i64::from(admin), self.clock.now()],
         )?;
         self.person(&id)
     }
@@ -296,9 +292,10 @@ impl Store {
             }
             None => "{}".into(),
         };
+        let sealed = seal_column(self.key(), name, "device-name")?;
         self.db.execute(
             "INSERT INTO devices (id, person, name, pub, app, version, apps, added, grp, install) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            params![id, person, atrest::seal_text(self.key(), name, "device-name"), pub_key, app, version, apps, self.clock.now(), grp, install],
+            params![id, person, sealed, pub_key, app, version, apps, self.clock.now(), grp, install],
         )?;
         if let Some(g) = grp {
             let named: Option<String> = self
@@ -388,7 +385,7 @@ impl Store {
         let sealed_ip = match ip {
             None => None,
             Some(x) if Some(x) == opened_ip.as_deref() => None,
-            Some(x) => Some(atrest::seal_text(self.key(), x, "device-ip")),
+            Some(x) => Some(seal_column(self.key(), x, "device-ip")?),
         };
         self.db.execute(
             "UPDATE devices SET seen = ?, ip = COALESCE(?, ip), app = COALESCE(?, app), version = COALESCE(?, version), apps = ?, synced = COALESCE(?, synced), grp = COALESCE(grp, ?) WHERE id = ?",
@@ -645,18 +642,20 @@ impl Store {
 
     /// Renames a phone (`renameDevice`).
     pub fn rename_device(&self, id: &str, name: &str) -> rusqlite::Result<()> {
+        let sealed = seal_column(self.key(), name, "device-name")?;
         self.db.execute(
             "UPDATE devices SET name = ? WHERE id = ?",
-            params![atrest::seal_text(self.key(), name, "device-name"), id],
+            params![sealed, id],
         )?;
         Ok(())
     }
 
     /// Renames a person (`renamePerson`).
     pub fn rename_person(&self, id: &str, name: &str) -> rusqlite::Result<()> {
+        let sealed = seal_column(self.key(), name, "person-name")?;
         self.db.execute(
             "UPDATE people SET name = ? WHERE id = ?",
-            params![atrest::seal_text(self.key(), name, "person-name"), id],
+            params![sealed, id],
         )?;
         Ok(())
     }

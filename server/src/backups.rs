@@ -98,11 +98,14 @@ impl Store {
         std::fs::create_dir_all(&dir).map_err(|_| server_error())?;
         atomic_write(
             &dir.join(&id),
-            &atrest::seal(self.key(), bytes, &format!("phone-backup/{id}")),
+            &atrest::seal(self.key(), bytes, &format!("phone-backup/{id}"))?,
             &self.dir.join("tmp"),
         )
         .map_err(|_| server_error())?;
-        let sealed = name.map(|n| atrest::seal_text(self.key(), n, "backup-name"));
+        let sealed = match name {
+            Some(n) => Some(atrest::seal_text(self.key(), n, "backup-name")?),
+            None => None,
+        };
         self.db.execute(
             "INSERT INTO phone_backups (id, device, app, made, size, name) VALUES (?, ?, ?, ?, ?, ?)",
             params![id, device, app, self.clock.now(), i64::try_from(bytes.len()).unwrap_or(i64::MAX), sealed],
@@ -153,7 +156,10 @@ impl Store {
         keep: usize,
     ) -> Result<String, HttpError> {
         let id = crate::people::new_id("bak", 9);
-        let sealed = name.map(|n| atrest::seal_text(self.key(), n, "backup-name"));
+        let sealed = match name {
+            Some(n) => Some(atrest::seal_text(self.key(), n, "backup-name")?),
+            None => None,
+        };
         self.db.execute(
             "INSERT INTO phone_backups (id, device, app, made, size, name) VALUES (?, ?, ?, ?, ?, ?)",
             params![id, device, app, self.clock.now(), size, sealed],

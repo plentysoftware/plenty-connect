@@ -87,7 +87,7 @@ fn secret(app: &App, sealed: Option<&Value>, label: &str) -> Result<Option<Strin
 
 fn seal_it(app: &App, v: &str, label: &str) -> Result<String, HttpError> {
     let s = app.store()?;
-    Ok(b64u(&atrest::seal(s.key(), v.as_bytes(), label)))
+    Ok(b64u(&atrest::seal(s.key(), v.as_bytes(), label)?))
 }
 
 /// `cleanUrl`: `protocol//host` and the path, trailing slashes gone.
@@ -1900,7 +1900,7 @@ pub fn put_now_playing(c: &mut Ctx) -> Result<Answer, HttpError> {
         s.key(),
         crate::json::stringify(&data).as_bytes(),
         &format!("nowplaying/{person}/{device_id}"),
-    );
+    )?;
     if blob.len() > 300 * 1024 {
         return Err(HttpError::new(
             413,
