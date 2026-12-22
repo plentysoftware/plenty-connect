@@ -88,7 +88,7 @@ jobs:
         working-directory: app/crates/app
         run: |
           export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release
+          cargo ndk --platform 26 -t arm64-v8a -t armeabi-v7a -t x86_64 -o jniLibs build --release --locked
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: The release APKs, unsigned
         env:

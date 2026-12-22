@@ -326,7 +326,11 @@ impl Store {
             None
         } else {
             let plain = crate::json::stringify(data.unwrap_or(&Value::Null));
-            Some(seal_bytes(self.key(), plain.as_bytes(), &format!("{coll}/{id}"))?)
+            Some(seal_bytes(
+                self.key(),
+                plain.as_bytes(),
+                &format!("{coll}/{id}"),
+            )?)
         };
         let before: Vec<String> = {
             let mut st = self

@@ -24,7 +24,7 @@ From `connect-0351` at 06edcbf (app 344465c, server 1b8f44b). Releases straight 
 
 **For the coordinator, before `android-v0.35.2`:** the sign job runs in the **`plenty-release` environment**, which has to exist in plenty-connect. Its tag rule must take **`android-v*`** (Connect's app tags), as well as `main` and `v*`, or the sign job won't start. No secret moves yet (the organisation's three still reach it).
 
-**Runs:** (below as they come)
+**Runs:** round 1 on ff0dd26: **App 51073886286 green** (version; tests with cargo deny "advisories ok, licenses ok" on both workspaces, every action pinned, the release's shape; the APKs with every permission listed and backup off; all seven walks; older apps; takeover, the door and joining again), and the app's locks exactly as Cargo left them. Server 51073886244: deny ("--locked", so the hand-written lock is exact), web and image green; rust stopped at `cargo fmt` (one call in `records.rs`). Round 2: that call as rustfmt lays it; Server's rust steps all run after a failure (`!cancelled()`), and every cargo step in App and Server runs `--locked`.
 
 ## App 0.35.1 (branch `connect-0351`; the quick update onto Plenty Core 0.34.1; not released)
 

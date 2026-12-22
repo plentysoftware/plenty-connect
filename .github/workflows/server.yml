@@ -35,25 +35,31 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: server
+      # from here every step runs even when one before it failed (the job still fails), so one run shows every fault
       - name: One version, from server/Cargo.toml
+        if: ${{ !cancelled() }}
         run: ../tools/version-check.sh
       - name: The release notes' pull line has no "v" (the image's tags don't)
+        if: ${{ !cancelled() }}
         run: |
           ../tools/release-notes.sh v9.8.7 > notes.md
           grep -qx 'docker pull ghcr.io/plentysoftware/plenty-connect:9.8.7' notes.md
           if grep -q ':v9' notes.md; then echo "a v in an image tag"; exit 1; fi
       - name: Every image pinned by version and digest (plenty-connect's own stays :latest, for the Update button)
+        if: ${{ !cancelled() }}
         working-directory: .
         run: |
           bad=$(grep -nE '^\s*image:' compose.yaml README.md | grep -v 'ghcr.io/plentysoftware/plenty-connect:latest' | grep -v '@sha256:[0-9a-f]\{64\}' || true)
           bad="$bad$(grep -nE '^ARG [A-Z_]+_IMAGE=' Dockerfile.rust | grep -v '@sha256:[0-9a-f]\{64\}' || true)"
           if [ -n "$bad" ]; then echo "Not pinned by digest:"; echo "$bad"; exit 1; fi
       - name: Every action pinned to a commit
+        if: ${{ !cancelled() }}
         working-directory: .
         run: |
           bad=$(grep -nE '^\s*-?\s*uses:' .github/workflows/server.yml .github/workflows/release.yml .github/workflows/android-release.yml .github/workflows/app.yml .github/workflows/pins.yml | grep -v './.github/' | grep -vE '@[0-9a-f]{40}( |$)' || true)
           if [ -n "$bad" ]; then echo "Not pinned to a commit:"; echo "$bad"; exit 1; fi
       - name: The privacy promises are true (admins can download a copy; EXT-H1)
+        if: ${{ !cancelled() }}
         working-directory: .
         run: |
           if grep -n -i -E 'only you can open|private to you|Only you see it\.' README.md SECURITY.md docs/*.md; then
@@ -61,10 +67,15 @@ jobs:
             exit 1
           fi
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo build
+        if: ${{ !cancelled() }}
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test --locked --no-fail-fast
+        if: ${{ !cancelled() }}
+      - run: cargo build --locked
+        if: ${{ !cancelled() }}
       - name: Going back with released images (:node, and the last release before this version) on a folder this server wrote
+        if: ${{ !cancelled() }}
         run: |
           cur=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           prev=$( { git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$'; echo "$cur"; } | sort -V -u | grep -B1 -x "$cur" | head -1)
@@ -72,6 +83,7 @@ jobs:
           echo "Going back to :node and :$prev"
           PLENTY_GO_BACK_IMAGES="ghcr.io/plentysoftware/plenty-connect:node ghcr.io/plentysoftware/plenty-connect:$prev" node --test tests/going-back.test.mjs
       - name: The black-box suite against the Rust server (every test must pass)
+        if: ${{ !cancelled() }}
         run: |
           PLENTY_TEST_FIXTURES=1 ./target/debug/plenty-connect test-server 18997 > rust-ts.log 2>&1 &
           for i in $(seq 1 50); do curl -fs http://127.0.0.1:18997/api/v1/health > /dev/null && break; sleep 0.2; done
