@@ -1,4 +1,5 @@
 # The Connect app's rows that rightly do nothing on screen when tapped, one at a time, each with its reason (Plenty
 # Core's tools/screens.py, PLENTY_SCREENS_INERT; app.yml's screens job). Any other row that does nothing twice fails
 # the screens check as a dead button.
-Settings › Plenty Connect › Encrypted link… | Plenty Core's Plenty Connect page says whether the link is encrypted (phones always encrypt): a value to read, with nothing to change here
+# (Empty since Plenty Core 0.34.1 round 17: Plenty Connect's "Encrypted link" is a shown value, Row::Fixed, with
+# nothing to tap, so it's no longer listed here.)
