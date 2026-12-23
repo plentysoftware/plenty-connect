@@ -25,6 +25,11 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   Rust unit test `sync::tests::talk_extras_are_private_and_never_on_the_web_page`; black-box `test/talkextras.test.mjs`
   (hello for Talk, Phone, Messages and Contacts; private, the person's other phone, nobody else; a `null` value kept as
   the newest change; nothing on the web page, in Download data; Talk's other collections untouched).
+- **Restore across Talk's four apps** (Later improvements): the restore list (join answer and hello's `restore`) offers
+  any removed install of an app in the same entry of the app list, so a person's old Plenty Contacts, Phone or Messages
+  is offered to their new Plenty Talk, and the other way round; any other app is offered only its own
+  (`Store::restore_out`). Their records already came down in the first pull; Plenty Core's restoring sync takes each
+  listed prefix. Black-box `test/restore034.test.mjs` case 4.
 - **Version:** 0.35.3 (server, app, Gradle's name; version code 41).
 
 **Decisions made for Declan (23 Dec):**

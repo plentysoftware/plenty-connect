@@ -469,7 +469,9 @@ impl Store {
         Ok(old)
     }
 
-    /// Where a phone's app can take things over from (`restoreSources`), as phones are told (`restoreOut`).
+    /// Where a phone's app can take things over from (`restoreSources`), as phones are told (`restoreOut`). From
+    /// 0.35.3 that's any removed install of an app in the same entry of the app list, so a person's old Contacts, Phone
+    /// or Messages install is offered to their new Plenty Talk, and the other way round (they keep the same collections).
     pub fn restore_out(&self, device_id: &str) -> rusqlite::Result<Value> {
         let Some(d) = self.device_full(device_id)? else {
             return Ok(json!([]));
@@ -478,10 +480,19 @@ impl Store {
             return Ok(json!([]));
         };
         let own = prefix_of(&d.id);
-        let mut st = self.db.prepare(&format!("SELECT {DEVICE_COLS} FROM devices WHERE person = ? AND app = ? AND removed IS NOT NULL ORDER BY removed DESC"))?;
+        let entry = crate::apps::entry_for(&app).map(|e| e.key);
+        let same_app = |x: &Option<String>| match (x.as_deref(), entry) {
+            (Some(a), Some(k)) => a == app || crate::apps::entry_for(a).map(|e| e.key) == Some(k),
+            (Some(a), None) => a == app,
+            (None, _) => false,
+        };
+        let mut st = self.db.prepare(&format!("SELECT {DEVICE_COLS} FROM devices WHERE person = ? AND removed IS NOT NULL ORDER BY removed DESC"))?;
         let rows: Vec<DeviceRow> = st
-            .query_map(params![d.person, app], |r| self.device_row(r))?
-            .collect::<rusqlite::Result<_>>()?;
+            .query_map(params![d.person], |r| self.device_row(r))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|x| same_app(&x.app))
+            .collect();
         let mut out = Vec::new();
         for x in rows {
             let prefix = prefix_of(&x.id);

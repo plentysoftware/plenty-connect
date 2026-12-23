@@ -169,3 +169,31 @@ only('timing: join → hello → the first full pull → the restore list on a f
   // a guard, not the measure: a GitHub runner does it in a few seconds; a minute means something went badly wrong
   assert.ok(t3 - t0 < 60_000, line);
 });
+
+only("4. Talk's four apps (0.35.3): a removed Contacts or Phone install is offered to the person's new Talk, and its things come down there", async () => {
+  const oldContacts = await join({ app: 'contacts', group: 'd4d4d4d4d4d4d4d4', name: 'Ren' });
+  const oldPhone = await join({ person: oldContacts.person, app: 'phone', group: 'd4d4d4d4d4d4d4d4' });
+  const notes = await join({ person: oldContacts.person, app: 'notes', group: 'd4d4d4d4d4d4d4d4' });
+  let res = await sync(oldContacts, [{ c: 'contacts', id: `${oldContacts.pre}1`, base: 0, data: { name: { given: 'Ada', family: 'Ng' }, phones: [{ type: 'mobile', number: '0400 111 111' }] } }]);
+  assert.ok(res.every((x) => x.ok), JSON.stringify(res));
+  res = await sync(oldPhone, [{ c: 'calls', id: `${oldPhone.pre}c1`, base: 0, data: { number: '0400 111 111', at: 1766000000000, kind: 'out', seconds: 9 } }]);
+  assert.ok(res.every((x) => x.ok), JSON.stringify(res));
+  res = await sync(notes, [{ c: 'notes', id: `${notes.pre}n1`, base: 0, data: { kind: 'note', title: 'Not Talk' } }]);
+  assert.ok(res.every((x) => x.ok), JSON.stringify(res));
+  for (const p of [oldContacts, oldPhone, notes]) await removePhone(p);
+
+  const talk = await join({ person: oldContacts.person, app: 'talk', group: 'e5e5e5e5e5e5e5e5' });
+  const prefixes = talk.joined.restore.map((x) => x.prefix).sort();
+  assert.deepEqual(prefixes, [oldContacts.pre, oldPhone.pre].sort(), `Contacts and Phone are offered, Notes isn't: ${JSON.stringify(talk.joined.restore)}`);
+  const hello = await talk.call('GET', '/api/v1/hello?app=talk');
+  assert.deepEqual(hello.json.restore.map((x) => x.prefix).sort(), prefixes, 'hello lists them too');
+  const { records } = await pullAll(talk, 'contacts,calls');
+  assert.ok(records.has(`${oldContacts.pre}1`) && records.has(`${oldPhone.pre}c1`), 'their things come down in the first pull');
+
+  // the other way round: a new Plenty Contacts is offered the removed Talk's things, and an unrelated app nothing
+  await removePhone(talk);
+  const contacts = await join({ person: oldContacts.person, app: 'contacts', group: 'f6f6f6f6f6f6f6f6' });
+  assert.ok(contacts.joined.restore.some((x) => x.prefix === oldContacts.pre), JSON.stringify(contacts.joined.restore));
+  const notes2 = await join({ person: oldContacts.person, app: 'notes', group: 'f6f6f6f6f6f6f6f6' });
+  assert.deepEqual(notes2.joined.restore.map((x) => x.prefix), [notes.pre], 'Notes is offered only Notes');
+});
