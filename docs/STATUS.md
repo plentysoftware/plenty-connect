@@ -60,6 +60,7 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
 - **Settings › Format shows only the date format and 12 or 24-hour time** (Plenty Core 0.34.3's `format_rows` for
   `org.plentysoftware.connect` in family.toml): nothing to change in the app, which shows Core's shared pages through
   `plenty_ui::shared::Nav`. The app is on `core-0343` 0cdbd33 (0.34.3 on top of f60bac8), with the walker fix.
+- **Round 7 green (cfe0606, 24 Dec):** Server 51387164326 and App 51387164356 (every job, all seven walks) green.
 - **Pins (24 Dec, round 7):** the server on Plenty Core's `v0.34.2` tag (862de45) and Refuel's `engine-v0.22.2` tag
   (plenty-refuel 75548fd, Build 51371662644 green), which takes the same Core tag: the lock has one Plenty Core again.
   `connect-0352` 10d46c6 (0.35.2 as released) is merged in. The app on `core-0343` 2dae7cf (0.34.3 merged with
