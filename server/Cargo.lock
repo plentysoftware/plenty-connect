@@ -1023,7 +1023,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plenty-connect"
-version = "0.35.3"
+version = "0.35.4"
 dependencies = [
  "aes",
  "bytes",

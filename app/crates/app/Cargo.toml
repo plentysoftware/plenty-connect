@@ -4,7 +4,7 @@
 # version for both, checked by tools/version-check.sh --app), and Gradle reads it from here.
 [package]
 name = "plenty-connect-app"
-version = "0.35.3"
+version = "0.35.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

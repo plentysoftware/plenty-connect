@@ -34,6 +34,8 @@ plenty_ui::join_glue!(ConnectWindow);
 // the loading bar (Plenty Core 0.34.0): `wire_busy`, and the menus Rust opens: `open_centred` and the rest
 plenty_ui::busy_glue!(ConnectWindow);
 plenty_ui::menu_glue!(ConnectWindow);
+// the start work that waits for the first frame (Plenty Core 0.34.4): `wire_first_frame`
+plenty_ui::first_frame_glue!(ConnectWindow);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -398,8 +400,8 @@ pub fn run(
         }
     });
     // Blocked for privacy (Plenty Core 0.11.0): a screenshot tried while the app is open (Android 14 and newer say
-    // so) is blanked by Android; then the app asks once whether to allow them
-    app.sys.watch_screenshots();
+    // so) is blanked by Android; then the app asks once whether to allow them (the watch starts after the first
+    // frame, below)
     win.on_check_screenshot({
         let app = app.clone();
         move || {
@@ -579,10 +581,23 @@ pub fn run(
     if let Some(text) = opened {
         open_join_link(&app, &text, false);
     }
-    if welcome_done {
-        refresh(&app);
-    }
-    signin::start(&app);
+    // the start work the first screen doesn't need waits for its first frame (Plenty Core 0.34.4): Home is drawn
+    // from what was kept, then the server is asked, the screenshot watch and the two-step watch start
+    plenty_ui::first_frame::after_first_frame(move || {
+        later(move |app| {
+            if let Some(t) = app.home.borrow().opened {
+                app.sys.log(&format!(
+                    "timing: first frame drawn {} ms",
+                    t.elapsed().as_millis()
+                ));
+            }
+            if welcome_done {
+                refresh(app);
+            }
+            app.sys.watch_screenshots();
+            signin::start(app);
+        });
+    });
 }
 
 fn words_on(win: &ConnectWindow) {

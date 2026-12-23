@@ -2,7 +2,7 @@
 name = "plenty-connect"
 # The one place the server's version is raised: the server reads it when it is built (env!("CARGO_PKG_VERSION")),
 # and tools/version-check.sh holds the release tag (and the app) to it
-version = "0.35.3"
+version = "0.35.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "The Plenty Connect server in Rust: the same protocol, answers and data folder as the Node server"

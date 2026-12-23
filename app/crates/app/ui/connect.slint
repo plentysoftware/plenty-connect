@@ -15,6 +15,9 @@ export struct AppRow { icon: image, has-icon: bool, name: string, line: string, 
 
 export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
+    // Back's focus comes back by itself on every page change (Plenty Core 0.34.4): the screen, the tab, the Settings
+    // page and an app's page
+    page: "" + root.screen + "/" + root.tab + "/" + root.settings-title + "/" + root.ap-title;
     // Back: the join screen or Settings first, then the app
     // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock

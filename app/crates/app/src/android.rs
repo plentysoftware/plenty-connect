@@ -272,6 +272,8 @@ fn android_main(app: slint::android::AndroidApp) {
     }
     let opened = plenty_shell::widget::opened_link(phone, "plentyconnect");
     if let Ok(w) = ConnectWindow::new() {
+        // the start work that waits for the first frame starts once it's drawn (Plenty Core 0.34.4)
+        crate::wire_first_frame(&w);
         crate::run(&w, client, Arc::new(Android(phone)), opened);
         let _ = slint::ComponentHandle::run(&w);
     }

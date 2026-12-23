@@ -6,6 +6,25 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## 0.35.4 (branch `connect-0354`; the start speed and Back's focus, on Plenty Core 0.34.4; not released)
+
+From `connect-0353` e9dccb4 (0.35.3 as it stands). Plan: Plenty Core 0.34.4's notes (CHANGES 0.34.4).
+
+- **Start work after the first frame:** `plenty_ui::first_frame_glue!(ConnectWindow)`; `android_main` calls
+  `wire_first_frame(&w)` once after making the window. Home is drawn from what was kept (as before); the server's
+  hello for Home (`refresh`), the screenshot watch and the two-step watch (`signin::start`) go into
+  `after_first_frame`, back on the event loop through `later`. The log says `timing: first frame drawn N ms` beside
+  the old `timing: first-frame` (Home drawn).
+- **Back's focus by the window:** `ConnectWindow.page` is bound to the screen, the tab, the Settings page and an app's
+  page (`"" + screen + "/" + tab + "/" + settings-title + "/" + ap-title`), so Back's focus comes back by itself on
+  every page change (Core 0.34.4's `PlentyWindow.page`; the top bar's back arrow does the same).
+- **Pins:** the app on `core-0344` 57a5156 (0.34.3 plus the start-speed work) until the `v0.34.4` tag. The server stays
+  on Plenty Core `v0.34.2` and Refuel `engine-v0.22.2`: 0.34.4 changes no code in `plenty-crypto` or `plenty-model`
+  (their version number only), so the server takes nothing from it.
+- **Version:** 0.35.4 (server, app, Gradle's name; version code 42). The server changes only its version.
+- **Held:** nothing of Connect's own. The stale-app leg of the rejoin scenario (D.11) is Plenty Core's Household walk,
+  not in 0.34.4; it stays with Core.
+
 ## 0.35.3 (branch `connect-0353`; everything held for Connect; not released)
 
 From `connect-0352` at 804e5b7 (cut before Plenty Core's `v0.34.2` tag; `connect-0352` is merged in once it's released).
