@@ -67,6 +67,8 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   `app/tests/screens-inert.txt` is empty, as on 0.35.1.
 - **Version:** 0.35.3 (server, app, Gradle's name; version code 41).
 
+**Runs (23 Dec):** on 55f0964 (app on `core-0343` 0cdbd33, server on Plenty Core f60bac8 and Refuel `engine-v0.22.1`): **App 51251483600 green** (version, tests, apk, older apps, phone checks, all seven walks) and **Server 51251483510 green** (fmt, clippy, unit tests, going back, the whole black-box suite with `activity.test.mjs`; deny with nothing ignored; the web look check with `#activity`; the image). Releases after 0.35.2 (`connect-0352` 4a8ad3c); Plenty Core 0.34.3 is still a branch: the app moves to Core's `v0.34.3` tag (or its release commit) before `android-v0.35.3`.
+
 **Decisions made for Declan (23 Dec):**
 - The activity log's filters are four drop-downs in a row under the search, not the phone's funnel menu (Standard
   §6.3): the web page has room to show them, as Recently deleted shows its chips; they're remembered in the page's
