@@ -13,10 +13,10 @@ name = "plenty-connect"
 path = "src/main.rs"
 
 [dependencies]
-# Plenty Core 0.34.2: core-0342 0bd09f2, the commit its v0.34.2 tag goes on (pinned by commit so the release needn't
+# Plenty Core 0.34.2: core-0342 862de45, the commit its v0.34.2 tag goes on (pinned by commit so the release needn't
 # wait for the tag; a tag on the same commit needs no new run)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "0bd09f24948a2f50efb0b31721157e80f6d5a646" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "0bd09f24948a2f50efb0b31721157e80f6d5a646" }
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "862de458be4bfeb88a70c4cd3abba91766cb205d" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "862de458be4bfeb88a70c4cd3abba91766cb205d" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge, and from v0.1.0 fill-up
 # reminders and place search), pinned to Refuel's release tag (a history clean-up can never strand a tag), so the
 # server and the app read every state's prices the same way
