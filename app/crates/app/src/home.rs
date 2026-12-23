@@ -505,9 +505,7 @@ pub fn check_now(app: &Rc<App>) {
         let dir = sys.files_dir().map(|d| d.join("icons"));
         for pkg in packages {
             let version = sys.app_version(&pkg);
-            let kept = dir
-                .as_ref()
-                .and_then(|d| kept_icon(d, &pkg, Some(version)));
+            let kept = dir.as_ref().and_then(|d| kept_icon(d, &pkg, Some(version)));
             let px = kept.or_else(|| {
                 let px = sys.icon(&pkg, ICON)?;
                 if let Some(d) = dir.as_ref() {

@@ -21,7 +21,7 @@ import { startServer, joinAs, sync } from '../blackbox/lib.mjs';
 const OUT = process.argv[2] ?? 'web-look';
 mkdirSync(OUT, { recursive: true });
 const WIDTHS = [360, 768, 1280, 1920, 2560];
-const PAGES = ['', 'apps', 'people', 'server', 'backups', 'download', 'deleted', 'settings', 'notes', 'calendar', 'talk', 'refuel'];
+const PAGES = ['', 'apps', 'people', 'server', 'backups', 'download', 'deleted', 'activity', 'settings', 'notes', 'calendar', 'talk', 'refuel'];
 // a long name that still fits the server's 60 characters with "'s phone" after it
 const LONG = 'Wilhelmina Featherstonehaugh-Montgomery';
 

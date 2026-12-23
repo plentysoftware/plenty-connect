@@ -534,3 +534,7 @@ Getting a file: `GET /api/v1/files/<hash>` gives it whole up to 48 MiB (bigger o
 `GET /api/v1/files/<hash>/info` gives `{ hash, size, type, piece }`; then `GET /api/v1/files/<hash>?offset=&length=`
 gives a part of up to 8 MiB at a time. Plenty Apps' shared code (`ConnectClient.uploadFile` and `downloadFile`) does
 all of this.
+
+## 0.35.3: the activity log on the web page (`activity-log`)
+
+`GET /api/v1/web/activity` (admins only, on the web page or an admin's phone) reads the activity log the server has kept since 0.1 (90 days): newest first, each line in plain words with today's names for the people and phones it names, filtered by person, phone, app and time, searched, and given a page at a time (`before` is the last line's `id`). It shows only what the log holds: what was done and by whom, never a title, a note or anything else from anyone's data. See api.md for the query and the answer.

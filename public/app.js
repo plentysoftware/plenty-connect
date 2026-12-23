@@ -76,6 +76,7 @@ const I = {
   dots: [{ c: [12, 5, 1.6, 1], fill: 'currentColor' }, { c: [12, 12, 1.6, 1], fill: 'currentColor' }, { c: [12, 19, 1.6, 1], fill: 'currentColor' }],
   refresh: ['M20 11a8 8 0 1 0-2.3 5.7', 'M20 4v7h-7'],
   close: ['M6 6l12 12M18 6L6 18'],
+  activity: ['M3 12h4l3-8 4 16 3-8h4'],
 };
 /**
  * 0.30: dates and times always in Australian form, whatever the browser's language (web page handover §12):
@@ -197,12 +198,12 @@ async function apiCall(method, path, body) {
 
 const state = { about: null, overview: null };
 /** The pages that aren't an app's: [key, name, icon]. Apps have their own page each, under their key (#notes). */
-const SERVER_PAGES = [['users', 'People and devices', 'people'], ['home-assistant', 'Home Assistant', 'house'], ['download', 'Download data', 'down'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'save'], ['settings', 'Settings', 'cog']];
+const SERVER_PAGES = [['users', 'People and devices', 'people'], ['home-assistant', 'Home Assistant', 'house'], ['download', 'Download data', 'down'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'save'], ['activity', 'Activity', 'activity'], ['settings', 'Settings', 'cog']];
 /** Where the old addresses went (0.30: More apps is the Apps page; People and Server have their own). */
 const MOVED = { phones: 'users', overview: 'home', calls: 'talk', messages: 'talk', contacts: 'talk', calendars: 'calendar', recordings: 'recorder', warranties: 'warranty', more: 'apps' };
 /** The rail's four tabs and the pages each holds (0.30, layout C: the phone app's tabs). */
 const TABS = [['home', 'Home', 'tabHome'], ['apps', 'Apps', 'tabApps'], ['people', 'People', 'tabPeople'], ['server', 'Server', 'tabServer']];
-const SERVER_TAB = [['home-assistant', 'Home Assistant', 'house'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'box'], ['download', 'Download data', 'down']];
+const SERVER_TAB = [['home-assistant', 'Home Assistant', 'house'], ['deleted', 'Recently deleted', 'bin'], ['backups', 'Backups', 'box'], ['download', 'Download data', 'down'], ['activity', 'Activity', 'activity']];
 const apps = () => state.overview?.apps ?? [];
 const hashNow = () => location.hash.replace(/^#\/?/, '').split('?')[0];
 /** The person a #person=<id> address is for. */
@@ -2403,6 +2404,111 @@ async function deletedTab() {
     { sub: 'Private things are counted, never named.' }) : null];
 }
 
+/** 0.35.3: the activity log (design: the Connect card's Designs, "Activity log reader 1.0.0"). Newest first; filters by
+ * person, phone, app and time, and a search, all redrawn in place so the search keeps its focus; a page at a time. Only
+ * what the log holds: what was done and by whom, never what's in anyone's things. */
+const WHEN = [['', 'Any time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']];
+async function activityTab() {
+  const q0 = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const want = Object.fromEntries(['person', 'device', 'app', 'when', 'q'].map((k) => [k, q0.get(k) ?? '']));
+  const query = (before) => {
+    const p = new URLSearchParams();
+    for (const k of ['person', 'device', 'app', 'q']) if (want[k]) p.set(k, want[k]);
+    if (want.when) p.set('since', String(want.when === 'today' ? new Date().setHours(0, 0, 0, 0) : Date.now() - Number(want.when) * DAY));
+    if (before) p.set('before', before);
+    return `/api/v1/web/activity?${p}`;
+  };
+  const first = await api('GET', query());
+  const head = pageHead('Activity', `What happened on this server in the last ${first.days} days, newest first. What was done and by whom, never what's in anyone's things.`);
+  const filtered = () => Object.values(want).some(Boolean);
+  if (!first.total && !filtered()) return [head, h('section', { class: 'card' }, h('p', { class: 'empty' }, 'Nothing has happened on this server yet.'))];
+  let next = first.next;
+  let shown = 0;
+  const row = (x) => h('div', { class: 'item activity' },
+    x.app ? appIcon(x.app.key, 28) : h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.activity, { size: 18 })),
+    h('div', { class: 'grow' }, h('span', { class: 'name' }, x.text),
+      h('span', { class: 'muted' }, [au(x.at, { time: true }), x.device?.name, x.app?.name].filter(Boolean).join(' · '))));
+  const list = h('div', { class: 'activity-list' });
+  const count = h('p', { class: 'muted activity-count', 'aria-live': 'polite' });
+  const older = h('button', { class: 'btn', type: 'button' }, 'Show older');
+  const foot = h('div', { class: 'activity-foot' }, older);
+  const results = h('section', { class: 'card' }, list, foot);
+  const nothing = h('section', { class: 'card', hidden: true }, h('p', { class: 'empty' }, 'Nothing matches. ',
+    h('button', { class: 'btn btn-small', type: 'button', onclick: () => clearAll() }, 'Clear search')));
+  const draw = (b, add = false) => {
+    if (!add) list.replaceChildren();
+    list.append(...b.items.map(row));
+    shown = add ? shown + b.items.length : b.items.length;
+    next = b.next;
+    older.hidden = !b.more;
+    results.hidden = !b.items.length;
+    nothing.hidden = !!b.items.length;
+    count.textContent = b.total ? `${b.total === shown ? `${plural(b.total, 'thing')}` : `${shown} of ${b.total}`}` : '';
+  };
+  const keep = () => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(want)) if (v) p.set(k, v);
+    history.replaceState(null, '', `#activity${p.size ? `?${p}` : ''}`);
+  };
+  let asked = 0;
+  const reload = async () => {
+    const mine = ++asked;
+    keep();
+    try {
+      const b = await api('GET', query());
+      if (mine === asked) draw(b);
+    } catch (e) {
+      await noticeDialog('That didn\'t work', e.message);
+    }
+  };
+  older.addEventListener('click', async () => {
+    older.disabled = true;
+    try {
+      draw(await api('GET', query(next)), true);
+    } catch (e) {
+      await noticeDialog('That didn\'t work', e.message);
+    } finally {
+      older.disabled = false;
+    }
+  });
+  const choice = (k, label, options) => {
+    const id = uid(`act-${k}`);
+    const sel = h('select', { id }, options.map(([v, l]) => h('option', { value: v, selected: want[k] === v ? true : null }, l)));
+    sel.addEventListener('change', () => { want[k] = sel.value; reload(); });
+    return h('label', { class: 'field filter', for: id }, label, sel);
+  };
+  const selects = [
+    choice('person', 'Person', [['', 'Everyone'], ...first.people.map((p) => [p.id, p.name])]),
+    choice('device', 'Phone', [['', 'Every phone'], ...first.devices.map((d) => [d.id, d.name])]),
+    choice('app', 'App', [['', 'Every app'], ...first.apps.map((a) => [a.key, a.name])]),
+    choice('when', 'When', WHEN),
+  ];
+  let wait = null;
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search the activity', 'aria-label': 'Search the activity', value: want.q });
+  const clear = h('button', { class: 'icon-btn search-clear', type: 'button', 'aria-label': 'Clear the search', hidden: !want.q, onclick: () => { search.value = ''; clear.hidden = true; want.q = ''; reload(); search.focus(); } }, icon(I.close, { size: 20 }));
+  search.addEventListener('input', () => {
+    clear.hidden = !search.value;
+    clearTimeout(wait);
+    wait = setTimeout(() => { want.q = search.value.trim(); reload(); }, 300);
+  });
+  search.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    clearTimeout(wait);
+    want.q = search.value.trim();
+    reload();
+  });
+  const clearAll = () => {
+    for (const k of Object.keys(want)) want[k] = '';
+    search.value = '';
+    clear.hidden = true;
+    for (const l of selects) l.querySelector('select').value = '';
+    reload();
+    search.focus();
+  };
+  draw(first);
+  return [head, h('div', { class: 'search-wrap' }, search, clear), h('div', { class: 'filters' }, selects), count, results, nothing];
+}
+
 async function backupsTab() {
   const b = await api('GET', '/api/v1/web/backups');
   const keep = h('select', { id: 'keep', class: 'fit' }, b.choices.map((m) => h('option', { value: m, selected: m === b.keepMonths ? true : null }, m ? plural(m, 'month') : 'Until deleted')));
@@ -2940,6 +3046,7 @@ async function route() {
       case 'server': case 'home-assistant': content = await haTab(); break;
       case 'deleted': content = await deletedTab(); break;
       case 'backups': content = await backupsTab(); break;
+      case 'activity': content = await activityTab(); break;
       case 'download': content = downloadTab(); break;
       case 'settings': content = settingsTab(); break;
       default: content = await homePage();

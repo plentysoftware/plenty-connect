@@ -14,6 +14,7 @@
 // Rows read from SQLite are tuples in the order of their SELECT, so they read beside the Node code
 #![allow(clippy::type_complexity)]
 
+mod activity;
 mod addr;
 mod api;
 mod app;

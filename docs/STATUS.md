@@ -47,11 +47,26 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   be read, it's drawn again once a day as before.
 - **Your own person page:** Rename is a top-bar pencil (Plenty Core 0.34.3's `SettingsPage.actions`, `BarKind.own`,
   Core's `edit.svg`) and the page has no ⋮; everyone else's page keeps ⋮ with Rename and Remove (red, last).
+- **The activity log on the web page** (Declan, 23 Dec: no approval needed; design: inbox
+  `4-Apps/Plenty-Connect/Designs/20261223 Activity log reader 1.0.0.md`): Server › Activity. `GET /api/v1/web/activity`
+  (`src/activity.rs`, admins only, hello's feature `activity-log`): the log's last 90 days newest first, each line in plain
+  words with today's names (`activity::words`, every kind the server writes; an unknown kind reads as its own words),
+  filtered by person, phone, app and time, searched (every word, any case) and a page at a time (50, `before` = the last
+  line's id). Only what the log holds: ids and counts become names, nothing is read from anyone's data. The page: a
+  search with its clear button, four choices (Person, Phone, App, When), the lines with their app's icon, time and phone,
+  Show older; the search and choices redraw the list in place (the search keeps its focus) and are kept in the address.
+  Unit tests `activity::tests`; black-box `test/activity.test.mjs` (admins only; plain words, newest first, no one's
+  data; each filter and the search; every page once and in order); the look check covers the page.
+- **Settings › Format shows only the date format and 12 or 24-hour time** (Plenty Core 0.34.3's `format_rows` for
+  `org.plentysoftware.connect` in family.toml): nothing to change in the app, which shows Core's shared pages through
+  `plenty_ui::shared::Nav`. The app is on `core-0343` ac78161 (Check 51234244613 green), with the walker fix.
 - **Version:** 0.35.3 (server, app, Gradle's name; version code 41).
 
 **Decisions made for Declan (23 Dec):**
-- **Kept for a design first (new features, the Coordinator rules §2):** the admin web page's activity log reader (no
-  page for it in the web page design handover 1.1.0). Waiting on Plenty Core: the stale-app leg of the rejoin scenario
+- The activity log's filters are four drop-downs in a row under the search, not the phone's funnel menu (Standard
+  §6.3): the web page has room to show them, as Recently deleted shows its chips; they're remembered in the page's
+  address, not across visits. Its lines name people and phones by today's names ("Someone" and "A phone" once gone).
+- Waiting on Plenty Core: the stale-app leg of the rejoin scenario
   on the emulator (Core's Household on the Rust Connect app, D.11, possibly 0.34.4). Core's walk has scrolled to Join
   since 0.34.1 (D.4); `app/tests/screens-join.sh` stays, as it also allows screenshots and keeps Android's "isn't
   responding" dialogs away before the walk.

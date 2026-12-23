@@ -565,6 +565,12 @@ impl Routes {
         );
         r.on(
             "GET",
+            "/api/v1/web/activity",
+            Kind::Web,
+            crate::activity::list,
+        );
+        r.on(
+            "GET",
             "/api/v1/web/deleted",
             Kind::Web,
             crate::weblists::deleted,

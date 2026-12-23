@@ -599,3 +599,13 @@ div.field > span:first-child { font-size: 0.8rem; font-weight: 700; color: var(-
   .item.cols > .actions { justify-content: flex-start; }
   .page-head h1 { display: none; }
 }
+
+/* 0.35.3: the activity log (Server › Activity) */
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; }
+.filters label.field.filter { flex: 1 1 160px; max-width: 260px; min-width: 0; }
+.filters label.field.filter > select { width: 100%; min-height: 44px; }
+.activity-count { margin: 0 0 8px; }
+.item.activity { flex-wrap: nowrap; }
+.item.activity .name { font-weight: 600; }
+.activity-foot { display: flex; justify-content: center; padding: 12px 18px; }
+.activity-foot:has(> button[hidden]) { display: none; }
