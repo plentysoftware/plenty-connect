@@ -62,8 +62,9 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   `plenty_ui::shared::Nav`. The app is on `core-0343` 0cdbd33 (0.34.3 on top of f60bac8), with the walker fix.
 - **Pins (24 Dec, round 7):** the server on Plenty Core's `v0.34.2` tag (862de45) and Refuel's `engine-v0.22.2` tag
   (plenty-refuel 75548fd, Build 51371662644 green), which takes the same Core tag: the lock has one Plenty Core again.
-  `connect-0352` 10d46c6 (0.35.2 as released) is merged in. The app on `core-0343` 69ca91b (0.34.3 merged with
-  `v0.34.2`); it moves to Core's `v0.34.3` tag before `android-v0.35.3`.
+  `connect-0352` 10d46c6 (0.35.2 as released) is merged in. The app on `core-0343` 2dae7cf (0.34.3 merged with
+  `v0.34.2`, then the sample's Backups page and the walker's covered-row fix; no crate Connect uses changes, so the
+  app's locks stay); it moves to Core's `v0.34.3` tag before `android-v0.35.3`.
 - **Pins (23 Dec, round 5):** `connect-0352` (0.35.2 round 3, with `main`'s 0.35.1) merged in. The server's Plenty Core
   at `core-0342` f60bac8 (the commit Core's `v0.34.2` tag goes on) and Refuel's engine at its `engine-v0.22.1` tag (d53fdef), which
   takes the same Plenty Core, so the lock still has one Plenty Core, p256 0.14 and crypto-bigint 0.7 only. The app is on
