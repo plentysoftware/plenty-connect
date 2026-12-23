@@ -6,7 +6,11 @@
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
-## App 0.35.1 (branch `connect-0351`; the quick update onto Plenty Core 0.34.1; not released)
+## App and server 0.35.1 released (23 December 2026)
+
+**Plenty Connect app 0.35.1 (beta)**, a GitHub pre-release (`android-v0.35.1`), and **server 0.35.1** (`v0.35.1`), both from `main` at 7bb8868, on Plenty Core `v0.34.1` (ee91a1b). Every APK (arm64, armv7, x86_64) carries the family fingerprint `1a5e1a45…d83b`. Checks: App 51159784430 and Server 51159784410 on 7bb8868, both green (all seven walks, no problems); Release 51197538239 (gate, rust, deny, web, image, the image pushed) green; Android release 51197540882 green on its second attempt (build, sign, release, F-Droid). Its first attempt failed only `screens (sideways)`, on the walk's very first tap ("Settings › Plenty Connect: did nothing twice"). The same commit had passed that walk in App 51159784430, so this was a walker timing flake (the walker taps while the list is still settling; Core saw the same on its own sideways shard). Core 0.34.2's walker waits for the screen to settle first, and Connect gets that when it pins 0.34.2. Next: 0.35.2 on Plenty Core 0.34.2 (branch `connect-0352`).
+
+## App 0.35.1 (branch `connect-0351`; the quick update onto Plenty Core 0.34.1; released as 0.35.1, see above)
 
 From `main` 3ba3330 (= `android-v0.35.0`). Plan: Plenty Core 0.34.1 plan §8 (inbox `3-Plenty-Core/20261221 Plenty Core 0.34.1 plan 1.0.0.md`). Declan, 21 Dec, 23:00: everything is approved; built straight from the Standard 4.7.0 and look book 1.1.0, same look throughout.
 
