@@ -1264,7 +1264,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 [[package]]
 name = "refuel"
 version = "0.22.1"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=d53fdefe12885faf68635c5efa4389868c2cde54#d53fdefe12885faf68635c5efa4389868c2cde54"
+source = "git+https://github.com/plentysoftware/plenty-refuel?tag=engine-v0.22.1#d53fdefe12885faf68635c5efa4389868c2cde54"
 dependencies = [
  "csv",
  "jiff",

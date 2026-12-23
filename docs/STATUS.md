@@ -61,7 +61,7 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   `org.plentysoftware.connect` in family.toml): nothing to change in the app, which shows Core's shared pages through
   `plenty_ui::shared::Nav`. The app is on `core-0343` ac78161 (Check 51234244613 green), with the walker fix.
 - **Pins (23 Dec, round 5):** `connect-0352` (0.35.2 round 3, with `main`'s 0.35.1) merged in. The server's Plenty Core
-  at `core-0342` f60bac8 (the commit Core's `v0.34.2` tag goes on) and Refuel's engine at `engine-0342` d53fdef, which
+  at `core-0342` f60bac8 (the commit Core's `v0.34.2` tag goes on) and Refuel's engine at its `engine-v0.22.1` tag (d53fdef), which
   takes the same Plenty Core, so the lock still has one Plenty Core, p256 0.14 and crypto-bigint 0.7 only. The app stays
   on `core-0343` ac78161 until core-0343 takes f60bac8; its emulator jobs are held until then.
   `app/tests/screens-inert.txt` is empty, as on 0.35.1.
