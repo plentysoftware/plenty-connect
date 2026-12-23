@@ -1200,7 +1200,7 @@ dependencies = [
 [[package]]
 name = "plenty-crypto"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=6043883e5b11a145befbb013755baaa428125461#6043883e5b11a145befbb013755baaa428125461"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=8416c8c03252406063444c7cee34bc115c491884#8416c8c03252406063444c7cee34bc115c491884"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1229,7 +1229,7 @@ dependencies = [
 [[package]]
 name = "plenty-model"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=6043883e5b11a145befbb013755baaa428125461#6043883e5b11a145befbb013755baaa428125461"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=8416c8c03252406063444c7cee34bc115c491884#8416c8c03252406063444c7cee34bc115c491884"
 dependencies = [
  "serde",
  "serde_json",
