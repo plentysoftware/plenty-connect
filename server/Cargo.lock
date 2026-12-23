@@ -1056,7 +1056,7 @@ dependencies = [
 [[package]]
 name = "plenty-crypto"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77#90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf#f60bac8558960eadf682c5198c0e854fa252eebf"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1076,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "plenty-model"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77#90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf#f60bac8558960eadf682c5198c0e854fa252eebf"
 dependencies = [
  "serde",
  "serde_json",
@@ -1085,7 +1085,7 @@ dependencies = [
 [[package]]
 name = "plenty-protocol"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77#90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf#f60bac8558960eadf682c5198c0e854fa252eebf"
 dependencies = [
  "serde_json",
 ]
@@ -1093,7 +1093,7 @@ dependencies = [
 [[package]]
 name = "plenty-sync"
 version = "0.34.2"
-source = "git+https://github.com/plentysoftware/plenty-core?rev=90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77#90d4e1e9aa9a2702ef2e65ebbc25f8f450c68c77"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf#f60bac8558960eadf682c5198c0e854fa252eebf"
 dependencies = [
  "base64 0.22.1",
  "p256",
@@ -1264,7 +1264,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 [[package]]
 name = "refuel"
 version = "0.22.1"
-source = "git+https://github.com/plentysoftware/plenty-refuel?rev=f0a5832b80eb5d4126e32fe6e59dd10bda4e0fd5#f0a5832b80eb5d4126e32fe6e59dd10bda4e0fd5"
+source = "git+https://github.com/plentysoftware/plenty-refuel?rev=d53fdefe12885faf68635c5efa4389868c2cde54#d53fdefe12885faf68635c5efa4389868c2cde54"
 dependencies = [
  "csv",
  "jiff",
