@@ -1,12 +1,14 @@
 # Plenty Connect: status
 ## Version
-**0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 88f208b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up, 21 Dec; was 45eca4b); 0.35.1 moves it to Refuel's release tag `v0.1.0` (95d0002). The server's Plenty Core pieces: rev 4c4bff5 (0.35.0: tag `v0.34.0`).
+**0.35.2 (beta), released 24 December 2026** (the move onto Plenty Core 0.34.2; nothing a person sees changes): image `0.35.2`/`0.35`/`:latest`, app `android-v0.35.2` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 10d46c6. Release 51370715613 and Android app (release) 51370721721 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` and the server's pieces at the `v0.34.2` commit 862de45; Refuel's engine by tag `engine-v0.22.1`. Way back: `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+
+Before: **0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 88f208b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up, 21 Dec; was 45eca4b); 0.35.1 moves it to Refuel's release tag `v0.1.0` (95d0002). The server's Plenty Core pieces: rev 4c4bff5 (0.35.0: tag `v0.34.0`).
 
 ## What it does now
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
-## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; not released)
+## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; released 24 Dec 2026 on 10d46c6)
 
 From `connect-0351` at 06edcbf (app 344465c, server 1b8f44b). Releases straight after 0.35.1. Plan: Plenty Core 0.34.2's notes (CHANGES 0.34.2, `templates/app/README.md`; inbox `3-Plenty-Core/20261222 Core 0.34.2 track E rebuild 1.0.0.md`). Nothing a person sees changes, so no designs were needed (Standard rule 13).
 
