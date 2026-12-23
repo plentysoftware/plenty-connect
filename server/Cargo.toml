@@ -13,15 +13,14 @@ name = "plenty-connect"
 path = "src/main.rs"
 
 [dependencies]
-# Plenty Core, pinned to its release tag (a history clean-up can never strand a tag); until v0.34.2 is tagged, the
-# commit on core-0342 whose Check is green (moves to the tag before release; Refuel's engine takes the same Plenty Core,
-# so there is one copy of it)
-plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "f60bac8558960eadf682c5198c0e854fa252eebf" }
-plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "f60bac8558960eadf682c5198c0e854fa252eebf" }
+# Plenty Core 0.34.2: core-0342 862de45, the commit its v0.34.2 tag goes on (moves to the tag before release). Refuel's
+# engine-v0.22.1 takes f60bac8, whose Rust crates are the same code (f60bac8..862de45 changes only Slint pieces and tools)
+plenty-crypto = { git = "https://github.com/plentysoftware/plenty-core", rev = "862de458be4bfeb88a70c4cd3abba91766cb205d" }
+plenty-model = { git = "https://github.com/plentysoftware/plenty-core", rev = "862de458be4bfeb88a70c4cd3abba91766cb205d" }
 # Plenty Refuel's engine (its source parsers, the NSW budget, history and the charger merge, and from v0.1.0 fill-up
 # reminders and place search; engine 0.22.1: Plenty Core 0.34.2 and quick-xml 0.41), pinned to Refuel's release tag
 # (a history clean-up can never strand a tag), so the server and the app read every state's prices the same way:
-# the engine-v0.22.1 tag (d53fdef, Build 51242094541 green; on Plenty Core f60bac8, the server's own)
+# the engine-v0.22.1 tag (d53fdef, Build 51242094541 green; on Plenty Core f60bac8)
 refuel = { git = "https://github.com/plentysoftware/plenty-refuel", tag = "engine-v0.22.1" }
 # the database: SQLite bundled (3.55, newer than Node 22.23's 3.51.2; the file format is the same)
 rusqlite = { version = "0.44", features = ["bundled"] }

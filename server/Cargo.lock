@@ -1035,8 +1035,8 @@ dependencies = [
  "jiff",
  "p256",
  "pbkdf2",
- "plenty-crypto",
- "plenty-model",
+ "plenty-crypto 0.34.2 (git+https://github.com/plentysoftware/plenty-core?rev=862de458be4bfeb88a70c4cd3abba91766cb205d)",
+ "plenty-model 0.34.2 (git+https://github.com/plentysoftware/plenty-core?rev=862de458be4bfeb88a70c4cd3abba91766cb205d)",
  "refuel",
  "regex",
  "rusqlite",
@@ -1051,6 +1051,26 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "plenty-crypto"
+version = "0.34.2"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=862de458be4bfeb88a70c4cd3abba91766cb205d#862de458be4bfeb88a70c4cd3abba91766cb205d"
+dependencies = [
+ "aes-gcm",
+ "base64 0.22.1",
+ "flate2",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "p256",
+ "pbkdf2",
+ "rand_core 0.6.4",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -1071,6 +1091,15 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "plenty-model"
+version = "0.34.2"
+source = "git+https://github.com/plentysoftware/plenty-core?rev=862de458be4bfeb88a70c4cd3abba91766cb205d#862de458be4bfeb88a70c4cd3abba91766cb205d"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1097,8 +1126,8 @@ source = "git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960ead
 dependencies = [
  "base64 0.22.1",
  "p256",
- "plenty-crypto",
- "plenty-model",
+ "plenty-crypto 0.34.2 (git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf)",
+ "plenty-model 0.34.2 (git+https://github.com/plentysoftware/plenty-core?rev=f60bac8558960eadf682c5198c0e854fa252eebf)",
  "plenty-protocol",
  "rand_core 0.6.4",
  "serde_json",
