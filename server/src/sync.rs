@@ -27,6 +27,41 @@ const PRIVATE_ONLY: [&str; 10] = [
     "talk-extras",
 ];
 
+/// One phone's last sync, for hello's `you.apps[]` (feature `sync-report`, 0.35.3; Plenty Core's
+/// `client::app_reports`): the records in its last fetch (every page of it), in its last send, and how many of those
+/// the server refused. Kept until the server restarts; a phone not heard since shows only when it last synced.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Records in the last fetch.
+    pub got: i64,
+    /// Records in the last send.
+    pub sent: i64,
+    /// Of those, refused.
+    pub refused: i64,
+    /// Where the last page ended, and whether more followed (the next page of the same fetch adds to `got`).
+    until: i64,
+    more: bool,
+}
+
+impl Report {
+    /// A fetch's page of `n` records from `since`, ending at `until` with `more` to come or not.
+    pub fn fetched(&mut self, since: i64, n: i64, until: i64, more: bool) {
+        self.got = if self.more && since == self.until {
+            self.got + n
+        } else {
+            n
+        };
+        self.until = until;
+        self.more = more;
+    }
+
+    /// A send of `sent` changes, `refused` of them refused.
+    pub fn sent(&mut self, sent: i64, refused: i64) {
+        self.sent = sent;
+        self.refused = refused;
+    }
+}
+
 fn is_collection(c: &str) -> bool {
     COLLECTIONS.contains(&c)
 }
@@ -142,6 +177,20 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     s.touch_device(&dev.id, None, None, None, Some(app.clock.now()), None)?;
     s.note_colls(&dev.id, &colls)?;
+    if let Ok(mut reports) = app.reports.lock() {
+        let n = out
+            .get("changes")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        let until = out.get("until").and_then(Value::as_i64).unwrap_or(since);
+        let more = out.get("more") == Some(&Value::Bool(true));
+        reports.entry(dev.id.clone()).or_default().fetched(
+            since,
+            i64::try_from(n).unwrap_or(i64::MAX),
+            until,
+            more,
+        );
+    }
     Ok(Answer::Json(out))
 }
 
@@ -314,6 +363,16 @@ pub fn post(c: &mut Ctx) -> Result<Answer, HttpError> {
             with_words(r)
         })
         .collect();
+    if let Ok(mut reports) = app.reports.lock() {
+        let refused = results
+            .iter()
+            .filter(|r| r.get("ok") != Some(&Value::Bool(true)))
+            .count();
+        reports.entry(dev.id.clone()).or_default().sent(
+            i64::try_from(results.len()).unwrap_or(i64::MAX),
+            i64::try_from(refused).unwrap_or(i64::MAX),
+        );
+    }
     let rev = s.rev()?;
     let _ = &mut s;
     Ok(Answer::Json(json!({ "results": results, "rev": rev })))
@@ -710,6 +769,21 @@ mod tests {
         assert!(is_collection("scam-reports"));
         assert!(PRIVATE_ONLY.contains(&"scam-reports"));
         assert!(!WEB_SHOWN.contains(&"scam-reports"));
+    }
+
+    /// The sync report (0.35.3): every page of one fetch counts, a new fetch starts again, a send says what was refused.
+    #[test]
+    fn a_report_counts_every_page_of_one_fetch() {
+        let mut r = Report::default();
+        r.fetched(0, 500, 10, true);
+        r.fetched(10, 14, 20, false);
+        assert_eq!(r.got, 514);
+        r.fetched(20, 3, 25, false);
+        assert_eq!(r.got, 3, "the next round's fetch starts again");
+        r.fetched(25, 0, 25, false);
+        assert_eq!(r.got, 0);
+        r.sent(4, 1);
+        assert_eq!((r.sent, r.refused, r.got), (4, 1, 0));
     }
 
     /// Plenty Talk's colours and call notes (0.35.3, Plenty Core 0.34.3's family store): a collection phones sync,

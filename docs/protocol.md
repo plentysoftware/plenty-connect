@@ -369,6 +369,10 @@ everything but hello, leaving and joining. Keep what's waiting to be sent: it go
 
 - **`talk-extras`** (feature `talk-extras`): Plenty Core 0.34.3's family store for Plenty Talk, shared by Talk, Phone, Messages and Contacts on one phone: a person's colours and call notes, one record per key, id `<person>.<key>` with keys `colour:<…>` and `note:<the last nine digits>:<start ms>` (a long or odd key is hashed into the id by Core), data `{ value, changed }` where the newest `changed` wins on the phone and a `null` value is a removal that travels. Under Talk's switch. **Private only**: a share asked for is kept private, as scam reports are; the person's other phones get them, nobody else does. The web page never names or shows them, only that Talk has data, with Download data. Core checks `hello.collections` for `talk-extras` before it syncs them; on an older server they stay on the phone.
 
+### 0.35.3: each app's last sync in hello
+
+- **Feature `sync-report`:** hello's `you.apps[]` (each Plenty app on this phone) has, beside `app`, `version` and `synced`, the app's last sync as the server saw it: `got` (records in its last fetch, every page of it), `sent` (changes in its last send) and `refused` (of those, refused). The Plenty Connect app's Home says "Synced 20 minutes ago · 14 things" from it (Plenty Core's `client::app_reports`) without asking each app. Kept until the server restarts; until an app syncs again it's 0.
+
 ### Public links (0.21.0)
 
 Feature `public-links`: `/api/v1/public-links/<calendars|notes|todo>/<id>` (api.md). The page is `<server>/link#<token>`.

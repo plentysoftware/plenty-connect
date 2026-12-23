@@ -60,6 +60,8 @@ pub struct App {
     pub recovery: Mutex<Option<(Vec<u8>, i64)>>,
     /// The last phone told its app is off, per app (`apps.ask`; until the next start).
     pub wanted: Mutex<std::collections::BTreeMap<String, (String, i64)>>,
+    /// Each phone's last sync (0.35.3, hello's `sync-report`; until the next start, as `wanted`).
+    pub reports: Mutex<std::collections::HashMap<String, crate::sync::Report>>,
     /// When this process started (ms, the machine's own clock): health's `started`, which changes with every restart,
     /// so the web page and the app know an update finished without comparing version strings.
     pub started: i64,
@@ -173,6 +175,7 @@ impl App {
             },
             signins: Mutex::new(crate::signin::SignIns::default()),
             wanted: Mutex::new(std::collections::BTreeMap::new()),
+            reports: Mutex::new(std::collections::HashMap::new()),
             started: started_ms(),
             store: Mutex::new(store),
             env,

@@ -64,7 +64,7 @@ pub const COLLECTIONS: [&str; 34] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 44] = [
+pub const FEATURES: [&str; 45] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -125,6 +125,9 @@ pub const FEATURES: [&str; 44] = [
     // 0.35.3: Plenty Talk's colours and call notes (Plenty Core's family store checks hello's `collections` for
     // `talk-extras` before it syncs them)
     "talk-extras",
+    // 0.35.3: hello's `you.apps[]` says each app's last sync (records fetched, sent and refused), so the Plenty Connect
+    // app's Home says "Synced 20 minutes ago · 14 things" without asking each app (Plenty Core's `app_reports`)
+    "sync-report",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -601,10 +604,14 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         .person(&dev.person)?
         .map(|p| p.out())
         .unwrap_or(Value::Null);
+    let reports = app.reports.lock().map(|r| r.clone()).unwrap_or_default();
     let same: Vec<Value> = s
         .same_device(&dev.id)?
         .iter()
-        .map(|d| json!({ "app": d.app, "version": d.version, "synced": d.synced }))
+        .map(|d| {
+            let r = reports.get(&d.id).copied().unwrap_or_default();
+            json!({ "app": d.app, "version": d.version, "synced": d.synced, "got": r.got, "sent": r.sent, "refused": r.refused })
+        })
         .collect();
     let people: Vec<Value> = s
         .people()?
