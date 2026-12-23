@@ -31,7 +31,7 @@ only("each app on a phone has its last fetch, send and refusals in hello", async
     { c: 'notes', id: `${pre}2`, base: 0, data: { kind: 'note', title: 'Two' } },
     { c: 'notes', id: 'not an id', base: 0, data: { kind: 'note', title: 'Refused' } },
   ]);
-  assert.deepEqual(res.map((r) => r.ok), [true, true, false]);
+  assert.deepEqual(res.map((r) => r.ok === true), [true, true, false], JSON.stringify(res));
   // a fetch of two pages counts both
   let r = await notes.call('GET', '/api/v1/sync?c=notes&since=0&limit=1');
   assert.equal(r.json.more, true);

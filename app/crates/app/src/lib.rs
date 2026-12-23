@@ -94,6 +94,11 @@ pub trait System: Send + Sync {
     fn label(&self, _pkg: &str) -> Option<String> {
         None
     }
+    /// Another app's version code (Android's `versionCode`), or None when it can't be read: Home keeps each app's
+    /// drawn icon until it changes (0.35.3).
+    fn app_version(&self, _pkg: &str) -> Option<i64> {
+        None
+    }
     /// Another app's icon, `size` pixels square, as premultiplied RGBA.
     fn icon(&self, _pkg: &str, _size: i32) -> Option<Vec<u8>> {
         None
@@ -147,6 +152,14 @@ pub trait System: Send + Sync {
     }
     /// Android's version, for feedback's details ("16").
     fn android(&self) -> String {
+        String::new()
+    }
+    /// Android's API level, for feedback's details (36).
+    fn sdk(&self) -> i32 {
+        0
+    }
+    /// The phone's maker and model, for feedback's details ("Google Pixel 9a").
+    fn model(&self) -> String {
         String::new()
     }
     /// Opens one of Android's own settings pages ("accessibility", "notifications", "app").
@@ -502,6 +515,18 @@ pub fn run(
     win.on_big_picked({
         let app = app.clone();
         move |i, danger| dialog::big_picked(&app, (i >= 0).then_some(i as usize), danger)
+    });
+    win.on_settings_action({
+        let app = app.clone();
+        move |id| admin::top_action(&app, &id)
+    });
+    win.on_help_web({
+        let app = app.clone();
+        move || settings::help_web(&app)
+    });
+    win.on_fb_send({
+        let app = app.clone();
+        move |email, message, details| settings::feedback_send(&app, email, &message, details)
     });
     win.on_settings_menu_picked({
         let app = app.clone();

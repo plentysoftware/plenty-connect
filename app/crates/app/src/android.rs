@@ -51,6 +51,9 @@ impl crate::System for Android {
     fn label(&self, pkg: &str) -> Option<String> {
         plenty_shell::family::app_label(self.0, pkg)
     }
+    fn app_version(&self, pkg: &str) -> Option<i64> {
+        plenty_shell::family::app_version(self.0, pkg)
+    }
     fn icon(&self, pkg: &str, size: i32) -> Option<Vec<u8>> {
         plenty_shell::family::app_icon(self.0, pkg, size)
     }
@@ -119,6 +122,12 @@ impl crate::System for Android {
             27 => "8.1".into(),
             n => format!("API {n}"),
         }
+    }
+    fn sdk(&self) -> i32 {
+        plenty_shell::phone::sdk(self.0)
+    }
+    fn model(&self) -> String {
+        plenty_shell::phone::device_name(self.0)
     }
     fn open_system(&self, page: &str) {
         let _ = plenty_shell::files::open_system(self.0, page);

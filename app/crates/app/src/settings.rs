@@ -587,33 +587,12 @@ fn do_action(app: &Rc<App>, d: plenty_ui::actions::Do) {
             move |app| act(app, &then),
             |_| {},
         ),
-        // Help: the app's help page on plentysoftware.org (Plenty Core 0.33.0's More help on the web)
-        Do::Help => app.sys.open_link(&plenty_ui::help::web_page(&app_info())),
-        // Send feedback: the person's email app, with the app and version filled in
-        Do::Feedback => {
-            let info = app_info();
-            let subject = plenty_ui::feedback::subject(&info.name, Some(&info.version));
-            let body = plenty_ui::feedback::body(None);
-            let sent = app.sys.send_email(&plenty_ui::feedback::mailto(
-                plenty_ui::feedback::SUPPORT_EMAIL,
-                &subject,
-                &body,
-            ));
-            // no email app on the phone (the Pixel check, 22 Dec: the tap did nothing): the address is copied and
-            // the message says where to write, in Plenty Core's words
-            if !sent {
-                app.sys.copy(plenty_ui::feedback::SUPPORT_EMAIL);
-                if let Some(win) = app.w.upgrade() {
-                    win.set_message(
-                        plenty_ui::words::fill(
-                            "plenty_feedback_no_email",
-                            &[plenty_ui::feedback::SUPPORT_EMAIL],
-                        )
-                        .into(),
-                    );
-                }
-            }
-        }
+        // Help (0.35.3): Plenty Core's own Help page in the app: this app's questions, then the family's, then More
+        // help on the web (the app's page on plentysoftware.org) and Send feedback
+        Do::Help => open_help(app),
+        // Send feedback (0.35.3): Plenty Core's form (what to say, the details tick shown as sent, Email it and Report
+        // on GitHub), which goes back to Settings
+        Do::Feedback => open_feedback(app, 1),
         Do::ResetSettings => {
             app.settings.borrow_mut().shared = Shared::default();
             save(app);
@@ -827,5 +806,92 @@ pub fn life(app: &App, back: bool) {
     } else if !win.get_lock_shown() {
         app.settings.borrow_mut().lock.left(t);
         save(app);
+    }
+}
+
+/// This app's own questions on its Help page, before the family's shared ones (from the README's Help, for a phone).
+pub(crate) const HELP: &[(&str, &str)] = &[
+    ("cn_help_q_join", "cn_help_a_join"),
+    ("cn_help_q_add", "cn_help_a_add"),
+    ("cn_help_q_lost", "cn_help_a_lost"),
+    ("cn_help_q_admin", "cn_help_a_admin"),
+    ("cn_help_q_two_step", "cn_help_a_two_step"),
+    ("cn_help_q_backup", "cn_help_a_backup"),
+    ("cn_help_q_update", "cn_help_a_update"),
+];
+
+/// Opens the Help page (screen 6).
+fn open_help(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    let own: Vec<(String, String)> = HELP
+        .iter()
+        .map(|(q, a)| (w(q).to_string(), w(a).to_string()))
+        .collect();
+    let items: Vec<crate::HelpItem> = plenty_ui::help::items(&own)
+        .into_iter()
+        .map(|(q, a)| crate::HelpItem {
+            question: q.into(),
+            answer: a.into(),
+        })
+        .collect();
+    win.set_help_items(slint::ModelRc::new(slint::VecModel::from(items)));
+    win.set_help_title(plenty_ui::words::word("plenty_help").into());
+    win.set_help_web_label(plenty_ui::help::web_label().into());
+    win.set_fb_title(plenty_ui::words::word("plenty_send_feedback").into());
+    win.set_screen(6);
+}
+
+/// What Send feedback's tick adds, shown exactly as it's sent.
+fn feedback_details(app: &App) -> String {
+    let info = app_info();
+    plenty_ui::feedback::details(
+        &info.name,
+        Some(&info.version),
+        None,
+        &app.sys.android(),
+        app.sys.sdk(),
+        "",
+        &app.sys.model(),
+    )
+}
+
+/// Opens Send feedback (screen 7), going back to `from` (1 Settings, 6 Help).
+pub fn open_feedback(app: &Rc<App>, from: i32) {
+    let Some(win) = app.w.upgrade() else { return };
+    win.set_fb_details(feedback_details(app).into());
+    win.set_fb_title(plenty_ui::words::word("plenty_send_feedback").into());
+    win.set_fb_from(from);
+    win.set_screen(7);
+}
+
+/// More help on the web: the app's page on plentysoftware.org.
+pub fn help_web(app: &Rc<App>) {
+    app.sys.open_link(&plenty_ui::help::web_page(&app_info()));
+}
+
+/// Email it (`email`) or Report on GitHub, with what was written and, if ticked, the details.
+pub fn feedback_send(app: &Rc<App>, email: bool, message: &str, add_details: bool) {
+    let Some(win) = app.w.upgrade() else { return };
+    let form = plenty_ui::feedback::Form::new(&app_info(), &feedback_details(app));
+    let link = if email {
+        form.email(message, add_details)
+    } else {
+        form.github(message, add_details)
+    };
+    let Some(link) = link else {
+        win.set_message(plenty_ui::words::word("plenty_core_feedback_empty").into());
+        return;
+    };
+    if !email {
+        app.sys.open_link(&link);
+        return;
+    }
+    // no email app on the phone (the Pixel check, 22 Dec: the tap did nothing): the address is copied and the
+    // message says where to write, in Plenty Core's words
+    if !app.sys.send_email(&link) {
+        use plenty_ui::feedback::SUPPORT_EMAIL;
+        app.sys.copy(SUPPORT_EMAIL);
+        let words = plenty_ui::words::fill("plenty_feedback_no_email", &[SUPPORT_EMAIL]);
+        win.set_message(words.into());
     }
 }

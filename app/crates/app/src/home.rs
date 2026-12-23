@@ -27,7 +27,8 @@ const CACHE: &str = "connect_app.home_cache";
 /// Coming back to the screen checks again only after this long (ms); Refresh always does.
 const RECHECK_MS: i64 = 60_000;
 
-/// An app's kept icon is drawn again from the phone after this long (ms).
+/// An app's kept icon is drawn again from the phone after this long (ms), when its version can't be read; otherwise
+/// it's kept until the app's version changes (0.35.3, Plenty Core's `family::app_version`).
 const ICON_DAYS_MS: u64 = 86_400_000;
 
 /// The sync interval for the phone's Plenty apps, as the Kotlin app keeps it (`sync_minutes`, 15 by default).
@@ -152,6 +153,20 @@ impl Home {
             .flatten()
             .map_or(0, |s| s.last_sync);
         server.max(door)
+    }
+
+    /// How many things the app's last fetch brought (0.35.3, hello's sync report through Plenty Core's
+    /// `client::app_reports`; 0: none, or a server before 0.35.3).
+    fn things(&self, pkg: &str) -> i64 {
+        self.hello
+            .as_ref()
+            .map(plenty_sync::client::app_reports)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|r| key(&r.app) == key(pkg))
+            .map(|r| r.got)
+            .max()
+            .unwrap_or(0)
     }
 
     /// The apps that aren't joined yet.
@@ -303,11 +318,18 @@ pub fn draw(app: &App) {
             // a joined app says when it last synced, whether it was joined just now or before ("Already joined"
             // only until its first sync), so every row on the list reads the same way
             let last = h.last_sync(pkg);
+            // "Synced 20 minutes ago · 14 things" (0.35.3): the things its last fetch brought, when there were any
             let synced = (last > 0).then(|| {
-                fill(
+                let when = fill(
                     "cn_app_synced_when",
                     &[&plenty_ui::settings::ago(last, now())],
-                )
+                );
+                let n = usize::try_from(h.things(pkg)).unwrap_or(0);
+                if n == 0 {
+                    return when;
+                }
+                let things = crate::words::plural("cn_app_things", n, &[]);
+                format!("{when} · {things}")
             });
             let (words, state) = match (h.app_state.get(pkg).cloned(), synced) {
                 (Some((_, State::Joined)), Some(when)) => (when, State::Joined),
@@ -464,7 +486,8 @@ pub fn check_now(app: &Rc<App>) {
             });
         }
     });
-    // the phone: which Plenty apps are here, then their icons (kept, drawn again once a day)
+    // the phone: which Plenty apps are here, then their icons (kept until the app's version changes; when it can't be
+    // read, drawn again once a day)
     let sys = app.sys.clone();
     std::thread::spawn(move || {
         let found = home_apps(&sys.installed());
@@ -481,12 +504,17 @@ pub fn check_now(app: &Rc<App>) {
         });
         let dir = sys.files_dir().map(|d| d.join("icons"));
         for pkg in packages {
-            let kept = dir.as_ref().and_then(|d| kept_icon(d, &pkg, true));
+            let version = sys.app_version(&pkg);
+            let kept = dir
+                .as_ref()
+                .and_then(|d| kept_icon(d, &pkg, Some(version)));
             let px = kept.or_else(|| {
                 let px = sys.icon(&pkg, ICON)?;
                 if let Some(d) = dir.as_ref() {
                     let _ = std::fs::create_dir_all(d);
                     let _ = std::fs::write(d.join(icon_file(&pkg)), &px);
+                    let v = version.map(|v| v.to_string()).unwrap_or_default();
+                    let _ = std::fs::write(d.join(version_file(&pkg)), v);
                 }
                 Some(px)
             });
@@ -563,17 +591,32 @@ fn icon_file(pkg: &str) -> String {
     )
 }
 
-/// An app's kept icon, if there is one (and, with `fresh`, only when it's less than a day old).
-fn kept_icon(dir: &std::path::Path, pkg: &str, fresh: bool) -> Option<Vec<u8>> {
+/// The version code an app's kept icon was drawn at.
+fn version_file(pkg: &str) -> String {
+    icon_file(pkg).replace(".rgba", ".version")
+}
+
+/// An app's kept icon, if there is one. `fresh` with the app's version now: only when it was drawn at that version,
+/// or, when the version can't be read, when it's less than a day old; None: any kept icon (drawn before asking).
+fn kept_icon(dir: &std::path::Path, pkg: &str, fresh: Option<Option<i64>>) -> Option<Vec<u8>> {
     let path = dir.join(icon_file(pkg));
-    if fresh {
-        let age = std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|m| m.elapsed().ok())?;
-        if age.as_millis() > u128::from(ICON_DAYS_MS) {
-            return None;
+    match fresh {
+        Some(Some(v)) => {
+            let kept = std::fs::read_to_string(dir.join(version_file(pkg))).ok()?;
+            if kept.trim() != v.to_string() {
+                return None;
+            }
         }
+        Some(None) => {
+            let age = std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.elapsed().ok())?;
+            if age.as_millis() > u128::from(ICON_DAYS_MS) {
+                return None;
+            }
+        }
+        None => {}
     }
     std::fs::read(path)
         .ok()
@@ -668,7 +711,7 @@ pub fn load_cache(app: &App) {
     let mut h = from_cache(&kept);
     if let Some(dir) = app.sys.files_dir().map(|d| d.join("icons")) {
         for (pkg, _) in &h.apps {
-            if let Some(img) = kept_icon(&dir, pkg, false).as_deref().and_then(image) {
+            if let Some(img) = kept_icon(&dir, pkg, None).as_deref().and_then(image) {
                 h.icons.insert(pkg.clone(), img);
             }
         }

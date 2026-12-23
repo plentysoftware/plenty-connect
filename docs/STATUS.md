@@ -30,9 +30,37 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
   is offered to their new Plenty Talk, and the other way round; any other app is offered only its own
   (`Store::restore_out`). Their records already came down in the first pull; Plenty Core's restoring sync takes each
   listed prefix. Black-box `test/restore034.test.mjs` case 4.
+- **"Synced 20 minutes ago · 14 things" on Home** (Later improvements): the server's feature `sync-report` (hello's
+  `you.apps[]` with `got`, `sent` and `refused`: `sync::Report`, kept per phone in `App::reports`; unit test
+  `sync::tests::a_report_counts_every_page_of_one_fetch`, black-box `test/syncreport.test.mjs`); Home's app rows add
+  "· N things" from Plenty Core's `client::app_reports` when the last fetch brought any.
+- **Help and Send feedback in the app** (Later improvements, was for 0.36.0): Settings › Help opens Plenty Core's
+  `HelpScreen` (screen 6: Plenty Connect's seven questions from the README's Help, worded for the phone, then the
+  family's shared ones, More help on the web and Send feedback); Send feedback opens Core's `FeedbackScreen` (screen 7:
+  the message, the details tick showing exactly what's added, Email it and Report on GitHub; "Write something first"
+  when nothing's typed; with no email app the address is copied, as before). Back from Send feedback goes to the page
+  it came from.
+- **An app's page uses Plenty Core's HeaderCard** (0.34.3's `icon-own-colours`: the app's icon as it is, never tinted);
+  the app's own copy of the card (`AppHeaderCard`) is gone.
+- **Home's icon cache by each app's version** (Later improvements): an app's drawn icon is kept until its version code
+  changes (`plenty_shell::family::app_version`, kept beside the icon as `<package>.version`); when the version can't
+  be read, it's drawn again once a day as before.
+- **Your own person page:** Rename is a top-bar pencil (Plenty Core 0.34.3's `SettingsPage.actions`, `BarKind.own`,
+  Core's `edit.svg`) and the page has no ⋮; everyone else's page keeps ⋮ with Rename and Remove (red, last).
 - **Version:** 0.35.3 (server, app, Gradle's name; version code 41).
 
 **Decisions made for Declan (23 Dec):**
+- **Kept for a design first (new features, the Coordinator rules §2):** the admin web page's activity log reader (no
+  page for it in the web page design handover 1.1.0). Waiting on Plenty Core: the stale-app leg of the rejoin scenario
+  on the emulator (Core's Household on the Rust Connect app, D.11, possibly 0.34.4). Core's walk has scrolled to Join
+  since 0.34.1 (D.4); `app/tests/screens-join.sh` stays, as it also allows screenshots and keeps Android's "isn't
+  responding" dialogs away before the walk.
+- The sync report is kept in memory (until the server restarts), not in the data folder, so older servers going back
+  find the folder exactly as they left it; Home then says only "Synced <time>" until the app syncs again.
+- "14 things" is the records the app's last fetch brought (Plenty Core's `AppReport.got`), shown only when it's above
+  0.
+- The app's Help questions are the README's Help questions a phone user asks (joining, adding someone or a phone, a
+  lost phone, admins, two-step sign-in, backups, updating), in the app's words; the full guide stays on the web.
 - Refuel's engine release is a tag only (`engine-v0.22.1`), with no GitHub release, APKs or F-Droid change: a `v*` tag
   would start Refuel's app release, and Refuel's users would see a new version with nothing new. The engine crate has
   its own version (0.22.1); Refuel's app stays 0.22.0 on its Plenty Core 0.33.0 submodule until its own round.

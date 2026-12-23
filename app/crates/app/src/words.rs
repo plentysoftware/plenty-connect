@@ -20,6 +20,21 @@ pub fn w(name: &str) -> &'static str {
 
 /// The redesign's new and changed words (0.30.0, from the app design handover 1.0.1), checked before today's.
 const NEW: &[(&str, &str)] = &[
+    // Help's own questions (0.35.3, Plenty Core's HelpScreen; from the README's Help, for a phone)
+    ("cn_help_q_join", "How do I join my household?"),
+    ("cn_help_a_join", "Ask an admin for a code: they add you under People, then Add a device. Tap Join your household and scan the QR code, or open the join link they sent. It works once and runs out in 15 minutes. Then Join all my apps connects every Plenty app on this phone."),
+    ("cn_help_q_add", "How do I add someone, or another phone?"),
+    ("cn_help_a_add", "Admins only: People, then the round + to add someone, or a person's page and Add a device. The new phone scans the QR code within 15 minutes."),
+    ("cn_help_q_lost", "I lost a phone"),
+    ("cn_help_a_lost", "An admin opens People, the person, then that phone, and taps Remove. Every Plenty app on it stops syncing straight away. What it already synced stays on the server, ready for the new phone."),
+    ("cn_help_q_admin", "How do I make someone an admin?"),
+    ("cn_help_a_admin", "On the web page, open them under People and turn on Admin. Admins can change everything; someone always has to be an admin."),
+    ("cn_help_q_two_step", "What is two-step sign-in?"),
+    ("cn_help_a_two_step", "A yes on your phone when you sign in to the web page: the page shows a number, and you tap the same one here. Turn it on in the web page's Settings, under Sign-in and security. Only the web page uses it; phones keep syncing as they are."),
+    ("cn_help_q_backup", "Is my household backed up?"),
+    ("cn_help_a_backup", "The server backs itself up every night and keeps the copies as long as an admin chooses (Server, then Backups). Keep the server's keys.json file safe somewhere else too: without it, the data and backups can't be read."),
+    ("cn_help_q_update", "How do I update the server?"),
+    ("cn_help_a_update", "Admins: Home shows when a newer server is out; tap Update. That needs the updater the server's guide adds. Without it, pull the newest image and restart it."),
     // Plenty Refuel's page (its own words are in admin/refuel.rs)
     ("cn_refuel_prices", "Prices and chargers"),
     ("rd_fo_body", "Your household's own server keeps your Plenty apps in step and keeps a copy at home. Nothing goes to us, and there are no ads, tracking or accounts."),
@@ -134,6 +149,8 @@ const NEW_PLURALS: &[(&str, &str, &str)] = &[
         "%2$s hasn't synced for %d days",
     ),
     ("rd_apps_joined", "%d app joined", "%d apps joined"),
+    // Home's app rows (0.35.3): "Synced 20 minutes ago · 14 things"
+    ("cn_app_things", "%d thing", "%d things"),
     ("rd_apps_count", "%d app", "%d apps"),
     ("rd_phones_n", "%d phone", "%d phones"),
     ("rd_connections_n", "%d connection", "%d connections"),
@@ -224,6 +241,14 @@ mod tests {
                     || NEW_PLURALS.iter().any(|(k, _, _)| *k == name),
                 "no plural {name}"
             );
+        }
+    }
+
+    #[test]
+    fn help_has_every_question_and_answer() {
+        for (q, a) in crate::settings::HELP {
+            assert!(!w(q).is_empty(), "{q}");
+            assert!(w(a).len() > 20, "{a}");
         }
     }
 

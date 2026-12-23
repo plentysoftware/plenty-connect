@@ -516,6 +516,8 @@ pub fn draw(app: &App) {
     app.admin.borrow_mut().shown = Some(page);
     let items = menu_items(app);
     win.set_settings_has_menu(!items.is_empty());
+    win.set_settings_own_rename(own_page(app));
+    win.set_w_rename(w("cn_rename").into());
     win.set_settings_menu(ModelRc::new(VecModel::from(
         items
             .into_iter()
@@ -1794,12 +1796,36 @@ pub fn menu_items(app: &App) -> Vec<(String, bool, &'static str)> {
         .and_then(|o| o.pointer("/me/id"))
         .and_then(Value::as_str)
         == Some(id);
-    let name = person_name(app, id);
-    let mut items = vec![(w("cn_rename").to_string(), false, "rename")];
-    if !is_me {
-        items.push((fill("rd_remove_person", &[&name]), true, "remove"));
+    // your own page: Rename is the top bar's pencil instead (you can't remove yourself; a menu of one isn't a menu)
+    if is_me {
+        return Vec::new();
     }
-    items
+    let name = person_name(app, id);
+    vec![
+        (w("cn_rename").to_string(), false, "rename"),
+        (fill("rd_remove_person", &[&name]), true, "remove"),
+    ]
+}
+
+/// Whether the page on top is your own person page (Rename in the top bar).
+fn own_page(app: &App) -> bool {
+    let page = top(app);
+    let Some(id) = page.strip_prefix(PERSON) else {
+        return false;
+    };
+    let o = app.admin.borrow().data.get(OVERVIEW).cloned();
+    o.as_ref()
+        .and_then(|o| o.pointer("/me/id"))
+        .and_then(Value::as_str)
+        == Some(id)
+}
+
+/// A top-bar action on the page on top (your own page's Rename).
+pub fn top_action(app: &Rc<App>, id: &str) {
+    if id == "rename" && own_page(app) {
+        let page = top(app);
+        act(app, &page, "rename", 0, 0);
+    }
 }
 
 /// One of ⋮'s actions was picked.
