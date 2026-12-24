@@ -12,6 +12,35 @@ Before: **0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Fi
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
+## 0.35.5 (branch `connect-0355`; deleting data on the web page, "N of M" sync totals; not released)
+
+From `main` a113063 (0.35.4 as released). Declan, 24 Dec: "You can download data, but you can't delete it… It should come up with a warning, but it should let me do it."
+
+- **Delete data on the web page** (`server/src/webdelete.rs`; `POST /api/v1/web/delete/preview` and `POST /api/v1/web/delete`, api.md):
+  - **What:** per kind (Download data's new Delete data card, with Mine or The household's, and Delete beside every Download on an app's Download tab), or single things where the page lists them (Shared lists: the household's, and now the signed-in admin's own).
+  - **The warning:** the server's preview says exactly what goes, per kind, with what goes because it's inside something (a calendar's events). It offers **Download a copy first** (Download data, with the kind and your name chosen) and says it waits in Recently deleted for 30 days. A whole kind needs **DELETE** typed. The dialog closes on a click outside, as every dialog does, and asks "Discard changes?" once something is typed.
+  - **Two choices, each time:**
+    - **Delete from Plenty Connect only** (the default): phones keep theirs and don't send them again; something made again later on a phone is new, and syncs as usual.
+    - **Delete everywhere:** an ordinary delete phones hear of at their next sync, into the app's bin where it has one; containers take their contents.
+  - **Who:** only the signed-in admin's own things, or the household's (every admin owns them). Never another person's: 403 `not-owner`, even though admins can download everyone's.
+  - **Logged** as `data-deleted` (how many, which kind, where).
+- **How "from Plenty Connect only" works (decided for Declan; the coordinator approved the design, 24 Dec):**
+  - **The record:** deleted on the server as usual, and kept on a new `dropped` list (`DATA.md`; one row per record, the delete's rev).
+  - **Phones on today's Core:** they never get that delete (`changes` skips it), so they keep their copies. If one sends the record again (an edit, a resend, its own delete), it's answered `{ ok: true, rev, dropped: true }` and nothing is stored. Core takes `ok` as sent, so it never sends it again. A person who couldn't see it gets `taken`.
+  - **A newer Core** asks with `kept=1` (feature `delete-kept`) and gets `gone: "kept"`, so it can mark the thing as only on this phone.
+  - **Coming back:** putting it back (or any write that makes the record live again, `put_record`) takes it off the list.
+  - **Why this design:** it needs no Core change to be safe, and old phones can't bring the data back. Turning the kind's sync off was the other option, but it would block new things too and needs a per-person switch the server doesn't have.
+  - **What it doesn't catch:** things made again under new ids (a fresh Talk install reading Android's contacts again). Those are new records, and they're taken.
+  - **Going back** to 0.35.4 or older: those servers don't read `dropped` and would take phones' sends again.
+- **"N of M"** (feature `sync-totals`; protocol.md): `GET /api/v1/sync?…&totals=1` adds `totals` (per asked collection) and `total`. These count the changes from `since` on that this person gets, this page included. They're counted as `changes` sends them, nothing opened. The app's whole pull is `M = N received + total`.
+  - **For the Core helper:** ask with `totals=1`. Show "N of M" when `total` is there, and "N so far" when it isn't (older server). Ask with `kept=1` once `gone: "kept"` is handled: keep the copy, forget its server rev, never send it.
+- **Plenty Core 0.34.6 (prepared, not pinned):** `join_runner::Joined` gains `waiting: Option<String>`. The app's `after_join` sets `waiting: None` (Connect writes nothing to Android, so nothing waits). Its locks' plenty-* lines go 0.34.4 → 0.34.6 (Core's lock changes nothing else). Re-pin by the `v0.34.6` tag once it's tagged.
+- **Version:** 0.35.5 (server, app, Gradle's name; version code 43). The app's code is unchanged until the Core move.
+- **Tests:**
+  - `test/webdelete.test.mjs`: the owner-only preview, DELETE and `where` required, 403 for another person's thing, ok/dropped and not stored after a drop (last wins or not), `kept=1` getting `gone: "kept"`, a stranger getting `taken`, new ids syncing, put-back clearing the list, a calendar taking its events everywhere, whole kinds, the household's things, and totals right on every page.
+  - The web look check (`test/web/look.mjs`): the dialog says what goes, offers the download, the two choices and the typed word, is centred, refuses a wrong word and deletes from Connect only.
+  - Rust unit tests: routes 207, webdelete's own tests.
+
 ## 0.35.4 (branch `connect-0354`; the start speed and Back's focus, on Plenty Core 0.34.4; released 24 Dec 2026 on 587bd77)
 
 From `connect-0353` e9dccb4; `main` (0.35.3 as released, c50d62d) merged in. Plan: Plenty Core 0.34.4's notes (CHANGES 0.34.4).

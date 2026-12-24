@@ -1331,7 +1331,7 @@ function appTabs(a) {
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)))), { sub: 'For everyone, or one person.' }), ...(shared ? [] : [hiddenNote(a)])]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)), deleteKindButton(c, name))))), { sub: 'Download: for everyone, or one person. Delete: yours, from Plenty Connect only or everywhere.' }), ...(shared ? [] : [hiddenNote(a)])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
@@ -1653,11 +1653,13 @@ async function listTab(title, colls, { emptyText, groupWord, make, keep }) {
     }
     if (make && coll === make) items = items.filter((it) => !(coll === 'calendars' && it.kind === 'link'));
     if (keep) items = items.filter(keep);
-    const withActs = make === coll && items.some((it) => it.household);
+    const meId = state.overview.me?.id;
+    const withActs = (make === coll && items.some((it) => it.household)) || items.some((it) => meId && it.ownerId === meId);
     const rows = items.map((it) => {
       const dot = it.color ? h('span', { class: 'dot', 'aria-hidden': 'true' }) : null;
       if (dot) dot.style.background = it.color;
       const mine = make === coll && it.household;
+      const ownOnly = !mine && meId && it.ownerId === meId;
       const full = coll === 'notes' ? noteName(it.label || '') : it.label || '';
       const label = shorten(full) || '(no name)';
       return h('div', { class: `item cols${withActs ? ' with-acts' : ''}` },
@@ -1674,16 +1676,83 @@ async function listTab(title, colls, { emptyText, groupWord, make, keep }) {
           it.locked ? h('span', { class: 'muted' }, 'Change it in Plenty Notes') : h('button', { class: 'btn btn-small', onclick: () => itemDialog(coll, it.id) }, icon(I.edit, { size: 16 }), 'Change', h('span', { class: 'sr' }, ` ${label}`)),
           coll === 'calendars' ? h('button', { class: 'btn btn-small', onclick: () => eventDialog(it) }, icon(I.plus, { size: 16 }), 'Event', h('span', { class: 'sr' }, ` in ${label}`)) : null,
           !it.locked && ['calendars', 'notes', 'todo'].includes(coll) ? h('button', { class: 'btn btn-small', onclick: () => linkDialog(coll, it, label) }, icon(I.link, { size: 16 }), 'Public link', h('span', { class: 'sr' }, ` for ${label}`)) : null,
-          h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
-            const what = coll === 'calendars' ? ' and its events' : coll === 'todo' ? ' and its to-dos' : '';
-            if (!await confirmDialog(`Delete ${label}${what}?`, 'It goes from every phone. You can put it back from Recently deleted for 30 days.', { ok: 'Delete', danger: true })) return;
-            await act(() => api('DELETE', `/api/v1/web/items/${coll}/${it.id}`));
-          } }, 'Delete', h('span', { class: 'sr' }, ` ${label}`))] : null) : null);
+          h('button', { class: 'btn btn-small btn-danger', onclick: () => deleteDialog({ colls: [coll], ids: [it.id], whose: 'household', what: `“${label}”${coll === 'calendars' ? ' and its events' : coll === 'todo' ? ' and its to-dos' : ''}` }) }, 'Delete', h('span', { class: 'sr' }, ` ${label}`))]
+          : ownOnly ? [h('button', { class: 'btn btn-small btn-danger', onclick: () => deleteDialog({ colls: [coll], ids: [it.id], what: `“${label}”` }) }, 'Delete', h('span', { class: 'sr' }, ` ${label}`))] : null) : null);
     });
     parts.push(card(heading, rows.length ? rows : h('p', { class: 'empty' }, emptyText), { sub }));
   }
   return parts;
 }
+
+// ------------------------------------------------------------------ deleting data (0.35.5, Declan: "you can download data, but you can't delete it")
+/**
+ * Delete data: one or more kinds ("All my contacts"), or single things where the page lists them. Says exactly what
+ * goes (asked of the server first), offers Download a copy first, and lets the person choose: from Plenty Connect only
+ * (phones keep theirs and never send them again) or everywhere (phones take theirs off, into the app's bin where it has
+ * one). A whole kind needs DELETE typed. Only your own things, or the household's, can be deleted.
+ */
+async function deleteDialog({ colls, ids = null, whose = 'mine', what }) {
+  const ask = { colls, ...(ids ? { ids } : {}), whose };
+  let pre;
+  try {
+    pre = await api('POST', '/api/v1/web/delete/preview', ask);
+  } catch (e) {
+    return noticeDialog('That can\'t be deleted', e.message);
+  }
+  if (!pre.total) return noticeDialog('Nothing to delete', whose === 'household' ? 'The household has none of that on this server.' : 'You have none of that on this server.');
+  const all = !ids;
+  const { dlg, body, foot, box } = modal(`Delete ${what}?`, { form: true, wide: true });
+  const lines = pre.kinds.filter((k) => k.count).map((k) => h('li', {}, `${k.count.toLocaleString()} · ${k.name}${k.asked ? '' : ' (inside what goes)'}`));
+  body.append(h('p', {}, `This deletes ${plural(pre.total, 'thing').replace(/^\d+/, (n) => Number(n).toLocaleString())} ${whose === 'household' ? 'of the household\'s' : 'of yours'} from Plenty Connect:`), h('ul', { class: 'del-list' }, lines));
+  const me = state.overview.me?.id;
+  const dl = h('div', { class: 'actions' }, [...new Set(pre.kinds.filter((k) => k.count).map((k) => k.c))].filter((c) => c !== 'mailsettings').slice(0, 4).map((c) => h('a', {
+    class: 'btn btn-small', href: `#download?coll=${encodeURIComponent(c)}${whose === 'mine' && me ? `&person=${encodeURIComponent(me)}` : ''}`, onclick: () => dlg.close(),
+  }, icon(I.down, { size: 16 }), 'Download a copy first', h('span', { class: 'sr' }, ` of ${pre.kinds.find((k) => k.c === c)?.name ?? c}`))));
+  body.append(dl);
+  const CHOICES = [
+    ['connect', 'Delete from Plenty Connect only', 'Your phones keep their copies and won\'t send these again. Something made again later on a phone is new, so it syncs as usual.'],
+    ['everywhere', 'Delete everywhere', 'Phones take theirs off at their next sync, into the app\'s bin where it has one.'],
+  ];
+  const name = uid('del-where');
+  const radios = CHOICES.map(([v, l, line], i) => {
+    const rid = uid('del');
+    return h('label', { class: 'radio-row', for: rid }, h('input', { type: 'radio', name, id: rid, value: v, checked: i === 0 ? true : null }), h('span', { class: 'grow' }, h('span', { class: 'name' }, l), h('span', { class: 'hint' }, line)));
+  });
+  body.append(h('fieldset', { class: 'field wide plain' }, h('legend', {}, 'Where to delete it'), h('div', { class: 'radios' }, radios)));
+  body.append(h('p', { class: 'muted' }, 'It goes to Recently deleted on this server for 30 days, where you can put it back.'));
+  const typed = all ? field('Type DELETE to confirm', 'confirm', { autocomplete: 'off', maxlength: 10, hint: 'In capitals.' }) : null;
+  if (typed) body.append(typed);
+  const err = h('div');
+  body.append(err);
+  const go = h('button', { class: 'btn btn-danger-solid', type: 'submit' }, 'Delete');
+  const no = cancelButton(dlg);
+  foot.append(no, go);
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearErrors(box);
+    err.replaceChildren();
+    const where = box.querySelector(`input[name="${name}"]:checked`)?.value;
+    const input = typed?.querySelector('input');
+    if (input && input.value.trim() !== pre.confirm) return fieldError(input, `Type ${pre.confirm} to delete all of it.`);
+    go.disabled = true;
+    try {
+      const r = await api('POST', '/api/v1/web/delete', { ...ask, where, ...(input ? { confirm: input.value.trim() } : {}) });
+      dlg.close();
+      await noticeDialog('Deleted', `${plural(r.deleted, 'thing')} deleted ${where === 'connect' ? 'from Plenty Connect. Your phones keep theirs.' : 'everywhere. Phones take theirs off at their next sync.'}`);
+      await refresh();
+    } catch (ex) {
+      go.disabled = false;
+      err.replaceChildren(message('error', ex.message));
+    }
+  });
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => resolve());
+    dlg.showModal();
+    no.focus();
+  });
+}
+/** A kind's Delete button, beside its Download. */
+const deleteKindButton = (c, name, whose = 'mine') => h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => deleteDialog({ colls: [c], whose, what: `${whose === 'household' ? 'the household\'s' : 'all your'} ${name.toLowerCase()}` }) }, icon(I.bin, { size: 16 }), 'Delete', h('span', { class: 'sr' }, ` ${name}`));
 
 function downloadTab() {
   const o = state.overview;
@@ -1771,7 +1840,16 @@ function downloadTab() {
     h('p', { class: 'muted' }, 'The people who run this server (its admins) can download a copy of anyone\'s data. Each download is logged.'));
   const one = new URLSearchParams(location.hash.split('?')[1] ?? '').get('coll');
   if (one) queueMicrotask(() => { const b = form.querySelector(`.dl[value="${CSS.escape(one)}"]`); b?.classList.add('dl-all'); b?.scrollIntoView({ block: 'center' }); });
-  return [pageHead('Download data', 'The only way to see private things outside their apps'), h('section', { class: 'card' }, form)];
+  // 0.35.5: deleting, per kind: yours or the household's
+  const delWhose = h('select', { id: 'del-whose', class: 'fit' }, h('option', { value: 'mine' }, 'Mine'), h('option', { value: 'household' }, 'The household\'s'));
+  const kinds = Object.entries(o.collections);
+  const delRows = kinds.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name)),
+    h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: () => deleteDialog({ colls: [c], whose: delWhose.value, what: `${delWhose.value === 'household' ? 'the household\'s' : 'all your'} ${name.toLowerCase()}` }) }, icon(I.bin, { size: 16 }), 'Delete', h('span', { class: 'sr' }, ` ${name}`))));
+  const delCard = h('section', { class: 'card' }, h('div', { class: 'card-body' },
+    h('h2', {}, 'Delete data'),
+    h('p', { class: 'muted' }, 'Delete your own things, or the household\'s, from this server: from Plenty Connect only (phones keep theirs) or everywhere. You\'re asked which each time, and shown exactly what goes first. Other people\'s things are theirs to delete.'),
+    h('label', { class: 'field wide fit', for: 'del-whose' }, 'Whose', delWhose)), ...delRows);
+  return [pageHead('Download data', 'The only way to see private things outside their apps'), h('section', { class: 'card' }, form), delCard];
 }
 
 function settingsTab() {

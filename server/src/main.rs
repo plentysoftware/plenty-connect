@@ -69,6 +69,7 @@ mod stream;
 mod sync;
 mod update;
 mod web;
+mod webdelete;
 mod webitems;
 mod weblists;
 mod webmisc;

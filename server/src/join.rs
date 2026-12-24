@@ -64,7 +64,7 @@ pub const COLLECTIONS: [&str; 34] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 46] = [
+pub const FEATURES: [&str; 48] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -130,6 +130,12 @@ pub const FEATURES: [&str; 46] = [
     "sync-report",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
+    // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as
+    // `gone: "kept"` (keep your copy, never send it again); any send of it is answered `ok` with `dropped: true`
+    "delete-kept",
+    // 0.35.5: `GET /api/v1/sync?…&totals=1` adds `totals` (per collection) and `total`: the changes from `since` on
+    // that this person gets, this page included, so a long first sync can say "N of M"
+    "sync-totals",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

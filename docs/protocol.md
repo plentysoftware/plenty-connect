@@ -117,7 +117,7 @@ server no longer takes it.
 | Call | What |
 |---|---|
 | `GET /api/v1/hello?app=&version=&group=&install=` | Who I am (`you.prefix`), the household's people (for sharing), addresses, current `rev`, what I can take back (`restore`) |
-| `GET /api/v1/sync?c=contacts,calls&since=<rev>&limit=500` | Changes after `since` that this person can see. `{ changes, until, more }`. Keep asking with `since=until` while `more`. |
+| `GET /api/v1/sync?c=contacts,calls&since=<rev>&limit=500` | Changes after `since` that this person can see. `{ changes, until, more }`. Keep asking with `since=until` while `more`. 0.35.5: `&totals=1` adds `totals` and `total` (how many are coming, for "N of M"); `&kept=1` says the app understands `gone: "kept"` (see the end). |
 | `POST /api/v1/sync` `{ changes: [...] }` | Send changes (max 1000). Each result is `{ok, rev}`, `{conflict, current}` or `{error}` |
 | `PUT /api/v1/files` (raw bytes, `Content-Type`) | Store a picture or attachment, `{ hash }` (sha256, base64url) |
 | `GET /api/v1/files/<hash>` | Get it back |
@@ -538,3 +538,28 @@ all of this.
 ## 0.35.3: the activity log on the web page (`activity-log`)
 
 `GET /api/v1/web/activity` (admins only, on the web page or an admin's phone) reads the activity log the server has kept since 0.1 (90 days): newest first, each line in plain words with today's names for the people and phones it names, filtered by person, phone, app and time, searched, and given a page at a time (`before` is the last line's `id`). It shows only what the log holds: what was done and by whom, never a title, a note or anything else from anyone's data. See api.md for the query and the answer.
+
+## 0.35.5: "N of M" (`sync-totals`)
+
+`GET /api/v1/sync?c=…&since=…&limit=…&totals=1` adds, beside `changes`, `until` and `more`:
+
+```
+"totals": { "contacts": 1204, "calls": 5120 },   // every asked collection, 0 included
+"total": 6324
+```
+
+- **What it counts:** the changes this person gets in each asked collection with a rev after the request's `since`, **this page included**: every page still to come from where this request starts. It counts the way `changes` sends them (yours, what's shared with you, the household's for admins, "unshared" removals; a delete made from Plenty Connect only only with `kept=1`). Nothing is opened to count, so it is quick even on a first sync.
+- **Never fewer than will come.** Plenty Find's per-reader visibility can leave out a few more than counted; the app treats the last page (`more: false`) as done whatever the count says.
+- **How the app uses it** (Plenty Core): ask with `totals=1` (on every page, or the first page only). At a page with `total = T`, after `N` records already received in this pull, the whole pull is `M = N + T`; show "N of M", and "N so far" on a server without the feature (no `totals` in the answer). The restore after joining is the same `GET /api/v1/sync` from `since=0`, so the same words apply to it. Without `totals=1` the answer is as before.
+- Feature check: `hello.features` contains `sync-totals`.
+
+## 0.35.5: deleting from Plenty Connect only (`delete-kept`)
+
+The web page can delete data (api.md, `/api/v1/web/delete`): **everywhere** (an ordinary delete; phones take theirs off at their next sync) or **from Plenty Connect only** (phones keep theirs, and never send them again). For the second:
+
+- The record is deleted on the server (Recently deleted for 30 days), and kept on the server's `dropped` list.
+- **An app that doesn't ask with `kept=1`** (every Plenty Core so far) is never sent that delete, so it keeps its copy. If it sends the record again (an edit, a resend, its own delete), the answer is `{ c, id, ok: true, rev, owner, share, dropped: true }` and nothing is stored. An app takes `ok` as sent, so it never sends it again. A person who couldn't see it gets `taken`.
+- **An app that asks with `kept=1`** gets the delete as `{ c, id, rev, owner, share, deleted: true, data: null, gone: "kept" }`. It keeps its copy, forgets the server's rev for it, and marks it as only on this phone (Plenty Core's `removed_here`-style ledger the other way round: never sent, still shown), so it isn't sent again. A fresh install pulling from 0 gets only that line, and has nothing to keep.
+- **Putting it back** (Recently deleted on the web page or a phone), or anything else that makes the record live again, takes it off the list: it comes down to every phone as a change, and phones' sends of it are taken again.
+- Something made again on a phone (for example a fresh install reading the phone's own contacts again) has a new id: it is new to the server, and syncs as usual.
+- Feature check: `hello.features` contains `delete-kept`.

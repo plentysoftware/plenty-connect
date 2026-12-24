@@ -5,7 +5,8 @@ use crate::store::{seal_bytes, Store};
 use plenty_crypto::atrest;
 use plenty_model::share::{Right, Share};
 use rusqlite::{params, OptionalExtension, Row};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
 
 /// The household's own records' owner.
 pub const HOUSEHOLD: &str = "household";
@@ -78,7 +79,7 @@ pub fn parent_field(child: &str) -> Option<&'static str> {
         .map(|(_, _, f)| *f)
 }
 /// The containers themselves, which aren't inside anything (`CONTAINER_KINDS`).
-fn container_kind(coll: &str) -> Option<&'static str> {
+pub(crate) fn container_kind(coll: &str) -> Option<&'static str> {
     match coll {
         "todo" | "places" => Some("list"),
         "notes" | "bookmarks" | "news" => Some("folder"),
@@ -301,6 +302,11 @@ impl Store {
     ) -> rusqlite::Result<i64> {
         let now = self.clock.now();
         let prev = self.get_record(coll, id)?;
+        // 0.35.5: live again (put back, or made again by the server's own hand): off the "deleted from Plenty Connect
+        // only" list, so phones' sends of it are taken again
+        if !deleted {
+            crate::webdelete::undrop(self, coll, id)?;
+        }
         let from_link = id.starts_with("link_");
         let other_hand = prev.as_ref().is_some_and(|p| {
             p.by.as_deref().is_some_and(|b| !b.is_empty())
@@ -504,13 +510,16 @@ impl Store {
         Ok(n)
     }
 
-    /// Changes after `since` this person can see, in these collections, oldest first (`changes`).
+    /// Changes after `since` this person can see, in these collections, oldest first (`changes`). A delete made from
+    /// Plenty Connect only (the web page, 0.35.5) goes only to a phone that understands it (`kept`), as
+    /// `gone: "kept"`; any other phone never hears of it, so it keeps its copy.
     pub fn changes(
         &self,
         person: &str,
         colls: &[String],
         since: i64,
         limit: i64,
+        kept: bool,
     ) -> rusqlite::Result<Value> {
         let ph = vec!["?"; colls.len()].join(",");
         let mut st = self.db.prepare(&format!(
@@ -531,6 +540,12 @@ impl Store {
         let mut last = since;
         for r in rows.into_iter().take(usize::try_from(limit).unwrap_or(0)) {
             last = r.rev;
+            if r.deleted && crate::webdelete::dropped_rev(self, &r.coll, &r.id)? == Some(r.rev) {
+                if kept && (person == "*" || self.can_see(person, &r.owner, &r.share)?) {
+                    out.push(json!({ "c": r.coll, "id": r.id, "rev": r.rev, "owner": r.owner, "share": r.share, "deleted": true, "updated": r.updated, "data": null, "gone": "kept" }));
+                }
+                continue;
+            }
             if person != "*" && !self.can_see(person, &r.owner, &r.share)? {
                 let h: Option<i64> = self
                     .db
@@ -560,6 +575,84 @@ impl Store {
             out.push(json!({ "c": r.coll, "id": r.id, "rev": r.rev, "owner": r.owner, "share": r.share, "deleted": r.deleted, "updated": r.updated, "data": data }));
         }
         Ok(json!({ "changes": out, "until": last, "more": more }))
+    }
+
+    /// How many changes after `since` this person gets in each of these collections (0.35.5, feature `sync-totals`),
+    /// counted as `changes` gives them, without opening anything: every page from `since` on, so a long first sync
+    /// can say "N of M". Never fewer than will come; Plenty Find's own visibility can leave out a few more.
+    pub fn totals(
+        &self,
+        person: &str,
+        colls: &[String],
+        since: i64,
+        kept: bool,
+    ) -> rusqlite::Result<(Map<String, Value>, i64)> {
+        let ph = vec!["?"; colls.len()].join(",");
+        let mut st = self.db.prepare(&format!(
+            "SELECT coll, id, owner, share, rev, deleted FROM records WHERE rev > ? AND coll IN ({ph})"
+        ))?;
+        let mut args: Vec<rusqlite::types::Value> = vec![since.into()];
+        args.extend(
+            colls
+                .iter()
+                .map(|c| rusqlite::types::Value::from(c.clone())),
+        );
+        let rows: Vec<(String, String, String, String, i64, i64)> = st
+            .query_map(rusqlite::params_from_iter(args), |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let admin = person != "*" && self.is_admin(person)?;
+        let set_of = |sql: &str,
+                      args: &[rusqlite::types::Value]|
+         -> rusqlite::Result<HashSet<(String, String, i64)>> {
+            let mut st = self.db.prepare(sql)?;
+            let it = st.query_map(rusqlite::params_from_iter(args.iter()), |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+            it.collect()
+        };
+        let hidden = set_of(
+            "SELECT coll, id, rev FROM hidden WHERE person = ? AND rev > ?",
+            &[person.to_string().into(), since.into()],
+        )?;
+        let dropped = set_of(
+            "SELECT coll, id, rev FROM dropped WHERE rev > ?",
+            &[since.into()],
+        )?;
+        let mut rights: HashMap<String, bool> = HashMap::new();
+        let mut counts: HashMap<String, i64> = HashMap::new();
+        for (coll, id, owner, share, rev, deleted) in rows {
+            let key = (coll, id, rev);
+            if deleted != 0 && dropped.contains(&key) && !kept {
+                continue;
+            }
+            let sees = person == "*"
+                || owner == person
+                || (owner == HOUSEHOLD && admin)
+                || *rights
+                    .entry(share.clone())
+                    .or_insert_with(|| Share::parse(Some(&share)).right_of(person).is_some());
+            if !sees && !hidden.contains(&key) {
+                continue;
+            }
+            *counts.entry(key.0).or_insert(0) += 1;
+        }
+        let mut out = Map::new();
+        let mut total = 0;
+        for c in colls {
+            let n = counts.get(c).copied().unwrap_or(0);
+            total += n;
+            out.insert(c.clone(), json!(n));
+        }
+        Ok((out, total))
     }
 
     /// The starts of the ids this person's phones (any, ever) give their records (`devicePrefixesOf`).

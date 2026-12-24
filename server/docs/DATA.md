@@ -100,12 +100,13 @@ Hashes kept instead of secrets: `feeds.token` is base64url(SHA-256(token)); `inv
 | `inbox_keys` | `device` TEXT PK, `key` TEXT NOT NULL, `app` TEXT, `added` INTEGER NOT NULL |
 | `parcels` | `id` TEXT PK, `from_person` TEXT NOT NULL, `from_device` TEXT NOT NULL, `to_person` TEXT NOT NULL, `keys` TEXT NOT NULL, `name` TEXT NOT NULL, `size` INTEGER NOT NULL, `sha` TEXT NOT NULL, `sent` INTEGER NOT NULL, `expires` INTEGER NOT NULL, `uploaded` INTEGER, ⁺`body` TEXT |
 | `nowplaying` | `person` TEXT NOT NULL, `device` TEXT NOT NULL, `at` INTEGER NOT NULL, `data` BLOB NOT NULL, PK (`person`, `device`) |
+| `dropped` | `coll` TEXT NOT NULL, `id` TEXT NOT NULL, `rev` INTEGER NOT NULL, `at` INTEGER NOT NULL, `by` TEXT, PK (`coll`, `id`) (0.35.5, the Rust server only: what the web page deleted from Plenty Connect only; `rev` is the delete's. A row goes when the record is live again. Older servers going back don't read it, and take phones' sends of those records again) |
 
-**The order Node makes them in** (`openStore`): the first 16 tables and their indexes in one `SCHEMA` block (`meta` … `file_people`, as listed), then the added columns: `people.pass`, `sessions.person`, `devices.grp`, `people.leave_at`, `people.gone`, `devices.install`, `devices.replaced_by`, `files.unused` (setting `unused = now` for files no record uses), `files.pieces`, `devices.sig`, `feeds.sealed`, `sessions.seen`; then the `uploads` table; then `devices.colls`, `feeds.expires`, `feeds.mode`, `feeds.off`, `people.feeds_off`; then `inbox_keys`, `parcels` with its two indexes, and `nowplaying`; then `parcels.body`.
+**The order Node makes them in** (`openStore`): the first 16 tables and their indexes in one `SCHEMA` block (`meta` … `file_people`, as listed), then the added columns: `people.pass`, `sessions.person`, `devices.grp`, `people.leave_at`, `people.gone`, `devices.install`, `devices.replaced_by`, `files.unused` (setting `unused = now` for files no record uses), `files.pieces`, `devices.sig`, `feeds.sealed`, `sessions.seen`; then the `uploads` table; then `devices.colls`, `feeds.expires`, `feeds.mode`, `feeds.off`, `people.feeds_off`; then `inbox_keys`, `parcels` with its two indexes, and `nowplaying`; then `parcels.body`; then (0.35.5, Rust only) `dropped` and its index.
 
 ### Indexes
 
-`records_rev` ON `records (rev)` · `hidden_rev` ON `hidden (rev)` · `file_refs_record` ON `file_refs (coll, id)` · `parents_parent` ON `parents (coll, parent)` · `parcels_to` ON `parcels (to_person)` · `parcels_from` ON `parcels (from_person)`.
+`records_rev` ON `records (rev)` · `hidden_rev` ON `hidden (rev)` · `file_refs_record` ON `file_refs (coll, id)` · `parents_parent` ON `parents (coll, parent)` · `parcels_to` ON `parcels (to_person)` · `parcels_from` ON `parcels (from_person)` · `dropped_rev` ON `dropped (rev)` (0.35.5).
 
 ### `meta` keys
 

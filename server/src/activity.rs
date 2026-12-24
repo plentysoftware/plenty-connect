@@ -214,6 +214,14 @@ fn words(kind: &str, d: &Value, n: &Names, app: Option<&AppEntry>) -> String {
         },
         "household-item" => format!("Something new for the household in {a}{by}"),
         "record-deleted" => format!("Something in {a} was deleted{by}"),
+        "data-deleted" if text(d, "where") == "connect" => format!(
+            "{} things in {a} were deleted from Plenty Connect only (phones keep theirs){by}",
+            text(d, "count")
+        ),
+        "data-deleted" => format!(
+            "{} things in {a} were deleted everywhere{by}",
+            text(d, "count")
+        ),
         "put-back" => format!("Something in {a} was put back{by}"),
         "public-change" => format!("A public link changed something in {a}"),
         "public-link-off" => format!("A public link in {a} was turned off{by}"),

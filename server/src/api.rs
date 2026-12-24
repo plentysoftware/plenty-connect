@@ -406,6 +406,19 @@ impl Routes {
             Kind::Web,
             crate::webpeople::device_remove,
         );
+        // 0.35.5: deleting data from the web page (from Plenty Connect only, or everywhere)
+        r.on(
+            "POST",
+            "/api/v1/web/delete/preview",
+            Kind::Web,
+            crate::webdelete::preview,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/delete",
+            Kind::Web,
+            crate::webdelete::delete,
+        );
         r.on(
             "POST",
             "/api/v1/web/items/([a-z]+)",
@@ -1565,7 +1578,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 205);
+        assert_eq!(Routes::new().0.len(), 207);
     }
 
     #[test]

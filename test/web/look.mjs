@@ -205,6 +205,44 @@ try {
     if (await page.locator('dialog[open]').count()) all.push('Add a device: a click outside doesn\'t close the dialog');
     await ctx.close();
   }
+
+  // ---- 0.35.5: Delete data: the warning says what goes, offers a download first, needs DELETE typed, and deletes
+  // from Plenty Connect only (the phone is told only when it asks with kept=1) ----
+  {
+    const ph = await joinAs(T, 'Admin phone', { person: T.adminId, app: 'talk' });
+    for (const n of [1, 2]) await sync(ph, { c: 'contacts', id: `${ph.person}.look${n}`, base: 0, data: { kind: 'contact', name: `Look ${n}` } });
+    const { ctx, page } = await look(browser, { width: 1280, theme: 'dark', scale: 1 }, 'download');
+    try {
+      await page.getByRole('button', { name: 'Delete Contacts' }).first().click();
+      const dlg = page.locator('dialog[open]');
+      await dlg.waitFor();
+      const text = await dlg.innerText();
+      if (!/2 · Contacts/.test(text)) all.push(`Delete data: the warning doesn't say what goes (${text.slice(0, 160)})`);
+      for (const want of ['Download a copy first', 'Delete from Plenty Connect only', 'Delete everywhere', 'Type DELETE to confirm', 'syncs as usual']) {
+        if (!text.includes(want)) all.push(`Delete data: no "${want}" in the warning`);
+      }
+      const d = await page.evaluate(() => {
+        const r = document.querySelector('dialog[open]').getBoundingClientRect();
+        return { dx: Math.abs((r.left + r.right) / 2 - innerWidth / 2), dy: Math.abs((r.top + r.bottom) / 2 - innerHeight / 2), wide: r.right > innerWidth || r.left < 0 };
+      });
+      if (d.dx > 2 || d.dy > 2 || d.wide) all.push(`Delete data: the dialog isn't centred on the screen (${Math.round(d.dx)}px, ${Math.round(d.dy)}px off)`);
+      await dlg.getByRole('textbox').fill('delete');
+      await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.waitForTimeout(200);
+      if (!await dlg.locator('.field-error').count()) all.push('Delete data: a wrong word didn\'t stop the delete');
+      await dlg.getByRole('textbox').fill('DELETE');
+      await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.getByRole('heading', { name: 'Deleted' }).waitFor({ timeout: 15000 });
+      const r = await ph.call('GET', '/api/v1/sync?c=contacts&since=0&limit=500&kept=1');
+      const kept = r.json.changes.filter((x) => x.gone === 'kept').length;
+      if (kept !== 2) all.push(`Delete data: ${kept} contacts deleted from Plenty Connect only, want 2`);
+      const old = await ph.call('GET', '/api/v1/sync?c=contacts&since=0&limit=500');
+      if (old.json.changes.some((x) => x.deleted)) all.push('Delete data: a phone that didn\'t ask with kept=1 was told to delete');
+    } catch (e) {
+      all.push(`Delete data: ${e.message.split('\n')[0]}`);
+    }
+    await ctx.close();
+  }
 } finally {
   await browser.close();
 }

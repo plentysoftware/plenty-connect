@@ -144,8 +144,17 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
         .clamp(1.0, 2000.0);
     #[allow(clippy::cast_possible_truncation)]
     let limit = limit.trunc() as i64;
+    // 0.35.5: `kept=1`, the phone understands a delete made from Plenty Connect only (`gone: "kept"`); `totals=1`,
+    // it wants how many are coming, for "N of M"
+    let kept = c.q("kept") == Some("1");
+    let want_totals = c.q("totals") == Some("1");
     let s = app.store()?;
-    let mut out = s.changes(&dev.person, &colls, since, limit)?;
+    let mut out = s.changes(&dev.person, &colls, since, limit, kept)?;
+    if want_totals {
+        let (totals, total) = s.totals(&dev.person, &colls, since, kept)?;
+        crate::json::set(&mut out, "totals", Value::Object(totals));
+        crate::json::set(&mut out, "total", json!(total));
+    }
     let admin = s.is_admin(&dev.person)?;
     if let Some(list) = out.get_mut("changes").and_then(Value::as_array_mut) {
         for ch in list.iter_mut() {
@@ -420,6 +429,21 @@ fn one(
     }
     if !is_collection(&c) || !is_record_id(&id) || reserved(&id) {
         return Ok(err(&c, &id, "bad"));
+    }
+    // 0.35.5: deleted from Plenty Connect only (the web page): whoever could have it is told it's sent, so their
+    // phone keeps its copy and never sends it again; nothing is stored. Anyone else: someone else's.
+    if let Some(dropped) = crate::webdelete::dropped_rev(s, &c, &id)? {
+        let cur = s.get_record(&c, &id)?;
+        let (rev, owner, share) = cur.as_ref().map_or_else(
+            || (dropped, dev.person.clone(), "private".to_string()),
+            |r| (r.rev, r.owner.clone(), r.share.clone()),
+        );
+        if s.can_see(&dev.person, &owner, &share)? {
+            return Ok(
+                json!({ "c": c, "id": id, "ok": true, "rev": rev, "owner": owner, "share": share, "dropped": true }),
+            );
+        }
+        return Ok(err(&c, &id, "taken"));
     }
     let deleted = crate::web::truthy(&get(&ch, "deleted"));
     let share_asked = get(&ch, "share");

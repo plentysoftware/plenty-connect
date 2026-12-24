@@ -259,6 +259,8 @@ impl Store {
     CREATE TABLE IF NOT EXISTS nowplaying (person TEXT NOT NULL, device TEXT NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (person, device));",
         )?;
         self.add_column("parcels", "body", "TEXT")?;
+        // 0.35.5: what the web page deleted from Plenty Connect only (webdelete.rs)
+        self.db.execute_batch(crate::webdelete::TABLE)?;
         std::fs::create_dir_all(self.dir.join("parcels"))?;
         Ok(())
     }
