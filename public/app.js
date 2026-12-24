@@ -1331,7 +1331,7 @@ function appTabs(a) {
   if (k === 'files' || k === 'gallery') t.push(['sending', 'Sending files', () => appParts(k)]);
   t.push(['phones', 'Phones', () => phonesTab(a)]);
   const files = [...a.colls.filter((c) => c !== 'mailsettings').map((c) => [c, state.overview.collections[c]]), ...(k === 'music' ? [['music', 'Song finds, requests and what\'s playing']] : [])];
-  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)), deleteKindButton(c, name))))), { sub: 'Download: for everyone, or one person. Delete: yours, from Plenty Connect only or everywhere.' }), ...(shared ? [] : [hiddenNote(a)])]]);
+  if (files.length) t.push(['download', 'Download', () => [card('Download', files.map(([c, name]) => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'muted' }, COLL_FILE[c] ?? '.json file')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-small', href: `#download?coll=${c}` }, icon(I.down, { size: 16 }), 'Download', h('span', { class: 'sr' }, ` ${name}`)), deleteKindButton(c, name)))), { sub: 'Download: for everyone, or one person. Delete: yours, from Plenty Connect only or everywhere.' }), ...(shared ? [] : [hiddenNote(a)])]]);
   return t;
 }
 /** Phones: the phones using the app, with their last sync. */
