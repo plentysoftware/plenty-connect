@@ -1,6 +1,8 @@
 # Plenty Connect: status
 ## Version
-**0.35.3 (beta), released 24 December 2026** (everything held for Connect: the web page's activity log, Talk's colours and call notes, the restore list across Talk's four apps, "Synced … · N things", Help and Send feedback in the app, no known advisories): image `0.35.3`/`0.35`/`:latest`, app `android-v0.35.3` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on cba7458. Release 51482169065 and Android app (release) 51482175275 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.3` tag (74ad050); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+**0.35.4 (beta), released 24 December 2026** (a faster start and Back that always arrives, on Plenty Core 0.34.4): image `0.35.4`/`0.35`/`:latest`, app `android-v0.35.4` (version code 42; arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 587bd77. Release 51530838957 and Android app (release) 51530842679 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.4` tag (d78422e); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.3`, `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+
+Before: **0.35.3 (beta), released 24 December 2026** (everything held for Connect: the web page's activity log, Talk's colours and call notes, the restore list across Talk's four apps, "Synced … · N things", Help and Send feedback in the app, no known advisories): image `0.35.3`/`0.35`/`:latest`, app `android-v0.35.3` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on cba7458. Release 51482169065 and Android app (release) 51482175275 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.3` tag (74ad050); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
 
 Before: **0.35.2 (beta), released 24 December 2026** (the move onto Plenty Core 0.34.2; nothing a person sees changes): image `0.35.2`/`0.35`/`:latest`, app `android-v0.35.2` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 10d46c6. Release 51370715613 and Android app (release) 51370721721 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` and the server's pieces at the `v0.34.2` commit 862de45; Refuel's engine by tag `engine-v0.22.1`. Way back: `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
 
@@ -10,7 +12,7 @@ Before: **0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Fi
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
-## 0.35.4 (branch `connect-0354`; the start speed and Back's focus, on Plenty Core 0.34.4; not released)
+## 0.35.4 (branch `connect-0354`; the start speed and Back's focus, on Plenty Core 0.34.4; released 24 Dec 2026 on 587bd77)
 
 From `connect-0353` e9dccb4; `main` (0.35.3 as released, c50d62d) merged in. Plan: Plenty Core 0.34.4's notes (CHANGES 0.34.4).
 
