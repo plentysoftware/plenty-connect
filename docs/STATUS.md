@@ -1,6 +1,8 @@
 # Plenty Connect: status
 ## Version
-**0.35.4 (beta), released 24 December 2026** (a faster start and Back that always arrives, on Plenty Core 0.34.4): image `0.35.4`/`0.35`/`:latest`, app `android-v0.35.4` (version code 42; arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 587bd77. Release 51530838957 and Android app (release) 51530842679 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.4` tag (d78422e); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.3`, `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+**Server 0.35.5 (beta), released 24 December 2026** (deleting data on the web page, "N of M" sync totals): image `0.35.5`/`0.35`/`:latest` and GitHub release `v0.35.5`, from main ab3be3b. Release 51590307341 green (main's Server 51590301759 green). Image index sha256:30b2a802…664d is on ghcr as `0.35.5`, `0.35` and `latest`. The GitHub release was published 24 Dec 13:51 UTC, not a pre-release, as with 0.35.4's server release. The app stays at 0.35.4 until its Plenty Core 0.34.6 move: `android-v0.35.5` goes on a later commit (main plus the move), after one App round. android-release.yml's gate checks only that the tag matches server/Cargo.toml, then reruns app.yml on the tagged commit.
+
+Before: **0.35.4 (beta), released 24 December 2026** (a faster start and Back that always arrives, on Plenty Core 0.34.4): image `0.35.4`/`0.35`/`:latest`, app `android-v0.35.4` (version code 42; arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 587bd77. Release 51530838957 and Android app (release) 51530842679 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.4` tag (d78422e); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.3`, `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
 
 Before: **0.35.3 (beta), released 24 December 2026** (everything held for Connect: the web page's activity log, Talk's colours and call notes, the restore list across Talk's four apps, "Synced … · N things", Help and Send feedback in the app, no known advisories): image `0.35.3`/`0.35`/`:latest`, app `android-v0.35.3` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on cba7458. Release 51482169065 and Android app (release) 51482175275 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.3` tag (74ad050); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
 
@@ -12,7 +14,7 @@ Before: **0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Fi
 
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the web page.
 
-## 0.35.5 (branch `connect-0355`; deleting data on the web page, "N of M" sync totals; not released)
+## 0.35.5 (branch `connect-0355`; deleting data on the web page, "N of M" sync totals; server released 24 Dec 2026 on ab3be3b, the app after the Core 0.34.6 move)
 
 From `main` a113063 (0.35.4 as released). Declan, 24 Dec: "You can download data, but you can't delete it… It should come up with a warning, but it should let me do it."
 
@@ -36,6 +38,10 @@ From `main` a113063 (0.35.4 as released). Declan, 24 Dec: "You can download data
   - **For the Core helper:** ask with `totals=1`. Show "N of M" when `total` is there, and "N so far" when it isn't (older server). Ask with `kept=1` once `gone: "kept"` is handled: keep the copy, forget its server rev, never send it.
 - **Plenty Core 0.34.6 (prepared, not pinned):** `join_runner::Joined` gains `waiting: Option<String>`. The app's `after_join` sets `waiting: None` (Connect writes nothing to Android, so nothing waits). Its locks' plenty-* lines go 0.34.4 → 0.34.6 (Core's lock changes nothing else). Re-pin by the `v0.34.6` tag once it's tagged.
 - **Version:** 0.35.5 (server, app, Gradle's name; version code 43). The app's code is unchanged until the Core move.
+- **Runs:**
+  - round 1 a00fba1: a compile fault, the callers of `changes()` in find.rs, ha.rs and live.rs; App cancelled to wait for the Core move.
+  - round 2 2380c89: rust, the black-box suite (395 pass, 0 fail, 0 skipped), image and deny green; web failed on one extra ")" in app.js.
+  - **round 3 ab3be3b: Server 51589032464 green**, every job.
 - **Tests:**
   - `test/webdelete.test.mjs`: the owner-only preview, DELETE and `where` required, 403 for another person's thing, ok/dropped and not stored after a drop (last wins or not), `kept=1` getting `gone: "kept"`, a stranger getting `taken`, new ids syncing, put-back clearing the list, a calendar taking its events everywhere, whole kinds, the household's things, and totals right on every page.
   - The web look check (`test/web/look.mjs`): the dialog says what goes, offers the download, the two choices and the typed word, is centred, refuses a wrong word and deletes from Connect only.
