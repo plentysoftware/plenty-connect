@@ -18,13 +18,16 @@ From `connect-0353` e9dccb4 (0.35.3 as it stands). Plan: Plenty Core 0.34.4's no
 - **Back's focus by the window:** `ConnectWindow.page` is bound to the screen, the tab, the Settings page and an app's
   page (`"" + screen + "/" + tab + "/" + settings-title + "/" + ap-title`), so Back's focus comes back by itself on
   every page change (Core 0.34.4's `PlentyWindow.page`; the top bar's back arrow does the same).
-- **Pins:** the app on `core-0344` 3c59dd9 (0.34.3 plus the start-speed work; 57a5156 had lost a closing brace in
-  `theme.slint`, App 51454965126's apk and tests) until the `v0.34.4` tag. The server stays
+- **Pins:** the app on `core-0344` d78422e (0.34.3 plus the start-speed work; 57a5156 had lost a closing brace in
+  `theme.slint`, App 51454965126's apk and tests; d78422e's walk counts a message that comes and goes, which sideways
+  About › App version's "Copied" is) until the `v0.34.4` tag. The server stays
   on Plenty Core `v0.34.2` and Refuel `engine-v0.22.2`: 0.34.4 changes no code in `plenty-crypto` or `plenty-model`
   (their version number only), so the server takes nothing from it.
 - **Version:** 0.35.4 (server, app, Gradle's name; version code 42). The server changes only its version.
 - **Runs:** 4359a52: Server 51454965037 green (fmt, clippy, tests, going back, black-box, web, image, deny). 95bfc6a
-  (the app on 3c59dd9): App 51456489703 version, tests (cargo fmt included), apk and older apps green; the rest running.
+  (the app on 3c59dd9): App 51456489703 green but sideways (About's copy rows: the walk missed the 4-second
+  "Copied"; a walker fault, fixed in Core). **f796bb8 (the app on d78422e): App 51467840275 green**, every job and all
+  seven walks.
 - **Held:** nothing of Connect's own. The stale-app leg of the rejoin scenario (D.11) is Plenty Core's Household walk,
   not in 0.34.4; it stays with Core.
 
