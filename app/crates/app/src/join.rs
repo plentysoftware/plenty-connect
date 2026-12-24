@@ -49,6 +49,8 @@ fn after_join(phone: &crate::phone::Phone, log: &dyn Fn(&str)) -> Joined {
         house: phone.client.server_name().unwrap_or_default(),
         brought_back: 0,
         problem: None,
+        // Connect writes nothing to Android, so nothing waits to go into the phone (Plenty Core 0.34.6)
+        waiting: None,
     }
 }
 
