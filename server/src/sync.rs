@@ -149,7 +149,7 @@ pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
     let kept = c.q("kept") == Some("1");
     let want_totals = c.q("totals") == Some("1");
     let s = app.store()?;
-    let mut out = s.changes(&dev.person, &colls, since, limit, kept)?;
+    let mut out = s.changes_with(&dev.person, &colls, since, limit, kept)?;
     if want_totals {
         let (totals, total) = s.totals(&dev.person, &colls, since, kept)?;
         crate::json::set(&mut out, "totals", Value::Object(totals));

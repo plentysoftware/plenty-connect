@@ -510,10 +510,21 @@ impl Store {
         Ok(n)
     }
 
-    /// Changes after `since` this person can see, in these collections, oldest first (`changes`). A delete made from
-    /// Plenty Connect only (the web page, 0.35.5) goes only to a phone that understands it (`kept`), as
-    /// `gone: "kept"`; any other phone never hears of it, so it keeps its copy.
+    /// Changes after `since` this person can see, in these collections, oldest first (`changes`). A delete made
+    /// from Plenty Connect only (the web page, 0.35.5) is left out: whoever reads these keeps their copy.
     pub fn changes(
+        &self,
+        person: &str,
+        colls: &[String],
+        since: i64,
+        limit: i64,
+    ) -> rusqlite::Result<Value> {
+        self.changes_with(person, colls, since, limit, false)
+    }
+
+    /// The same, for a phone that says whether it understands a delete made from Plenty Connect only (`kept`,
+    /// 0.35.5): then it gets one as `gone: "kept"`; any other phone never hears of it, so it keeps its copy.
+    pub fn changes_with(
         &self,
         person: &str,
         colls: &[String],
@@ -621,11 +632,14 @@ impl Store {
         };
         let hidden = set_of(
             "SELECT coll, id, rev FROM hidden WHERE person = ? AND rev > ?",
-            &[person.to_string().into(), since.into()],
+            &[
+                rusqlite::types::Value::from(person.to_string()),
+                rusqlite::types::Value::from(since),
+            ],
         )?;
         let dropped = set_of(
             "SELECT coll, id, rev FROM dropped WHERE rev > ?",
-            &[since.into()],
+            &[rusqlite::types::Value::from(since)],
         )?;
         let mut rights: HashMap<String, bool> = HashMap::new();
         let mut counts: HashMap<String, i64> = HashMap::new();
@@ -637,9 +651,11 @@ impl Store {
             let sees = person == "*"
                 || owner == person
                 || (owner == HOUSEHOLD && admin)
-                || *rights
-                    .entry(share.clone())
-                    .or_insert_with(|| Share::parse(Some(&share)).right_of(person).is_some());
+                || *rights.entry(share.clone()).or_insert_with(|| {
+                    Share::parse(Some(share.as_str()))
+                        .right_of(person)
+                        .is_some()
+                });
             if !sees && !hidden.contains(&key) {
                 continue;
             }
