@@ -1,6 +1,10 @@
 # Plenty Connect: status
 ## Version
-**0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 88f208b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up, 21 Dec; was 45eca4b); 0.35.1 moves it to Refuel's release tag `v0.1.0` (95d0002). The server's Plenty Core pieces: rev 4c4bff5 (0.35.0: tag `v0.34.0`).
+**0.35.3 (beta), released 24 December 2026** (everything held for Connect: the web page's activity log, Talk's colours and call notes, the restore list across Talk's four apps, "Synced … · N things", Help and Send feedback in the app, no known advisories): image `0.35.3`/`0.35`/`:latest`, app `android-v0.35.3` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on cba7458. Release 51482169065 and Android app (release) 51482175275 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` at the `v0.34.3` tag (74ad050); the server's pieces at `v0.34.2`, Refuel's engine at `engine-v0.22.2` (one Plenty Core). Way back: `:0.35.2`, `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+
+Before: **0.35.2 (beta), released 24 December 2026** (the move onto Plenty Core 0.34.2; nothing a person sees changes): image `0.35.2`/`0.35`/`:latest`, app `android-v0.35.2` (arm64, armv7 and x86_64, family key 1a5e1a45…d83b), both on 10d46c6. Release 51370715613 and Android app (release) 51370721721 green; on F-Droid (apps.plentysoftware.org) and plentysoftware.org/apps/connect/ by themselves. Plenty Core: `app/plenty-core` and the server's pieces at the `v0.34.2` commit 862de45; Refuel's engine by tag `engine-v0.22.1`. Way back: `:0.35.1`, `:0.35.0`, `:0.34`, `:node` (Node 0.22.0).
+
+Before: **0.34.0 (beta), 17 December 2026** (Code Scanner's, News', Health's, Find's and Refuel's pieces, batched): image `0.34.0`/`0.34`/`:latest`, app `android-v0.34.0`. Way back: `:0.33` (0.33.0), `:0.32`, `:0.31` or `:0.30` (0.30.2). **Declan's server runs 0.34.0** (since 17 Dec; it reports 0.32.0 because the version was typed by hand, fixed in 0.35.0). `:node` = Node 0.22.0. Restock inside it is 1.4.0. Plenty Core: `app/plenty-core` at 0.11.1; the server's own pin unchanged. Refuel's engine: plenty-refuel 88f208b (one line in `server/Cargo.toml`; re-pointed after Refuel's history clean-up, 21 Dec; was 45eca4b); 0.35.1 moves it to Refuel's release tag `v0.1.0` (95d0002). The server's Plenty Core pieces: rev 4c4bff5 (0.35.0: tag `v0.34.0`).
 
 ## What it does now
 
@@ -8,7 +12,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## 0.35.4 (branch `connect-0354`; the start speed and Back's focus, on Plenty Core 0.34.4; not released)
 
-From `connect-0353` e9dccb4 (0.35.3 as it stands). Plan: Plenty Core 0.34.4's notes (CHANGES 0.34.4).
+From `connect-0353` e9dccb4; `main` (0.35.3 as released, c50d62d) merged in. Plan: Plenty Core 0.34.4's notes (CHANGES 0.34.4).
 
 - **Start work after the first frame:** `plenty_ui::first_frame_glue!(ConnectWindow)`; `android_main` calls
   `wire_first_frame(&w)` once after making the window. Home is drawn from what was kept (as before); the server's
@@ -18,9 +22,9 @@ From `connect-0353` e9dccb4 (0.35.3 as it stands). Plan: Plenty Core 0.34.4's no
 - **Back's focus by the window:** `ConnectWindow.page` is bound to the screen, the tab, the Settings page and an app's
   page (`"" + screen + "/" + tab + "/" + settings-title + "/" + ap-title`), so Back's focus comes back by itself on
   every page change (Core 0.34.4's `PlentyWindow.page`; the top bar's back arrow does the same).
-- **Pins:** the app on `core-0344` d78422e (0.34.3 plus the start-speed work; 57a5156 had lost a closing brace in
+- **Pins:** the app on Plenty Core's `v0.34.4` tag, d78422e (0.34.3 plus the start-speed work; 57a5156 had lost a closing brace in
   `theme.slint`, App 51454965126's apk and tests; d78422e's walk counts a message that comes and goes, which sideways
-  About › App version's "Copied" is) until the `v0.34.4` tag. The server stays
+  About › App version's "Copied" is). The server stays
   on Plenty Core `v0.34.2` and Refuel `engine-v0.22.2`: 0.34.4 changes no code in `plenty-crypto` or `plenty-model`
   (their version number only), so the server takes nothing from it.
 - **Version:** 0.35.4 (server, app, Gradle's name; version code 42). The server changes only its version.
@@ -31,7 +35,7 @@ From `connect-0353` e9dccb4 (0.35.3 as it stands). Plan: Plenty Core 0.34.4's no
 - **Held:** nothing of Connect's own. The stale-app leg of the rejoin scenario (D.11) is Plenty Core's Household walk,
   not in 0.34.4; it stays with Core.
 
-## 0.35.3 (branch `connect-0353`; everything held for Connect; not released)
+## 0.35.3 (branch `connect-0353`; everything held for Connect; released 24 Dec 2026 on cba7458)
 
 From `connect-0352` at 804e5b7 (cut before Plenty Core's `v0.34.2` tag; `connect-0352` is merged in once it's released).
 Releases straight after 0.35.2. Plan: inbox `3-Plenty-Core/20261223 Coordinator rules and current state 1.0.0.md` §7
@@ -85,6 +89,9 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
 - **Settings › Format shows only the date format and 12 or 24-hour time** (Plenty Core 0.34.3's `format_rows` for
   `org.plentysoftware.connect` in family.toml): nothing to change in the app, which shows Core's shared pages through
   `plenty_ui::shared::Nav`. The app is on `core-0343` 0cdbd33 (0.34.3 on top of f60bac8), with the walker fix.
+- **Release pin (24 Dec):** the app on Plenty Core's `v0.34.3` tag, 74ad050: f4ea648 plus the walk only (a switch that
+  opens a dialog closes it; a stray Python cache removed), so round 8 stands for it. `main` (0.35.2's STATUS, 7af7065)
+  merged in.
 - **Round 8, the app on `core-0343` f4ea648 (b6880ce, 24 Dec):** Back after `ask_glue!`'s password dialog no longer closes the app (Lock the sync files › own password goes through it); window.slint only, the locks stay. App 51412406102 green (every job, all seven walks); the server unchanged since round 7.
 - **Round 7 green (cfe0606, 24 Dec):** Server 51387164326 and App 51387164356 (every job, all seven walks) green.
 - **Pins (24 Dec, round 7):** the server on Plenty Core's `v0.34.2` tag (862de45) and Refuel's `engine-v0.22.2` tag
@@ -122,7 +129,7 @@ and `3-Plenty-Core/20261223 Plenty Core 0.34.3 plan 1.0.0.md`.
 
 **Runs:** (filled in as they finish)
 
-## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; not released)
+## 0.35.2 (branch `connect-0352`; the move onto Plenty Core 0.34.2; released 24 Dec 2026 on 10d46c6)
 
 From `connect-0351` at 06edcbf (app 344465c, server 1b8f44b). Releases straight after 0.35.1. Plan: Plenty Core 0.34.2's notes (CHANGES 0.34.2, `templates/app/README.md`; inbox `3-Plenty-Core/20261222 Core 0.34.2 track E rebuild 1.0.0.md`). Nothing a person sees changes, so no designs were needed (Standard rule 13).
 
