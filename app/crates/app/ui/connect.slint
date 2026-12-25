@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -384,6 +384,10 @@ export component ConnectWindow inherits PlentyWindow {
                     search <=> root.main-search;
                     searched(t) => { if (root.tab == 2) { root.people-searched(t); } else { root.apps-searched(t); } }
                     subtitle: root.subtitle;
+                    // the large title on Home, Apps and People, shrinking into the bar once the list scrolls; Server
+                    // keeps the bar's own (the redesign's page 31, Plenty Core 0.34.8)
+                    large: !(root.joined && root.is-admin && root.tab == 3);
+                    scrolled: main-list.at-top ? 0px : 48px;
                     busy: root.checking;
                     // Home: refresh, then the cog; Apps: About Apps, then the cog; the rest: the cog
                     actions: root.joined && root.tab == 0 ? root.home-actions : root.joined && root.is-admin && root.tab == 1 ? root.apps-actions : root.other-actions;
@@ -417,7 +421,7 @@ export component ConnectWindow inherits PlentyWindow {
                         // admins: Home at a glance
                         if root.joined && root.is-admin && root.tab == 0: Rectangle {
                             background: root.step-ok ? #0C2A20 : PlentyTheme.card;
-                            border-radius: 20px * PlentyTheme.corner;
+                            border-radius: PlentyTheme.card-corner;
                             accessible-role: text;
                             accessible-label: root.step-title + ". " + root.step-line;
                             HorizontalLayout {
@@ -437,7 +441,7 @@ export component ConnectWindow inherits PlentyWindow {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.this-phone-title; }
                             Card {
-                                Row { icon: @image-url("icons/device.svg"); has-icon: true; label: root.this-phone-title; line: root.this-phone-line; opens: true; clicked => { root.screen = 3; } }
+                                Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/device.svg"); has-icon: true; tile: true; label: root.this-phone-title; line: root.this-phone-line; opens: true; clicked => { root.screen = 3; } }
                             }
                         }
                         // everyone else: the joined screen
@@ -445,13 +449,10 @@ export component ConnectWindow inherits PlentyWindow {
                             HorizontalLayout {
                                 padding: 16px;
                                 spacing: 14px;
-                                Rectangle {
-                                    width: 44px;
-                                    height: 44px;
-                                    border-radius: 22px;
-                                    background: PlentyTheme.accent;
-                                    y: 2px;
-                                    Image { source: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); colorize: PlentyTheme.on-accent; width: 24px; height: 24px; accessible-role: none; }
+                                // the soft rounded tile, never a round pill (Plenty Core 0.34.8's IconTile)
+                                VerticalLayout {
+                                    alignment: start;
+                                    IconTile { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); big: true; }
                                 }
                                 VerticalLayout {
                                     spacing: 4px;
@@ -503,7 +504,7 @@ export component ConnectWindow inherits PlentyWindow {
                                     for a[i] in root.apps-on: VerticalLayout {
                                         if i > 0: RowLine { }
                                         Row {
-                                            icon: a.has-icon ? a.icon : @image-url("icons/apps.svg");
+                                            icon: a.has-icon ? a.icon : @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/apps.svg");
                                             has-icon: true;
                                             icon-own-colours: a.has-icon;
                                             label: a.name;
@@ -523,7 +524,7 @@ export component ConnectWindow inherits PlentyWindow {
                                     for a[i] in root.apps-off: VerticalLayout {
                                         if i > 0: RowLine { }
                                         Row {
-                                            icon: a.has-icon ? a.icon : @image-url("icons/apps.svg");
+                                            icon: a.has-icon ? a.icon : @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/apps.svg");
                                             has-icon: true;
                                             icon-own-colours: a.has-icon;
                                             label: a.name;
@@ -567,7 +568,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     for r[i] in root.people-more: VerticalLayout {
                                         if i > 0: RowLine { }
-                                        Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { root.main-row(r.id); } }
+                                        Row { icon: r.icon; has-icon: true; tile: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { root.main-row(r.id); } }
                                     }
                                 }
                             }
@@ -580,7 +581,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     for r[i] in root.server-rows: VerticalLayout {
                                         if i > 0: RowLine { }
-                                        Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                                        Row { icon: r.icon; has-icon: true; tile: true; label: r.title; line: r.line; value: r.value; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
                                     }
                                 }
                             }
@@ -592,7 +593,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     for r[i] in root.web-rows: VerticalLayout {
                                         if i > 0: RowLine { }
-                                        Row { icon: r.icon; has-icon: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
+                                        Row { icon: r.icon; has-icon: true; tile: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
                                     }
                                 }
                             }
@@ -602,7 +603,7 @@ export component ConnectWindow inherits PlentyWindow {
                     }
                 }
                 if root.joined && root.is-admin: BottomBar {
-                    tabs: [{ label: root.w-home, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/home.svg") }, { label: root.w-apps, icon: @image-url("icons/apps.svg") }, { label: root.w-people, icon: @image-url("icons/people.svg") }, { label: root.w-server, icon: @image-url("icons/server.svg") }];
+                    tabs: [{ label: root.w-home, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/home.svg") }, { label: root.w-apps, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/apps.svg") }, { label: root.w-people, icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/people.svg") }, { label: root.w-server, icon: @image-url("icons/server.svg") }];
                     current <=> root.tab;
                     // the search words belong to the tab they were typed on
                     chosen(i) => {
@@ -806,7 +807,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     Row { label: root.ap-shared-what; value: root.ap-shared; }
                                     RowLine { }
-                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plus.svg"); has-icon: true; label: root.ap-new; opens: true; clicked => { root.ap-action("new"); } }
+                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plus.svg"); has-icon: true; tile: true; label: root.ap-new; opens: true; clicked => { root.ap-action("new"); } }
                                 }
                             }
                         }
@@ -817,7 +818,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     for r[i] in root.ap-pages: VerticalLayout {
                                         if i > 0: RowLine { }
-                                        Row { icon: r.icon; has-icon: true; label: r.title; opens: true; clicked => { root.ap-action(r.id); } }
+                                        Row { icon: r.icon; has-icon: true; tile: true; label: r.title; opens: true; clicked => { root.ap-action(r.id); } }
                                     }
                                 }
                             }
@@ -827,9 +828,9 @@ export component ConnectWindow inherits PlentyWindow {
                             SectionTitle { text: root.ap-data-label; }
                             Card {
                                 VerticalLayout {
-                                    Row { icon: @image-url("icons/download.svg"); has-icon: true; label: root.ap-download; opens: true; clicked => { root.ap-action("download"); } }
+                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/download.svg"); has-icon: true; tile: true; label: root.ap-download; opens: true; clicked => { root.ap-action("download"); } }
                                     RowLine { }
-                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bin.svg"); has-icon: true; label: root.ap-put-back; opens: true; clicked => { root.ap-action("put_back"); } }
+                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bin.svg"); has-icon: true; tile: true; label: root.ap-put-back; opens: true; clicked => { root.ap-action("put_back"); } }
                                 }
                             }
                         }

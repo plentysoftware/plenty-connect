@@ -40,15 +40,12 @@ plenty_ui::first_frame_glue!(ConnectWindow);
 // and `watch_for_screenshots`
 plenty_ui::ask_glue!(ConnectWindow);
 
-/// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
+/// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for (Plenty Core 0.34.8 has
+/// apps, people, device and download, so the app's own copies went).
 fn app_icon(name: &str) -> Option<&'static [u8]> {
     Some(match name {
-        "apps" => include_bytes!("../ui/icons/apps.svg"),
-        "people" => include_bytes!("../ui/icons/people.svg"),
         "server" => include_bytes!("../ui/icons/server.svg"),
-        "device" => include_bytes!("../ui/icons/device.svg"),
         "qr" => include_bytes!("../ui/icons/qr.svg"),
-        "download" => include_bytes!("../ui/icons/download.svg"),
         _ => return None,
     })
 }
@@ -177,6 +174,8 @@ pub trait System: Send + Sync {
     fn screenshot_tried(&self) -> bool {
         false
     }
+    /// Takes one screenshot through Hide from screenshots (the notice's Allow screenshot once, Plenty Core 0.34.8).
+    fn screenshot_once(&self) {}
     /// Whether the camera may be used (for QR codes).
     fn has_camera(&self) -> bool {
         false
@@ -569,8 +568,8 @@ pub fn run(
 
 /// The screenshot notice (Plenty Core 0.34.7; Declan, 25 Dec 2026): screenshots stay blocked by default (Hide from
 /// screenshots), and one tried anyway while the app is open (Android 14 and newer say so) gets Core's notice: Keep
-/// screenshots blocked (the main button, and Back) or Turn screenshots on, with Do not show again under them. It
-/// replaces the one-time "Allow screenshots in Plenty Connect?" page (Plenty Core 0.11.0).
+/// screenshots blocked (the main button, and Back), Allow screenshot once (Plenty Core 0.34.8) or Turn screenshots
+/// on, with Do not show again under them. It replaces the one-time "Allow screenshots in Plenty Connect?" page.
 fn watch_screenshots(app: &Rc<App>) {
     app.sys.watch_screenshots();
     let Some(win) = app.w.upgrade() else { return };
@@ -583,9 +582,7 @@ fn watch_screenshots(app: &Rc<App>) {
             .settings
             .try_borrow()
             .is_ok_and(|s| plenty_ui::screenshots::show_notice(&s.shared));
-        // one notice at a time: a second screenshot while it's open would answer the first as its other button
-        // (Turn screenshots on)
-        if !show || win.global::<PlentyAskHost>().get_open() {
+        if !show {
             return;
         }
         let weak = Rc::downgrade(&app);
@@ -597,8 +594,13 @@ fn watch_screenshots(app: &Rc<App>) {
     watch_for_screenshots(&win, tried, then);
 }
 
-/// Keeps the notice's answer: Turn screenshots on lets them through from now on; Do not show again keeps it quiet.
+/// Keeps the notice's answer: Allow screenshot once takes the one and changes nothing else; Turn screenshots on lets
+/// them through from now on; Do not show again keeps it quiet.
 fn screenshot_answered(app: &App, answer: plenty_ui::screenshots::Answer) {
+    if answer.once {
+        app.sys.screenshot_once();
+        return;
+    }
     {
         let mut s = app.settings.borrow_mut();
         plenty_ui::screenshots::answer(&mut s.shared, answer);

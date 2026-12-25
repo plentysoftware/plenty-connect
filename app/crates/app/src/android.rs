@@ -141,6 +141,9 @@ impl crate::System for Android {
     fn screenshot_tried(&self) -> bool {
         plenty_shell::files::screenshot_tried(self.0)
     }
+    fn screenshot_once(&self) {
+        let _ = plenty_shell::files::screenshot_once(self.0, "Plenty Connect");
+    }
     fn has_camera(&self) -> bool {
         plenty_shell::permission::has(self.0, plenty_shell::permission::CAMERA)
     }

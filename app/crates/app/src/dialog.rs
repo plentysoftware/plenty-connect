@@ -71,6 +71,12 @@ fn set(app: &App, f: impl FnOnce(&mut Open)) {
     f(&mut app.dialog.borrow_mut());
 }
 
+/// A title or a button's words with the last two words kept together, so no word sits alone on a line (Plenty
+/// Core 0.34.8, the Standard 5.0.0 §0c point 12).
+pub fn keep(text: &str) -> SharedString {
+    plenty_ui::words::no_lone_word(text).into()
+}
+
 /// A question: `yes` when the main button is pressed, `no` when it's cancelled.
 pub fn ask(
     app: &App,
@@ -87,9 +93,9 @@ pub fn ask(
         o.yes = Some(Box::new(yes));
         o.no = Some(Box::new(no));
     });
-    win.set_dialog_title(title.into());
+    win.set_dialog_title(keep(&title));
     win.set_dialog_body(body.into());
-    win.set_dialog_yes(yes_words.into());
+    win.set_dialog_yes(keep(&yes_words));
     win.set_dialog_cancel(w("cancel").into());
     win.set_dialog_danger(danger);
     win.set_dialog(1);
@@ -114,7 +120,7 @@ pub fn ask_with_no(
 pub fn problem(app: &App, title: &str, words: &str) {
     let Some(win) = app.w.upgrade() else { return };
     *app.dialog.borrow_mut() = Open::default();
-    win.set_dialog_title(title.into());
+    win.set_dialog_title(keep(title));
     win.set_dialog_body(words.into());
     win.set_dialog_yes(w("ok").into());
     win.set_dialog_cancel(SharedString::new());
@@ -170,11 +176,11 @@ pub fn form(
         o.codes = codes;
         o.submit = Some(Box::new(submit));
     });
-    win.set_form_title(title.into());
+    win.set_form_title(keep(&title));
     win.set_form_intro(intro.unwrap_or_default().into());
     win.set_form_fields(ModelRc::new(VecModel::from(rows)));
     win.set_form_problem(SharedString::new());
-    win.set_form_yes(yes.into());
+    win.set_form_yes(keep(&yes));
     win.set_form_busy(false);
     win.set_dialog(2);
 }
@@ -290,7 +296,7 @@ pub fn choose(app: &App, title: String, body: String, choices: Vec<(String, Stri
     set(app, |o| {
         o.choices = choices.into_iter().map(|(_, _, _, f)| Some(f)).collect()
     });
-    win.set_dialog_title(title.into());
+    win.set_dialog_title(keep(&title));
     win.set_dialog_body(body.into());
     win.set_choices(ModelRc::new(VecModel::from(rows)));
     win.set_dialog(3);
@@ -363,7 +369,7 @@ pub fn big_choices(
         o.yes = Some(danger.1);
         o.no = Some(Box::new(cancelled));
     }
-    win.set_dialog_title(title.into());
+    win.set_dialog_title(keep(&title));
     win.set_dialog_body(body.into());
     win.set_big_choices(ModelRc::new(VecModel::from(words)));
     win.set_big_danger(danger.0.into());

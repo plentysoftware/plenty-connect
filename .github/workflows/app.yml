@@ -1,5 +1,5 @@
 name: App
-# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.7, the Android wrapper in app/android). It
+# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.8, the Android wrapper in app/android). It
 # replaces rust-app.yml, and with step 14 of the 0.35.0 plan also the Kotlin app's android-build.yml, screens.yml and
 # household.yml. Runs on every branch and pull request that touches the app, and from android-release.yml before an
 # app release is built (workflow_call). Every action is pinned to a commit.
