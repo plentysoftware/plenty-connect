@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -182,6 +182,8 @@ export component ConnectWindow inherits PlentyWindow {
     in property <bool> qr-has-code;
     in property <image> qr-image;
     in property <string> qr-description;
+    // "Plenty Connect logo", for screen readers, on both QR codes
+    in property <string> qr-logo-label;
     in property <string> qr-body;
     in property <string> qr-home-label;
     in property <string> qr-home;
@@ -904,16 +906,16 @@ export component ConnectWindow inherits PlentyWindow {
             if root.qr-making != "": Text { text: root.qr-making; color: PlentyTheme.quiet; horizontal-alignment: center; accessible-role: text; }
             if root.qr-problem != "": Text { text: root.qr-problem; color: PlentyTheme.danger; wrap: word-wrap; accessible-role: text; }
             if root.qr-show-go: Button { label: root.qr-go-addresses; main: true; clicked => { root.qr-button("addresses"); } }
-            if root.qr-has-code: HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 240px;
-                    height: 240px;
-                    background: white;
-                    accessible-role: image;
-                    accessible-label: root.qr-description;
-                    Image { source: root.qr-image; width: 224px; height: 224px; image-rendering: pixelated; accessible-role: none; }
-                }
+            // Core's QR piece with the Plenty Connect logo in its middle (Plenty Core 0.34.8; every QR code carries
+            // the logo of the app it's from, Declan's feedback 4); the code mends a quarter of itself, so the logo
+            // never stops a phone reading it
+            if root.qr-has-code: QrCode {
+                code: root.qr-image;
+                label: root.qr-description;
+                size: min(240px, root.width - 88px);
+                logo: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plenty-connect.svg");
+                has-logo: true;
+                logo-label: root.qr-logo-label;
             }
             if root.qr-has-code: Text { text: root.qr-body; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
             if root.qr-has-code: Text { text: root.qr-home-label + ": " + root.qr-home; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
@@ -956,16 +958,13 @@ export component ConnectWindow inherits PlentyWindow {
             main-label: root.code-done;
             cancel-label: "";
             tap-outside: true;
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 260px;
-                    height: 260px;
-                    background: white;
-                    accessible-role: image;
-                    accessible-label: root.code-title;
-                    Image { source: root.code-image; width: 244px; height: 244px; image-rendering: pixelated; accessible-role: none; }
-                }
+            QrCode {
+                code: root.code-image;
+                label: root.code-title;
+                size: min(260px, root.width - 88px);
+                logo: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plenty-connect.svg");
+                has-logo: true;
+                logo-label: root.qr-logo-label;
             }
             Text { text: root.code-steps; color: PlentyTheme.text; wrap: word-wrap; accessible-role: text; }
             Text { text: root.code-text; color: PlentyTheme.quiet; font-size: 0.85rem; wrap: word-wrap; accessible-role: text; }

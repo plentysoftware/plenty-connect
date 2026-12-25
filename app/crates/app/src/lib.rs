@@ -610,6 +610,7 @@ fn screenshot_answered(app: &App, answer: plenty_ui::screenshots::Answer) {
 }
 
 fn words_on(win: &ConnectWindow) {
+    win.set_qr_logo_label(plenty_ui::share_menu::logo_label(w("app_name")).into());
     win.set_w_settings(w("cn_settings").into());
     win.set_w_refresh(w("cn_refresh").into());
     win.set_w_home(w("rd_home").into());

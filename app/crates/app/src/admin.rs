@@ -6658,4 +6658,27 @@ mod tests {
         assert_eq!(app_name("todo"), "Plenty To Do");
         assert_eq!(percent("a b/c"), "a%20b%2Fc");
     }
+
+    #[test]
+    fn the_logo_covers_under_a_tenth_of_a_join_code() {
+        // Core's QrCode draws the code 16 px inside its box and the logo at a fifth of the box (at most 56 px), with
+        // a white edge; the code mends a quarter of itself (error correction Q), so a logo under a tenth of it never
+        // stops a phone reading it. A join link as long as a real one: both addresses, the code and the key.
+        let link = format!(
+            "plentyconnect://join?v=2&h={}&a={}&c={}&k={}",
+            "192.168.1.20:8443",
+            "connect.example.org",
+            "A".repeat(24),
+            "b".repeat(44)
+        );
+        let (size, _) = plenty_ui::qr::squares(&link).expect("a join link fits in a code");
+        let inner = (size - 8) as f64;
+        for box_px in [200.0_f64, 240.0, 260.0] {
+            let module = (box_px - 16.0) / size as f64;
+            let logo = (box_px * 0.2).min(56.0);
+            let covered = (logo / module + 1.0).powi(2);
+            let part = covered / (inner * inner);
+            assert!(part < 0.1, "a {box_px} px code: the logo covers {part:.3} of it");
+        }
+    }
 }

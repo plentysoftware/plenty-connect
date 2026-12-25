@@ -1,6 +1,6 @@
 **Plenty Connect app 0.35.6 (beta): the new look**
 
-- **The new look:** large titles on Home, Apps and People that shrink as you scroll, icons in soft rounded tiles, fainter lines between rows, rounder cards, and every question and menu one width, centred over a blurred page.
+- **The new look:** large titles on Home, Apps and People that shrink as you scroll, icons in soft rounded tiles, fainter lines between rows, rounder cards, and every question and menu one width, centred over a blurred page. QR codes carry the Plenty Connect logo.
 - **No word left alone on a line** in titles and buttons.
 - **Screenshots stay blocked, and the app says why:** when you take a screenshot of Plenty Connect, a notice explains it was blocked for your privacy. Choose **Keep screenshots blocked**, **Allow screenshot once** (that one is saved, and the notice comes back next time) or **Turn screenshots on**, and tick **Do not show again** if you'd rather not see it. This replaces the old one-time "Allow screenshots?" page.
 - **Back only ever goes up a page:** opening a page that's already open behind the one you're on goes back to it, so Back never loops between two pages.
