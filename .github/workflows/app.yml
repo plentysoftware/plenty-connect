@@ -1,5 +1,5 @@
 name: App
-# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.2, the Android wrapper in app/android). It
+# The Plenty Connect phone app that ships (app/: Rust on Plenty Core 0.34.7, the Android wrapper in app/android). It
 # replaces rust-app.yml, and with step 14 of the 0.35.0 plan also the Kotlin app's android-build.yml, screens.yml and
 # household.yml. Runs on every branch and pull request that touches the app, and from android-release.yml before an
 # app release is built (workflow_call). Every action is pinned to a commit.
@@ -63,6 +63,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22.23'
+      # Plenty Core 0.34.7 (the Carry list's row 32): the app builds with the one exact Rust app/rust-toolchain.toml
+      # names (Plenty Core's own), so a new stable's lints can't fail a round midway; the server keeps its own
+      - name: The app's Rust, as app/rust-toolchain.toml names it
+        working-directory: app
+        run: rustup toolchain install --profile minimal --component clippy,rustfmt
       - name: Slint from Plenty Core's one pinned source, with the private keyboard (beside the checkout)
         run: bash app/plenty-core/tools/slint.sh
       - name: Fontconfig for Slint's fonts
@@ -166,11 +171,10 @@ jobs:
           java-version: '17'
       - name: Slint from Plenty Core's one pinned source, with the private keyboard (beside the checkout)
         run: bash app/plenty-core/tools/slint.sh
-      - name: Android's platform 36, and Rust for Android
+      - name: Android's platform 36, and Rust for Android (the app's, as app/rust-toolchain.toml names it)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          (cd app && rustup toolchain install --profile minimal --component clippy && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android)
           cargo install cargo-ndk --locked
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

@@ -81,8 +81,9 @@ const DELETED_PATH: &str = "/api/v1/web/deleted";
 /// What the admin pages know.
 #[derive(Default)]
 pub struct Admin {
-    /// The pages open, the top one shown.
-    pub stack: Vec<String>,
+    /// The pages open, the top one shown (Plenty Core 0.34.7's Back rule: a page already open is gone back to, never
+    /// stacked twice, and Back only ever goes up).
+    pub stack: plenty_ui::pages::Stack,
     data: BTreeMap<String, Value>,
     loading: BTreeSet<String>,
     problems: BTreeMap<String, String>,
@@ -443,7 +444,7 @@ pub fn open(app: &Rc<App>, id: String) {
     } else if let Some(p) = id.strip_prefix("download:") {
         app.admin.borrow_mut().download_who = Some(p.to_string());
     }
-    app.admin.borrow_mut().stack.push(id);
+    app.admin.borrow_mut().stack.open(id);
     draw(app);
     if let Some(win) = app.w.upgrade() {
         win.set_screen(1);
@@ -452,14 +453,14 @@ pub fn open(app: &Rc<App>, id: String) {
 
 /// Whether an admin page is showing.
 pub fn showing(app: &App) -> bool {
-    !app.admin.borrow().stack.is_empty()
+    app.admin.borrow().stack.depth() > 0
 }
 
 /// Back: the page under it, fetched again (as the Kotlin activity's `onResume`).
 pub fn back(app: &Rc<App>) {
     {
         let mut a = app.admin.borrow_mut();
-        a.stack.pop();
+        let _ = a.stack.back();
         a.data.clear();
         a.problems.clear();
     }
@@ -485,7 +486,7 @@ fn finish_page(app: &Rc<App>) {
 
 /// Draws the page on top.
 pub fn draw(app: &App) {
-    let Some(id) = app.admin.borrow().stack.last().cloned() else {
+    let Some(id) = app.admin.borrow().stack.top().cloned() else {
         return;
     };
     let Some(win) = app.w.upgrade() else { return };
@@ -625,7 +626,7 @@ fn row_at(app: &App, s: usize, r: usize) -> Option<Row> {
 }
 
 fn top(app: &App) -> String {
-    app.admin.borrow().stack.last().cloned().unwrap_or_default()
+    app.admin.borrow().stack.top().cloned().unwrap_or_default()
 }
 
 /// A row was tapped.

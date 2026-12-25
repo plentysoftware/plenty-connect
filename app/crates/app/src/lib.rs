@@ -36,6 +36,9 @@ plenty_ui::busy_glue!(ConnectWindow);
 plenty_ui::menu_glue!(ConnectWindow);
 // the start work that waits for the first frame (Plenty Core 0.34.4): `wire_first_frame`
 plenty_ui::first_frame_glue!(ConnectWindow);
+// the dialog Rust opens (Plenty Core 0.34.3), for the screenshot notice (Plenty Core 0.34.7): `open_screenshot_notice`
+// and `watch_for_screenshots`
+plenty_ui::ask_glue!(ConnectWindow);
 
 /// The app's own icons (today's drawables as SVG), for rows Plenty Core has no icon for.
 fn app_icon(name: &str) -> Option<&'static [u8]> {
@@ -288,8 +291,6 @@ struct App {
     add: RefCell<admin::AddPhone>,
     two_step: RefCell<signin::TwoStep>,
     settings: RefCell<settings::Settings>,
-    /// The screen to go back to after Blocked for privacy (Plenty Core 0.11.0).
-    ss_back: std::cell::Cell<i32>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -321,7 +322,6 @@ pub fn run(
         add: RefCell::new(admin::AddPhone::default()),
         two_step: RefCell::new(signin::TwoStep::default()),
         settings: RefCell::new(settings::Settings::default()),
-        ss_back: std::cell::Cell::new(0),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     // Home as kept last time, drawn before anything is asked (plan A4)
@@ -399,39 +399,6 @@ pub fn run(
             }
         }
     });
-    // Blocked for privacy (Plenty Core 0.11.0): a screenshot tried while the app is open (Android 14 and newer say
-    // so) is blanked by Android; then the app asks once whether to allow them (the watch starts after the first
-    // frame, below)
-    win.on_check_screenshot({
-        let app = app.clone();
-        move || {
-            let Some(win) = app.w.upgrade() else { return };
-            if !app.settings.borrow().shared.ask_about_screenshots() || !app.sys.screenshot_tried()
-            {
-                return;
-            }
-            app.ss_back.set(win.get_screen());
-            win.set_screen(9);
-        }
-    });
-    for allow in [true, false] {
-        let app = app.clone();
-        let answer = move || {
-            let Some(win) = app.w.upgrade() else { return };
-            {
-                let mut s = app.settings.borrow_mut();
-                s.shared.answer_screenshots(allow);
-                app.sys.secure_screen(s.shared.hide_screens);
-            }
-            settings::save(&app);
-            win.set_screen(app.ss_back.get());
-        };
-        if allow {
-            win.on_ss_allowed(answer);
-        } else {
-            win.on_ss_kept_off(answer);
-        }
-    }
     win.on_settings_back({
         let app = app.clone();
         move || {
@@ -594,23 +561,53 @@ pub fn run(
             if welcome_done {
                 refresh(app);
             }
-            app.sys.watch_screenshots();
+            watch_screenshots(app);
             signin::start(app);
         });
     });
 }
 
+/// The screenshot notice (Plenty Core 0.34.7; Declan, 25 Dec 2026): screenshots stay blocked by default (Hide from
+/// screenshots), and one tried anyway while the app is open (Android 14 and newer say so) gets Core's notice: Keep
+/// screenshots blocked (the main button, and Back) or Turn screenshots on, with Do not show again under them. It
+/// replaces the one-time "Allow screenshots in Plenty Connect?" page (Plenty Core 0.11.0).
+fn watch_screenshots(app: &Rc<App>) {
+    app.sys.watch_screenshots();
+    let Some(win) = app.w.upgrade() else { return };
+    let sys = app.sys.clone();
+    let tried = move || sys.screenshot_tried();
+    let weak = Rc::downgrade(app);
+    let then = move |win: &ConnectWindow| {
+        let Some(app) = weak.upgrade() else { return };
+        let show = app
+            .settings
+            .try_borrow()
+            .is_ok_and(|s| plenty_ui::screenshots::show_notice(&s.shared));
+        // one notice at a time: a second screenshot while it's open would answer the first as its other button
+        // (Turn screenshots on)
+        if !show || win.global::<PlentyAskHost>().get_open() {
+            return;
+        }
+        let weak = Rc::downgrade(&app);
+        open_screenshot_notice(win, move |answer| {
+            let Some(app) = weak.upgrade() else { return };
+            screenshot_answered(&app, answer);
+        });
+    };
+    watch_for_screenshots(&win, tried, then);
+}
+
+/// Keeps the notice's answer: Turn screenshots on lets them through from now on; Do not show again keeps it quiet.
+fn screenshot_answered(app: &App, answer: plenty_ui::screenshots::Answer) {
+    {
+        let mut s = app.settings.borrow_mut();
+        plenty_ui::screenshots::answer(&mut s.shared, answer);
+        app.sys.secure_screen(s.shared.hide_screens);
+    }
+    settings::save(app);
+}
+
 fn words_on(win: &ConnectWindow) {
-    win.set_ss_title(plenty_ui::words::word("plenty_core_screenshots_blocked_title").into());
-    win.set_ss_body(
-        plenty_ui::words::fill("plenty_core_screenshots_blocked_body", &["Plenty Connect"]).into(),
-    );
-    win.set_ss_question(
-        plenty_ui::words::fill("plenty_core_screenshots_allow_title", &["Plenty Connect"]).into(),
-    );
-    win.set_ss_question_body(plenty_ui::words::word("plenty_core_screenshots_allow_body").into());
-    win.set_ss_allow(plenty_ui::words::word("plenty_core_screenshots_allow").into());
-    win.set_ss_keep_off(plenty_ui::words::word("plenty_core_screenshots_keep_off").into());
     win.set_w_settings(w("cn_settings").into());
     win.set_w_refresh(w("cn_refresh").into());
     win.set_w_home(w("rd_home").into());

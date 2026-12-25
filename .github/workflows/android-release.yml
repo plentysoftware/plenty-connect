@@ -72,17 +72,41 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
+      - name: The release's version (the gate's)
+        id: version
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+          PUBLISH: ${{ needs.gate.outputs.publish }}
+        run: |
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      - name: The release note names this version
+        # Plenty Core 0.34.7 (the Carry list's row 31; Talk 0.24.5 went out with 0.24.2's note): a note left from an
+        # earlier release stops the release here, before anything is built. The version must stand as itself
+        # ("0.35.6", "0.35.6." or "(0.35.6)", never only inside "0.35.60" or "10.35.6")
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          v="${TAG#android-v}"
+          note=.github/release-note.md
+          [ -f "$note" ] || exit 0
+          ve=$(printf '%s' "$v" | sed 's/[.]/\\./g')
+          if ! grep -qE "(^|[^0-9A-Za-z.])v?$ve([^0-9A-Za-z.]|[.]([^0-9]|$)|$)" "$note"; then
+            echo "::error::$note doesn't name $v (it starts: $(head -c 120 "$note")). Write this release's note."
+            exit 1
+          fi
+          echo "$note names $v."
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
       - name: Slint from Plenty Core's one pinned source, with the private keyboard (beside the checkout)
         run: bash app/plenty-core/tools/slint.sh
-      - name: Android's platform 36, and Rust for Android
+      - name: Android's platform 36, and Rust for Android (the app's, as app/rust-toolchain.toml names it)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
-          rustup toolchain install stable --profile minimal
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          (cd app && rustup toolchain install --profile minimal && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android)
           cargo install cargo-ndk --locked
       - name: The app's library (all in Rust), for each phone processor
         working-directory: app/crates/app

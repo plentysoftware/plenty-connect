@@ -1,8 +1,8 @@
-**Plenty Connect 0.35.5 (beta): delete your data from the web page, and "N of M" for long syncs**
+**Plenty Connect app 0.35.6 (beta): the screenshot notice, and Back that only goes up**
 
-- **Delete data on the web page:** delete all of one kind ("All my contacts", "All my call history", any app's data), or one thing at a time where the page lists them. The warning says exactly what goes and offers **Download a copy first**; deleting a whole kind needs **DELETE** typed. Only your own things, or the household's: other people's are theirs to delete.
-- **Choose where it goes each time:** **Delete from Plenty Connect only** keeps your phones' copies, and they don't send them again (something made again later on a phone is new, and syncs as usual). **Delete everywhere** takes them off your phones too, into the app's bin where it has one. Either way it waits in Recently deleted on the server for 30 days.
-- **How many are coming:** the server now says how many things a sync will bring, so a long first sync can show "1,240 of 6,300" (Plenty Core shows it once it uses this).
-- The activity log says what was deleted, how many and where.
+- **Screenshots stay blocked, and the app says why:** when you take a screenshot of Plenty Connect, a notice explains it was blocked for your privacy. Choose **Keep screenshots blocked** or **Turn screenshots on**, and tick **Do not show again** if you'd rather not see it. This replaces the old one-time "Allow screenshots?" page.
+- **Back only ever goes up a page:** opening a page that's already open behind the one you're on goes back to it, so Back never loops between two pages.
+- **Screen readers read only what's on top:** under a question, a form or the lock, the page behind is left out for TalkBack.
+- **Fixed:** a question asked from an app's page, or the app lock, could open behind that page.
 
-Server and app: 0.35.5. Built on Plenty Core 0.34.4.
+App 0.35.6; the server is unchanged (0.35.5 is current). Built on Plenty Core 0.34.7.
