@@ -252,13 +252,6 @@ thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
 }
 
-/// Android's Stop (false) and Start (true), from the app's start-up: App lock's clock.
-pub fn lifecycle(back: bool) {
-    if let Some(app) = APP.with(|a| a.borrow().clone()) {
-        settings::life(&app, back);
-    }
-}
-
 /// A join link that arrived while the app was open (Android's Resume), opened as if the app had started with it.
 pub fn link_arrived() {
     if let Some(app) = APP.with(|a| a.borrow().clone()) {

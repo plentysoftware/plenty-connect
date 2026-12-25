@@ -95,6 +95,8 @@ fn ctx(app: &App) -> Ctx {
         lock: (s.lock.on, s.lock.after_ms),
         // Plenty Connect reaches only the household's own server: no outside website or service
         online: Vec::new(),
+        // the Connect app is always joined: Going online says it reaches only the household's server
+        joined: true,
         privacy: Default::default(),
     }
 }
@@ -791,21 +793,6 @@ pub fn wire_lock(app: &Rc<App>) {
     let lock = app.settings.borrow().lock.clone();
     if lock.locks(now()) {
         crate::open_lock(&win, plenty_ui::lock::Purpose::Open, &lock);
-    }
-}
-
-/// Android's Stop (false) and Start (true): App lock's clock.
-pub fn life(app: &App, back: bool) {
-    let Some(win) = app.w.upgrade() else { return };
-    let t = now();
-    if back {
-        let lock = app.settings.borrow().lock.clone();
-        if !win.get_lock_shown() && lock.locks(t) {
-            crate::open_lock(&win, plenty_ui::lock::Purpose::Open, &lock);
-        }
-    } else if !win.get_lock_shown() {
-        app.settings.borrow_mut().lock.left(t);
-        save(app);
     }
 }
 

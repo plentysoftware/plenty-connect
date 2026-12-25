@@ -246,19 +246,14 @@ fn android_main(app: slint::android::AndroidApp) {
     let listened = slint::android::init_with_event_listener(app, |e| {
         use slint::android::android_activity::{MainEvent, PollEvent};
         match e {
-            // and App lock's clock, called straight from here as Notes does: Lock again after counts from Stop, and
-            // the lock opens at Start or Resume once it's due (it locked only when the app started before 0.35.6)
             PollEvent::Main(MainEvent::Stop) => {
-                crate::signin::FOREGROUND.store(false, std::sync::atomic::Ordering::Relaxed);
-                crate::lifecycle(false);
+                crate::signin::FOREGROUND.store(false, std::sync::atomic::Ordering::Relaxed)
             }
             PollEvent::Main(MainEvent::Start) => {
-                crate::signin::FOREGROUND.store(true, std::sync::atomic::Ordering::Relaxed);
-                crate::lifecycle(true);
+                crate::signin::FOREGROUND.store(true, std::sync::atomic::Ordering::Relaxed)
             }
             // a join link that came in while the app was open (PlentyActivity keeps the new intent)
             PollEvent::Main(MainEvent::Resume { .. }) => {
-                crate::lifecycle(true);
                 let _ = slint::invoke_from_event_loop(crate::link_arrived);
             }
             _ => {}
