@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -558,7 +558,8 @@ export component ConnectWindow inherits PlentyWindow {
                                 VerticalLayout {
                                     for r[i] in root.people-rows: VerticalLayout {
                                         if i > 0: RowLine { }
-                                        Row { initial: r.initial; label: r.title; line: r.line; opens: r.opens; clicked => { if (r.opens) { root.main-row(r.id); } } }
+                                        // every person as Core's PeopleRow (the handover's §2 frame, the redesign's page 33)
+                                        PeopleRow { initial: r.initial; title: r.title; line: r.line; tapped => { if (r.opens) { root.main-row(r.id); } } }
                                     }
                                 }
                             }
