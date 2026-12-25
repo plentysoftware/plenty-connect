@@ -2,7 +2,7 @@
 
 ## Version
 - **Released:** server `v0.35.5` (24 Dec, main ab3be3b) and app `android-v0.35.5` (24 Dec, 23ebba3, version code 43, on Plenty Core 0.34.6). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
-- **In progress: app 0.35.6** (bundle 2, "the new look"; branch `connect-app-0356` from main 23ebba3). Version 0.35.6 everywhere (one version for server and app; the server's code is unchanged and isn't released with it), version code 44. Step 1 on Plenty Core v0.34.7 (1fec6ea, commit 4466777). Step 2 on Core 0.34.8 (core-0348 8bcef8e until Core's tag): the new look.
+- **Ready to release: app 0.35.6** (`android-v0.35.6`; bundle 2, "the new look"; branch `connect-app-0356` from main 23ebba3). Version 0.35.6 everywhere (one version for server and app; the server's code is unchanged and isn't released with it), version code 44. Step 1 on Plenty Core v0.34.7 (1fec6ea, commit 4466777). Step 2 on Core 0.34.8 (core-0348 8bcef8e until Core's tag): the new look. Green on be3f196 (App 51850572266, Server 51850572159); the release commit joins it to main on `connect-app-0356-release`.
 
 ## What it does now
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the admins' web page.
@@ -17,7 +17,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## Recent (0.35.6, step 2: Core 0.34.8's new look)
 - Large titles on Home, Apps and People (`TopBar` `large`, shrinking once the list scrolls); Server keeps the bar's own. People's rows are Core's `PeopleRow`.
 - Icons in `IconTile`s (`Row` `tile`), apps in their own colours; the joined card's round tick is a big `IconTile`; Home's card takes `card-corner`. The app's own apps, people, device and download icons went for Core's. The Add a device and sign-in QR codes are Core's `QrCode` with the Plenty Connect logo (a unit test keeps the logo under a tenth of the code; Core's code mends a quarter).
-- Dialog and form titles and main buttons go through `words::no_lone_word`. Allow screenshot once: `plenty_shell::files::screenshot_once(phone, "Plenty Connect")`, nothing else changes. The app's own guard for a second screenshot went (Core's `ask::replaced_answer`). Core's LockScreen now says "N digits entered" and fits sideways (both found in this round's sideways walk).
+- Dialog and form titles and main buttons go through `words::no_lone_word`. Allow screenshot once: `plenty_shell::files::screenshot_once(phone, "Plenty Connect")`, nothing else changes. The app's own guard for a second screenshot went (Core's `ask::replaced_answer`). Core's LockScreen now says "N digits entered" and fits sideways (both found in this round's sideways walk). App lock now locks again at Android's Start (`android.rs` passes Stop and Start to `lifecycle`; it locked only at a cold start before; found on the 3a, Carry row 85).
 
 ## Carry list (Core 0.34.7 and 0.34.8 rows)
 - **Done:** 21b (covered overlays), 31 (release note), 32 (Rust pin), 37b (screenshot notice), 38 and 38b (Back rule), 40b (margins: Core's walk checks them).
@@ -35,4 +35,4 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - On the 3a: take a screenshot in the app (the notice, its three choices, Allow screenshot once saves one, Do not show again); the large titles scrolling; an app's page › Turn off asks in front of the page; the lock over an app's page; Back from a person's page and a device's page.
 
 ## Next
-- Pin Core's v0.34.8 tag when it's out; then 0.36.0 (bundle 3).
+- Pin Core's v0.34.8 tag if it isn't 8bcef8e, release `android-v0.35.6` from the release commit (on main), then 0.36.0 (bundle 3).

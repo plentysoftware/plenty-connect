@@ -6,5 +6,6 @@
 - **Back only ever goes up a page:** opening a page that's already open behind the one you're on goes back to it, so Back never loops between two pages.
 - **Screen readers read only what's on top:** under a question, a form or the lock, the page behind is left out for TalkBack.
 - **Fixed:** a question asked from an app's page, or the app lock, could open behind that page.
+- **Fixed:** App lock now locks again when you come back to Plenty Connect, after the time you chose in Lock again after; it locked only when the app started.
 
 App 0.35.6; the server is unchanged (0.35.5 is current). Built on Plenty Core 0.34.8.
