@@ -269,3 +269,30 @@ folder's shape doesn't change.
 - **Who saw what (F3):** `GET /api/v1/mine/seen` (signed): `{ seen: [{ at, kind, name, by, byName, everyone,
   password }], days: 90 }`, newest first: each time someone else downloaded this person's things (one kind, or
   everyone's). Never what was in it.
+- **Set-up's region (K24):** `POST /api/v1/setup` takes `region` (two-letter country codes, or a part of one like
+  `AU-QLD`), checked before anything is kept (400 `region`), and keeps it as the household's region.
+
+## Other ways in for the web page (0.36.0, K9, features `passkeys`, `pocket-id`)
+
+`GET /api/v1/about` says which the sign-in page offers: `signIn: { passkeys, oidc }` (`passkeys` true once an
+admin has one; `oidc` the button's name once it's on and an admin has linked, else null). Neither skips the
+admin check: only an admin gets in. Both are kept in `meta` (`passkeys`, `oidc`; challenges and states in
+`signin-waits`, five minutes each, once). Wrong tries count towards the same brakes as passphrases.
+
+- **Passkeys:** WebAuthn with ES256 only, no attestation, discoverable passkeys. Only on a page opened by a name
+  (not an address like 192.168.1.20; 409 `passkey-address`), and browsers allow them only over https or on
+  localhost. `GET /api/v1/web/passkeys` (yours: `{ passkeys: [{ key, name, made, used }], admins }`), `POST
+  /api/v1/web/passkeys/start` (`{ wait, challenge, rp, user, exclude }`), `POST /api/v1/web/passkeys` `{ wait,
+  id, clientData, authData, publicKey (SPKI, from getPublicKey()), alg: -7, name? }`, `DELETE
+  /api/v1/web/passkeys/<key>`. Signing in: `POST /api/v1/web/login/passkey/start` (`{ wait, challenge, rpId }`)
+  then `POST /api/v1/web/login/passkey` `{ wait, id, clientData, authData, signature }`. The signature is checked
+  over the authenticator data and the client data's hash; a passkey whose count doesn't go up is refused as a
+  copy. A passkey is enough on its own (no two-step). Someone who stops being an admin loses theirs.
+- **Pocket ID (or any OpenID Connect sign-in):** off by default. `GET` and `PUT /api/v1/web/oidc` `{ on, name?,
+  issuer, clientId, clientSecret? }` (the secret is never sent back; turning it on fetches the issuer's
+  `/.well-known/openid-configuration` first, 502 if it can't). The issuer is https, or http only to a server at
+  home. The code flow with PKCE (S256); the browser comes back to `/?signin=oidc`, and the page sends `POST
+  /api/v1/web/login/oidc` `{ code, state }`. The server swaps the code at the token endpoint itself (client
+  secret by HTTP Basic) and reads `sub` from userinfo. `POST /api/v1/web/oidc/link` (signed in) links your own
+  account; `DELETE /api/v1/web/oidc/link` unlinks it; `POST /api/v1/web/login/oidc/start` signs in, and only a
+  linked admin gets in (401 `oidc`).

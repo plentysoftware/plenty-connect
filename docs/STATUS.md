@@ -2,7 +2,7 @@
 
 ## Version
 - **Released:** server `v0.35.5` (24 Dec, ab3be3b); app `android-v0.35.6` (26 Dec, main 1796f8f, version code 44, on Plenty Core 0.34.8). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
-- **In progress: 0.36.0, server and app** (bundle 3, "The foundations"; branch `connect-0360` from main 1796f8f). Version 0.36.0 everywhere, version code 45. Step 1: onto Plenty Core 0.34.9 (`core-0349` 9786240 until Core's tag). Step 2: bundle 3's Connect features.
+- **In progress: 0.36.0, server and app** (bundle 3, "The foundations"; branch `connect-0360` from main 1796f8f). Version 0.36.0 everywhere, version code 45. Step 1: onto Plenty Core 0.34.9 (`core-0349` 909e6be until Core's tag). Step 2: bundle 3's Connect features.
 
 ## What it does now
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the admins' web page.
@@ -19,6 +19,10 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - **Server:** `health.rs` (K5, `GET /api/v1/web/health`), `roles.rs` (F1; `you.role` in hello), `requests.rs` (F6), `household.rs` (K24; `household` in hello), `push.rs` (K1, UnifiedPush pings after a sync), `mail.rs` (K23, SMTP on the rustls already in the build), `seen.rs` (F3). Features `push`, `roles`, `requests`, `household-defaults`, `who-saw`; `docs/api.md` has them; `test/foundations.test.mjs` checks each, and that every admin route refuses a phone that isn't an admin's.
 - **App:** a person's Role row; Waiting for you (Server tab, Allow or Refuse); Home's health and requests lines for admins. The Admin switch stays beside Role for now.
 
+## Recent (0.36.0, step 2, round 2)
+- **K9:** `passkeys.rs` (WebAuthn ES256, discoverable, no attestation; name-only pages over https) and `oidc.rs` (Pocket ID or any OpenID Connect sign-in: code flow with PKCE, userinfo `sub`, each admin links their own). `about.signIn` tells the sign-in page; Settings › Privacy and security adds and removes them. `test/signin.test.mjs`.
+- **Web Settings:** Household (instant sync, region, the six defaults) and Email cards; set-up's first step asks for the region (`POST /api/v1/setup` keeps it). Plenty Core pinned at 909e6be.
+
 ## Carry list (still open before 0.36.0)
 - **Done:** 13 (Core's shared pages hide the rows Connect doesn't use), 54 (above), 90 (above), 92 (App lock is Core's). 76–89: done in 0.35.6 or with Core's pieces (see the history).
 - **Not relevant:** 1 and 8 (the app has no Your data, export or import of its own; downloads are the server's), 2, 18 and 25 (no list acts on several at once: people and devices are changed one at a time), 91 (no switch, see above).
@@ -27,11 +31,8 @@ The household's own sync server and its phone app: people, devices, every Plenty
 ## Decisions made for Declan
 - A person's header shortcuts are Add device, Download and Rename (the likely jobs; Remove stays in the ⋮, in red). A device's are Rename and Disconnect.
 
-## Held
-- Nothing.
-
 ## Test first
-- On the 3a: App lock (turn on, leave, come back after Lock again after; Back on the lock leaves the app); Settings › Plenty Connect's "Using the home address now"; a person's and a device's shortcuts.
+- On the 6a: App lock (turn on, leave, come back after Lock again after; Back on the lock leaves the app); Settings › Plenty Connect's "Using the home address now"; a person's and a device's shortcuts.
 
 ## Next
-- Step 2, round 2: K9 (passkeys, Pocket ID), K8 clashes and the app's push receiver (wait for Plenty Core 0.35.0), F4, F7, F8 download permissions, X4 the household scam list, set-up's region and defaults screens, the web page's pages for all of it.
+- K8 clashes and the app's push receiver (wait for Plenty Core 0.35.0), F4, F7; then the phone check on the 6a and the release commit.

@@ -9,6 +9,8 @@
 - **The household's region and defaults (server):** which countries' maps and scam lists to fetch, and the time and date format, units, currency, first day and theme for people who join, each "Use device default" until set.
 - **Email (server, off by default):** link your own mail server or an email service to get the admins' notices by email, with a test email that says what went wrong.
 - **Who saw what (server):** each person can see when someone else downloaded their things, never what was in it.
+- **Sign in to the web page with a passkey or Pocket ID:** add a passkey (a fingerprint, your face, a phone or a security key) in Settings › Privacy and security, or link your account on the household's own Pocket ID. Only admins get in either way.
+- **Settings has Household and Email cards** on the web page, and setting up a new server asks for the household's region.
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

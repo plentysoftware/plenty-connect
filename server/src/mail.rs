@@ -96,7 +96,7 @@ fn address(a: &str) -> bool {
 }
 
 /// Standard base64 with padding (SMTP's AUTH PLAIN).
-fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {

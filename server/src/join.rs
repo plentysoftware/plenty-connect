@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 54] = [
+pub const FEATURES: [&str; 56] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -141,6 +141,9 @@ pub const FEATURES: [&str; 54] = [
     "who-saw",
     // 0.36.0 (X4): the household's shared scam list (Talk checks `collections` for `scam-list` before it syncs it)
     "scam-list",
+    // 0.36.0 (K9): the web page's sign-in with passkeys and with Pocket ID (or another OpenID Connect sign-in)
+    "passkeys",
+    "pocket-id",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
     // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as
@@ -189,6 +192,11 @@ pub fn about(c: &mut Ctx) -> Result<Answer, HttpError> {
         "setUp": h.is_some(),
         "house": h.as_ref().map_or(Value::Null, house_name),
         "recovering": c.app.recovering(),
+        // 0.36.0, K9: which other ways in the sign-in page offers
+        "signIn": {
+            "passkeys": crate::passkeys::any(&s)?,
+            "oidc": crate::oidc::button(&s)?,
+        },
     }))
 }
 

@@ -1339,6 +1339,69 @@ impl Routes {
             crate::mail::web_test,
         );
         r.on("GET", "/api/v1/mine/seen", Kind::Phone, crate::seen::mine);
+        // 0.36.0, K9: passkeys and Pocket ID for the web page
+        r.on(
+            "GET",
+            "/api/v1/web/passkeys",
+            Kind::Web,
+            crate::passkeys::list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/passkeys/start",
+            Kind::Web,
+            crate::passkeys::add_start,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/passkeys",
+            Kind::Web,
+            crate::passkeys::add,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/passkeys/(key_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::passkeys::remove,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/login/passkey/start",
+            Kind::Open,
+            crate::passkeys::login_start,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/login/passkey",
+            Kind::Open,
+            crate::passkeys::login,
+        );
+        r.on("GET", "/api/v1/web/oidc", Kind::Web, crate::oidc::web_get);
+        r.on("PUT", "/api/v1/web/oidc", Kind::Web, crate::oidc::web_put);
+        r.on(
+            "POST",
+            "/api/v1/web/oidc/link",
+            Kind::Web,
+            crate::oidc::link_start,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/oidc/link",
+            Kind::Web,
+            crate::oidc::unlink,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/login/oidc/start",
+            Kind::Open,
+            crate::oidc::login_start,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/login/oidc",
+            Kind::Open,
+            crate::oidc::finish,
+        );
         r
     }
 
@@ -1638,7 +1701,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 224);
+        assert_eq!(Routes::new().0.len(), 236);
     }
 
     #[test]

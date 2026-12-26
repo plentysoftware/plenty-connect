@@ -109,6 +109,8 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
         if p.admin {
             s.set_admin(&p.id, false)?;
             s.drop_sessions_of(&p.id)?;
+            crate::passkeys::forget(&s, &p.id)?;
+            crate::oidc::forget(&s, &p.id)?;
             s.note("admin-removed", &json!({ "person": p.id, "by": me.id }))?;
         }
         s.meta_set(&format!("role:{}", p.id), &Value::String(want.clone()))?;

@@ -633,11 +633,145 @@ function loginPage() {
       const r = await api('POST', '/api/v1/web/login', { name: f.name.value, passphrase: f.passphrase.value });
       if (r.twoStep) await twoStepWait(r.twoStep);
     });
-  document.querySelector('main form')?.append(h('p', { class: 'muted forgot' }, h('a', { href: '#', onclick: (e) => {
+  const form = document.querySelector('main form');
+  form?.append(h('p', { class: 'muted forgot' }, h('a', { href: '#', onclick: (e) => {
     e.preventDefault();
     recoverPage();
   } }, 'Forgot your passphrase?')));
+  // 0.36.0, K9: a passkey (on a page opened by its name over https) and Pocket ID, once an admin has set them up
+  const si = state.about.signIn ?? {};
+  const say = h('div', { role: 'status' }, state.signInError ? message('error', state.signInError) : null);
+  state.signInError = null;
+  const alt = [];
+  if (si.passkeys && window.PublicKeyCredential && window.isSecureContext) alt.push(h('button', { class: 'btn', type: 'button', onclick: () => passkeySignIn(say) }, icon(I.lock, { size: 20 }), 'Sign in with a passkey'));
+  if (si.oidc) alt.push(h('button', { class: 'btn', type: 'button', onclick: () => oidcGo('/api/v1/web/login/oidc/start', say) }, `Sign in with ${si.oidc}`));
+  if (alt.length || say.childNodes.length) form?.append(h('div', { class: 'alt-signin' }, h('p', { class: 'muted' }, alt.length ? 'Or:' : ''), h('div', { class: 'actions' }, alt), say));
   phoneSignIn();
+}
+
+/** Bytes as base64url, and back (passkeys' ids, challenges and signatures). */
+const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+/** What a passkey error means, in plain words. */
+const passkeyWords = (e) => (e?.name === 'NotAllowedError' ? 'Cancelled, or there\'s no passkey for this server on this device.' : e?.message ?? 'That didn\'t work.');
+
+/** Signs in with a passkey: the browser asks which one, and for a fingerprint, a face or a PIN. */
+async function passkeySignIn(say) {
+  say.replaceChildren();
+  try {
+    const st = await api('POST', '/api/v1/web/login/passkey/start', {});
+    const cred = await navigator.credentials.get({ publicKey: { challenge: fromB64u(st.challenge), rpId: st.rpId, userVerification: 'preferred', timeout: 120000 } });
+    const r = cred.response;
+    await api('POST', '/api/v1/web/login/passkey', { wait: st.wait, id: toB64u(cred.rawId), clientData: toB64u(r.clientDataJSON), authData: toB64u(r.authenticatorData), signature: toB64u(r.signature) });
+    await start();
+  } catch (e) {
+    say.replaceChildren(message('error', passkeyWords(e)));
+  }
+}
+
+/** Off to Pocket ID (to sign in, or to link your account); it sends the browser back to /?signin=oidc. */
+async function oidcGo(path, say) {
+  say?.replaceChildren();
+  try {
+    const { url } = await api('POST', path, {});
+    location.assign(url);
+  } catch (e) {
+    if (say) say.replaceChildren(message('error', e.message));
+    else await noticeDialog('That didn\'t work', e.message);
+  }
+}
+
+/** Settings › Privacy and security: your passkeys, and Pocket ID (the household's own sign-in). */
+function signInWays() {
+  const box = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  Promise.all([api('GET', '/api/v1/web/passkeys'), api('GET', '/api/v1/web/oidc')]).then(([pk, oi]) => {
+    const can = !!(window.PublicKeyCredential && window.isSecureContext && !/^\[?[0-9a-f:.]+\]?$/i.test(location.hostname));
+    const rowOf = (id, name, desc, control) => h('div', { class: 'setting' },
+      h('div', { class: 'grow' }, h('span', { class: 'name', id }, name), desc ? h('span', { class: 'muted' }, desc) : null), control);
+    const keys = pk.passkeys.map((k) => rowOf(uid('pk'), k.name, `Added ${ago(k.made)} · ${k.used ? `last used ${ago(k.used)}` : 'not used yet'}`,
+      h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+        if (!await confirmDialog(`Remove ${k.name}?`, 'It won\'t sign you in here any more. Your other ways in stay.', { ok: 'Remove' })) return;
+        try {
+          await api('DELETE', `/api/v1/web/passkeys/${k.key}`);
+        } catch (e) {
+          await noticeDialog('That didn\'t work', e.message);
+        }
+        route();
+      } }, 'Remove')));
+    const add = h('button', { class: 'btn btn-small', type: 'button', disabled: can ? null : true, onclick: async () => {
+      try {
+        const st = await api('POST', '/api/v1/web/passkeys/start', {});
+        const cred = await navigator.credentials.create({ publicKey: {
+          challenge: fromB64u(st.challenge), rp: st.rp, user: { ...st.user, id: fromB64u(st.user.id) },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }], timeout: 120000, attestation: 'none',
+          authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+          excludeCredentials: st.exclude.map((id) => ({ type: 'public-key', id: fromB64u(id) })),
+        } });
+        const r = cred.response;
+        const made = { wait: st.wait, id: toB64u(cred.rawId), clientData: toB64u(r.clientDataJSON), authData: toB64u(r.getAuthenticatorData()), publicKey: toB64u(r.getPublicKey()), alg: r.getPublicKeyAlgorithm() };
+        askDialog('Name this passkey', 'Name', { value: `Passkey ${pk.passkeys.length + 1}`, hint: 'So you can tell it apart later, like "Laptop" or "Phone".', codes: ['name'], save: async (name) => {
+          await api('POST', '/api/v1/web/passkeys', { ...made, name });
+          route();
+        } });
+      } catch (e) {
+        await noticeDialog('No passkey added', passkeyWords(e));
+      }
+    } }, 'Add a passkey');
+    const pid = uid('s-pk');
+    const oid = uid('s-oidc');
+    const oidcRow = rowOf(oid, oi.name, oi.on ? (oi.linked ? 'Your account is linked: the sign-in page\'s button signs you in.' : 'On. Link your own account to sign in with it.') : 'Off. Sign in with the household\'s own Pocket ID (or another OpenID Connect sign-in).',
+      h('div', { class: 'actions' },
+        oi.on && !oi.linked ? h('button', { class: 'btn btn-small', type: 'button', onclick: () => oidcGo('/api/v1/web/oidc/link') }, 'Link my account') : null,
+        oi.on && oi.linked ? h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+          await api('DELETE', '/api/v1/web/oidc/link').catch((e) => noticeDialog('That didn\'t work', e.message));
+          route();
+        } }, 'Unlink') : null,
+        h('button', { class: 'btn btn-small', type: 'button', onclick: () => oidcDialog(oi) }, oi.on ? 'Change' : 'Set up')));
+    box.replaceChildren(
+      h('h3', { class: 'sub-head' }, 'Passkeys'),
+      rowOf(pid, 'Your passkeys', can ? 'Sign in with a fingerprint, your face, a phone or a security key instead of your passphrase.' : 'Open this page by its name over https (like your away-from-home address) to add one.', add),
+      ...keys,
+      h('h3', { class: 'sub-head' }, 'Pocket ID'),
+      oidcRow);
+  }).catch((e) => box.replaceChildren(message('error', e.message)));
+  return box;
+}
+
+/** Turning Pocket ID on or off: the issuer's address, the client ID and its secret (kept, never shown again). */
+function oidcDialog(oi) {
+  const { dlg, body, foot, box } = modal('Pocket ID', { form: true });
+  const err = h('div');
+  body.append(
+    h('p', { class: 'muted' }, 'In Pocket ID, add an OIDC client for Plenty Connect with this callback URL (one for each address you open this page by):'),
+    h('pre', {}, h('code', {}, `${location.origin}${oi.back}`)),
+    h('div', { class: 'form' },
+      field('Issuer address', 'issuer', { value: oi.issuer, placeholder: 'https://id.example.com', kind: 'address' }),
+      field('Client ID', 'clientId', { value: oi.clientId, autocomplete: 'off' }),
+      field('Client secret', 'clientSecret', { kind: 'secret', autocomplete: 'new-password', placeholder: oi.hasSecret ? 'Saved: leave empty to keep it' : '' }),
+      field('Button name', 'name', { value: oi.name, maxlength: 40, hint: 'The sign-in page says "Sign in with" this.' })),
+    err);
+  async function save(b) {
+    err.replaceChildren();
+    clearErrors(box);
+    try {
+      await api('PUT', '/api/v1/web/oidc', b);
+      dlg.close();
+      route();
+    } catch (e) {
+      showError(box, err, e);
+    }
+  }
+  foot.append(
+    oi.on ? h('button', { class: 'btn', type: 'button', onclick: () => save({ on: false }) }, 'Turn off') : null,
+    cancelButton(dlg),
+    h('button', { class: 'btn btn-primary', type: 'submit' }, oi.on ? 'Save' : 'Turn on'));
+  box.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const b = { on: true, issuer: box.issuer.value.trim(), clientId: box.clientId.value.trim(), name: box.name.value.trim() || 'Pocket ID' };
+    if (box.clientSecret.value) b.clientSecret = box.clientSecret.value;
+    save(b);
+  });
+  dlg.showModal();
 }
 
 /** Two-step sign-in: the number to pick in the Plenty Connect app, until the phone says yes (or no, or it runs out). */
@@ -2037,7 +2171,7 @@ function settingsTab() {
     card('Updates and backups', h('div', {}, upd, keepRow), { sub: 'The updater installs new versions; backups run every night after 3 am.' }),
     card('Make it yours', look, { sub: 'Saved in this browser only.' }),
     card('Accessibility', access, { sub: 'Saved in this browser only.' }),
-    card('Privacy and security', h('div', {}, security, h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
+    card('Privacy and security', h('div', {}, security, signInWays(), h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
     card('Household', householdBody(), { sub: 'For people who join from now on, and the countries the server fetches data for.' }),
     card('Email', mailBody(), { sub: 'Off until you link a mail server. Admins\' notices come by email.' }),
     card('Help and About', about));
@@ -3277,6 +3411,21 @@ async function route() {
 }
 
 async function start() {
+  // 0.36.0, K9: back from Pocket ID (to sign in, or after linking an account in Settings)
+  const back = new URLSearchParams(location.search);
+  if (back.get('signin') === 'oidc') {
+    history.replaceState(null, '', `/${location.hash}`);
+    if (back.get('code') && back.get('state')) {
+      try {
+        const r = await api('POST', '/api/v1/web/login/oidc', { code: back.get('code'), state: back.get('state') });
+        if (r.linked) history.replaceState(null, '', '/#settings');
+      } catch (e) {
+        state.signInError = e.message;
+      }
+    } else {
+      state.signInError = 'Pocket ID didn\'t sign you in. Try again, or sign in another way.';
+    }
+  }
   try {
     state.about = await api('GET', '/api/v1/about');
   } catch (e) {
