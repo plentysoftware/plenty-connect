@@ -244,6 +244,8 @@ pub fn setup(c: &mut Ctx) -> Result<Answer, HttpError> {
         .unwrap_or(json!("Home"));
     let name = clean_name(Some(&house_given), "household name")?;
     let you = clean_name(c.body.get("yourName"), "name")?;
+    // 0.36.0: the household's region, from set-up's first step (K24); checked before anything is kept
+    let region = crate::household::region_in(&c.body)?;
     // 0.21.0: the apps picked on the setup page; left out altogether (a script, a test): every app but Restock
     let on: Vec<&str> = match c.body.get("apps").and_then(Value::as_array) {
         Some(list) => list
@@ -269,6 +271,9 @@ pub fn setup(c: &mut Ctx) -> Result<Answer, HttpError> {
         .add_person(&you, true)?
         .ok_or_else(crate::error::server_error)?;
     s.set_pass(&p.id, &crate::pass::hash(&pass))?;
+    if let Some(r) = region {
+        s.meta_set("household", &json!({ "region": r }))?;
+    }
     crate::web::learn_address(c, &s)?;
     crate::restock::apply_later(&c.app);
     s.note("set-up", &json!({ "by": p.id }))?;

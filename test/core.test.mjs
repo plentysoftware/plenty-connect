@@ -47,7 +47,12 @@ test('set up the household', async () => {
   assert.equal(wrongCode.status, 403);
   const weak = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'short' } });
   assert.equal(weak.status, 400);
-  const r = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef' } });
+  // 0.36.0: set-up's region (K24) is checked before anything is kept
+  const badRegion = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef', region: ['ZZ'] } });
+  assert.equal(badRegion.status, 400);
+  assert.equal(badRegion.json.error, 'region');
+  assert.equal((await req('GET', '/api/v1/about')).json.setUp, false, 'a wrong region keeps nothing');
+  const r = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'Home', yourName: 'Declan', passphrase: 'bin night kettle reef', region: ['au-qld', 'NZ'] } });
   assert.equal(r.status, 200);
   cookie = r.headers.get('set-cookie').split(';')[0];
   declanId = r.json.person.id;
@@ -56,6 +61,8 @@ test('set up the household', async () => {
   const ov = await web('GET', '/api/v1/web/overview');
   assert.equal(ov.json.house, 'Home');
   assert.ok(ov.json.addresses.home, 'learnt the home address from the page');
+  const hh = await web('GET', '/api/v1/web/household');
+  assert.deepEqual(hh.json.region, ['AU-QLD', 'NZ'], 'set-up kept the region');
 });
 
 test('wrong passphrase is refused, right one signs in', async () => {

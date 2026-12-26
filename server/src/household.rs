@@ -95,7 +95,7 @@ pub fn web_get(c: &mut Ctx) -> Result<Answer, HttpError> {
 }
 
 /// The region asked for, checked: `None` when it isn't in the body.
-fn region_in(body: &Value) -> Result<Option<Vec<Value>>, HttpError> {
+pub fn region_in(body: &Value) -> Result<Option<Vec<Value>>, HttpError> {
     let Some(v) = body.get("region") else {
         return Ok(None);
     };

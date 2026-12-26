@@ -557,13 +557,16 @@ async function setupPage() {
       [field('Setup code', 'setupCode', { autocomplete: 'off', value: first.setupCode, autocapitalize: 'characters', spellcheck: 'false', hint: 'From the server\'s log: in Dockge, open the container and look for "setup code". It keeps anyone else from claiming your server first.' }),
         field('Household name', 'houseName', { autocomplete: 'off', value: first.houseName, maxlength: 60, placeholder: 'Home', hint: 'Shown on every phone, like "The Plentys". Left empty, it\'s "Home".' }),
         field('Your name', 'yourName', { autocomplete: 'name', value: first.yourName, maxlength: 60 }),
+        field('Region', 'region', { autocomplete: 'off', value: first.region ?? guessRegion(), maxlength: 200, placeholder: 'AU', hint: 'Where the household is: a two-letter country code like AU, or a part of one like AU-QLD; several with commas. Maps and scam lists are fetched for it. You can change it later in Settings.' }),
         newPassField('Your passphrase', 'passphrase', 'At least 12 characters. A few random words works well. You sign in to this page with your name and this. You can make other people admins later, each with their own.')],
       'Next', 'Set up Plenty Connect · step 1 of 2', (f) => {
         if (!f.setupCode.value.trim()) return fieldError(f.setupCode, 'Type the setup code.');
         if (!f.yourName.value.trim()) return fieldError(f.yourName, 'Type your name.');
         const bad = f.passphrase.closest('.field').check?.();
         if (bad) return fieldError(f.passphrase, bad);
-        Object.assign(first, { setupCode: f.setupCode.value, houseName: f.houseName.value.trim(), yourName: f.yourName.value, passphrase: f.passphrase.value });
+        const region = f.region.value.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+        if (region.some((x) => !/^[A-Z]{2}(-[A-Z0-9]{1,3})?$/.test(x))) return fieldError(f.region, 'Use two-letter country codes, like AU, or a part of one, like AU-QLD.');
+        Object.assign(first, { setupCode: f.setupCode.value, houseName: f.houseName.value.trim(), yourName: f.yourName.value, passphrase: f.passphrase.value, region: f.region.value, regionList: region });
         two();
       });
   };
@@ -576,12 +579,14 @@ async function setupPage() {
       go.disabled = true;
       err.replaceChildren();
       try {
-        await api('POST', '/api/v1/setup', { ...first, houseName: first.houseName || undefined, apps: [...on] });
+        const body = { setupCode: first.setupCode, houseName: first.houseName || undefined, yourName: first.yourName, passphrase: first.passphrase, apps: [...on] };
+        if (first.regionList?.length) body.region = first.regionList;
+        await api('POST', '/api/v1/setup', body);
         await start();
       } catch (ex) {
         go.disabled = false;
         err.replaceChildren(message('error', ex.message));
-        if (['setup-code', 'setupCode', 'name', 'passphrase'].includes(ex.code)) err.append(h('button', { class: 'btn', type: 'button', onclick: one }, 'Go back and change it'));
+        if (['setup-code', 'setupCode', 'name', 'passphrase', 'region'].includes(ex.code)) err.append(h('button', { class: 'btn', type: 'button', onclick: one }, 'Go back and change it'));
       }
     } }, 'Finish');
     const picks = list.map((a) => {
@@ -603,6 +608,11 @@ async function setupPage() {
     document.getElementById('main').focus();
   };
   one();
+}
+/** The country this browser's language names (en-AU gives AU), or empty. */
+function guessRegion() {
+  const m = /-([A-Z]{2})$/i.exec(navigator.language ?? '');
+  return m ? m[1].toUpperCase() : '';
 }
 /** A first-visit page whose button goes on to the next step (nothing is sent yet). */
 function welcomeStep(title, intro, fields, button, small, next) {
@@ -2008,7 +2018,7 @@ function settingsTab() {
     clear.hidden = !search.value;
     for (const c of grid.querySelectorAll('.card')) {
       let any = false;
-      for (const r of c.querySelectorAll('.setting, .card-body > .form > .field, .card-body > .form > label')) {
+      for (const r of c.querySelectorAll('.setting, .card-body > .form > .field, .card-body > .form > label, .form-wrap > .form > .field')) {
         const hit = !q || r.textContent.toLowerCase().includes(q) || c.querySelector('h2').textContent.toLowerCase().includes(q);
         r.hidden = !hit;
         any ||= hit;
@@ -2021,13 +2031,15 @@ function settingsTab() {
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search settings', 'aria-label': 'Search settings', oninput: filter });
   const clear = h('button', { class: 'icon-btn search-clear', type: 'button', 'aria-label': 'Clear the search', hidden: true, onclick: () => { search.value = ''; filter(); search.focus(); } }, icon(I.close, { size: 20 }));
   const nothing = h('p', { class: 'empty', hidden: true }, 'Nothing matches. ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); search.value = ''; filter(); search.focus(); } }, 'Show every setting'));
-  // 0.35.0: six tiles so rows fill (3 + 3, 2 + 2 + 2), in the family Settings order
+  // 0.36.0: eight tiles (3 + 3 + 2, 2 + 2 + 2 + 2), in the family Settings order; Household and Email before Help
   const grid = h('div', { class: 'settings-grid' },
     card('Server addresses', addrForm, { sub: 'Phones try the address at home first, then the one away from home.' }),
     card('Updates and backups', h('div', {}, upd, keepRow), { sub: 'The updater installs new versions; backups run every night after 3 am.' }),
     card('Make it yours', look, { sub: 'Saved in this browser only.' }),
     card('Accessibility', access, { sub: 'Saved in this browser only.' }),
     card('Privacy and security', h('div', {}, security, h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
+    card('Household', householdBody(), { sub: 'For people who join from now on, and the countries the server fetches data for.' }),
+    card('Email', mailBody(), { sub: 'Off until you link a mail server. Admins\' notices come by email.' }),
     card('Help and About', about));
   return [
     h('section', { class: 'card page-head settings-head' }, h('span', { class: 'gear-tile', 'aria-hidden': 'true' }, icon(I.gear, { size: 28 })), h('h1', {}, 'Settings'),
@@ -2036,6 +2048,116 @@ function settingsTab() {
     nothing,
     grid,
   ];
+}
+
+/** The household's region and defaults, and instant sync (0.36.0, K24 and K1): each default is "Use device default"
+ * until set, and applies to people who join afterwards. */
+function householdBody() {
+  const body = h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Loading…'));
+  const NAMES = {
+    timeFormat: ['Time format', { 12: '12-hour', 24: '24-hour' }],
+    dateFormat: ['Date format', { dmy: 'Day, month, year', mdy: 'Month, day, year', ymd: 'Year, month, day' }],
+    units: ['Units', { metric: 'Metric', imperial: 'Imperial' }],
+    currency: ['Currency', {}],
+    firstDay: ['First day of the week', { monday: 'Monday', sunday: 'Sunday', saturday: 'Saturday' }],
+    theme: ['Theme', { black: 'True black', dark: 'Dark', light: 'Light' }],
+  };
+  Promise.all([api('GET', '/api/v1/web/household'), api('GET', '/api/v1/web/push')]).then(([hh, push]) => {
+    const err = h('div');
+    const region = field('Region', 'region', { value: hh.region.join(', '), placeholder: 'AU, NZ', hint: 'Two-letter country codes, or a part of one like AU-QLD, separated by commas. Maps and scam lists are fetched for these.' });
+    const choice = (k) => {
+      const [label, names] = NAMES[k];
+      const cur = hh.defaults[k] ?? 'device';
+      if (k === 'currency') return field(label, k, { value: cur === 'device' ? '' : cur, placeholder: 'AUD', maxlength: 3, hint: 'Three letters, like AUD. Empty: each device\'s own.' });
+      const fid = uid(`f-${k}`);
+      return h('label', { class: 'field', for: fid }, label, h('select', { id: fid, name: k },
+        h('option', { value: 'device', selected: cur === 'device' ? true : null }, 'Use device default'),
+        (hh.choices[k] ?? []).map((v) => h('option', { value: v, selected: cur === v ? true : null }, names[v] ?? v))));
+    };
+    const form = h('form', { class: 'form-wrap', novalidate: true }, h('div', { class: 'form' }, region, Object.keys(NAMES).map(choice)), err,
+      h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save household defaults')));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.replaceChildren();
+      clearErrors(form);
+      const defaults = {};
+      for (const k of Object.keys(NAMES)) defaults[k] = k === 'currency' ? (form[k].value.trim().toUpperCase() || 'device') : form[k].value;
+      const codes = form.region.value.split(',').map((c) => c.trim()).filter(Boolean);
+      try {
+        await api('PUT', '/api/v1/web/household', { region: codes, defaults, setUp: true });
+        err.replaceChildren(message('good', 'Saved. People who join from now on start with these.'));
+      } catch (ex) {
+        showError(form, err, ex);
+      }
+    });
+    const sid = uid('s-push');
+    const pushRow = h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name', id: sid }, 'Instant sync'),
+      h('span', { class: 'muted' }, `Phones that listen sync within seconds of a change; the rest every 15 minutes. ${push.listening} of ${push.devices} listening now.`)),
+      switchBtn(sid, push.on, async () => {
+        try {
+          await api('PUT', '/api/v1/web/push', { on: !push.on });
+          await route();
+        } catch (ex) {
+          await noticeDialog('That didn\'t work', ex.message);
+        }
+      }));
+    body.replaceChildren(pushRow, form);
+  }).catch((e) => body.replaceChildren(message('error', e.message)));
+  return body;
+}
+
+/** The email link (0.36.0, K23; off by default): the household's own mail server or an email service, by SMTP, and a
+ * test email. The password is never shown again; leave it empty to keep the one saved. */
+function mailBody() {
+  const body = h('div', { class: 'card-body' }, h('p', { class: 'muted' }, 'Loading…'));
+  api('GET', '/api/v1/web/mail').then((m) => {
+    const err = h('div');
+    const fid = uid('f-security');
+    const security = h('label', { class: 'field', for: fid }, 'Encryption', h('select', { id: fid, name: 'security' },
+      [['starttls', 'STARTTLS (port 587)'], ['tls', 'TLS (port 465)'], ['none', 'None (a mail server at home only)']]
+        .map(([v, l]) => h('option', { value: v, selected: (m.security || 'starttls') === v ? true : null }, l))));
+    const form = h('form', { class: 'form-wrap', novalidate: true }, h('div', { class: 'form' },
+      field('Mail server', 'host', { value: m.host, placeholder: 'smtp.example.org' }),
+      field('Port', 'port', { value: String(m.port || 587), inputmode: 'numeric', maxlength: 5 }),
+      security,
+      field('User name', 'user', { value: m.user, autocomplete: 'off' }),
+      field('Password', 'password', { kind: 'secret', autocomplete: 'new-password', placeholder: m.hasPassword ? 'Saved: leave empty to keep it' : '' }),
+      field('From', 'from', { value: m.from, placeholder: 'connect@example.org' }),
+      field('Admins\' notices go to', 'to', { value: (m.to ?? []).join(', '), placeholder: 'you@example.org', hint: 'Up to 10 addresses, separated by commas.' })),
+      err,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-primary', type: 'submit' }, m.on ? 'Save' : 'Turn on and save'),
+        m.on ? h('button', { class: 'btn', type: 'button', onclick: () => send({ on: false }, 'Email is off.') }, 'Turn off') : null,
+        m.on ? h('button', { class: 'btn', type: 'button', onclick: test }, 'Send a test email') : null));
+    async function send(change, done) {
+      err.replaceChildren();
+      clearErrors(form);
+      try {
+        await api('PUT', '/api/v1/web/mail', change);
+        err.replaceChildren(message('good', done));
+      } catch (ex) {
+        showError(form, err, ex);
+      }
+    }
+    async function test() {
+      err.replaceChildren();
+      try {
+        const r = await api('POST', '/api/v1/web/mail/test', {});
+        err.replaceChildren(message('good', `Sent to ${r.to.join(', ')}. Check the inbox.`));
+      } catch (ex) {
+        err.replaceChildren(message('error', ex.message));
+      }
+    }
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const change = { on: true, host: form.host.value.trim(), port: Number(form.port.value) || 587, security: form.security.value,
+        user: form.user.value.trim(), from: form.from.value.trim(), to: form.to.value.split(',').map((x) => x.trim()).filter(Boolean), notices: true };
+      if (form.password.value) change.password = form.password.value;
+      send(change, 'Saved. Send a test email to check it works.').then(() => route());
+    });
+    body.replaceChildren(form);
+  }).catch((e) => body.replaceChildren(message('error', e.message)));
+  return body;
 }
 
 /** The biggest file (or video) Plenty Files and Plenty Gallery may send, and how much may wait for (and from) one person. */
