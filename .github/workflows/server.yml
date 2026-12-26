@@ -6,6 +6,10 @@ name: Server
 #          going back to the Node server on one folder, and the black-box suite against the Rust server
 #   deny:  known security advisories, licences and where every crate comes from (cargo deny)
 #   image: the image as compose.yaml runs it; its health must report server/Cargo.toml's version
+#   test-image (0.36.0, run by hand with test_image): once the rest is green, this branch's image goes to
+#          ghcr.io/plentysoftware/plenty-connect:test and :test-<commit>, for the test server. Never :latest or a
+#          version tag (real households update from those; only release.yml pushes them, from a version tag):
+#          tools/image-tag-guard.sh refuses every other tag, and the rust job proves it does.
 # The Node server's own tests (test.yml) stay until the old server leaves main (plan S3, step 4).
 on:
   push:
@@ -13,6 +17,11 @@ on:
   pull_request:
     paths: ['server/**', 'test/**', 'public/**', 'tools/**', 'Dockerfile.rust', 'compose.yaml', 'README.md', 'SECURITY.md', 'docs/**', 'package.json', '.github/workflows/server.yml', '.github/workflows/release.yml', '.github/workflows/android-release.yml']
   workflow_dispatch:
+    inputs:
+      test_image:
+        description: 'After every check is green, push this branch image as :test and :test-<commit> (never :latest)'
+        type: boolean
+        default: false
   workflow_call:
 permissions:
   contents: read
@@ -66,6 +75,19 @@ jobs:
             echo "Say instead: the people who run your server (its admins) can download a copy of your data. Each download is logged."
             exit 1
           fi
+      - name: A branch image can only ever be :test (tools/image-tag-guard.sh refuses :latest and version tags)
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          r=ghcr.io/plentysoftware/plenty-connect
+          sh tools/image-tag-guard.sh "$r:test" "$r:test-1a2b3c4d5e6f"
+          for bad in "$r:latest" "$r:0.36.0" "$r:0.36" "$r:node" "$r:test-latest" "$r:testing" "other/plenty-connect:test" "$r:test,$r:latest"; do
+            if sh tools/image-tag-guard.sh "$bad" 2>/dev/null; then echo "the guard let $bad through"; exit 1; fi
+          done
+          # the test-image job pushes only what the guard allowed, and names no release tag
+          job=$(sed -n '/^  test-image:$/,$p' .github/workflows/server.yml)
+          echo "$job" | grep -q 'sh tools/image-tag-guard.sh' || { echo "the test-image job doesn't run the guard"; exit 1; }
+          if echo "$job" | grep -nE 'latest=true|plenty-connect:latest|type=semver|metadata-action'; then echo "the test-image job names a release tag"; exit 1; fi
       - name: No real places in tests, pictures or public text (WEATHE-02; use a capital city)
         if: ${{ !cancelled() }}
         working-directory: .
@@ -160,3 +182,39 @@ jobs:
         run: |
           v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' server/Cargo.toml | head -1)
           sudo EXPECT_VERSION="$v" server/tests/image.sh plenty-connect-rust:ci docker
+
+  test-image:
+    # run by hand only (test_image), after every other job here is green: the test server's image
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_image == true && github.ref_type == 'branch' }}
+    needs: [rust, web, deny, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: The tags (only :test and :test-<commit>, checked by the guard)
+        id: t
+        run: |
+          short=$(git rev-parse --short=12 HEAD)
+          tags="ghcr.io/plentysoftware/plenty-connect:test,ghcr.io/plentysoftware/plenty-connect:test-$short"
+          sh tools/image-tag-guard.sh $(echo "$tags" | tr ',' ' ')
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The guard again, on exactly what is pushed
+        env:
+          TAGS: ${{ steps.t.outputs.tags }}
+        run: sh tools/image-tag-guard.sh $(echo "$TAGS" | tr ',' ' ')
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile.rust
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.t.outputs.tags }}
