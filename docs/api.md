@@ -329,3 +329,15 @@ admin check: only an admin gets in. Both are kept in `meta` (`passkeys`, `oidc`;
   `POST /api/v1/web/deleted/bring-back` `{ person, since }` (ms, in the past): puts back everything that person's
   phones deleted since then, from the server's copies (kept 30 days): `{ ok, back, notKept }`. Logged as
   `delete-held`, `delete-answered` and `brought-back`. The web page shows both on Recently deleted.
+
+## A home server's own certificate (0.36.0, SEC-09, feature `home-cert`)
+
+`PUT /api/v1/web/addresses` also takes `homeCert`: the SHA-256 fingerprint of the home address's own https
+certificate (64 hex letters; colons, spaces and capitals are fine). It's kept as 64 lowercase letters, shown in
+`addresses.homeCert`, and left as it is when `homeCert` isn't sent; `""` takes it off (400 `homeCert` for anything
+else). Join links and QR codes then carry it as `t`, beside `k` (the server's box key), so a phone can trust that
+certificate at home, and no other.
+
+**Limits, said in words (0.36.0, PRIV-02, PRIV-07):** `GET /api/v1/mine/safety-reset` and `GET /api/v1/mine/seen`
+each carry `limit`, one line for their page to show: a safety reset doesn't stop an admin; Who saw what can't see
+someone opening the server's files directly.

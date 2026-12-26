@@ -2022,13 +2022,15 @@ function settingsTab() {
   const err = h('div');
   const home = field('Server address (at home)', 'home', { kind: 'address', value: o.addresses.home ?? '', placeholder: '192.168.1.20:8787', hint: 'Like 192.168.1.20:8787, a .local name or a Tailscale address. http:// is fine at home.' });
   const away = field('Server address (away from home)', 'away', { kind: 'address', value: o.addresses.away ?? '', placeholder: 'https://connect.example.com', hint: 'An https:// address, like a domain behind Cloudflare Tunnel. Leave empty if phones only sync at home.' });
-  const addrForm = h('form', { class: 'card-body', novalidate: true }, h('div', { class: 'form' }, home, away), err, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save addresses')));
+  // 0.36.0 (SEC-09): a home server with its own certificate: phones pin its fingerprint, as they pin the server's key
+  const cert = field('Home certificate fingerprint (optional)', 'homeCert', { value: o.addresses.homeCert ?? '', placeholder: 'AB:CD:EF:…', hint: 'Only if the address at home is https:// with your own certificate: its SHA-256 fingerprint. New QR codes carry it, so phones trust that certificate and no other.' });
+  const addrForm = h('form', { class: 'card-body', novalidate: true }, h('div', { class: 'form' }, home, away, cert), err, h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save addresses')));
   addrForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.replaceChildren();
     clearErrors(addrForm);
     try {
-      await api('PUT', '/api/v1/web/addresses', { home: addrForm.home.value, away: addrForm.away.value });
+      await api('PUT', '/api/v1/web/addresses', { home: addrForm.home.value, away: addrForm.away.value, homeCert: addrForm.homeCert.value });
       err.replaceChildren(message('good', 'Saved. New QR codes use these addresses.'));
       await refresh(false);
     } catch (ex) {

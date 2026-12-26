@@ -9,6 +9,9 @@ use serde_json::{json, Value};
 
 /// How far back Who saw what goes (the activity log keeps 90 days).
 const DAYS: i64 = 90;
+/// What Who saw what can't see (0.36.0, PRIV-07; the same line is in SECURITY.md).
+const LIMIT: &str =
+    "Shows downloads made in Plenty, not someone opening the server's files directly.";
 
 /// The downloads since a time, newest first.
 const DOWNLOADS: &str =
@@ -55,5 +58,7 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
             "password": password,
         }));
     }
-    Ok(Answer::Json(json!({ "seen": seen, "days": DAYS })))
+    // 0.36.0 (PRIV-07): what it can't see, in one line
+    let out = json!({ "seen": seen, "days": DAYS, "limit": LIMIT });
+    Ok(Answer::Json(out))
 }

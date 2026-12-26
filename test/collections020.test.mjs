@@ -50,9 +50,9 @@ test('Weather: two phones of one person sync <person>.places both ways (last cha
   const got = (await pull(a2, 'weather')).find((c) => c.id === id);
   assert.equal(got.data.places[0].name, 'Canberra');
   // the other phone changes it (based on an old rev: last change wins), and the first gets it
-  const two = await sync(a2, { c: 'weather', id, base: 0, share: 'private', data: { kind: 'places', changed: 2, places: [{ id: 'p2', name: 'Werribee' }] } }, { lastWins: true });
+  const two = await sync(a2, { c: 'weather', id, base: 0, share: 'private', data: { kind: 'places', changed: 2, places: [{ id: 'p2', name: 'Canberra' }] } }, { lastWins: true });
   assert.equal(two.ok, true);
-  assert.equal((await pull(a1, 'weather')).filter((c) => c.id === id).pop().data.places[0].name, 'Werribee');
+  assert.equal((await pull(a1, 'weather')).filter((c) => c.id === id).pop().data.places[0].name, 'Canberra');
   // someone else: can't see it, and can't make another person's weather records (nor oddly named ones)
   const b = await joinAs(T, 'Wilbur', { app: 'weather' });
   assert.equal((await pull(b, 'weather')).some((c) => c.id === id), false);

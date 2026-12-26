@@ -66,6 +66,14 @@ jobs:
             echo "Say instead: the people who run your server (its admins) can download a copy of your data. Each download is logged."
             exit 1
           fi
+      - name: No real places in tests, pictures or public text (WEATHE-02; use a capital city)
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          if grep -rn -i -E 'townsville|werribee' test server/tests public docs README.md SECURITY.md app/crates app/tests 2>/dev/null; then
+            echo "Use a capital city (Canberra, Melbourne, Sydney and so on) in place of a real home town."
+            exit 1
+          fi
       - run: cargo fmt --check
         if: ${{ !cancelled() }}
       - run: cargo clippy --locked --all-targets -- -D warnings

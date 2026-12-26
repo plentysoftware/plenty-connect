@@ -20,7 +20,10 @@ const days = Number(process.argv[2] ?? 3) || 3;
 const since = Date.now() - days * 86400_000;
 
 const keys = JSON.parse(readFileSync(join(DATA, 'keys.json'), 'utf8'));
-const key = process.env.PLENTY_DATA_KEY_FILE ? Buffer.from(readFileSync(process.env.PLENTY_DATA_KEY_FILE, 'utf8').trim(), 'base64url') : Buffer.from(keys.dataKey, 'base64url');
+// the data key: in PLENTY_DATA_KEY_FILE, in PLENTY_KEY_DIR's plenty-data-key (0.36.0), or in keys.json
+const keyDirFile = process.env.PLENTY_KEY_DIR ? join(process.env.PLENTY_KEY_DIR, 'plenty-data-key') : null;
+const keyFile = process.env.PLENTY_DATA_KEY_FILE || (keyDirFile && existsSync(keyDirFile) && !keys.dataKey ? keyDirFile : null);
+const key = keyFile ? Buffer.from(readFileSync(keyFile, 'utf8').trim(), 'base64url') : Buffer.from(keys.dataKey, 'base64url');
 const db = new DatabaseSync(join(DATA, 'plenty.db'), { readOnly: true });
 
 // as the server opens a sealed blob (store.mjs open): iv (12) | tag (16) | ciphertext, tied to "<coll>/<id>"

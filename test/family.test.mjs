@@ -38,6 +38,7 @@ only('a safety reset stops all sharing and signs out the other phones, deleting 
   assert.equal(pre.json.things, 2);
   assert.ok(pre.json.people >= 1);
   assert.equal(pre.json.phones, 1, 'one other phone');
+  assert.match(pre.json.limit, /doesn't stop an admin/, 'it says its limit (PRIV-02)');
   const r = await lou.call('POST', '/api/v1/mine/safety-reset', {});
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.things, 2);

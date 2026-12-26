@@ -88,7 +88,11 @@ fn plan(s: &Store, me: &str, this: &str) -> Result<Plan, HttpError> {
     })
 }
 
-/// `GET /api/v1/mine/safety-reset`: `{ things, people, links, phones }`, what a reset would do now.
+/// What a safety reset can't do, said on its page (0.36.0, PRIV-02).
+pub const LIMIT: &str = "This doesn't stop an admin. To be safe from an admin, leave this server.";
+
+/// `GET /api/v1/mine/safety-reset`: `{ things, people, links, phones, limit }`, what a reset would do now, and
+/// what it can't.
 pub fn preview(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let app = c.app.clone();
@@ -99,6 +103,7 @@ pub fn preview(c: &mut Ctx) -> Result<Answer, HttpError> {
         "people": p.people.len(),
         "links": p.links,
         "phones": p.phones,
+        "limit": LIMIT,
     })))
 }
 

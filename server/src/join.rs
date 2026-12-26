@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 59] = [
+pub const FEATURES: [&str; 60] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -149,6 +149,8 @@ pub const FEATURES: [&str; 59] = [
     "emergency-access",
     // 0.36.0 (ENG-10): the mass-delete brake (a sync's deletes can come back `error: "held"`)
     "delete-brake",
+    // 0.36.0 (SEC-09): join links carry the home server's own certificate fingerprint (`t`) when it has one
+    "home-cert",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
     // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as
@@ -839,7 +841,11 @@ pub fn invite(c: &mut Ctx) -> Result<Answer, HttpError> {
     }))
 }
 
-/// `PUT /api/v1/web/addresses`: the server's address at home and away.
+/// A home certificate fingerprint that isn't one (0.36.0, SEC-09).
+const NOT_CERT: &str = "That isn't a SHA-256 fingerprint: 64 letters and numbers, colons allowed.";
+
+/// `PUT /api/v1/web/addresses`: the server's address at home and away, and (0.36.0, SEC-09) `homeCert`, the home
+/// server's own certificate fingerprint, which join links carry as `t`.
 pub fn set_addresses(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app = c.app.clone();
     let s = app.store()?;
@@ -848,6 +854,16 @@ pub fn set_addresses(c: &mut Ctx) -> Result<Answer, HttpError> {
     let home = home.map_err(|e| HttpError::new(400, "home", e))?;
     let away = away.map_err(|e| HttpError::new(400, "away", e))?;
     let mut h = s.house()?.ok_or_else(not_set_up)?;
+    // 0.36.0 (SEC-09): the home server's certificate fingerprint, kept as it is unless sent ("" takes it off)
+    if let Some(given) = c.body.get("homeCert") {
+        let given = crate::jsstr::js_string(Some(given));
+        let cert = match crate::web::cert_fingerprint(&given) {
+            Some(fp) => Value::String(fp),
+            None if given.trim().is_empty() => Value::Null,
+            None => return Err(HttpError::new(400, "homeCert", NOT_CERT)),
+        };
+        crate::json::set(&mut h, "homeCert", cert);
+    }
     crate::json::set(&mut h, "home", home.map_or(Value::Null, Value::String));
     crate::json::set(&mut h, "away", away.map_or(Value::Null, Value::String));
     s.meta_set("house", &h)?;

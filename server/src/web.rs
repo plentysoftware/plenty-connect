@@ -281,7 +281,25 @@ pub fn addresses(house: Option<&Value>) -> Value {
             .cloned()
             .unwrap_or(Value::Null)
     };
-    json!({ "home": get("home"), "away": get("away") })
+    let mut out = json!({ "home": get("home"), "away": get("away") });
+    // 0.36.0 (SEC-09): the home server's own certificate, when it has one (only there when set)
+    let cert = get("homeCert");
+    if !cert.is_null() {
+        crate::json::set(&mut out, "homeCert", cert);
+    }
+    out
+}
+
+/// A certificate's SHA-256 fingerprint as people copy it (with colons or spaces, any case), as 64 lowercase hex
+/// letters; `None` if it isn't one.
+pub fn cert_fingerprint(given: &str) -> Option<String> {
+    let hex: String = given
+        .chars()
+        .filter(|c| !matches!(c, ':' | ' '))
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let ok = hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit());
+    ok.then_some(hex)
 }
 
 /// The link a phone gets from a QR code (`joinLink`).
@@ -298,6 +316,10 @@ pub fn join_link(s: &Store, house: Option<&Value>, code: &str) -> String {
     }
     if let Some(w) = a.get("away").and_then(Value::as_str) {
         q.push(("a", w.to_string()));
+    }
+    // 0.36.0 (SEC-09): the phone pins the home server's own certificate, as it pins the box key
+    if let Some(t) = a.get("homeCert").and_then(Value::as_str) {
+        q.push(("t", t.to_string()));
     }
     let enc: Vec<String> = q
         .iter()
