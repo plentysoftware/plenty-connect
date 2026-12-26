@@ -64,8 +64,12 @@ locked. Phones' own backups stay locked with their person's backup password.
   **Where the key is matters.** By default the key is in `keys.json`, next to `plenty.db` on the same disk: a copy of
   the whole data folder can be read. Keep it elsewhere with `PLENTY_DATA_KEY_FILE` (docs/configuration.md); then a
   copied data folder or backup alone can't be read.
-- **Small and plain**: no npm packages at all (only Node itself), runs as an ordinary user in the container, works
-  with a read-only filesystem and no capabilities.
+- **Small and plain**: since 0.35.0 the server is written in Rust, on Plenty Core (`server/`). Its libraries are
+  checked by `cargo deny` (`server/deny.toml`): a known security advisory against one fails the check. Node stays in
+  the image only for the Restock helper (`restock-helper.mjs`, with `vendor/restock`), which runs only while Restock
+  is turned on; the server itself, and its health check, don't use it. The black-box test suite (`test/`) also runs on
+  Node, on GitHub, never in the container. It runs as an ordinary user in the container, and works with a read-only
+  filesystem and no capabilities.
 
 ## What it can't protect against
 
@@ -91,6 +95,14 @@ locked. Phones' own backups stay locked with their person's backup password.
   own AES (PBKDF2-SHA1, 1000 rounds): use a long password.
 - `GET /api/v1/about` tells anyone who can reach the server the household's name (shown on the sign-in page).
 - Someone with both your data folder and its key.
+- **"Who saw what" only sees what goes through the server.** Every download of someone's data is logged and
+  shows in that person's own "Who saw what". But someone who reads the server's files directly, with
+  the data folder and its key (an admin on the machine, or anyone who gets hold of both), leaves no entry there.
+- **The encrypted link's limits.** Each request uses a new phone key, but always against the server's one long-term
+  key. So there's no forward secrecy yet: if the server's private key ever leaked, recorded past requests and
+  answers could be opened. There's also no way yet to change the server's key without every phone joining again.
+  Over plain http at home, the request's path, its size and its timing aren't hidden either. Until a later protocol
+  version fixes both, use https for the away address, so past traffic can't be recorded in bulk on the internet.
 - The web page over plain http at home: the passphrase crosses your own network unencrypted. Use https if that
   matters to you.
 
@@ -99,8 +111,10 @@ See [docs/configuration.md](docs/configuration.md) for a hardened compose file.
 ## Reporting a problem
 
 Found a way to get at someone's data, or anything else that weakens the promises above? Please tell us privately
-first: open a [security advisory](https://github.com/plentysoftware/plenty-connect/security/advisories/new) on this repo
-(only the maintainers can see it). Say what you found and how to repeat it. You'll get an answer within a week,
+first, through GitHub's private vulnerability reporting: the **Report a vulnerability** button on this repo's
+Security tab, or [this link](https://github.com/plentysoftware/plenty-connect/security/advisories/new) (only the
+maintainers can see it). Private reporting is on for every Plenty Software repo. If you'd rather not use GitHub,
+email support@plentysoftware.org. Say what you found and how to repeat it. You'll get an answer within a week,
 and credit in the release notes if you'd like it.
 
 Please don't open a public issue for security problems until they're fixed.
