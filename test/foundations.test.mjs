@@ -245,8 +245,8 @@ only("the household's scam list: shared with the household under Talk's switch, 
 only("download permissions: only admins download anyone else's; your own download tells nobody", async () => {
   const kai = await joinAs(T, 'Kai');
   const lou = await joinAs(T, 'Lou');
-  await sync(lou, { c: 'notes', id: `${lou.id.slice(0, 12)}.n1`, share: 'private', data: { title: 'Lou private plans' } });
-  await sync(kai, { c: 'notes', id: `${kai.id.slice(0, 12)}.n1`, share: 'private', data: { title: 'Kai shed list' } });
+  await sync(lou, { c: 'notes', id: `${lou.id.slice(0, 12)}.n1`, share: 'private', data: { kind: 'note', title: 'Lou private plans', text: 'quokkapie' } });
+  await sync(kai, { c: 'notes', id: `${kai.id.slice(0, 12)}.n1`, share: 'private', data: { kind: 'note', title: 'Kai shed list', text: 'wombathinges' } });
   // a phone that isn't an admin's can't use the admins' downloads, for anyone
   for (const path of [`/api/v1/web/download/notes?person=${lou.person}`, '/api/v1/web/download/all', '/api/v1/web/download/notes']) {
     assert.equal((await kai.call('GET', path)).status, 403, path);
@@ -256,7 +256,8 @@ only("download permissions: only admins download anyone else's; your own downloa
   const dl = await kai.call('GET', '/api/v1/mine/download/notes?person=' + lou.person);
   assert.equal(dl.status, 200);
   const text = dl.buf.toString('utf8');
-  assert.ok(text.includes('Kai shed list') && !text.includes('Lou private plans'), 'only their own things');
+  assert.ok(text.includes('wombathinges'), `their own things: ${text.slice(0, 300)}`);
+  assert.ok(!text.includes('quokkapie') && !text.includes('Lou private plans'), 'never anyone else\'s');
   assert.deepEqual((await kai.call('GET', '/api/v1/mine/seen')).json.seen, [], 'their own download tells nobody');
   assert.deepEqual((await lou.call('GET', '/api/v1/mine/seen')).json.seen, []);
 });
