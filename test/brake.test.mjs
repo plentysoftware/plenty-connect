@@ -22,11 +22,14 @@ const only = (name, fn) => test(name, async (t) => {
 });
 
 const ids = (p, tag, n) => Array.from({ length: n }, (_, i) => `${p.id.slice(0, 12)}.${tag}${i}`);
+// each thing's rev as the phone last saw it (a delete names it, as the apps do)
+const revs = new Map();
 const make = async (p, list) => {
   const r = await sync(p, list.map((id) => ({ c: 'notes', id, data: { title: 'Bin night', text: 'made-up' } })));
   assert.ok(r.every((x) => x.ok), JSON.stringify(r.find((x) => !x.ok)));
+  for (const x of r) revs.set(x.id, x.rev);
 };
-const drop = (p, list) => sync(p, list.map((id) => ({ c: 'notes', id, deleted: true })));
+const drop = (p, list) => sync(p, list.map((id) => ({ c: 'notes', id, base: revs.get(id), deleted: true })));
 
 only('a few deletes go through as before', async () => {
   const p = await joinAs(T, 'Nell');

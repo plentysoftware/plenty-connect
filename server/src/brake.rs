@@ -66,13 +66,9 @@ fn is_delete(ch: &Value) -> bool {
 /// The words a phone is given for a held kind.
 fn words(state: &str, count: i64, total: i64, c: &str) -> String {
     if state == "kept" {
-        format!(
-            "You said to keep them: these {c} stay on the server. Sync again to get them back."
-        )
+        format!("You said to keep them: these {c} stay on the server. Sync again to get them back.")
     } else {
-        format!(
-            "This phone wants to delete {count} of {total} {c}. Go ahead?"
-        )
+        format!("This phone wants to delete {count} of {total} {c}. Go ahead?")
     }
 }
 
@@ -133,9 +129,7 @@ pub fn check(
         let (since, n, base) = match entry {
             Some(e) => (num(e, "since"), num(e, "n"), num(e, "base")),
             None => {
-                let base: i64 = s
-                    .db
-                    .query_row(BASE, params![c, dev.person], |r| r.get(0))?;
+                let base: i64 = s.db.query_row(BASE, params![c, dev.person], |r| r.get(0))?;
                 (now, 0, base)
             }
         };
@@ -320,9 +314,7 @@ pub fn bring_back(c: &mut Ctx) -> Result<Answer, HttpError> {
     };
     let mut gone: Vec<(String, String)> = {
         let mut q = s.db.prepare(GONE)?;
-        let rows = q.query_map(params![since, person], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })?;
+        let rows = q.query_map(params![since, person], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
     gone.truncate(MOST_BACK);
@@ -339,8 +331,7 @@ pub fn bring_back(c: &mut Ctx) -> Result<Answer, HttpError> {
         }
     }
     s.db.execute_batch("COMMIT")?;
-    let detail =
-        json!({ "person": person, "since": since, "back": back, "notKept": not_kept });
+    let detail = json!({ "person": person, "since": since, "back": back, "notKept": not_kept });
     s.note("brought-back", &detail)?;
     if back > 0 {
         crate::push::changed(&app, &s, "web");

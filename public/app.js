@@ -2746,8 +2746,8 @@ async function brakeCards() {
         if (await confirmDialog(`Delete ${x.count} ${x.c}?`, `They go to Recently deleted for 30 days, where you can put them back.`, { ok: 'Go ahead', danger: true })) answer(x, true);
       } }, 'Go ahead'))), { sub: 'A phone that deletes more than half of something at once is asked first.' }));
   }
-  const who = h('select', { 'aria-label': 'Whose phones' }, users.filter((u) => !u.gone).map((u) => h('option', { value: u.id }, u.name)));
-  const when = h('select', { 'aria-label': 'Deleted since' }, [['1', 'In the last hour'], ['24', 'Today and yesterday'], ['168', 'In the last 7 days'], ['720', 'In the last 30 days']].map(([v, t]) => h('option', { value: v }, t)));
+  const who = h('select', { class: 'fit', 'aria-label': 'Whose phones' }, users.filter((u) => !u.gone).map((u) => h('option', { value: u.id }, u.name)));
+  const when = h('select', { class: 'fit', 'aria-label': 'Deleted since' }, [['1', 'In the last hour'], ['24', 'Today and yesterday'], ['168', 'In the last 7 days'], ['720', 'In the last 30 days']].map(([v, t]) => h('option', { value: v }, t)));
   const go = h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: async () => {
     const name = who.selectedOptions[0]?.textContent ?? '';
     if (!await confirmDialog(`Bring back what ${name}'s phones deleted?`, `Everything deleted ${when.selectedOptions[0]?.textContent.toLowerCase()} comes back on every phone it was on.`, { ok: 'Bring back' })) return;
@@ -2757,8 +2757,8 @@ async function brakeCards() {
     });
   } }, 'Bring back');
   const saveLim = () => act(() => api('PUT', '/api/v1/web/delete-brake', { min: Number(minSel.value), share: Number(shareSel.value) }));
-  const minSel = h('select', { 'aria-label': 'At least this many things', onchange: saveLim }, lim.mins.map((n) => h('option', { value: n, selected: n === lim.min ? true : null }, `${n} or more`)));
-  const shareSel = h('select', { 'aria-label': 'More than this share', onchange: saveLim }, lim.shares.map((n) => h('option', { value: n, selected: n === lim.share ? true : null }, `more than ${n}%`)));
+  const minSel = h('select', { class: 'fit', 'aria-label': 'At least this many things', onchange: saveLim }, lim.mins.map((n) => h('option', { value: n, selected: n === lim.min ? true : null }, `${n} or more`)));
+  const shareSel = h('select', { class: 'fit', 'aria-label': 'More than this share', onchange: saveLim }, lim.shares.map((n) => h('option', { value: n, selected: n === lim.share ? true : null }, `more than ${n}%`)));
   out.push(card('Ask first before mass deletes', h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'When a phone deletes'), h('span', { class: 'muted' }, 'of one kind of someone\'s things within an hour, it waits for them (or an admin) to say go ahead.')), minSel, shareSel)));
   out.push(card('Bring back', h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'What one person\'s phones deleted'), h('span', { class: 'muted' }, 'From the server\'s copies, kept 30 days.')), who, when, go)));
   return out;
