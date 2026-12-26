@@ -2734,7 +2734,7 @@ async function refuelTab() {
 /** 0.36.0 (ENG-10): deletes the brake stopped (a phone deleting more than half of a kind at once), each with Go ahead
  * and Keep them, and Bring back: everything one person's phones deleted since a time, from the server's copies. */
 async function brakeCards() {
-  const [{ held }, { users }] = await Promise.all([api('GET', '/api/v1/web/deletes/held'), api('GET', '/api/v1/web/users')]);
+  const [{ held }, { users }, lim] = await Promise.all([api('GET', '/api/v1/web/deletes/held'), api('GET', '/api/v1/web/users'), api('GET', '/api/v1/web/delete-brake')]);
   const answer = (x, go) => act(() => api('POST', `/api/v1/web/deletes/held/${x.id}`, { go }));
   const out = [];
   if (held.length) {
@@ -2756,6 +2756,10 @@ async function brakeCards() {
       await noticeDialog('Brought back', `${plural(r.back, 'thing')} came back.${r.notKept ? ` ${plural(r.notKept, 'thing')} had no copy left.` : ''}`);
     });
   } }, 'Bring back');
+  const saveLim = () => act(() => api('PUT', '/api/v1/web/delete-brake', { min: Number(minSel.value), share: Number(shareSel.value) }));
+  const minSel = h('select', { 'aria-label': 'At least this many things', onchange: saveLim }, lim.mins.map((n) => h('option', { value: n, selected: n === lim.min ? true : null }, `${n} or more`)));
+  const shareSel = h('select', { 'aria-label': 'More than this share', onchange: saveLim }, lim.shares.map((n) => h('option', { value: n, selected: n === lim.share ? true : null }, `more than ${n}%`)));
+  out.push(card('Ask first before mass deletes', h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'When a phone deletes'), h('span', { class: 'muted' }, 'of one kind of someone\'s things within an hour, it waits for them (or an admin) to say go ahead.')), minSel, shareSel)));
   out.push(card('Bring back', h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'What one person\'s phones deleted'), h('span', { class: 'muted' }, 'From the server\'s copies, kept 30 days.')), who, when, go)));
   return out;
 }

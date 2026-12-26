@@ -96,3 +96,12 @@ only('the web page says where the data key is (SEC-03): in keys.json on this tes
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.dataKey, { file: null, apart: false });
 });
+
+only('a person sees every phone joined in their name (PRIV-02)', async () => {
+  const ana = await joinAs(T, 'Ana');
+  const second = await joinAs(T, 'Ana', { person: ana.person });
+  const r = await ana.call('GET', '/api/v1/mine/phones');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const seen = Object.fromEntries(r.json.phones.map((x) => [x.id, x.this]));
+  assert.deepEqual(seen, { [ana.id]: true, [second.id]: false }, 'both phones, this one marked');
+});

@@ -1,6 +1,7 @@
 //! The mass-delete brake (0.36.0, ENG-10): a phone that deletes more than half of one kind of a person's things
 //! within an hour (and at least 50 of them) is stopped on the server, and the person is asked first ("This phone
-//! wants to delete 2,400 of 2,500 contacts. Go ahead?"). Nothing is deleted while it waits. Go ahead lets that
+//! wants to delete 2,400 of 2,500 contacts. Go ahead?"). Nothing is deleted while it waits. Admins can pick other
+//! limits (at least 20, 50, 100 or 250 things; 25, 50, 75 or 90 per cent). Go ahead lets that
 //! phone's deletes of that kind through for an hour; Keep them refuses them for an hour, and the phone is told
 //! they're kept (it gets them back at its next full sync). Admins can see the holds and answer them on the web
 //! page, and bring back everything one person's phones deleted since a time, from the server's copies (kept 30
@@ -19,8 +20,14 @@ use rusqlite::params;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-/// Fewer deletes than this within the hour never stop.
+/// Fewer deletes than this within the hour never stop, unless the admin picks another of `MINS`.
 pub const MIN: i64 = 50;
+/// The share of a kind (per cent) that, deleted within the hour, stops a phone, unless the admin picks another.
+pub const SHARE: i64 = 50;
+/// What the admin may pick.
+const MINS: [i64; 4] = [20, 50, 100, 250];
+const SHARES: [i64; 4] = [25, 50, 75, 90];
+const LIMITS: &str = "delete-brake";
 /// The hour deletes are counted in, and how long an answer holds.
 pub const WINDOW: i64 = 3_600_000;
 /// The most holds kept.
@@ -33,6 +40,7 @@ const BASE: &str = "SELECT COUNT(*) FROM records WHERE coll = ? AND deleted = 0 
 const GONE: &str = "SELECT coll, id FROM records WHERE deleted = 1 AND updated >= ? \
     AND by IN (SELECT id FROM devices WHERE person = ?) ORDER BY updated DESC";
 const NO_HOLD: &str = "There's no waiting delete like that.";
+const PICK: &str = "Pick at least 20, 50, 100 or 250 things, and 25, 50, 75 or 90 per cent.";
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
@@ -68,9 +76,19 @@ fn words(state: &str, count: i64, total: i64, c: &str) -> String {
     }
 }
 
-/// Whether `n` deletes out of `base` things pull the brake.
-pub fn too_many(n: i64, base: i64) -> bool {
-    n >= MIN && n * 2 > base
+/// The admin's limits: `(min, share)`.
+fn limits(s: &Store) -> Result<(i64, i64), HttpError> {
+    let v = s.meta_get(LIMITS)?.unwrap_or(Value::Null);
+    let pick = |k: &str, all: &[i64], d: i64| {
+        let n = v.get(k).and_then(Value::as_i64);
+        n.filter(|n| all.contains(n)).unwrap_or(d)
+    };
+    Ok((pick("min", &MINS, MIN), pick("share", &SHARES, SHARE)))
+}
+
+/// Whether `n` deletes out of `base` things pull the brake, at `min` and `share` per cent.
+pub fn too_many(n: i64, base: i64, (min, share): (i64, i64)) -> bool {
+    n >= min && n * 100 > base * share
 }
 
 /// Before a sync's changes go in: the kinds whose deletes wait, each with what the phone is told. Counts the
@@ -98,6 +116,7 @@ pub fn check(
     let mut counts = counts.unwrap_or_else(|| json!({}));
     let mut all = holds(s)?;
     let mut new_holds = Vec::new();
+    let lim = limits(s)?;
     for (c, k) in asked {
         let mine = |h: &Value| text(h, "device") == dev.id && text(h, "c") == c;
         let recent = |h: &Value| text(h, "state") != "waiting" && now - num(h, "answered") < WINDOW;
@@ -120,7 +139,8 @@ pub fn check(
                 (now, 0, base)
             }
         };
-        if too_many(n + k, base) {
+        let stop = too_many(n + k, base, lim);
+        if stop {
             let waiting = all
                 .iter_mut()
                 .rev()
@@ -140,7 +160,7 @@ pub fn check(
             let r = json!({ "error": "held", "hold": id, "message": w });
             out.insert(c.clone(), r);
         }
-        let kept = if too_many(n + k, base) { n } else { n + k };
+        let kept = if stop { n } else { n + k };
         let e = json!({ "since": since, "n": kept, "base": base });
         crate::json::set(&mut counts, &c, e);
     }
@@ -256,6 +276,34 @@ pub fn web_answer(c: &mut Ctx) -> Result<Answer, HttpError> {
     answer(c, None, "web")
 }
 
+/// `GET /api/v1/web/delete-brake`: `{ min, share, mins, shares }`, the admin's limits and the choices.
+pub fn web_limits(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let app = c.app.clone();
+    let s = app.store()?;
+    let (min, share) = limits(&s)?;
+    let out = json!({ "min": min, "share": share, "mins": MINS, "shares": SHARES });
+    Ok(Answer::Json(out))
+}
+
+/// `PUT /api/v1/web/delete-brake`: `{ min, share }`, each one of the choices.
+pub fn web_set_limits(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let min = c.body.get("min").and_then(Value::as_i64);
+    let share = c.body.get("share").and_then(Value::as_i64);
+    let (Some(min), Some(share)) = (min, share) else {
+        return Err(HttpError::new(400, "limits", PICK));
+    };
+    if !MINS.contains(&min) || !SHARES.contains(&share) {
+        return Err(HttpError::new(400, "limits", PICK));
+    }
+    let app = c.app.clone();
+    let mut s = app.store()?;
+    let set = json!({ "min": min, "share": share });
+    s.meta_set(LIMITS, &set)?;
+    s.note("delete-brake-changed", &set)?;
+    let out = json!({ "ok": true, "min": min, "share": share });
+    Ok(Answer::Json(out))
+}
+
 /// `POST /api/v1/web/deleted/bring-back`: `{ person, since }`: puts back everything that person's phones deleted
 /// since then (ms), from the server's copies. `{ ok, back, notKept }`.
 pub fn bring_back(c: &mut Ctx) -> Result<Answer, HttpError> {
@@ -308,11 +356,14 @@ mod tests {
 
     #[test]
     fn the_brake_needs_fifty_and_more_than_half() {
-        assert!(!too_many(49, 50), "under 50 never stops");
-        assert!(too_many(50, 99));
-        assert!(!too_many(50, 100), "exactly half goes through");
-        assert!(too_many(2400, 2500));
-        assert!(!too_many(100, 2500));
+        let d = (MIN, SHARE);
+        assert!(!too_many(49, 50, d), "under 50 never stops");
+        assert!(too_many(50, 99, d));
+        assert!(!too_many(50, 100, d), "exactly half goes through");
+        assert!(too_many(2400, 2500, d));
+        assert!(!too_many(100, 2500, d));
+        assert!(too_many(20, 30, (20, 50)), "the admin's lower limit");
+        assert!(!too_many(60, 100, (50, 75)));
     }
 
     #[test]

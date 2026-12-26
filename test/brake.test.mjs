@@ -78,3 +78,15 @@ only('Go ahead lets the deletes through, and an admin can bring them all back', 
   const bad = await T.web('POST', '/api/v1/web/deleted/bring-back', { person: p.person });
   assert.equal(bad.status, 400);
 });
+
+only('admins pick the limits from the choices given', async () => {
+  const now = await T.web('GET', '/api/v1/web/delete-brake');
+  assert.deepEqual([now.json.min, now.json.share], [50, 50], 'more than half of 50 or more, unless changed');
+  assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 7, share: 50 })).status, 400);
+  assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 20, share: 50 })).status, 200);
+  const p = await joinAs(T, 'Rae');
+  const list = ids(p, 'l', 25);
+  await make(p, list);
+  assert.equal((await drop(p, list))[0].error, 'held', '25 of 25 stops at the lower limit');
+  assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 50, share: 50 })).status, 200);
+});

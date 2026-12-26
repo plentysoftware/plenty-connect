@@ -527,6 +527,11 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         },
         &detail,
     )?;
+    // 0.36.0 (PRIV-02): a person is told about every phone joined in their name: theirs sync now, and see it in
+    // GET /api/v1/mine/phones
+    if !is_new {
+        crate::push::changed(&app, &s, &d.id);
+    }
     // 0.22.0: a Restock joins the Restock inside with a code made here, or comes off again (nothing half-joined)
     let mut restock_out = None;
     if for_restock {

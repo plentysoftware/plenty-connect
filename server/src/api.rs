@@ -1446,6 +1446,13 @@ impl Routes {
             Kind::Phone,
             crate::emergency::download,
         );
+        // 0.36.0 (PRIV-02): every phone in this person's name
+        r.on(
+            "GET",
+            "/api/v1/mine/phones",
+            Kind::Phone,
+            crate::safety::phones,
+        );
         // 0.36.0 (ENG-10): the mass-delete brake
         r.on(
             "GET",
@@ -1470,6 +1477,18 @@ impl Routes {
             "/api/v1/web/deletes/held/(del_[A-Za-z0-9_-]{8})",
             Kind::Web,
             crate::brake::web_answer,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/delete-brake",
+            Kind::Web,
+            crate::brake::web_limits,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/delete-brake",
+            Kind::Web,
+            crate::brake::web_set_limits,
         );
         r.on(
             "POST",
@@ -1776,7 +1795,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 248);
+        assert_eq!(Routes::new().0.len(), 251);
     }
 
     #[test]

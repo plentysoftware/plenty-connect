@@ -341,3 +341,8 @@ certificate at home, and no other.
 **Limits, said in words (0.36.0, PRIV-02, PRIV-07):** `GET /api/v1/mine/safety-reset` and `GET /api/v1/mine/seen`
 each carry `limit`, one line for their page to show: a safety reset doesn't stop an admin; Who saw what can't see
 someone opening the server's files directly.
+
+**Phones in my name (0.36.0, PRIV-02):** `GET /api/v1/mine/phones` (signed): `{ phones: [{ id, name, app, added,
+this }] }`, newest first. When a phone joins as someone already on the server, their other phones get a sync ping,
+so the app can tell them. **The brake's limits:** `GET` and `PUT /api/v1/web/delete-brake` `{ min, share }` (admins):
+at least 20, 50 (the default), 100 or 250 things, and more than 25, 50 (the default), 75 or 90 per cent.

@@ -164,3 +164,21 @@ pub fn reset(c: &mut Ctx) -> Result<Answer, HttpError> {
         "phones": if phones { p.phones } else { 0 },
     })))
 }
+
+/// `GET /api/v1/mine/phones` (0.36.0, PRIV-02): `{ phones: [{ id, name, app, added, this }] }`, every phone on the
+/// server in this person's name, newest first, so they're told about each one joined as them.
+pub fn phones(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
+    let app = c.app.clone();
+    let s = app.store()?;
+    let mut out = Vec::new();
+    for d in s.devices(false)?.into_iter().rev() {
+        if d.person == dev.person {
+            let mut row = json!({ "id": d.id, "name": d.name, "app": d.app, "added": d.added });
+            crate::json::set(&mut row, "this", Value::Bool(d.id == dev.id));
+            out.push(row);
+        }
+    }
+    Ok(Answer::Json(json!({ "phones": out })))
+}
+
