@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 58] = [
+pub const FEATURES: [&str; 59] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -147,6 +147,8 @@ pub const FEATURES: [&str; 58] = [
     // 0.36.0 (F4, F7): a person's safety reset, and emergency access (nobody named by default)
     "safety-reset",
     "emergency-access",
+    // 0.36.0 (ENG-10): the mass-delete brake (a sync's deletes can come back `error: "held"`)
+    "delete-brake",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
     // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as
@@ -278,10 +280,12 @@ pub fn setup(c: &mut Ctx) -> Result<Answer, HttpError> {
         "house",
         &json!({ "name": name, "home": null, "away": null, "made": now, "backups": { "keepMonths": 3 }, "ha": null, "apps": Value::Object(apps) }),
     )?;
-    let p = s
+    let mut p = s
         .add_person(&you, true)?
         .ok_or_else(crate::error::server_error)?;
     s.set_pass(&p.id, &crate::pass::hash(&pass))?;
+    // 0.36.0: the answer says the passphrase is set (it said false until a sign-in)
+    p.has_pass = true;
     if let Some(r) = region {
         s.meta_set("household", &json!({ "region": r }))?;
     }

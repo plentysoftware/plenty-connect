@@ -86,7 +86,10 @@ locked. Phones' own backups stay locked with their person's backup password.
   phone. Make Plenty Music a Music Assistant user of its own that isn't an admin there.
 - **The updater** (Watchtower, in the compose file) holds Docker's socket, which is as good as root on the machine,
   and pulls `:latest` images. Keep its token long and secret (short or example tokens are refused) and never give it
-  a port. Pin images to a version if you'd rather update by hand.
+  a port. The Update button pulls `:latest` (a choice made for 0.36.0, so people who've never run a server are never
+  left behind). You can pin Plenty Connect to a version and digest instead (`ghcr.io/plentysoftware/plenty-connect:0.36.0@sha256:…`):
+  then nothing changes without you, but Update can't move the pin, so you update by changing the `image:` line
+  yourself. A small Plenty updater that moves a pinned version and digest is planned.
 - A note shared later shares its earlier versions too (history). Password-protected downloads use the zip format's
   own AES (PBKDF2-SHA1, 1000 rounds): use a long password.
 - `GET /api/v1/about` tells anyone who can reach the server the household's name (shown on the sign-in page).

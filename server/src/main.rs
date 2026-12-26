@@ -21,6 +21,7 @@ mod app;
 mod apps;
 mod auth;
 mod backups;
+mod brake;
 mod bookmarks;
 mod budget;
 mod check;

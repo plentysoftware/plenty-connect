@@ -313,3 +313,19 @@ admin check: only an admin gets in. Both are kept in `meta` (`passkeys`, `oidc`;
   `POST /api/v1/emergency/<person>/ask` (only someone named; the owner's phones are pinged, the wait starts) and
   `GET /api/v1/emergency/<person>/download/<kind>` (only once the wait is over and the owner hasn't said no; the
   same download the owner would get, and it shows in the owner's Who saw what).
+
+## The mass-delete brake (0.36.0, ENG-10, feature `delete-brake`)
+
+- **In a sync:** a phone that deletes 50 or more of one kind of a person's things within an hour, and more than half
+  of that kind (theirs and the household's), is stopped. Those deletes come back `{ c, id, error: "held", hold,
+  message }` ("This phone wants to delete 2400 of 2500 contacts. Go ahead?"), nothing is deleted, and the phone
+  sends them again later. After **Keep them**, for an hour they come back `error: "kept"`: the things stay on the
+  server, and the phone gets them back at its next full sync. After **Go ahead**, that phone's deletes of that kind
+  go through for an hour.
+- **The person:** `GET /api/v1/mine/deletes/held` (signed): `{ held: [{ id, device, deviceName, person, personName,
+  c, count, total, at, state }] }`; `POST /api/v1/mine/deletes/held/<id>` `{ go: true | false }`: `{ ok, state:
+  "allowed" | "kept" }` (404 for someone else's).
+- **Admins:** `GET /api/v1/web/deletes/held` (every waiting one) and `POST /api/v1/web/deletes/held/<id>`, the same.
+  `POST /api/v1/web/deleted/bring-back` `{ person, since }` (ms, in the past): puts back everything that person's
+  phones deleted since then, from the server's copies (kept 30 days): `{ ok, back, notKept }`. Logged as
+  `delete-held`, `delete-answered` and `brought-back`. The web page shows both on Recently deleted.

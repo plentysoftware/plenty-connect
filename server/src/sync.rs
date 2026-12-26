@@ -323,9 +323,15 @@ pub fn post(c: &mut Ctx) -> Result<Answer, HttpError> {
     };
     let prefixes = s.device_prefixes_of(&dev.person)?;
     let own_prefix = crate::people::prefix_of(&dev.id);
+    // 0.36.0 (ENG-10): the mass-delete brake: a kind whose deletes wait for the person's go-ahead
+    let held = crate::brake::check(&mut s, &dev, &list, app.clock.now())?;
     s.db.execute_batch("BEGIN IMMEDIATE")?;
     let mut results = Vec::with_capacity(list.len());
     for change in &list {
+        if let Some(r) = crate::brake::held(&held, change) {
+            results.push(r);
+            continue;
+        }
         match one(
             &s,
             &app,

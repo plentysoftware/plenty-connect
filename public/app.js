@@ -2729,6 +2729,35 @@ async function refuelTab() {
 }
 
 // ------------------------------------------------------------------ backups
+/** 0.36.0 (ENG-10): deletes the brake stopped (a phone deleting more than half of a kind at once), each with Go ahead
+ * and Keep them, and Bring back: everything one person's phones deleted since a time, from the server's copies. */
+async function brakeCards() {
+  const [{ held }, { users }] = await Promise.all([api('GET', '/api/v1/web/deletes/held'), api('GET', '/api/v1/web/users')]);
+  const answer = (x, go) => act(() => api('POST', `/api/v1/web/deletes/held/${x.id}`, { go }));
+  const out = [];
+  if (held.length) {
+    out.push(card('Waiting deletes', held.map((x) => h('div', { class: 'item' },
+      h('div', { class: 'grow' }, h('span', { class: 'name' }, `${x.personName ?? 'Someone'}'s ${x.deviceName ?? 'phone'} wants to delete ${x.count} of ${x.total} ${x.c}`),
+        h('span', { class: 'muted' }, `Asked ${ago(x.at)}. Nothing is deleted until someone says go ahead.`)),
+      h('button', { class: 'btn btn-small', onclick: () => answer(x, false) }, 'Keep them'),
+      h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
+        if (await confirmDialog(`Delete ${x.count} ${x.c}?`, `They go to Recently deleted for 30 days, where you can put them back.`, { ok: 'Go ahead', danger: true })) answer(x, true);
+      } }, 'Go ahead'))), { sub: 'A phone that deletes more than half of something at once is asked first.' }));
+  }
+  const who = h('select', { 'aria-label': 'Whose phones' }, users.filter((u) => !u.gone).map((u) => h('option', { value: u.id }, u.name)));
+  const when = h('select', { 'aria-label': 'Deleted since' }, [['1', 'In the last hour'], ['24', 'Today and yesterday'], ['168', 'In the last 7 days'], ['720', 'In the last 30 days']].map(([v, t]) => h('option', { value: v }, t)));
+  const go = h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: async () => {
+    const name = who.selectedOptions[0]?.textContent ?? '';
+    if (!await confirmDialog(`Bring back what ${name}'s phones deleted?`, `Everything deleted ${when.selectedOptions[0]?.textContent.toLowerCase()} comes back on every phone it was on.`, { ok: 'Bring back' })) return;
+    await act(async () => {
+      const r = await api('POST', '/api/v1/web/deleted/bring-back', { person: who.value, since: Date.now() - Number(when.value) * 3_600_000 });
+      await noticeDialog('Brought back', `${plural(r.back, 'thing')} came back.${r.notKept ? ` ${plural(r.notKept, 'thing')} had no copy left.` : ''}`);
+    });
+  } }, 'Bring back');
+  out.push(card('Bring back', h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'What one person\'s phones deleted'), h('span', { class: 'muted' }, 'From the server\'s copies, kept 30 days.')), who, when, go)));
+  return out;
+}
+
 /** Recently deleted (0.11.1): everything deleted in the last 30 days, with Put back. */
 async function deletedTab() {
   const d = await api('GET', '/api/v1/web/deleted');
@@ -2756,8 +2785,9 @@ async function deletedTab() {
     priv.get(k).all.push(it);
   }
   const head = pageHead(only ? `Recently deleted: ${only.name}` : 'Recently deleted', `Kept for ${d.days} days. Putting something back brings it back on every phone it was on.`, only ? h('a', { class: 'btn', href: '#deleted' }, 'Show everything') : null);
-  if (!items.length) return [head, chips, h('section', { class: 'card' }, h('p', { class: 'empty' }, `Nothing deleted in the last ${d.days} days.`))];
-  return [head, chips,
+  const brake = only ? [] : await brakeCards();
+  if (!items.length) return [head, ...brake, chips, h('section', { class: 'card' }, h('p', { class: 'empty' }, `Nothing deleted in the last ${d.days} days.`))];
+  return [head, ...brake, chips,
     shared.length ? card('Shared things', shared.map((it) => h('div', { class: 'item' },
       h('div', { class: 'grow' }, h('span', { class: 'name' }, shorten(it.name), it.oldInstall ? h('span', { class: 'badge warn' }, 'OLD INSTALL') : null),
         h('span', { class: 'muted' }, `${it.kind} · ${it.owner} · deleted ${ago(it.deleted)}${it.by ? ` by ${it.by}` : ''} · ${plural(left(it), 'day')} left`)),

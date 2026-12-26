@@ -193,8 +193,7 @@ impl Store {
     pub fn open(dir: &Path, env: &crate::config::Env, clock: Clock) -> Result<Store, StoreError> {
         let tmp = dir.join("tmp");
         std::fs::create_dir_all(&tmp).map_err(|e| denied(dir, e))?;
-        std::fs::create_dir_all(dir.join("files"))
-            .map_err(|e| denied(dir, e))?;
+        std::fs::create_dir_all(dir.join("files")).map_err(|e| denied(dir, e))?;
         let (keys_json, key, key_file) = open_keys(dir, &tmp, env)?;
         let server_id = keys_json
             .get("serverId")
@@ -716,6 +715,7 @@ pub fn lock_down(dir: &Path) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

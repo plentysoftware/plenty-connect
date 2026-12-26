@@ -16,6 +16,7 @@
 - **No set-up steps for the data folder:** compose.yaml now keeps the data in Docker volumes, so a new server starts first time. A folder of your own still works; if it isn't the server's, the log says exactly what to run.
 - **The data key lives apart from the data:** a new server makes it in its own place, and set-up and Settings say where, so you can keep a copy somewhere safe.
 - **The release image has no test fixtures in it at all.**
+- **A brake on mass deletes:** a phone that deletes more than half of something at once (50 or more) is stopped on the server, and nothing goes until someone says go ahead. Admins can also bring back everything one person's phones deleted, on Recently deleted.
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

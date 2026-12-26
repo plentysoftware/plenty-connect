@@ -56,6 +56,7 @@ test('set up the household', async () => {
   assert.equal(r.status, 200);
   cookie = r.headers.get('set-cookie').split(';')[0];
   declanId = r.json.person.id;
+  assert.equal(r.json.person.hasPassphrase, true, 'set-up says the passphrase is set');
   const again = await req('POST', '/api/v1/setup', { body: { setupCode: 'abcd efgh ijkl', houseName: 'X', yourName: 'Y', passphrase: 'bin night kettle reef' } });
   assert.equal(again.status, 409);
   const ov = await web('GET', '/api/v1/web/overview');

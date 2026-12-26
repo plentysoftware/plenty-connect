@@ -51,8 +51,12 @@ Settings.
   (from the README of a newer Plenty Connect release, or `docker buildx imagetools inspect nickfedor/watchtower:<version>`),
   then pull and start the stack again. We check each month for a newer Watchtower (`pins.yml`) and say so in an issue;
   nothing changes the pin by itself.
-- Plenty Connect's own image stays on `:latest`, so the Update button can update it. A compose file that names a
-  version (`:0.34`) can't be updated by the updater: the web page says so if an update didn't happen.
+- Plenty Connect's own image stays on `:latest`, so the Update button can update it (kept for 0.36.0: during the beta
+  versions move often, and a pinned one would quietly leave people behind). **Want to pin it?** Name a version and
+  digest (`ghcr.io/plentysoftware/plenty-connect:0.36.0@sha256:…`, from `docker buildx imagetools inspect`): nothing
+  then changes without you, but the updater can't move a pin, so you update by changing the `image:` line yourself
+  (the web page says so if an update didn't happen). A small Plenty updater that moves a pinned version and digest
+  for you is planned.
 - The data folder: the server makes its files readable by its own user only (database 0600, folders 0700). Check
   that a bind-mounted `./data` isn't readable by other users on the machine either.
 

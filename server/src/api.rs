@@ -1446,6 +1446,37 @@ impl Routes {
             Kind::Phone,
             crate::emergency::download,
         );
+        // 0.36.0 (ENG-10): the mass-delete brake
+        r.on(
+            "GET",
+            "/api/v1/mine/deletes/held",
+            Kind::Phone,
+            crate::brake::mine,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/deletes/held/(del_[A-Za-z0-9_-]{8})",
+            Kind::Phone,
+            crate::brake::mine_answer,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/deletes/held",
+            Kind::Web,
+            crate::brake::web_list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/deletes/held/(del_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::brake::web_answer,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/deleted/bring-back",
+            Kind::Web,
+            crate::brake::bring_back,
+        );
         r
     }
 
@@ -1745,7 +1776,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 243);
+        assert_eq!(Routes::new().0.len(), 248);
     }
 
     #[test]
