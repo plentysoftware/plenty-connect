@@ -32,7 +32,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - Nothing.
 
 ## Test first
-- On the 3a: take a screenshot in the app (the notice, its three choices, Allow screenshot once saves one, Do not show again); the large titles scrolling; an app's page › Turn off asks in front of the page; the lock over an app's page; Back from a person's page and a device's page.
+- On the 6a (the test phone, GrapheneOS; the 3a is retired): take a screenshot in the app (the notice, its three choices, Allow screenshot once saves one, Do not show again); the large titles scrolling; an app's page › Turn off asks in front of the page; the lock over an app's page; Back from a person's page and a device's page.
 
 ## Next
 - Pin Core's v0.34.8 tag if it isn't 8bcef8e, release `android-v0.35.6` from the release commit (on main), then 0.36.0 (bundle 3).
