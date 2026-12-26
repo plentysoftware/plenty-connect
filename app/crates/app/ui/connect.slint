@@ -1,8 +1,8 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, LockScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen } from "@plenty/plenty.slint";
-export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost } from "@plenty/plenty.slint";
+export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
 export struct MainRow { icon: image, title: string, line: string, opens: bool, id: string, initial: string, value: string }
@@ -19,12 +19,12 @@ export component ConnectWindow inherits PlentyWindow {
     // page and an app's page
     page: "" + root.screen + "/" + root.tab + "/" + root.settings-title + "/" + root.ap-title;
     // Back: the join screen or Settings first, then the app
-    // the lock screen to open the app: Back leaves the app; turning it on or off: Back cancels
+    // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
+    // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.lock-shown ? (root.lock-can-cancel ? 1 : 0) : (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 ? 1 : 0));
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 ? 1 : 0);
     go-back => {
-        if (root.lock-shown) { root.lock-cancel(); }
-        else if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
+        if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
         else if (root.dialog == 2) { root.form-cancel(); }
         else if (root.dialog == 3) { root.choice-picked(-1); }
@@ -216,27 +216,6 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> w-add-person: "Add a person";
     in property <string> w-search-people: "Search people";
     callback people-searched(string);
-    // App lock (Plenty Core's lock_glue)
-    in-out property <bool> lock-shown;
-    in property <string> lock-title;
-    in property <bool> lock-wrong;
-    in property <int> lock-kind: 1;
-    in property <bool> lock-can-switch;
-    in property <bool> lock-can-cancel;
-    in property <string> lock-pin-shown;
-    in property <[bool]> lock-dots;
-    in property <string> lock-path;
-    in property <string> lock-pattern-label;
-    in property <string> lock-pin-label;
-    in property <string> lock-fingerprint-label;
-    in property <string> lock-cancel-label;
-    in property <string> lock-delete-label;
-    in property <string> lock-ok-label;
-    callback lock-key(string);
-    callback lock-switch(int);
-    callback lock-dot-touch(length, length, length, bool);
-    callback lock-fingerprint();
-    callback lock-cancel();
     // a code to scan (7), Restock's
     in property <string> code-title;
     in property <image> code-image;
@@ -326,6 +305,11 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> hc-initial;
     in property <image> hc-icon;
     in property <bool> hc-has-icon;
+    // its shortcuts (Plenty Core 0.34.8's HeaderCard, up to four, the likely job first; the Carry list's row 54): a
+    // person's Add a device, Download and Rename; a device's Rename and Disconnect. Each is a row on the page too
+    in property <[HeaderShortcut]> hc-shortcuts;
+    in property <[string]> hc-shortcut-ids;
+    callback hc-shortcut(string);
     in property <bool> settings-header-is-app;
     in property <string> settings-line;
     in property <[SettingsSectionData]> settings-sections;
@@ -362,18 +346,18 @@ export component ConnectWindow inherits PlentyWindow {
         }
     }
 
-    // the app's screens. Under its own dialogs, the share sheet or the lock they stay drawn (dimmed), so they leave
-    // the accessibility tree by their accessible-id, as Plenty Core's PlentyWindow does under its menu and dialog
+    // the app's screens. Under its own dialogs or the share sheet they stay drawn (dimmed), so they leave the
+    // accessibility tree by their accessible-id, as Plenty Core's PlentyWindow does under its menu and dialog
     // (Plenty Core 0.34.7, the Standard §6.7b point 12): "plenty-covered" is left out with all inside it, and
-    // "plenty-screens" is passed through. An app's page and This phone's apps are screens too, so every dialog and
-    // the lock are drawn over them (before 0.35.6 those two pages were drawn over the dialogs and the lock)
+    // "plenty-screens" is passed through. An app's page and This phone's apps are screens too, so every dialog is
+    // drawn over them. Under App lock PlentyWindow hides them all (Plenty Core 0.34.9)
     Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
         height: parent.height;
         accessible-role: groupbox;
-        accessible-id: root.dialog != 0 || root.lock-shown ? "plenty-covered" : "plenty-screens";
+        accessible-id: root.dialog != 0 ? "plenty-covered" : "plenty-screens";
         if root.screen == 0: Rectangle {
             background: PlentyTheme.page;
             VerticalLayout {
@@ -705,6 +689,8 @@ export component ConnectWindow inherits PlentyWindow {
                 ink: PlentyTheme.on-accent;
                 icon: root.hc-icon;
                 has-icon: root.hc-has-icon;
+                shortcuts: root.hc-shortcuts;
+                shortcut(i) => { root.hc-shortcut(root.hc-shortcut-ids[i]); }
             }
             SettingsList {
                 sections: root.settings-sections;
@@ -848,14 +834,15 @@ export component ConnectWindow inherits PlentyWindow {
         }
     }
 
-    // the app's own dialogs and the share sheet, over every screen; out of the accessibility tree under the lock
+    // the app's own dialogs and the share sheet, over every screen (under App lock, Plenty Core's PlentyWindow hides
+    // them with the screens from 0.34.9, so nothing of them is drawn, tapped or read)
     Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
         height: parent.height;
         accessible-role: groupbox;
-        accessible-id: root.lock-shown ? "plenty-covered" : "plenty-screens";
+        accessible-id: "plenty-screens";
         if root.dialog == 1: Dialog {
             title: root.dialog-title;
             main-label: root.dialog-yes;
@@ -1005,28 +992,4 @@ export component ConnectWindow inherits PlentyWindow {
         }
     }
 
-    // the lock, over everything of the app's (Join Plenty Connect is drawn by PlentyWindow from Plenty Core 0.34.7)
-    if root.lock-shown: LockScreen {
-        width: parent.width;
-        height: parent.height;
-        title: root.lock-title;
-        wrong: root.lock-wrong;
-        kind: root.lock-kind;
-        can-switch: root.lock-can-switch;
-        can-cancel: root.lock-can-cancel;
-        pin-shown: root.lock-pin-shown;
-        dots: root.lock-dots;
-        path: root.lock-path;
-        pattern-label: root.lock-pattern-label;
-        pin-label: root.lock-pin-label;
-        fingerprint-label: root.lock-fingerprint-label;
-        cancel-label: root.lock-cancel-label;
-        delete-label: root.lock-delete-label;
-        ok-label: root.lock-ok-label;
-        key(k) => { root.lock-key(k); }
-        switch(k) => { root.lock-switch(k); }
-        dot-touch(x, y, s, up) => { root.lock-dot-touch(x, y, s, up); }
-        fingerprint => { root.lock-fingerprint(); }
-        cancel => { root.lock-cancel(); }
-    }
 }

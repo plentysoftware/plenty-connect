@@ -194,6 +194,7 @@ fn connect_state(app: &App) -> settings::Connect {
             device: None,
             home: None,
             away: None,
+            in_use: None,
             encrypted: settings::Encrypted::No,
             last_sync: 0,
             now: now(),
@@ -217,6 +218,8 @@ fn connect_state(app: &App) -> settings::Connect {
         device: c.device_name(),
         home: c.home(),
         away: c.away(),
+        // the quiet line under the two addresses (Plenty Core 0.34.9): which one the last call reached
+        in_use: c.last_worked(),
         encrypted: if c.needs_rejoin() {
             settings::Encrypted::Rejoin
         } else if c.is_key_checked() {

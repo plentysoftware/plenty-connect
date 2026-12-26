@@ -308,6 +308,15 @@ pub fn draw(app: &App) {
     if let Some(away) = c.away() {
         lines.push(fill("cn_away_line", &[&away]).into());
     }
+    // the quiet line saying which address the last call reached (Plenty Core 0.34.9, the Standard §7)
+    if let Some(used) = c.last_worked() {
+        let same = |a: Option<String>| a.is_some_and(|a| a.trim() == used.trim());
+        if same(c.home()) {
+            lines.push(plenty_ui::words::word("plenty_core_server_in_use_home").into());
+        } else if same(c.away()) {
+            lines.push(plenty_ui::words::word("plenty_core_server_in_use_away").into());
+        }
+    }
     win.set_home_lines(ModelRc::new(VecModel::from(lines)));
     // the apps on this phone
     let here = h.joined_here();

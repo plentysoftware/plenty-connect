@@ -507,6 +507,26 @@ pub fn draw(app: &App) {
     } else {
         Image::default()
     });
+    let shortcuts = if detail {
+        header_shortcuts(&page, person)
+    } else {
+        Vec::new()
+    };
+    win.set_hc_shortcut_ids(ModelRc::new(VecModel::from(
+        shortcuts
+            .iter()
+            .map(|(_, _, id)| SharedString::from(*id))
+            .collect::<Vec<_>>(),
+    )));
+    win.set_hc_shortcuts(ModelRc::new(VecModel::from(
+        shortcuts
+            .into_iter()
+            .map(|(label, icon, _)| crate::HeaderShortcut {
+                icon: crate::icon(icon),
+                label: label.into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
     win.set_settings_header(if detail {
         SharedString::new()
     } else {
@@ -1358,19 +1378,20 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
         form(
             app,
             w("cn_addresses").into(),
-            Some(w("cn_addresses_desc").into()),
+            // Plenty Core 0.34.9's words: either address alone is enough (the Standard §7)
+            Some(plenty_ui::words::word("plenty_core_server_either").into()),
             vec![
                 Field {
                     initial: s(&a, "home").unwrap_or("").into(),
                     help: w("cn_home_help").into(),
                     optional: true,
-                    ..Field::new("home", w("cn_home").into())
+                    ..Field::new("home", plenty_ui::words::word("plenty_core_server_home").into())
                 },
                 Field {
                     initial: s(&a, "away").unwrap_or("").into(),
                     help: w("cn_away_help").into(),
                     optional: true,
-                    ..Field::new("away", w("cn_away").into())
+                    ..Field::new("away", plenty_ui::words::word("plenty_core_server_away").into())
                 },
             ],
             w("cn_save").into(),
@@ -1782,6 +1803,62 @@ fn person(app: &App, id: &str) -> Page {
         title: name,
         description: w("rd_person_desc").into(),
         sections,
+    }
+}
+
+/// Where the action row `want` is on `page` (its section and row), if it's there.
+fn action_at(page: &Page, want: &str) -> Option<(usize, usize)> {
+    for (s_, sec) in page.sections.iter().enumerate() {
+        for (r, row) in sec.rows.iter().enumerate() {
+            if matches!(row, Row::Action { id, .. } if *id == want) {
+                return Some((s_, r));
+            }
+        }
+    }
+    None
+}
+
+/// A person's or a device's header card shortcuts (Plenty Core 0.34.8's HeaderCard; the Carry list's row 54), the
+/// likely job first, each one a row already on the page (or, for a person, the ⋮'s Rename): a person's Add a device,
+/// Download and Rename; a device's Rename and Disconnect (Disconnect only for a device that isn't this one).
+fn header_shortcuts(page: &Page, person: bool) -> Vec<(String, &'static str, &'static str)> {
+    let has = |want: &str| action_at(page, want).is_some();
+    let mut out = Vec::new();
+    if person {
+        // nothing until the person's page has loaded (its rows are there)
+        if !has("add_phone") {
+            return out;
+        }
+        out.push((w("rd_sc_add_device").to_string(), "qr-code", "add_phone"));
+        if has("download") {
+            out.push((w("rd_sc_download").to_string(), "download", "download"));
+        }
+        // a person's Rename is the ⋮'s (on your own page, the top bar's pencil)
+        out.push((w("cn_rename").to_string(), "edit", "rename"));
+    } else {
+        if has("rename") {
+            out.push((w("cn_rename").to_string(), "edit", "rename"));
+        }
+        if has("remove") {
+            out.push((w("rd_sc_disconnect").to_string(), "close", "remove"));
+        }
+    }
+    out
+}
+
+/// A header card shortcut tapped: the same as its row (or, for a person's Rename, the ⋮'s Rename).
+pub fn header_shortcut(app: &Rc<App>, want: &str) {
+    let mut found = None;
+    if let Some(page) = app.admin.borrow().shown.as_ref() {
+        found = action_at(page, want);
+    }
+    match found {
+        Some((s_, r)) => tapped(app, s_, r),
+        None if want == "rename" => {
+            let page = top(app);
+            act(app, &page, "rename", 0, 0);
+        }
+        None => {}
     }
 }
 
@@ -5893,8 +5970,8 @@ fn sessions(app: &App) -> Page {
     }
 }
 
-/// The server's addresses: Server address (at home) and Server address (away from home), the same words as the join
-/// code.
+/// The server's addresses: Server address (at home, optional) and Server address (away from home), Plenty Core's words
+/// (0.34.9), as on the join screen.
 fn addresses(app: &App) -> Page {
     let o = get(app, OVERVIEW);
     let a = o
@@ -5909,14 +5986,14 @@ fn addresses(app: &App) -> Page {
                 label: None,
                 rows: vec![
                     action_with(
-                        w("cn_home").into(),
+                        plenty_ui::words::word("plenty_core_server_home").into(),
                         "home",
                         None,
                         Some(s(&a, "home").unwrap_or(w("cn_not_set")).into()),
                         false,
                     ),
                     action_with(
-                        w("cn_away").into(),
+                        plenty_ui::words::word("plenty_core_server_away").into(),
                         "away",
                         None,
                         Some(s(&a, "away").unwrap_or(w("cn_not_set")).into()),
@@ -5930,7 +6007,7 @@ fn addresses(app: &App) -> Page {
     Page {
         id: ADDRESSES.into(),
         title: w("cn_addresses").into(),
-        description: w("cn_addresses_desc").into(),
+        description: plenty_ui::words::word("plenty_core_server_either").into(),
         sections,
     }
 }
@@ -6336,13 +6413,13 @@ fn show_code(app: &App, r: &Value) {
         win.set_qr_image(Image::from_rgba8(buf));
     }
     let a = r.get("addresses");
-    win.set_qr_home_label(w("cn_home").into());
+    win.set_qr_home_label(plenty_ui::words::word("plenty_core_server_home").into());
     win.set_qr_home(
         a.and_then(|a| s(a, "home"))
             .unwrap_or(w("cn_not_set"))
             .into(),
     );
-    win.set_qr_away_label(w("cn_away").into());
+    win.set_qr_away_label(plenty_ui::words::word("plenty_core_server_away").into());
     win.set_qr_away(
         a.and_then(|a| s(a, "away"))
             .unwrap_or(w("cn_away_not_set"))

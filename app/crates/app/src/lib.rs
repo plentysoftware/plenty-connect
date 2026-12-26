@@ -501,6 +501,10 @@ pub fn run(
         let app = app.clone();
         move |id| apps::ap_act(&app, &id)
     });
+    win.on_hc_shortcut({
+        let app = app.clone();
+        move |id| admin::header_shortcut(&app, &id)
+    });
     win.on_ap_back({
         let app = app.clone();
         move || apps::close(&app)
