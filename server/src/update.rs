@@ -87,6 +87,13 @@ fn latest(app: &App, fresh: bool) -> Option<String> {
     app.latest.lock().ok().and_then(|c| c.1.clone())
 }
 
+/// The newest release, when the update check already found one newer than this server (0.36.0, Server health):
+/// what was asked last, never a new request.
+pub fn cached_newer(app: &App) -> Option<String> {
+    let v = app.latest.lock().ok().and_then(|c| c.1.clone())?;
+    newer(&v, crate::VERSION).then_some(v)
+}
+
 /// Whether version `a` is newer than `b` (`newer`); a `v` in front (a tag) is read past.
 fn newer(a: &str, b: &str) -> bool {
     let parts = |s: &str| -> Vec<f64> {

@@ -77,6 +77,19 @@ const UPDATE_PATH: &str = "/api/v1/web/update";
 const SESSIONS_PATH: &str = "/api/v1/web/sessions";
 const BACKUPS_PATH: &str = "/api/v1/web/backups";
 const DELETED_PATH: &str = "/api/v1/web/deleted";
+// 0.36.0, the foundations: server health (K5), roles (F1) and what teens and children ask for (F6)
+const HEALTH_PATH: &str = "/api/v1/web/health";
+const ROLES_PATH: &str = "/api/v1/web/roles";
+const REQUESTS_PATH: &str = "/api/v1/web/requests";
+pub const REQUESTS: &str = "requests";
+/// The roles, in the order the pick-one list shows them, with their words.
+const ROLES: [(&str, &str); 5] = [
+    ("admin", "rd_role_admin"),
+    ("adult", "rd_role_adult"),
+    ("teen", "rd_role_teen"),
+    ("child", "rd_role_child"),
+    ("carer", "rd_role_carer"),
+];
 
 /// What the admin pages know.
 #[derive(Default)]
@@ -240,6 +253,8 @@ fn get(app: &App, key: &str) -> Option<Value> {
         let r = p.client.call("GET", &k, None);
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
+            // Home shows the server's health and what's waiting, for admins (0.36.0)
+            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH;
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -255,6 +270,9 @@ fn get(app: &App, key: &str) -> Option<Value> {
             draw(app);
             // the People and Server tabs read some of these too (Home Assistant's page)
             draw_tabs(app);
+            if home_too {
+                crate::home::draw(app);
+            }
         });
     });
     None
@@ -262,7 +280,26 @@ fn get(app: &App, key: &str) -> Option<Value> {
 
 /// Home's check (Sync now, or the screen coming back): the Server tab asks Home Assistant's page again.
 pub fn tabs_stale(app: &App) {
-    forget(app, &[HA_PATH]);
+    forget(app, &[HA_PATH, HEALTH_PATH, REQUESTS_PATH]);
+}
+
+/// Home's line on the server's health, for admins (0.36.0, K5): what needs fixing first, in the server's words,
+/// else when it last backed up.
+pub fn health_line(app: &App) -> Option<String> {
+    let h = get(app, HEALTH_PATH)?;
+    if let Some(p) = list(Some(&h), "problems").first() {
+        return s(p, "title").map(str::to_string);
+    }
+    let made = h.pointer("/lastBackup/made").and_then(Value::as_i64)?;
+    Some(fill("rd_last_backup_line", &[&ago(Some(made))]))
+}
+
+/// Home's line on what teens and children asked for, for admins (0.36.0, F6), when anything is waiting.
+pub fn requests_line(app: &App) -> Option<String> {
+    let r = get(app, REQUESTS_PATH)?;
+    let n = r.get("waiting").and_then(Value::as_u64).unwrap_or(0);
+    let n = usize::try_from(n).unwrap_or(0);
+    (n > 0).then(|| plural("rd_requests_waiting", n, &[]))
 }
 
 fn forget_all(app: &App, keys: &[String]) {
@@ -611,6 +648,8 @@ fn build(app: &App, id: &str) -> Page {
         links(app)
     } else if id == MINE_DELETED {
         mine_deleted(app)
+    } else if id == REQUESTS {
+        requests(app)
     } else if id == MINE_DOWNLOAD {
         Page {
             id: MINE_DOWNLOAD.into(),
@@ -770,6 +809,18 @@ fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
         ("warranty_soon", V::Int(v)) => warranty_save(app, "soonDays", json!(v)),
         ("warranty_claims", V::Int(v)) => warranty_save(app, "claimDays", json!(v)),
         ("warranty_new", V::Text(v)) => warranty_save(app, "newPlace", json!(v)),
+        ("person_role", V::Text(role)) => {
+            if let Some(pid) = top(app).strip_prefix(PERSON) {
+                change(
+                    app,
+                    "PUT",
+                    format!("/api/v1/web/people/{pid}/role"),
+                    Some(json!({ "role": role })),
+                    &[ROLES_PATH, OVERVIEW],
+                    |_, _| {},
+                );
+            }
+        }
         ("download_who", V::Text(t)) => {
             app.admin.borrow_mut().download_who = (!t.is_empty()).then_some(t);
             draw(app);
@@ -935,7 +986,7 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
                             "PATCH",
                             path,
                             Some(json!({ "admin": true })),
-                            &[OVERVIEW],
+                            &[OVERVIEW, ROLES_PATH],
                             |_, _| {},
                         )
                     },
@@ -947,7 +998,7 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
                 "PATCH",
                 path,
                 Some(json!({ "admin": false })),
-                &[OVERVIEW],
+                &[OVERVIEW, ROLES_PATH],
                 |_, _| {},
             ),
             "share_links" => change(
@@ -1341,6 +1392,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
         }
         return;
     }
+    if page == REQUESTS && id == "request" {
+        request_answer(app, r);
+        return;
+    }
     if page == SESSIONS && id == "session" {
         let l = app.admin.borrow().data.get(SESSIONS_PATH).cloned();
         if let Some(x) = list(l.as_ref(), "sessions").get(r).copied().cloned() {
@@ -1385,13 +1440,19 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
                     initial: s(&a, "home").unwrap_or("").into(),
                     help: w("cn_home_help").into(),
                     optional: true,
-                    ..Field::new("home", plenty_ui::words::word("plenty_core_server_home").into())
+                    ..Field::new(
+                        "home",
+                        plenty_ui::words::word("plenty_core_server_home").into(),
+                    )
                 },
                 Field {
                     initial: s(&a, "away").unwrap_or("").into(),
                     help: w("cn_away_help").into(),
                     optional: true,
-                    ..Field::new("away", plenty_ui::words::word("plenty_core_server_away").into())
+                    ..Field::new(
+                        "away",
+                        plenty_ui::words::word("plenty_core_server_away").into(),
+                    )
                 },
             ],
             w("cn_save").into(),
@@ -1738,9 +1799,10 @@ fn person(app: &App, id: &str) -> Page {
                 danger: false,
                 icon: Some("qr"),
             });
-            // Access: admin, the web page's passphrase, sharing calendar links
+            // Access: their role, admin, the web page's passphrase, sharing calendar links
             let mut access = Vec::new();
             if !is_me {
+                access.push(role_row(app, id, flag(p, "admin")));
                 access.push(Row::Toggle {
                     title: w("cn_is_admin").into(),
                     info: Some(w("cn_is_admin_info").into()),
@@ -1804,6 +1866,119 @@ fn person(app: &App, id: &str) -> Page {
         description: w("rd_person_desc").into(),
         sections,
     }
+}
+
+/// A person's role (0.36.0, F1; Adult by default): Admin, Adult, Teen, Child or Carer, picked from one list. A server
+/// without roles (before 0.36.0) says nothing, and the row reads Admin or Adult.
+fn role_row(app: &App, id: &str, admin: bool) -> Row {
+    use plenty_ui::settings::Value as V;
+    let kept = get(app, ROLES_PATH);
+    let path = format!("/people/{id}");
+    let kept = kept.as_ref().and_then(|r| r.pointer(&path));
+    let fallback = if admin { "admin" } else { "adult" };
+    let chosen = kept.and_then(Value::as_str).unwrap_or(fallback);
+    Row::Choice {
+        title: w("rd_role").into(),
+        info: Some(w("rd_role_info").into()),
+        key: "person_role",
+        options: ROLES
+            .iter()
+            .map(|(k, name)| (V::Text((*k).into()), w(name).into()))
+            .collect(),
+        chosen: V::Text(chosen.into()),
+    }
+}
+
+/// Waiting for you (0.36.0, F6 and Declan's feedback 8): what teens and children asked for, newest first, waiting
+/// ones at the top. Tapping one that's waiting allows or refuses it.
+fn requests(app: &App) -> Page {
+    let l = get(app, REQUESTS_PATH);
+    let sections = match &l {
+        None => waiting(app, REQUESTS_PATH),
+        Some(l) => {
+            let rows: Vec<Row> = list(Some(l), "requests")
+                .into_iter()
+                .map(|x| {
+                    let who = s(x, "name").unwrap_or("?");
+                    let what = s(x, "what").unwrap_or("");
+                    let state = match s(x, "status") {
+                        Some("waiting") => "rd_request_waiting",
+                        Some("allowed") => "rd_request_allowed",
+                        _ => "rd_request_refused",
+                    };
+                    action_with(
+                        fill("rd_request_title", &[who, what]),
+                        "request",
+                        Some(ago(x.get("at").and_then(Value::as_i64))),
+                        Some(w(state).into()),
+                        false,
+                    )
+                })
+                .collect();
+            vec![Section {
+                label: None,
+                rows: if rows.is_empty() {
+                    vec![Row::Note {
+                        text: w("rd_requests_none").into(),
+                    }]
+                } else {
+                    rows
+                },
+            }]
+        }
+    };
+    Page {
+        id: REQUESTS.into(),
+        title: w("rd_requests").into(),
+        description: w("rd_requests_desc").into(),
+        sections,
+    }
+}
+
+/// A request was tapped: Allow or Refuse, while it's waiting.
+fn request_answer(app: &Rc<App>, r: usize) {
+    let l = app.admin.borrow().data.get(REQUESTS_PATH).cloned();
+    let Some(x) = list(l.as_ref(), "requests").get(r).copied().cloned() else {
+        return;
+    };
+    if s(&x, "status") != Some("waiting") {
+        return;
+    }
+    let rid = s(&x, "id").unwrap_or("").to_string();
+    let who = s(&x, "name").unwrap_or("?");
+    let what = s(&x, "what").unwrap_or("");
+    let title = fill("rd_request_title", &[who, what]);
+    let answer = |how: &'static str, rid: String| -> dialog::Then {
+        Box::new(move |app: &Rc<App>| {
+            change(
+                app,
+                "POST",
+                format!("{REQUESTS_PATH}/{rid}/{how}"),
+                None,
+                &[REQUESTS_PATH, HEALTH_PATH],
+                |_, _| {},
+            );
+        })
+    };
+    dialog::choose(
+        app,
+        title,
+        w("rd_request_sure").into(),
+        vec![
+            (
+                w("rd_request_allow").into(),
+                w("rd_request_allow_info").into(),
+                false,
+                answer("allow", rid.clone()),
+            ),
+            (
+                w("rd_request_refuse").into(),
+                w("rd_request_refuse_info").into(),
+                true,
+                answer("refuse", rid),
+            ),
+        ],
+    );
 }
 
 /// Where the action row `want` is on `page` (its section and row), if it's there.
@@ -6630,8 +6805,17 @@ pub fn draw_tabs(app: &App) {
         .and_then(|o| o.pointer("/backups/last"))
         .and_then(Value::as_i64)
         .filter(|t| *t > 0);
+    // what teens and children asked for (0.36.0, F6): "2 requests waiting for you", or nothing
+    let asks = ov.as_ref().and_then(|_| requests_line(app));
     win.set_server_label(w("rd_household").to_uppercase().into());
     win.set_server_rows(rows_model(vec![
+        main_row(
+            "bell",
+            w("rd_requests").into(),
+            asks.unwrap_or_default(),
+            true,
+            REQUESTS,
+        ),
         main_row(
             "home",
             w("cn_ha").into(),

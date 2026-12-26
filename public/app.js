@@ -1210,7 +1210,11 @@ async function homePage() {
   const latest = upd?.latest ?? null;
   const made = o.backups?.last ?? null;
   const noBackup = made ? Date.now() - made > 2 * DAY : false;
-  const problems = quiet.length + asking.length + (latest ? 1 : 0) + (noBackup ? 1 : 0);
+  // 0.36.0: the server's own health (a failed backup, a nearly full disk) and what teens and children asked for
+  const health = await api('GET', '/api/v1/web/health').catch(() => null);
+  const ill = (health?.problems ?? []).filter((p) => p.code !== 'update');
+  const waiting = ((await api('GET', '/api/v1/web/requests').catch(() => null))?.requests ?? []).filter((r) => r.status === 'waiting');
+  const problems = quiet.length + asking.length + (latest ? 1 : 0) + (noBackup ? 1 : 0) + ill.length + waiting.length;
   const line = !devices.length ? `${o.house} · no devices yet` : problems ? `${o.house} · ${plural(problems, 'thing needs', 'things need')} you` : `${o.house} · everything's in step`;
   const make = [is('calendar') ? ['calendars', 'Calendar'] : null, is('notes') ? ['notes', 'Note'] : null, is('todo') ? ['todo', 'To-do list'] : null, is('talk') ? ['contacts', 'Family contact'] : null].filter(Boolean);
   const num = (href, big, l) => h('a', { class: 'number', href }, h('span', { class: 'big' }, big), h('span', { class: 'label' }, l));
@@ -1222,6 +1226,10 @@ async function homePage() {
       ? h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => startUpdate(upd) }, 'Update')
       : h('a', { class: 'btn btn-small', href: '#settings' }, 'How to update')) : null,
     noBackup ? need(`The last backup was ${ago(made)}. Backups run every night after 3 am.`, h('a', { class: 'btn btn-small', href: '#backups' }, 'Backups')) : null,
+    ...ill.map((p) => need(`${p.title}. ${p.message}`, h('a', { class: 'btn btn-small', href: '#backups' }, 'Backups'))),
+    ...waiting.map((r) => need(`${r.name ?? 'Someone'} asks: ${r.what}`, h('span', { class: 'actions' },
+      h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: () => answerRequest(r, 'allow') }, 'Allow'),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => answerRequest(r, 'refuse') }, 'Refuse')))),
   ].filter(Boolean);
   const recent = [...devices].filter((d) => d.synced).sort((a, b) => b.synced - a.synced).slice(0, 5);
   return [
@@ -1235,6 +1243,16 @@ async function homePage() {
     card('Recently synced', recent.length ? recent.map((d) => h('div', { class: 'item' }, h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(I.device)), h('div', { class: 'grow' }, h('span', { class: 'name' }, `${d.who}'s ${d.name}`)), h('span', { class: 'muted' }, ago(d.synced))))
       : h('p', { class: 'empty' }, 'None yet. Use Add a device and scan the code with a Plenty app.')),
   ];
+}
+
+/** Allows or refuses what a teen or a child asked for (0.36.0), then shows Home again. */
+async function answerRequest(r, how) {
+  try {
+    await api('POST', `/api/v1/web/requests/${encodeURIComponent(r.id)}/${how}`, {});
+    await route();
+  } catch (e) {
+    await noticeDialog('That didn\'t work', e.message);
+  }
 }
 
 // ------------------------------------------------------------------ apps: on, off, and each one's page

@@ -354,6 +354,10 @@ pub fn post(c: &mut Ctx) -> Result<Answer, HttpError> {
         }
     }
     s.note_colls(&dev.id, &sent)?;
+    // 0.36.0: the household's other phones that listen hear a ping and sync now (instant sync)
+    if !list.is_empty() {
+        crate::push::changed(&app, &s, &dev.id);
+    }
     let results: Vec<Value> = results
         .into_iter()
         .zip(list.iter())
@@ -818,6 +822,16 @@ mod tests {
         assert!(PRIVATE_ONLY.contains(&"talk-extras"));
         assert!(!WEB_SHOWN.contains(&"talk-extras"));
         assert!(crate::join::FEATURES.contains(&"talk-extras"));
+    }
+
+    /// The household's scam list (0.36.0, X4): a collection phones sync under Talk's switch, shared with the household
+    /// ("Warn my household"), never named or shown on the web page; Download data has it.
+    #[test]
+    fn the_household_scam_list_is_shared_but_never_on_the_web_page() {
+        assert!(is_collection("scam-list"));
+        assert!(!PRIVATE_ONLY.contains(&"scam-list"));
+        assert!(!WEB_SHOWN.contains(&"scam-list"));
+        assert!(crate::join::FEATURES.contains(&"scam-list"));
     }
 
     /// The web page's allow-list (Declan's web page rule): only family and view-only calendars and their events,

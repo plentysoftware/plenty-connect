@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 34] = [
+pub const COLLECTIONS: [&str; 35] = [
     "contacts",
     "calls",
     "messages",
@@ -61,10 +61,13 @@ pub const COLLECTIONS: [&str; 34] = [
     // 0.35.3: Plenty Talk's colours and call notes, Plenty Core 0.34.3's family store shared by Talk, Phone, Messages
     // and Contacts (private only, never shown on the web page)
     "talk-extras",
+    // 0.36.0 (X4): the household's shared scam list, the numbers someone marked as a scam with "Warn my household"
+    // ticked (shared with the household; never shown on the web page)
+    "scam-list",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 48] = [
+pub const FEATURES: [&str; 54] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -128,6 +131,16 @@ pub const FEATURES: [&str; 48] = [
     // 0.35.3: hello's `you.apps[]` says each app's last sync (records fetched, sent and refused), so the Plenty Connect
     // app's Home says "Synced 20 minutes ago · 14 things" without asking each app (Plenty Core's `app_reports`)
     "sync-report",
+    // 0.36.0, the foundations: instant sync (PUT /api/v1/push), roles (hello's `you.role`), requests to the admins
+    // (POST /api/v1/requests), the household's region and defaults (hello's `household`), and Who saw what
+    // (GET /api/v1/mine/seen)
+    "push",
+    "roles",
+    "requests",
+    "household-defaults",
+    "who-saw",
+    // 0.36.0 (X4): the household's shared scam list (Talk checks `collections` for `scam-list` before it syncs it)
+    "scam-list",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
     // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as
@@ -675,7 +688,9 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
             "deviceName": me.map_or(Value::Null, |d| Value::String(d.name)),
             "person": person,
             "apps": same,
+            "role": crate::roles::of_id(&s, &dev.person)?,
         },
+        "household": crate::household::for_phones(&s)?,
         "restore": s.restore_out(&dev.id)?,
         "people": people,
         "addresses": addresses(Some(&h)),

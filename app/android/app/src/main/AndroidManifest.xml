@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- talks to the household's server; the camera is asked for only when scanning a code (from plenty-shell) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- App lock with a fingerprint or face (Plenty Core 0.15.0: without it Android refused the prompt) -->
@@ -48,5 +49,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+        <!-- Plenty Core 0.34.9's Plenty account is for apps that keep contacts; Plenty Connect never touches them -->
+        <service android:name="org.plentysoftware.shell.PlentyAuthService" tools:node="remove" />
     </application>
 </manifest>

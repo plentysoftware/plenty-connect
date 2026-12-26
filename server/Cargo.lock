@@ -1041,6 +1041,7 @@ dependencies = [
  "regex",
  "rusqlite",
  "rustix",
+ "rustls",
  "scrypt",
  "serde_json",
  "sha1",
@@ -1051,6 +1052,7 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "url",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

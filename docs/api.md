@@ -228,3 +228,44 @@ more than 10 minutes off the server clock, or one whose nonce was used before (r
   new file replaces the old one only once it's checked. Country maps don't count to anyone's storage.
 - **The outside address:** the server (never a phone) reaches **Protomaps' build server, `build.protomaps.com`**,
   only to cut a country someone asked for and to update it weekly. Phones get their maps only from this server.
+
+## The foundations (0.36.0, features `push`, `roles`, `requests`, `household-defaults`, `who-saw`)
+
+Every `/api/v1/web/…` route below is for admins only: the web page signed in, or an admin's phone (signed). A
+phone that isn't an admin's gets 403, the web page without a sign-in 401. Everything is kept in `meta`, so the data
+folder's shape doesn't change.
+
+- **Server health (K5):** `GET /api/v1/web/health`: `{ state: "ok" | "update" | "problem", version, latest,
+  available, started, runningDays, disk: { total, free, used, backups }, lastBackup: { date, made, size } | null,
+  backupFailed, people, devices, push: { on, listening, devices, quiet }, problems: [{ code, title, message, fix }] }`.
+  `latest` comes from the update check's last answer (no new request). Problems, most urgent first:
+  `backup-failed` (fix `backup`), `disk-low` (under 10 GB free, or a twentieth of a smaller disk; fix `storage`),
+  `update` (fix `update`). Every `title` and `message` is plain words.
+- **Roles (F1, Adult by default):** `GET /api/v1/web/roles`: `{ people: { <id>: role }, roles: [{ id, name, line }],
+  default: "adult" }`, roles `admin`, `adult`, `teen`, `child`, `carer`. `PUT /api/v1/web/people/<id>/role {role}`:
+  Admin makes them an admin; any other role takes admin away (409 `last-admin` for the last one). Each phone hears
+  its own in hello's `you.role`.
+- **Requests to the admins (F6):** `POST /api/v1/requests {app?, kind?, what, detail?}` (signed): for a teen or a
+  child `{ ok, id, status: "waiting" }`; anyone else `{ ok, needed: false }`. `what` up to 200 characters, `detail`
+  up to 4 KB of JSON. It goes to the admins only: their phones are pinged (instant sync) and, with the email link's
+  notices on, emailed. `GET /api/v1/requests` (signed): this person's own, newest first. `GET /api/v1/web/requests`:
+  `{ requests: [...], waiting }`, waiting ones first, each with the asker's `name`. `POST
+  /api/v1/web/requests/<id>/allow` or `/refuse`: `{ ok, request }`; 409 `answered` if an admin already has. The
+  newest 500 are kept, answered ones for 30 days.
+- **The household's region and defaults (K24):** `GET /api/v1/web/household`: `{ region: ["AU", "AU-QLD", …],
+  defaults: { timeFormat, dateFormat, units, currency, firstDay, theme }, setUp, countries, choices }`; each
+  default is `"device"` (Use device default) until set. `PUT {region?, defaults?, setUp?}` changes only what's sent
+  (up to 50 countries or parts of one; a currency is three capital letters). Phones hear `household: { region,
+  defaults }` in hello, with only the defaults that are set; apps read them once, when they join.
+- **Instant sync (K1, on by default):** `PUT /api/v1/push {endpoint}` (signed): this phone's UnifiedPush address
+  (https, or http only to a server at home); `{endpoint: null}` or `DELETE /api/v1/push` stops it. After a sync that
+  changed something, every other listening phone gets `POST <endpoint>` with the body `sync` and nothing else, so
+  its apps sync within seconds; phones that don't listen sync every 15 minutes as before. `GET /api/v1/web/push`:
+  `{ on, listening, devices, quiet: [{ id, name, person }] }`; `PUT {on}` turns it on or off for the household.
+- **Email (K23, off by default):** `GET /api/v1/web/mail`: `{ on, host, port, security, user, hasPassword, from,
+  to, notices }` (never the password). `PUT` the same with `password` (left out keeps the one kept); `security` is
+  `tls` (465), `starttls` (587) or `none` (only to a mail server at home). `POST /api/v1/web/mail/test {to?}`:
+  sends a test email now, or 502 with what went wrong in words. The password is kept sealed.
+- **Who saw what (F3):** `GET /api/v1/mine/seen` (signed): `{ seen: [{ at, kind, name, by, byName, everyone,
+  password }], days: 90 }`, newest first: each time someone else downloaded this person's things (one kind, or
+  everyone's). Never what was in it.

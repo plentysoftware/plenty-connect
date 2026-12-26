@@ -2,6 +2,13 @@
 
 - **App lock covers everything:** while it's up, nothing of the app under it is shown or read out, and it's there before anything else as you come back to the app.
 - **Home and away addresses, either one enough:** the server's addresses are "at home (optional)" and "away from home". Phones use the one at home on Wi-Fi and the other when they're out, and Settings › Plenty Connect says which one is in use now.
+- **Server health on Home:** admins see what needs fixing first, in words (last night's backup, a nearly full disk, a newer server), else when it last backed up.
+- **Roles:** each person is an Admin, Adult, Teen, Child or Carer (Adult by default), picked on their page.
+- **Waiting for you:** when a teen or a child asks for something that needs an adult's OK, it goes to the admins only, and they Allow or Refuse it from the Server tab.
+- **Instant sync (server):** phones that give the server a UnifiedPush address hear a tiny ping and sync within seconds; the rest sync every 15 minutes as before. Admins can turn it off.
+- **The household's region and defaults (server):** which countries' maps and scam lists to fetch, and the time and date format, units, currency, first day and theme for people who join, each "Use device default" until set.
+- **Email (server, off by default):** link your own mail server or an email service to get the admins' notices by email, with a test email that says what went wrong.
+- **Who saw what (server):** each person can see when someone else downloaded their things, never what was in it.
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

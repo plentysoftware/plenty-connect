@@ -317,6 +317,16 @@ pub fn draw(app: &App) {
             lines.push(plenty_ui::words::word("plenty_core_server_in_use_away").into());
         }
     }
+    // an admin's Home says what needs fixing on the server first, else its last backup, and what teens and children
+    // asked for (0.36.0, K5 and F6)
+    if h.admin() {
+        if let Some(l) = crate::admin::health_line(app) {
+            lines.push(l.into());
+        }
+        if let Some(l) = crate::admin::requests_line(app) {
+            lines.push(l.into());
+        }
+    }
     win.set_home_lines(ModelRc::new(VecModel::from(lines)));
     // the apps on this phone
     let here = h.joined_here();

@@ -53,6 +53,9 @@ sha1 = "0.10"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Home Assistant's WebSocket API (changing and deleting calendar events), with rustls as the rest
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+# email (0.36.0, the admins' notices by SMTP): TLS straight on the rustls and roots ureq and tungstenite already bring
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+webpki-roots = "1"
 # the same P-256 types as plenty-crypto (the server's own key): 0.14 with Plenty Core 0.34.2 (crypto-bigint 0.7.9 or
 # newer, past RUSTSEC-2026-0387)
 p256 = "0.14"
