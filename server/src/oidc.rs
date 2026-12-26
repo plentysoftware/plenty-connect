@@ -59,6 +59,16 @@ fn enc(x: &str) -> String {
     byte_serialize(x.as_bytes()).collect()
 }
 
+/// The button's name ("Pocket ID" unless an admin named it).
+fn name_of(o: &Value) -> &str {
+    let n = text(o, "name");
+    if n.is_empty() {
+        "Pocket ID"
+    } else {
+        n
+    }
+}
+
 fn is_on(o: &Value) -> bool {
     o.get("on").and_then(Value::as_bool) == Some(true)
 }
@@ -88,7 +98,7 @@ pub fn button(s: &Store) -> Result<Option<String>, HttpError> {
     if !is_on(&o) || links(&o).is_empty() {
         return Ok(None);
     }
-    Ok(Some(text(&o, "name").to_string()))
+    Ok(Some(name_of(&o).to_string()))
 }
 
 /// Forgets a person's link (they stopped being an admin, or left).
@@ -111,7 +121,7 @@ pub fn web_get(c: &mut Ctx) -> Result<Answer, HttpError> {
     let l = links(&o);
     Ok(Answer::Json(json!({
         "on": is_on(&o),
-        "name": if text(&o, "name").is_empty() { "Pocket ID" } else { text(&o, "name") },
+        "name": name_of(&o),
         "issuer": text(&o, "issuer"),
         "clientId": text(&o, "clientId"),
         "hasSecret": !text(&o, "clientSecret").is_empty(),
@@ -135,7 +145,11 @@ fn discover(app: &App, issuer: &str) -> Result<Value, HttpError> {
     let r = r.ok().filter(Reply::ok).ok_or_else(unreachable)?;
     let v: Value = serde_json::from_slice(&r.body).map_err(|_| unreachable())?;
     let mut out = Map::new();
-    for k in ["authorization_endpoint", "token_endpoint", "userinfo_endpoint"] {
+    for k in [
+        "authorization_endpoint",
+        "token_endpoint",
+        "userinfo_endpoint",
+    ] {
         let e = text(&v, k);
         if !usable(e) {
             return Err(unreachable());
