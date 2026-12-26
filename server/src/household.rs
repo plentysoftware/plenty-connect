@@ -31,9 +31,8 @@ fn region_code(code: &str) -> bool {
         Some((c, p)) => (c, Some(p)),
         None => (code, None),
     };
-    let part_ok = part.is_none_or(|p| {
-        (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric())
-    });
+    let part_ok = part
+        .is_none_or(|p| (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
     part_ok && crate::countrynames::name_of(country).is_some()
 }
 
@@ -53,7 +52,9 @@ pub fn read(s: &Store) -> Result<Value, HttpError> {
     let mut defaults = Map::new();
     for (k, _) in DEFAULTS {
         let v = kept.pointer(&format!("/defaults/{k}")).cloned();
-        let v = v.filter(Value::is_string).unwrap_or_else(|| json!("device"));
+        let v = v
+            .filter(Value::is_string)
+            .unwrap_or_else(|| json!("device"));
         defaults.insert(k.to_string(), v);
     }
     let set_up = kept.get("setUp").cloned().unwrap_or(Value::Null);

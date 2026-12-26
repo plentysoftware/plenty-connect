@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 const DAYS: i64 = 90;
 
 /// The downloads since a time, newest first.
-const DOWNLOADS: &str = "SELECT ts, detail FROM log WHERE kind = 'downloaded' AND ts >= ? ORDER BY ts DESC, rowid DESC";
+const DOWNLOADS: &str =
+    "SELECT ts, detail FROM log WHERE kind = 'downloaded' AND ts >= ? ORDER BY ts DESC, rowid DESC";
 
 /// `GET /api/v1/mine/seen`: `{ seen: [{ at, kind, name, by, byName, everyone, password }], days }`, newest first.
 pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {

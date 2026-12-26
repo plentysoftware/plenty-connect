@@ -17,7 +17,11 @@ pub const ROLES: [(&str, &str, &str); 5] = [
     ("admin", "Admin", "Runs the server and the web page"),
     ("adult", "Adult", "Their own things; shares as they like"),
     ("teen", "Teen", "Like an adult; admins see their devices"),
-    ("child", "Child", "Calls and texts family and an allowed list"),
+    (
+        "child",
+        "Child",
+        "Calls and texts family and an allowed list",
+    ),
     ("carer", "Carer", "Helps one person with what they share"),
 ];
 
@@ -60,7 +64,9 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
         .iter()
         .map(|(k, name, line)| json!({ "id": k, "name": name, "line": line }))
         .collect();
-    Ok(Answer::Json(json!({ "people": people, "roles": roles, "default": "adult" })))
+    Ok(Answer::Json(
+        json!({ "people": people, "roles": roles, "default": "adult" }),
+    ))
 }
 
 /// `PUT /api/v1/web/people/<id>/role`: `{ role }`. Making someone Admin makes them an admin; any other role takes
@@ -111,7 +117,9 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
         let detail = json!({ "person": p.id, "role": want, "by": me.id });
         s.note("role-changed", &detail)?;
     }
-    Ok(Answer::Json(json!({ "ok": true, "person": p.id, "role": want })))
+    Ok(Answer::Json(
+        json!({ "ok": true, "person": p.id, "role": want }),
+    ))
 }
 
 #[cfg(test)]

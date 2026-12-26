@@ -99,7 +99,9 @@ pub fn ask(c: &mut Ctx) -> Result<Answer, HttpError> {
     crate::push::changed(&app, &s, &dev.id);
     let subject = format!("{name} asks: {what}");
     crate::mail::to_admins(&app, &s, &subject, &request_words(&name, &what));
-    Ok(Answer::Json(json!({ "ok": true, "id": id, "status": "waiting" })))
+    Ok(Answer::Json(
+        json!({ "ok": true, "id": id, "status": "waiting" }),
+    ))
 }
 
 /// The email an admin gets for a request.
@@ -139,7 +141,9 @@ pub fn web_list(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     let count = waiting.len();
     waiting.extend(answered);
-    Ok(Answer::Json(json!({ "requests": waiting, "waiting": count })))
+    Ok(Answer::Json(
+        json!({ "requests": waiting, "waiting": count }),
+    ))
 }
 
 /// `POST /api/v1/web/requests/<id>/(allow|refuse)`: an admin's answer.
@@ -175,9 +179,14 @@ pub fn web_answer(c: &mut Ctx) -> Result<Answer, HttpError> {
     let done = r.clone();
     keep(&s, list, now)?;
     let device = crate::jsstr::js_string(done.get("device"));
-    s.note("request-answered", &json!({ "id": id, "status": status, "by": me.id }))?;
+    s.note(
+        "request-answered",
+        &json!({ "id": id, "status": status, "by": me.id }),
+    )?;
     crate::push::changed(&app, &s, &device);
-    Ok(Answer::Json(json!({ "ok": true, "request": out(&s, &done)? })))
+    Ok(Answer::Json(
+        json!({ "ok": true, "request": out(&s, &done)? }),
+    ))
 }
 
 #[cfg(test)]

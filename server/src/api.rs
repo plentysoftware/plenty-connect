@@ -1284,16 +1284,46 @@ impl Routes {
         // requests to the admins, email and Who saw what
         r.on("GET", "/api/v1/web/health", Kind::Web, crate::health::web);
         r.on("GET", "/api/v1/web/roles", Kind::Web, crate::roles::list);
-        r.on("PUT", "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/role", Kind::Web, crate::roles::put);
-        r.on("GET", "/api/v1/web/household", Kind::Web, crate::household::web_get);
-        r.on("PUT", "/api/v1/web/household", Kind::Web, crate::household::web_put);
+        r.on(
+            "PUT",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/role",
+            Kind::Web,
+            crate::roles::put,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/household",
+            Kind::Web,
+            crate::household::web_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/household",
+            Kind::Web,
+            crate::household::web_put,
+        );
         r.on("GET", "/api/v1/web/push", Kind::Web, crate::push::web_get);
         r.on("PUT", "/api/v1/web/push", Kind::Web, crate::push::web_put);
         r.on("PUT", "/api/v1/push", Kind::Phone, crate::push::put);
         r.on("DELETE", "/api/v1/push", Kind::Phone, crate::push::remove);
-        r.on("POST", "/api/v1/requests", Kind::Phone, crate::requests::ask);
-        r.on("GET", "/api/v1/requests", Kind::Phone, crate::requests::mine);
-        r.on("GET", "/api/v1/web/requests", Kind::Web, crate::requests::web_list);
+        r.on(
+            "POST",
+            "/api/v1/requests",
+            Kind::Phone,
+            crate::requests::ask,
+        );
+        r.on(
+            "GET",
+            "/api/v1/requests",
+            Kind::Phone,
+            crate::requests::mine,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/requests",
+            Kind::Web,
+            crate::requests::web_list,
+        );
         r.on(
             "POST",
             "/api/v1/web/requests/(req_[A-Za-z0-9_-]{8})/(allow|refuse)",
@@ -1302,7 +1332,12 @@ impl Routes {
         );
         r.on("GET", "/api/v1/web/mail", Kind::Web, crate::mail::web_get);
         r.on("PUT", "/api/v1/web/mail", Kind::Web, crate::mail::web_put);
-        r.on("POST", "/api/v1/web/mail/test", Kind::Web, crate::mail::web_test);
+        r.on(
+            "POST",
+            "/api/v1/web/mail/test",
+            Kind::Web,
+            crate::mail::web_test,
+        );
         r.on("GET", "/api/v1/mine/seen", Kind::Phone, crate::seen::mine);
         r
     }

@@ -217,7 +217,10 @@ fn tls(host: &str, tcp: TcpStream) -> Result<Conn, String> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let cfg = rustls::ClientConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| "Couldn't encrypt the link.".to_string())?
         .with_root_certificates(roots)
         .with_no_client_auth();
     let name = rustls::pki_types::ServerName::try_from(host.to_string())
@@ -336,7 +339,9 @@ pub fn web_put(c: &mut Ctx) -> Result<Answer, HttpError> {
 /// `POST /api/v1/web/mail/test`: `{ to? }`, a test email now (to the notices' first address unless one is given).
 pub fn web_test(c: &mut Ctx) -> Result<Answer, HttpError> {
     let app = c.app.clone();
-    let l = link(&app.store()?)?;
+    let s = app.store()?;
+    let l = link(&s)?;
+    drop(s);
     if !l.on {
         return Err(HttpError::new(
             409,
