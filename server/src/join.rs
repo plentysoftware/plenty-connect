@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 56] = [
+pub const FEATURES: [&str; 58] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -144,6 +144,9 @@ pub const FEATURES: [&str; 56] = [
     // 0.36.0 (K9): the web page's sign-in with passkeys and with Pocket ID (or another OpenID Connect sign-in)
     "passkeys",
     "pocket-id",
+    // 0.36.0 (F4, F7): a person's safety reset, and emergency access (nobody named by default)
+    "safety-reset",
+    "emergency-access",
     // 0.35.3: the web page's activity log reader (GET /api/v1/web/activity, admins only)
     "activity-log",
     // 0.35.5: the web page deletes data from Plenty Connect only: a phone that asks with `kept=1` gets the delete as

@@ -21,6 +21,7 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent (0.36.0, step 2, round 2)
 - **K9:** `passkeys.rs` (WebAuthn ES256, discoverable, no attestation; name-only pages over https) and `oidc.rs` (Pocket ID or any OpenID Connect sign-in: code flow with PKCE, userinfo `sub`, each admin links their own). `about.signIn` tells the sign-in page; Settings › Privacy and security adds and removes them. `test/signin.test.mjs`.
+- **F4, F7 (server):** `safety.rs` (Safety reset: stop sharing, links off, other phones signed out, nothing deleted) and `emergency.rs` (Emergency access: nobody by default, a wait, the owner can refuse, then a download that shows in Who saw what). `test/family.test.mjs`.
 - **Web Settings:** Household (instant sync, region, the six defaults) and Email cards; set-up's first step asks for the region (`POST /api/v1/setup` keeps it). Plenty Core pinned at 909e6be.
 
 ## Carry list (still open before 0.36.0)
@@ -35,4 +36,4 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - On the 6a: App lock (turn on, leave, come back after Lock again after; Back on the lock leaves the app); Settings › Plenty Connect's "Using the home address now"; a person's and a device's shortcuts.
 
 ## Next
-- K8 clashes and the app's push receiver (wait for Plenty Core 0.35.0), F4, F7; then the phone check on the 6a and the release commit.
+- K8 clashes, the app's push receiver and the F-series pages in the app (wait for Plenty Core 0.35.0); then the phone check on the 6a and the release commit.

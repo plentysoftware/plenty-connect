@@ -11,6 +11,8 @@
 - **Who saw what (server):** each person can see when someone else downloaded their things, never what was in it.
 - **Sign in to the web page with a passkey or Pocket ID:** add a passkey (a fingerprint, your face, a phone or a security key) in Settings › Privacy and security, or link your account on the household's own Pocket ID. Only admins get in either way.
 - **Settings has Household and Email cards** on the web page, and setting up a new server asks for the household's region.
+- **Safety reset (server):** one step stops all of a person's sharing and signs out their other phones, deleting nothing.
+- **Emergency access (server, nobody by default):** name who may reach your things if something happens to you, and how long they wait; you're told when they ask, and can say no.
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

@@ -296,3 +296,17 @@ admin check: only an admin gets in. Both are kept in `meta` (`passkeys`, `oidc`;
   secret by HTTP Basic) and reads `sub` from userinfo. `POST /api/v1/web/oidc/link` (signed in) links your own
   account; `DELETE /api/v1/web/oidc/link` unlinks it; `POST /api/v1/web/login/oidc/start` signs in, and only a
   linked admin gets in (401 `oidc`).
+
+## Safety reset and Emergency access (0.36.0, F4 and F7, features `safety-reset`, `emergency-access`)
+
+- **Safety reset (F4):** `GET /api/v1/mine/safety-reset` (signed): `{ things, people, links, phones }`, what a reset
+  would do now. `POST /api/v1/mine/safety-reset` `{ sharing?, phones? }` (both unless sent as false): every live
+  thing the person shared goes back to `private` (a new rev, so others' phones hear `gone: "unshared"`), their
+  public and calendar links are switched off (not deleted), and their other phones are signed out (this phone's
+  apps stay). Nothing is deleted. The activity log says only `safety-reset` with the numbers.
+- **Emergency access (F7):** nobody by default. `GET /api/v1/mine/emergency` (`{ contacts, asks, forMe, waits,
+  default }`), `PUT /api/v1/mine/emergency` `{ contacts: [{ person, days }] }` (up to 5 people; days 1, 3, 7, 14 or
+  30, 7 unless picked), `POST /api/v1/mine/emergency/<ask>/refuse` (the owner says no, any time).
+  `POST /api/v1/emergency/<person>/ask` (only someone named; the owner's phones are pinged, the wait starts) and
+  `GET /api/v1/emergency/<person>/download/<kind>` (only once the wait is over and the owner hasn't said no; the
+  same download the owner would get, and it shows in the owner's Who saw what).

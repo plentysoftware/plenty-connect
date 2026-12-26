@@ -191,6 +191,7 @@ fn always_open(path: &str) -> bool {
         "move",
         "mine",
         "push",
+        "emergency",
     ]
     .iter()
     .any(|w| rest == *w || rest.strip_prefix(w).is_some_and(|r| r.starts_with('/')))
@@ -1402,6 +1403,49 @@ impl Routes {
             Kind::Open,
             crate::oidc::finish,
         );
+        // 0.36.0: Safety reset (F4) and Emergency access (F7)
+        r.on(
+            "GET",
+            "/api/v1/mine/safety-reset",
+            Kind::Phone,
+            crate::safety::preview,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/safety-reset",
+            Kind::Phone,
+            crate::safety::reset,
+        );
+        r.on(
+            "GET",
+            "/api/v1/mine/emergency",
+            Kind::Phone,
+            crate::emergency::mine,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/mine/emergency",
+            Kind::Phone,
+            crate::emergency::put,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/emergency/(emg_[A-Za-z0-9_-]{8})/refuse",
+            Kind::Phone,
+            crate::emergency::refuse,
+        );
+        r.on(
+            "POST",
+            "/api/v1/emergency/(per_[A-Za-z0-9_-]{8})/ask",
+            Kind::Phone,
+            crate::emergency::ask,
+        );
+        r.on(
+            "GET",
+            "/api/v1/emergency/(per_[A-Za-z0-9_-]{8})/download/([a-z][a-z-]*)",
+            Kind::Phone,
+            crate::emergency::download,
+        );
         r
     }
 
@@ -1701,7 +1745,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 236);
+        assert_eq!(Routes::new().0.len(), 243);
     }
 
     #[test]
@@ -1725,6 +1769,7 @@ mod tests {
                 && !always_open("/api/v1/sync")
                 && !always_open("/api/v1/helloo")
                 && always_open("/api/v1/push")
+                && always_open("/api/v1/emergency/x")
         );
     }
 }
