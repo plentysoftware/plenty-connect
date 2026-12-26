@@ -89,3 +89,9 @@ only('emergency access: nobody by default; a named person waits, the owner can s
   assert.equal((await mia.call('PUT', '/api/v1/mine/emergency', { contacts: [] })).status, 200);
   assert.equal((await ben.call('POST', `/api/v1/emergency/${mia.person}/ask`, {})).status, 403, 'no longer named');
 });
+
+only('the web page says where the data key is (SEC-03): in keys.json on this test server, so not apart', async () => {
+  const r = await T.web('GET', '/api/v1/web/health');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.dataKey, { file: null, apart: false });
+});

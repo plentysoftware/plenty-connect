@@ -581,7 +581,9 @@ async function setupPage() {
       try {
         const body = { setupCode: first.setupCode, houseName: first.houseName || undefined, yourName: first.yourName, passphrase: first.passphrase, apps: [...on] };
         if (first.regionList?.length) body.region = first.regionList;
-        await api('POST', '/api/v1/setup', body);
+        const made = await api('POST', '/api/v1/setup', body);
+        // 0.36.0 (SEC-03): the data key was made apart from the data folder: say where, and to keep a copy
+        if (made.dataKey) await noticeDialog('Keep a copy of the data key', `It's in ${made.dataKey} on the server, apart from the data folder. Copy it somewhere safe (a password manager is good): without it nobody can read the data or its backups, you included.`);
         await start();
       } catch (ex) {
         go.disabled = false;
@@ -2168,7 +2170,7 @@ function settingsTab() {
   // 0.36.0: eight tiles (3 + 3 + 2, 2 + 2 + 2 + 2), in the family Settings order; Household and Email before Help
   const grid = h('div', { class: 'settings-grid' },
     card('Server addresses', addrForm, { sub: 'Phones try the address at home first, then the one away from home.' }),
-    card('Updates and backups', h('div', {}, upd, keepRow), { sub: 'The updater installs new versions; backups run every night after 3 am.' }),
+    card('Updates and backups', h('div', {}, upd, keepRow, dataKeyRow()), { sub: 'The updater installs new versions; backups run every night after 3 am.' }),
     card('Make it yours', look, { sub: 'Saved in this browser only.' }),
     card('Accessibility', access, { sub: 'Saved in this browser only.' }),
     card('Privacy and security', h('div', {}, security, signInWays(), h('h3', { class: 'sub-head' }, 'Signed in now'), sessionsList(o)), { sub: 'How admins sign in to this page.' }),
@@ -2182,6 +2184,17 @@ function settingsTab() {
     nothing,
     grid,
   ];
+}
+
+/** Where the data key is (0.36.0, SEC-03): apart from the data folder, or in keys.json inside it. */
+function dataKeyRow() {
+  const desc = h('span', { class: 'muted' }, 'Loading…');
+  api('GET', '/api/v1/web/health').then((hl) => {
+    desc.textContent = hl.dataKey?.apart
+      ? `In ${hl.dataKey.file}, apart from the data folder. Keep a copy somewhere safe: without it nobody can read the data or its backups.`
+      : 'In keys.json, inside the data folder, so a copy of the folder can be read. To keep it apart, set PLENTY_KEY_DIR (see the help).';
+  }).catch((e) => { desc.textContent = e.message; });
+  return h('div', { class: 'setting' }, h('div', { class: 'grow' }, h('span', { class: 'name' }, 'The data key'), desc));
 }
 
 /** The household's region and defaults, and instant sync (0.36.0, K24 and K1): each default is "Use device default"

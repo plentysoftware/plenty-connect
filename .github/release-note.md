@@ -13,6 +13,9 @@
 - **Settings has Household and Email cards** on the web page, and setting up a new server asks for the household's region.
 - **Safety reset (server):** one step stops all of a person's sharing and signs out their other phones, deleting nothing.
 - **Emergency access (server, nobody by default):** name who may reach your things if something happens to you, and how long they wait; you're told when they ask, and can say no.
+- **No set-up steps for the data folder:** compose.yaml now keeps the data in Docker volumes, so a new server starts first time. A folder of your own still works; if it isn't the server's, the log says exactly what to run.
+- **The data key lives apart from the data:** a new server makes it in its own place, and set-up and Settings say where, so you can keep a copy somewhere safe.
+- **The release image has no test fixtures in it at all.**
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

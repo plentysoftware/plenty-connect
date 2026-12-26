@@ -64,6 +64,12 @@ country-boundaries = "1.2"
 # umask 077 at start, as the Node server sets (process.umask): everything it makes is its own user's alone
 rustix = { version = "1", features = ["process", "fs"] }
 
+[features]
+default = ["test-fixtures"]
+# the black-box tests' fixtures (`plenty-connect test-server`, /__test/...): CI's builds and tests have them; the
+# release image is built without them (Dockerfile.rust, --no-default-features), so a real server never carries them
+test-fixtures = []
+
 [lints.rust]
 unsafe_code = "forbid"
 

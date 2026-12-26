@@ -237,7 +237,10 @@ folder's shape doesn't change.
 
 - **Server health (K5):** `GET /api/v1/web/health`: `{ state: "ok" | "update" | "problem", version, latest,
   available, started, runningDays, disk: { total, free, used, backups }, lastBackup: { date, made, size } | null,
-  backupFailed, people, devices, push: { on, listening, devices, quiet }, problems: [{ code, title, message, fix }] }`.
+  backupFailed, people, devices, push: { on, listening, devices, quiet }, dataKey: { file, apart },
+  problems: [{ code, title, message, fix }] }`. `dataKey.file` is where the data key is when it's apart from the data
+  folder (`PLENTY_KEY_DIR`'s or `PLENTY_DATA_KEY_FILE`), else null (in `keys.json`); `POST /api/v1/setup`'s answer
+  has the same as `dataKey`, for set-up to say where to copy it from (0.36.0, SEC-03).
   `latest` comes from the update check's last answer (no new request). Problems, most urgent first:
   `backup-failed` (fix `backup`), `disk-low` (under 10 GB free, or a twentieth of a smaller disk; fix `storage`),
   `update` (fix `update`). Every `title` and `message` is plain words.

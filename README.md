@@ -83,9 +83,20 @@ services:
       - "8787:8787"
     environment:
       TZ: Australia/Brisbane
+      PLENTY_KEY_DIR: /keys
     volumes:
-      - ./data:/data
+      - plenty-data:/data
+      - plenty-keys:/keys
+
+volumes:
+  plenty-data:
+  plenty-keys:
 ```
+
+The data and its key are in two Docker volumes, which belong to the server (uid 1000) from the start, so there's
+nothing to set up. **Want the data in a folder of your own** (a NAS share, say)? Use `- ./data:/data` and
+`- ./keys:/keys` instead, and first run `mkdir -p data keys && sudo chown -R 1000:1000 data keys`: a folder Docker
+makes by itself belongs to root, and the server stops with "Run: sudo chown -R 1000:1000 ./data, then restart".
 
 Open `http://<your server>:8787`. The first time, it asks for the **setup code** from the server's log (in Dockge:
 open the container's log and look for "setup code"; or set `PLENTY_SETUP_CODE`), so nobody else can claim your
@@ -107,8 +118,11 @@ Every option is in [docs/configuration.md](docs/configuration.md), with a harden
 Behind Cloudflare Tunnel, add `PLENTY_TRUST_PROXY: "cloudflare"` (behind your own reverse proxy, `"1"`), so the server
 sees each visitor's real address for its wrong-passphrase limits and for telling home from away.
 
-Keep `data/keys.json` safe: without it the data can't be read. To keep the key off the data disk, put it in a file and
-set `PLENTY_DATA_KEY_FILE`.
+**The data key** (0.36.0): a new server makes it in `/keys/plenty-data-key`, apart from the data, so a copy of the data
+alone can't be read. Set-up and Settings › Updates and backups say where it is. Keep a copy somewhere safe (a password
+manager is good; `docker cp plenty-connect:/keys/plenty-data-key .`): without it nobody can read the data or its
+backups. A server set up before 0.36.0 keeps its key in `keys.json` until you move it
+([how](docs/configuration.md)); or set `PLENTY_DATA_KEY_FILE` to a key file of your own.
 
 ### Updating from the web page
 
@@ -134,6 +148,7 @@ services:
     labels:
       com.centurylinklabs.watchtower.enable: "true"
     volumes:
+      # keep the data where yours already is: ./data here, or plenty-data:/data on a new server (as above)
       - ./data:/data
     read_only: true
     tmpfs:

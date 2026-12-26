@@ -11,7 +11,8 @@ pub enum Web {
     /// The real network.
     #[default]
     Real,
-    /// The tests' pretend web (`None`: no network).
+    /// The tests' pretend web (`None`: no network). Only the black-box fixtures make one (`test-fixtures`).
+    #[cfg_attr(not(feature = "test-fixtures"), allow(dead_code))]
     Pretend(Arc<Mutex<Option<String>>>),
 }
 

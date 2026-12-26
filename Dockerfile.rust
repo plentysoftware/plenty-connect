@@ -15,7 +15,7 @@ COPY server/Cargo.toml server/Cargo.lock ./
 COPY server/src ./src
 # the black-box test data the unit tests read (not in the image)
 COPY server/tests ./tests
-RUN cargo build --release --locked && strip target/release/plenty-connect
+RUN cargo build --release --locked --no-default-features && strip target/release/plenty-connect
 
 # Country maps for Plenty Find and Refuel (maps-tiles): Protomaps' own tool, go-pmtiles (BSD-3-Clause), cut a
 # country out of Protomaps' daily build; the map's label fonts come from Protomaps' basemaps-assets (OFL-1.1). Both
@@ -49,7 +49,7 @@ COPY public ./public
 COPY server/restock-helper.mjs ./restock-helper.mjs
 # Restock's own server code (plentysoftware/restock-server), run by the helper when Restock is turned on
 COPY vendor ./vendor
-RUN apk add --no-cache tzdata && mkdir -p /data && chown node:node /data
+RUN apk add --no-cache tzdata && mkdir -p /data /keys && chown node:node /data /keys
 USER node
 VOLUME /data
 EXPOSE 8787

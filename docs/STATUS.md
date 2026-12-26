@@ -24,13 +24,13 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - **F4, F7 (server):** `safety.rs` (Safety reset: stop sharing, links off, other phones signed out, nothing deleted) and `emergency.rs` (Emergency access: nobody by default, a wait, the owner can refuse, then a download that shows in Who saw what). `test/family.test.mjs`.
 - **Web Settings:** Household (instant sync, region, the six defaults) and Email cards; set-up's first step asks for the region (`POST /api/v1/setup` keeps it). Plenty Core pinned at 909e6be.
 
+## Recent (0.36.0, round 3: the outside reviews, and a first-run fault)
+- **PLENTY-04:** fixtures behind the `test-fixtures` feature (default on, so CI keeps them); `Dockerfile.rust` builds `--no-default-features`; CI lints that build too. **SEC-03:** `PLENTY_KEY_DIR` (compose: `/keys`): a new server makes its data key there, says where (log, set-up, Settings); a lost key file is never swapped for a new key. **First run:** compose uses Docker volumes; a data folder not the server's says "Run: sudo chown -R 1000:1000 ./data"; the log says the uid. `image.sh` checks all three.
+
 ## Carry list (still open before 0.36.0)
 - **Done:** 13 (Core's shared pages hide the rows Connect doesn't use), 54 (above), 90 (above), 92 (App lock is Core's). 76–89: done in 0.35.6 or with Core's pieces (see the history).
 - **Not relevant:** 1 and 8 (the app has no Your data, export or import of its own; downloads are the server's), 2, 18 and 25 (no list acts on several at once: people and devices are changed one at a time), 91 (no switch, see above).
-- **11 (hard-to-find features):** reviewed: every action is a row, a header shortcut or the ⋮; nothing only behind a gesture or typing.
-
-## Decisions made for Declan
-- A person's header shortcuts are Add device, Download and Rename (the likely jobs; Remove stays in the ⋮, in red). A device's are Rename and Disconnect.
+- **11 (hard-to-find features):** reviewed: every action is a row, a header shortcut or the ⋮. Header shortcuts: a person's Add device, Download, Rename; a device's Rename, Disconnect.
 
 ## Test first
 - On the 6a: App lock (turn on, leave, come back after Lock again after; Back on the lock leaves the app); Settings › Plenty Connect's "Using the home address now"; a person's and a device's shortcuts.

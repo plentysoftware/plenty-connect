@@ -8,17 +8,19 @@ IMAGE="${1:-plenty-connect-rust:dev}"
 RUN="${2:-podman}"
 NAME="pc-image-test-$$"
 DATA="$(mktemp -d)"
+KEYS="$(mktemp -d)"
 PORT=18995
 fail() { echo "image test: $*" >&2; $RUN logs "$NAME" >&2 2>/dev/null || true; $RUN rm -f "$NAME" > /dev/null 2>&1 || true; exit 1; }
-cleanup() { $RUN rm -f "$NAME" > /dev/null 2>&1 || true; $RUN unshare rm -rf "$DATA" 2>/dev/null || rm -rf "$DATA"; }
+cleanup() { $RUN rm -f "$NAME" > /dev/null 2>&1 || true; for d in "$DATA" "$KEYS"; do $RUN unshare rm -rf "$d" 2>/dev/null || rm -rf "$d"; done; }
 trap cleanup EXIT
 # podman rootless: uid 1000 in the container is a sub-uid outside, so the folder is handed over inside the namespace
 # (and on an SELinux machine such as Fedora the folder is relabelled for the container: ":Z")
 VOL="$DATA:/data"
-if [ "$RUN" = podman ]; then podman unshare chown 1000:1000 "$DATA"; VOL="$DATA:/data:Z"; else chown 1000:1000 "$DATA" 2>/dev/null || chmod 777 "$DATA"; fi
+KVOL="$KEYS:/keys"
+if [ "$RUN" = podman ]; then podman unshare chown 1000:1000 "$DATA" "$KEYS"; VOL="$DATA:/data:Z"; KVOL="$KEYS:/keys:Z"; else chown 1000:1000 "$DATA" "$KEYS" 2>/dev/null || chmod 777 "$DATA" "$KEYS"; fi
 start() {
   $RUN run -d --name "$NAME" -p "127.0.0.1:$PORT:8787" -e TZ=Australia/Brisbane -e PLENTY_REQUIRE_ENCRYPTION=1 \
-    -v "$VOL" --read-only --tmpfs /tmp --security-opt no-new-privileges:true --cap-drop ALL "$IMAGE" > /dev/null
+    -e PLENTY_KEY_DIR=/keys -v "$KVOL" -v "$VOL" --read-only --tmpfs /tmp --security-opt no-new-privileges:true --cap-drop ALL "$IMAGE" > /dev/null
   for i in $(seq 1 100); do curl -fs "http://127.0.0.1:$PORT/api/v1/health" > /dev/null 2>&1 && return 0; sleep 0.2; done
   fail "it didn't answer"
 }
@@ -43,6 +45,10 @@ MODES="$($RUN exec "$NAME" stat -c '%a %n' /data/plenty.db /data/keys.json /data
 echo "$MODES" | grep -q '^600 /data/plenty.db$' || fail "plenty.db isn't 0600: $MODES"
 echo "$MODES" | grep -q '^600 /data/keys.json$' || fail "keys.json isn't 0600: $MODES"
 echo "$MODES" | grep -q '^700 /data/files$' || fail "files isn't 0700: $MODES"
+# 0.36.0 (SEC-03): a new server makes its data key in PLENTY_KEY_DIR, 0600, apart from the data folder, and says so
+[ "$($RUN exec "$NAME" stat -c '%a' /keys/plenty-data-key)" = 600 ] || fail "the data key isn't in /keys, 0600"
+$RUN exec "$NAME" grep -q '"dataKey"' /data/keys.json && fail "the data key is in the data folder too"
+$RUN logs "$NAME" 2>&1 | grep -q 'the data key is in /keys/plenty-data-key' || fail "the log doesn't say where the data key is"
 # the test switch is refused in a container, even when asked for
 $RUN exec -e PLENTY_TEST_FIXTURES=1 "$NAME" /app/plenty-connect test-server 18999 > /dev/null 2>&1 && fail "the test server started in a container"
 # the root filesystem is read-only
@@ -55,4 +61,23 @@ rm -f "$JAR"
 $RUN restart "$NAME" > /dev/null
 for i in $(seq 1 100); do curl -fs "http://127.0.0.1:$PORT/api/v1/health" > /dev/null 2>&1 && break; sleep 0.2; done
 curl -fs "http://127.0.0.1:$PORT/api/v1/about" | grep -q '"Image test"' || fail "the household wasn't there after a restart"
+# 0.36.0: the compose.yaml default, Docker named volumes: a new one takes /data's and /keys' owner from the image,
+# so it starts with no steps
+VOLN="pc-image-vol-$$"
+$RUN rm -f "$NAME" > /dev/null
+$RUN run -d --name "$NAME" -p "127.0.0.1:$PORT:8787" -e PLENTY_KEY_DIR=/keys -v "$VOLN-data:/data" -v "$VOLN-keys:/keys" \
+  --read-only --tmpfs /tmp --cap-drop ALL "$IMAGE" > /dev/null
+ok=""; for i in $(seq 1 100); do curl -fs "http://127.0.0.1:$PORT/api/v1/health" > /dev/null 2>&1 && { ok=1; break; }; sleep 0.2; done
+[ -n "$ok" ] || fail "it didn't start on new named volumes"
+$RUN logs "$NAME" 2>&1 | grep -q 'running as uid 1000' || fail "the log doesn't say which uid it runs as"
+$RUN rm -f "$NAME" > /dev/null; $RUN volume rm "$VOLN-data" "$VOLN-keys" > /dev/null 2>&1 || true
+# a bind-mounted folder Docker made as root: it stops, saying exactly what to run
+ROOTED="$(mktemp -d)"
+if [ "$RUN" = podman ]; then podman unshare chown 0:0 "$ROOTED"; RVOL="$ROOTED:/data:Z"; else chown 0:0 "$ROOTED"; RVOL="$ROOTED:/data"; fi
+chmod 755 "$ROOTED"
+$RUN run -d --name "$NAME" -v "$RVOL" --read-only --tmpfs /tmp --cap-drop ALL "$IMAGE" > /dev/null
+for i in $(seq 1 50); do $RUN logs "$NAME" 2>&1 | grep -q 'chown' && break; sleep 0.2; done
+SAID="$($RUN logs "$NAME" 2>&1)"
+$RUN unshare rm -rf "$ROOTED" 2>/dev/null || rm -rf "$ROOTED"
+echo "$SAID" | grep -q 'Run: sudo chown -R 1000:1000 ./data, then restart the server' || fail "a root-owned data folder doesn't say what to run: $SAID"
 echo "image test: all good ($IMAGE)"

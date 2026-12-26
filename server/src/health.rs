@@ -122,6 +122,8 @@ pub fn web(c: &mut Ctx) -> Result<Answer, HttpError> {
     let people = s.people()?;
     let people = people.iter().filter(|p| p.gone.is_none()).count();
     let push = crate::push::summary(&s, &devices)?;
+    // 0.36.0 (SEC-03): where the data key is: a file apart from the data folder, or keys.json inside it
+    let key_file = s.key_file.as_ref().map(|f| f.display().to_string());
     let found = problems(failed.as_deref(), free, total, newer.as_deref());
     // the update is the last problem, and only there when something newer is out
     let urgent = found.len() > usize::from(newer.is_some());
@@ -145,6 +147,7 @@ pub fn web(c: &mut Ctx) -> Result<Answer, HttpError> {
         "people": people,
         "devices": devices.len(),
         "push": push,
+        "dataKey": { "file": key_file, "apart": key_file.is_some() },
         "problems": found,
     })))
 }

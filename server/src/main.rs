@@ -167,30 +167,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        Some("test-server") => {
-            if !matches!(
-                env.get("PLENTY_TEST_FIXTURES")
-                    .map(|s| s.trim().to_ascii_lowercase())
-                    .as_deref(),
-                Some("1" | "true" | "yes")
-            ) {
-                eprintln!("Start this with PLENTY_TEST_FIXTURES=1: it is the black-box tests' server, never a real one.");
-                return ExitCode::from(78);
-            }
-            if let Some(why) = config::test_fixtures_refusal(&env) {
-                eprintln!("{why}");
-                return ExitCode::from(78);
-            }
-            let port: u16 = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(0);
-            let holder = match fixtures::Holder::test() {
-                Ok(h) => h,
-                Err(e) => {
-                    eprintln!("plenty-connect: {e}");
-                    return ExitCode::FAILURE;
-                }
-            };
-            run(holder, ([127, 0, 0, 1], port).into(), true)
-        }
+        Some("test-server") => test_server(&env, &args),
         None | Some("serve") => {
             // the real server never offers the test switch
             if matches!(
@@ -224,7 +201,8 @@ fn main() -> ExitCode {
                 }
             };
             log::line(&format!(
-                "Plenty Connect {VERSION} on port {port}, data in {dir}"
+                "Plenty Connect {VERSION} on port {port}, data in {dir}, running as uid {}",
+                store::my_uid()
             ));
             run(
                 fixtures::Holder::real(app),
@@ -237,6 +215,41 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// `plenty-connect test-server <port>`: the black-box tests' server, only in a build with the `test-fixtures`
+/// feature (CI's; never the release image).
+#[cfg(feature = "test-fixtures")]
+fn test_server(env: &config::Env, args: &[String]) -> ExitCode {
+    if !matches!(
+        env.get("PLENTY_TEST_FIXTURES")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref(),
+        Some("1" | "true" | "yes")
+    ) {
+        eprintln!("Start this with PLENTY_TEST_FIXTURES=1: it is the black-box tests' server, never a real one.");
+        return ExitCode::from(78);
+    }
+    if let Some(why) = config::test_fixtures_refusal(env) {
+        eprintln!("{why}");
+        return ExitCode::from(78);
+    }
+    let port: u16 = args.get(1).and_then(|p| p.parse().ok()).unwrap_or(0);
+    let holder = match fixtures::Holder::test() {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("plenty-connect: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    run(holder, ([127, 0, 0, 1], port).into(), true)
+}
+
+/// The release image has no test server (PLENTY-04): it says so and stops.
+#[cfg(not(feature = "test-fixtures"))]
+fn test_server(_env: &config::Env, _args: &[String]) -> ExitCode {
+    eprintln!("This build has no test server: it is for real use.");
+    ExitCode::from(78)
 }
 
 fn run(holder: fixtures::Holder, addr: std::net::SocketAddr, announce: bool) -> ExitCode {

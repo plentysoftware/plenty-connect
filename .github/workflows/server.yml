@@ -70,6 +70,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      # 0.36.0 (PLENTY-04): the release image's build, without the black-box fixtures, is linted too
+      - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+        if: ${{ !cancelled() }}
       - run: cargo test --locked --no-fail-fast
         if: ${{ !cancelled() }}
       - run: cargo build --locked

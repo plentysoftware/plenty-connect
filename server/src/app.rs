@@ -204,6 +204,13 @@ impl App {
                     s.setup_code()?
                 ));
             }
+            // 0.36.0 (SEC-03): say where the data key is, when it's apart from the data folder
+            if let Some(f) = &s.key_file {
+                crate::log::line(&format!(
+                    "plenty-connect: the data key is in {}, apart from the data folder. Keep a copy of it somewhere safe: without it nobody can read the data or its backups.",
+                    f.display()
+                ));
+            }
         }
         // locked out? a recovery code at the next start too
         if let Err(e) = app.check_reset() {

@@ -75,7 +75,7 @@ pub fn summary(dir: &Path) -> Result<String, CheckError> {
     let data_key = if keys.has("dataKey") {
         "in keys.json"
     } else if keys.has("dataKeyFromFile") {
-        "in PLENTY_DATA_KEY_FILE"
+        "in its own file (PLENTY_DATA_KEY_FILE or PLENTY_KEY_DIR)"
     } else {
         "missing"
     };

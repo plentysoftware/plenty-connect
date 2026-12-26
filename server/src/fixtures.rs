@@ -1,25 +1,36 @@
 //! The black-box tests' fixtures (`test/blackbox/README.md`): only in `plenty-connect test-server`, which refuses to
 //! run in production or inside a container, exactly as `test/blackbox/start-node.mjs` does. The real server never
-//! has them.
+//! has them. From 0.36.0 (PLENTY-04) they are only built with the `test-fixtures` feature: on by default, so CI's
+//! builds and tests have them, and off in the release image (`Dockerfile.rust` builds `--no-default-features`).
 
 use crate::app::App;
+#[cfg(feature = "test-fixtures")]
 use crate::clock::Clock;
+#[cfg(feature = "test-fixtures")]
 use crate::config::Env;
 
+#[cfg(feature = "test-fixtures")]
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
-use hyper::{Response, StatusCode};
+#[cfg(feature = "test-fixtures")]
+use hyper::StatusCode;
+#[cfg(feature = "test-fixtures")]
 use serde_json::{json, Value};
+#[cfg(feature = "test-fixtures")]
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, RwLock};
+#[cfg(feature = "test-fixtures")]
+use std::sync::Mutex;
+use std::sync::{Arc, RwLock};
 
 /// The server now, swapped by a reset or a restart.
 pub struct Holder {
     app: RwLock<Arc<App>>,
+    #[cfg(feature = "test-fixtures")]
     test: Option<Test>,
 }
 
 /// The test server's own state.
+#[cfg(feature = "test-fixtures")]
 struct Test {
     dir: Mutex<PathBuf>,
     env: Mutex<Env>,
@@ -36,11 +47,13 @@ impl Holder {
         crate::restock::apply_later(&app);
         Holder {
             app: RwLock::new(app),
+            #[cfg(feature = "test-fixtures")]
             test: None,
         }
     }
 
     /// The tests' server: a fresh data folder, the setup code ABCD-EFGH-IJKL.
+    #[cfg(feature = "test-fixtures")]
     pub fn test() -> Result<Holder, String> {
         crate::log::keep();
         let clock = Clock::default();
@@ -71,6 +84,7 @@ impl Holder {
         self.app.read().ok().map(|a| Arc::clone(&a))
     }
 
+    #[cfg(feature = "test-fixtures")]
     fn swap(&self, app: App) {
         let app = Arc::new(app);
         crate::restock::apply_later(&app);
@@ -80,6 +94,7 @@ impl Holder {
     }
 }
 
+#[cfg(feature = "test-fixtures")]
 fn new_dir() -> std::io::Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
     let d = std::env::temp_dir().join(format!(
@@ -90,6 +105,7 @@ fn new_dir() -> std::io::Result<PathBuf> {
     Ok(d)
 }
 
+#[cfg(feature = "test-fixtures")]
 fn test_env(extra: &Value) -> Env {
     let mut env = Env::default();
     env.set("PLENTY_SETUP_CODE", "ABCD-EFGH-IJKL");
@@ -106,10 +122,11 @@ fn test_env(extra: &Value) -> Env {
     env
 }
 
-type Out = Response<crate::stream::Body>;
+type Out = hyper::Response<crate::stream::Body>;
 
+#[cfg(feature = "test-fixtures")]
 fn answer(status: u16, body: &Value) -> Out {
-    let mut r = Response::new(crate::stream::full(crate::json::stringify(body)));
+    let mut r = hyper::Response::new(crate::stream::full(crate::json::stringify(body)));
     *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     if let Ok(v) = "application/json".parse() {
         r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
@@ -117,6 +134,7 @@ fn answer(status: u16, body: &Value) -> Out {
     r
 }
 
+#[cfg(feature = "test-fixtures")]
 async fn read_json(body: Incoming) -> Value {
     let bytes = body
         .collect()
@@ -130,6 +148,7 @@ async fn read_json(body: Incoming) -> Value {
 }
 
 /// Only plain names inside the data folder (the same check as start-node.mjs).
+#[cfg(feature = "test-fixtures")]
 fn plain_name(name: &str, allow_empty: bool) -> bool {
     if name.is_empty() {
         return allow_empty;
@@ -144,6 +163,7 @@ fn plain_name(name: &str, allow_empty: bool) -> bool {
     name.split('/').all(|p| ok_part(p) && p != "..")
 }
 
+#[cfg(feature = "test-fixtures")]
 fn query_name(query: Option<&str>) -> String {
     query
         .unwrap_or("")
@@ -156,6 +176,7 @@ fn query_name(query: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(feature = "test-fixtures")]
 fn percent(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::new();
@@ -180,7 +201,20 @@ fn percent(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Without the `test-fixtures` feature (the release image) there are none: every request goes on as any other.
+#[cfg(not(feature = "test-fixtures"))]
+pub async fn handle(
+    _holder: &Holder,
+    _method: &str,
+    _path: &str,
+    _query: Option<&str>,
+    _body: Incoming,
+) -> Option<Out> {
+    None
+}
+
 /// A fixture's answer, or `None` when this isn't the tests' server (the request then goes on as any other).
+#[cfg(feature = "test-fixtures")]
 pub async fn handle(
     holder: &Holder,
     method: &str,
@@ -363,7 +397,7 @@ pub async fn handle(
             }
             match std::fs::read(&file) {
                 Ok(bytes) if file.is_file() => {
-                    let mut r = Response::new(crate::stream::full(bytes));
+                    let mut r = hyper::Response::new(crate::stream::full(bytes));
                     if let Ok(v) = "application/octet-stream".parse() {
                         r.headers_mut().insert(hyper::header::CONTENT_TYPE, v);
                     }

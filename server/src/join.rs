@@ -289,7 +289,9 @@ pub fn setup(c: &mut Ctx) -> Result<Answer, HttpError> {
     crate::restock::apply_later(&c.app);
     s.note("set-up", &json!({ "by": p.id }))?;
     crate::web::new_session(c, &s, &p.id)?;
-    json(json!({ "ok": true, "house": name, "person": p.out() }))
+    // 0.36.0 (SEC-03): where the data key is, for the page to say
+    let key_file = s.key_file.as_ref().map(|f| f.display().to_string());
+    json(json!({ "ok": true, "house": name, "person": p.out(), "dataKey": key_file }))
 }
 
 /// `POST /api/v1/web/login`: an admin signs in with their name and passphrase.

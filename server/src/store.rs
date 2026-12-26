@@ -32,8 +32,8 @@ pub enum StoreError {
         "{0} is damaged. Restore it from a backup: without it the server can't read its data."
     )]
     KeysDamaged(String),
-    /// PLENTY_DATA_KEY_FILE isn't a 32-byte key.
-    #[error("PLENTY_DATA_KEY_FILE must hold a 32-byte key in base64url.")]
+    /// The data key's own file (PLENTY_DATA_KEY_FILE, or PLENTY_KEY_DIR's) isn't a 32-byte key.
+    #[error("The data key's file must hold a 32-byte key in base64url.")]
     KeyFileBad,
     /// PLENTY_DATA_KEY_FILE holds another key.
     #[error("PLENTY_DATA_KEY_FILE holds a different key from {0}. To move the key off the data disk, put keys.json's dataKey in that file.")]
@@ -50,6 +50,52 @@ pub enum StoreError {
     /// The server's own box key.
     #[error("keys.json's boxKey can't be read. Restore it from a backup.")]
     BoxKey,
+    /// keys.json says the key is in a file of its own, and no file was found (0.36.0): never a new key.
+    #[error("keys.json says the data key is in a file of its own, and there's none: set PLENTY_DATA_KEY_FILE to it, or put it back in PLENTY_KEY_DIR's plenty-data-key. Without it the data can't be read.")]
+    KeyFileMissing,
+    /// The data folder belongs to someone else (0.36.0): Docker made a bind-mounted folder as root, say.
+    #[error("The data folder {dir} can't be written: it belongs to uid {owner}, and this server runs as uid {uid}. Run: sudo chown -R {uid}:{uid} {host}, then restart the server. (With the compose.yaml from 0.36.0 on, the data is in a Docker volume and this never comes up.)")]
+    NotOurs {
+        /// The folder, as the server sees it.
+        dir: String,
+        /// Who owns it.
+        owner: u32,
+        /// Who the server runs as.
+        uid: u32,
+        /// What to chown on the host (`./data` for the usual compose bind mount).
+        host: String,
+    },
+}
+
+/// The uid this process runs as (from /proc, so no libc), or 1000, the image's.
+pub fn my_uid() -> u32 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            let line = s.lines().find(|l| l.starts_with("Uid:"))?.to_string();
+            line.split_whitespace().nth(1)?.parse().ok()
+        })
+        .unwrap_or(1000)
+}
+
+/// A data folder it can't write to, in words that say what to run.
+fn denied(dir: &Path, e: std::io::Error) -> StoreError {
+    use std::os::unix::fs::MetadataExt;
+    if e.kind() != std::io::ErrorKind::PermissionDenied {
+        return StoreError::Io(e);
+    }
+    let owner = std::fs::metadata(dir).map(|m| m.uid()).unwrap_or(0);
+    let host = if dir == Path::new("/data") {
+        "./data".to_string()
+    } else {
+        dir.display().to_string()
+    };
+    StoreError::NotOurs {
+        dir: dir.display().to_string(),
+        owner,
+        uid: my_uid(),
+        host,
+    }
 }
 
 /// The tables Node makes first, in one block (`store.mjs` `SCHEMA`), word for word.
@@ -114,6 +160,8 @@ pub struct Store {
     notes: u64,
     /// PLENTY_BACKUP_COPY_DIR (0.35.0): a folder on another disk where each night's backup is really copied.
     pub copy_dir: Option<PathBuf>,
+    /// Where the data key is when it's off the data folder (0.36.0, SEC-03), else `None` (in keys.json).
+    pub key_file: Option<PathBuf>,
 }
 
 /// A phone, as the database keeps it (names opened).
@@ -144,9 +192,10 @@ impl Store {
     /// Opens (or makes) the data folder at `dir`, as `openStore` does.
     pub fn open(dir: &Path, env: &crate::config::Env, clock: Clock) -> Result<Store, StoreError> {
         let tmp = dir.join("tmp");
-        std::fs::create_dir_all(&tmp)?;
-        std::fs::create_dir_all(dir.join("files"))?;
-        let (keys_json, key) = open_keys(dir, &tmp, env)?;
+        std::fs::create_dir_all(&tmp).map_err(|e| denied(dir, e))?;
+        std::fs::create_dir_all(dir.join("files"))
+            .map_err(|e| denied(dir, e))?;
+        let (keys_json, key, key_file) = open_keys(dir, &tmp, env)?;
         let server_id = keys_json
             .get("serverId")
             .and_then(Value::as_str)
@@ -195,6 +244,7 @@ impl Store {
                 .filter(|d| !d.is_empty())
                 .map(PathBuf::from),
             removed: Vec::new(),
+            key_file,
         };
         s.add_columns()?;
         s.one_time_steps()?;
@@ -479,12 +529,26 @@ impl Store {
     }
 }
 
-/// keys.json, made on the first start, written atomically, 0600 (`openKeys`).
+/// The data key's file in PLENTY_KEY_DIR (0.36.0, SEC-03).
+pub const KEY_FILE: &str = "plenty-data-key";
+
+/// A data key kept in a file of its own (base64url, 32 bytes).
+fn key_from_file(path: &Path) -> Result<(Vec<u8>, Key), StoreError> {
+    let k = std::fs::read_to_string(path)?;
+    let bytes = unb64u(k.trim()).map_err(|_| StoreError::KeyFileBad)?;
+    let key = Key::from_slice(&bytes).map_err(|_| StoreError::KeyFileBad)?;
+    Ok((bytes, key))
+}
+
+/// keys.json, made on the first start, written atomically, 0600 (`openKeys`). The data key is in keys.json, or in
+/// a file of its own: PLENTY_DATA_KEY_FILE, or (0.36.0, SEC-03) `plenty-data-key` in PLENTY_KEY_DIR, where a new
+/// server makes it, so a copy of the data folder alone can't be read. A server that already has its key in
+/// keys.json keeps it there until that key is put in the folder's file.
 fn open_keys(
     dir: &Path,
     tmp: &Path,
     env: &crate::config::Env,
-) -> Result<(Map<String, Value>, Key), StoreError> {
+) -> Result<(Map<String, Value>, Key, Option<PathBuf>), StoreError> {
     let file = dir.join("keys.json");
     let name = file.display().to_string();
     let mut data: Map<String, Value> = if file.exists() {
@@ -504,10 +568,33 @@ fn open_keys(
         );
         changed = true;
     }
-    let key = if let Some(path) = env.get("PLENTY_DATA_KEY_FILE").filter(|s| !s.is_empty()) {
-        let k = std::fs::read_to_string(path)?;
-        let bytes = unb64u(k.trim()).map_err(|_| StoreError::KeyFileBad)?;
-        let key = Key::from_slice(&bytes).map_err(|_| StoreError::KeyFileBad)?;
+    let key_dir = env.get("PLENTY_KEY_DIR").map(str::trim);
+    let key_dir = key_dir.filter(|d| !d.is_empty()).map(PathBuf::from);
+    let in_dir = key_dir.as_ref().map(|d| d.join(KEY_FILE));
+    let given = env.get("PLENTY_DATA_KEY_FILE").filter(|s| !s.is_empty());
+    // a new server (no key yet, none given) makes its key in the key folder
+    // (never when keys.json says its key is in a file: a lost file must never be swapped for a new key)
+    let has_own = data.get("dataKey").is_some_and(truthy);
+    let has_own = has_own || data.get("dataKeyFromFile").is_some_and(truthy);
+    let missing = in_dir.as_ref().is_some_and(|f| !f.exists());
+    let fresh = missing && !has_own && given.is_none();
+    if let (true, Some(d), Some(f)) = (fresh, &key_dir, &in_dir) {
+        let made = b64u(&keys::random_bytes(32));
+        // a folder it can't write to (made by Docker as root, say) never stops it starting: the key goes in
+        // keys.json as before, and the log and the web page's Settings say so
+        if let Err(e) = atomic_write(f, made.as_bytes(), d) {
+            crate::log::line(&format!(
+                "plenty-connect: PLENTY_KEY_DIR {} can't be written ({e}), so the data key is in keys.json, inside the data folder. Give the folder to uid 1000 to keep the key apart.",
+                d.display()
+            ));
+        }
+    }
+    let key_file = given.map(PathBuf::from).or(in_dir.filter(|f| f.exists()));
+    if key_file.is_none() && data.get("dataKeyFromFile").is_some_and(truthy) {
+        return Err(StoreError::KeyFileMissing);
+    }
+    let key = if let Some(path) = &key_file {
+        let (bytes, key) = key_from_file(path)?;
         if data.get("dataKey").is_some_and(truthy) {
             if data.get("dataKey").and_then(Value::as_str) != Some(b64u(&bytes).as_str()) {
                 return Err(StoreError::KeyFileDiffers(name));
@@ -560,7 +647,7 @@ fn open_keys(
             tmp,
         )?;
     }
-    Ok((data, key))
+    Ok((data, key, key_file))
 }
 
 /// JavaScript's truthiness for a JSON value (`!data.x`).
@@ -625,5 +712,93 @@ pub fn lock_down(dir: &Path) {
         "parcels",
     ] {
         try_mode(dir.join(d), 0o700);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fresh(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "pc-store-{name}-{}",
+            crate::hex(&keys::random_bytes(4))
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_new_server_makes_its_data_key_in_the_key_folder() {
+        let (data, kdir) = (fresh("data"), fresh("keys"));
+        let mut env = crate::config::Env::default();
+        env.set("PLENTY_KEY_DIR", &kdir.display().to_string());
+        let s = Store::open(&data, &env, Clock::default()).unwrap();
+        let file = kdir.join(KEY_FILE);
+        assert_eq!(s.key_file.as_deref(), Some(file.as_path()));
+        let kj = std::fs::read_to_string(data.join("keys.json")).unwrap();
+        assert!(!kj.contains("\"dataKey\""), "{kj}");
+        assert!(kj.contains("\"dataKeyFromFile\":true"), "{kj}");
+        drop(s);
+        // it opens again with the same key, and without the folder it can't
+        let again = Store::open(&data, &env, Clock::default()).unwrap();
+        assert_eq!(again.key_file.as_deref(), Some(file.as_path()));
+        drop(again);
+        let _ = std::fs::remove_dir_all(&data);
+        let _ = std::fs::remove_dir_all(&kdir);
+    }
+
+    #[test]
+    fn a_server_with_its_key_in_keys_json_keeps_it_there() {
+        let (data, kdir) = (fresh("old"), fresh("oldkeys"));
+        let plain = crate::config::Env::default();
+        drop(Store::open(&data, &plain, Clock::default()).unwrap());
+        let mut env = crate::config::Env::default();
+        env.set("PLENTY_KEY_DIR", &kdir.display().to_string());
+        let s = Store::open(&data, &env, Clock::default()).unwrap();
+        assert!(s.key_file.is_none());
+        assert!(!kdir.join(KEY_FILE).exists(), "no second key made");
+        drop(s);
+        let _ = std::fs::remove_dir_all(&data);
+        let _ = std::fs::remove_dir_all(&kdir);
+    }
+
+    #[test]
+    fn a_key_folder_it_cant_write_to_never_stops_it_starting() {
+        let data = fresh("nowrite");
+        let mut env = crate::config::Env::default();
+        env.set("PLENTY_KEY_DIR", "/nonexistent/plenty-keys");
+        let s = Store::open(&data, &env, Clock::default()).unwrap();
+        assert!(s.key_file.is_none());
+        drop(s);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_lost_key_file_is_never_swapped_for_a_new_key() {
+        let (data, kdir) = (fresh("lost"), fresh("lostkeys"));
+        let mut env = crate::config::Env::default();
+        env.set("PLENTY_KEY_DIR", &kdir.display().to_string());
+        drop(Store::open(&data, &env, Clock::default()).unwrap());
+        std::fs::remove_file(kdir.join(KEY_FILE)).unwrap();
+        let e = Store::open(&data, &env, Clock::default()).err().unwrap();
+        assert!(matches!(e, StoreError::KeyFileMissing), "{e}");
+        assert!(!kdir.join(KEY_FILE).exists(), "no new key made");
+        let plain = crate::config::Env::default();
+        let e = Store::open(&data, &plain, Clock::default()).err().unwrap();
+        assert!(matches!(e, StoreError::KeyFileMissing), "{e}");
+        let _ = std::fs::remove_dir_all(&data);
+        let _ = std::fs::remove_dir_all(&kdir);
+    }
+
+    #[test]
+    fn a_data_folder_it_cant_write_to_says_what_to_run() {
+        let e = denied(
+            Path::new("/data"),
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        );
+        let w = e.to_string();
+        assert!(w.contains("Run: sudo chown -R "), "{w}");
+        assert!(w.contains(" ./data, then restart the server"), "{w}");
     }
 }

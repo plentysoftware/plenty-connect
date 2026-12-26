@@ -16,6 +16,7 @@ pub fn line(text: &str) {
 }
 
 /// Starts keeping lines (the tests' server), or clears what's kept.
+#[cfg(feature = "test-fixtures")]
 pub fn keep() {
     if let Ok(mut k) = KEPT.lock() {
         *k = Some(Vec::new());
@@ -23,6 +24,7 @@ pub fn keep() {
 }
 
 /// What's been kept since `keep`.
+#[cfg(feature = "test-fixtures")]
 pub fn kept() -> Vec<String> {
     KEPT.lock().ok().and_then(|k| k.clone()).unwrap_or_default()
 }

@@ -23,14 +23,23 @@ services:
       # so nothing reaches the server around the proxy, and say which proxy is yours (default: Docker's own networks).
       # PLENTY_TRUST_PROXY: "cloudflare"
       # PLENTY_TRUSTED_PROXIES: "172.18.0.5"
-      # Keep the data key off the data disk (see docs/configuration.md): a copy of ./data alone then can't be read.
+      # The data key is made in /keys, apart from /data (0.36.0), so a copy of the data alone can't be read. Keep a
+      # copy of it somewhere safe (docker cp plenty-connect:/keys/plenty-data-key .): without it nobody can read the
+      # data or its backups. A server set up before 0.36.0 keeps its key in keys.json until you move it (see
+      # docs/configuration.md).
+      PLENTY_KEY_DIR: /keys
+      # Or a key file of your own instead (see docs/configuration.md):
       # PLENTY_DATA_KEY_FILE: /run/secrets/plenty-data-key
       # A second copy of each night's backup on another disk (the volume below; see docs/configuration.md):
       # PLENTY_BACKUP_COPY_DIR: /backup-copy
     labels:
       com.centurylinklabs.watchtower.enable: "true"
     volumes:
-      - ./data:/data
+      # Docker volumes (0.36.0): they belong to the server from the start, so there's nothing to set up. To keep
+      # the data in a folder of your own instead (a NAS share, say), use "- ./data:/data" and "- ./keys:/keys", and
+      # first run: mkdir -p data keys && sudo chown -R 1000:1000 data keys (the server runs as uid 1000)
+      - plenty-data:/data
+      - plenty-keys:/keys
       # - /mnt/other-disk/plenty-backups:/backup-copy
     read_only: true
     tmpfs:
@@ -57,3 +66,7 @@ services:
     labels:
       com.centurylinklabs.watchtower.enable: "false"
     # no ports: only plenty-connect, on this stack's own network, can reach it
+
+volumes:
+  plenty-data:
+  plenty-keys:
