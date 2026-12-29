@@ -55,7 +55,7 @@ pub const MINE_DELETED: &str = "mine:deleted";
 pub const MINE_DOWNLOAD: &str = "mine:download";
 const MINE_DELETED_PATH: &str = "/api/v1/mine/deleted";
 /// The deletes the server holds for your answer (0.36.0, the brake on mass deletes).
-const MINE_HELD_PATH: &str = "/api/v1/mine/deletes/held";
+pub(crate) const MINE_HELD_PATH: &str = "/api/v1/mine/deletes/held";
 pub const LINKS: &str = "links";
 pub const LINK: &str = "link:";
 const LINKS_PATH: &str = "/api/v1/web/links";
@@ -249,7 +249,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
             // Home shows the server's health and what's waiting, for admins (0.36.0)
-            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH || k == MINE_HELD_PATH;
+            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH;
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -4865,15 +4865,19 @@ fn mine_deleted(app: &App) -> Page {
 
 /// The deletes the server holds for your answer, each with the phone that asked (`GET /api/v1/mine/deletes/held`,
 /// read as Plenty Core's `brake::server_held` reads it).
-pub(crate) fn held(app: &App) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
-    let v = get(app, MINE_HELD_PATH);
+fn held(app: &App) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
+    held_from(get(app, MINE_HELD_PATH).as_ref())
+}
+
+/// The waiting holds in an answer from `GET /api/v1/mine/deletes/held` (Home asks for it in its own check).
+pub(crate) fn held_from(v: Option<&Value>) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
     let n = |h: &Value, k: &str| {
         h.get(k)
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
             .unwrap_or(0)
     };
-    list(v.as_ref(), "held")
+    list(v, "held")
         .into_iter()
         .filter(|h| s(h, "state") == Some("waiting"))
         .filter_map(|h| {
@@ -4904,6 +4908,7 @@ fn mine_held(app: &Rc<App>, r: usize) {
         std::thread::spawn(move || {
             let r = plenty_sync::brake::answer(&p.client, &id, go);
             later(move |app| {
+                let ok = r.is_ok();
                 match r {
                     Err(e) => dialog::problem(app, w("cn_deleted"), &connect_api::problem(&e).text),
                     Ok(_) if go => say(app, w("cn_held_went")),
@@ -4911,6 +4916,9 @@ fn mine_held(app: &Rc<App>, r: usize) {
                 }
                 forget(app, &[MINE_HELD_PATH, MINE_DELETED_PATH]);
                 draw(app);
+                if ok {
+                    crate::home::answered(app, &id);
+                }
             });
         });
     };

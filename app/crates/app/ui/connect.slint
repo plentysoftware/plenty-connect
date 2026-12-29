@@ -431,7 +431,7 @@ export component ConnectWindow inherits PlentyWindow {
                             live-words: root.health-live-words;
                         }
                         if root.joined && root.is-admin && root.tab == 0: NumbersRow { items: root.numbers; chosen(i) => { root.number-chosen(i); } }
-                        if root.joined && root.is-admin && root.tab == 0: NeedsYou { title: root.needs-title; rows: root.needs; acted(i) => { root.need-acted(i); } }
+                        if root.joined && (root.is-admin || root.needs.length > 0) && root.tab == 0: NeedsYou { title: root.needs-title; rows: root.needs; acted(i) => { root.need-acted(i); } }
                         if root.joined && root.is-admin && root.tab == 0: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.this-phone-title; }

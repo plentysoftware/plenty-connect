@@ -65,6 +65,8 @@ pub struct Home {
     already_now: usize,
     /// Admins: the server's overview (people, devices, apps, the last backup), for Home at a glance.
     pub overview: Option<Value>,
+    /// Deletes the server holds for this person's answer (0.36.0), each with the phone that asked.
+    held: Vec<(plenty_sync::brake::Held, Option<String>)>,
     /// What each "Needs you" row does, in order.
     needs: Vec<Need>,
     /// When the last check finished (ms), for coming back to the screen.
@@ -469,6 +471,7 @@ pub fn check_now(app: &Rc<App>) {
             Ok(v) => (Some(v), None),
             Err(e) => (None, Some(connect_api::problem(&e).text)),
         };
+        let hello_ok = hello.is_some();
         let admin = hello
             .as_ref()
             .and_then(|h| h.pointer("/you/person/admin"))
@@ -508,6 +511,15 @@ pub fn check_now(app: &Rc<App>) {
                 if app.w.upgrade().is_some_and(|w| w.get_tab() != 0) {
                     crate::apps::load_server(app);
                 }
+            });
+        }
+        // big deletes waiting for this person's answer (0.36.0), for everyone
+        if hello_ok {
+            let path = crate::admin::MINE_HELD_PATH;
+            let held = p.client.call("GET", path, None).ok();
+            later(move |app| {
+                app.home.borrow_mut().held = crate::admin::held_from(held.as_ref());
+                draw(app);
             });
         }
     });
@@ -1103,8 +1115,12 @@ pub fn draw_glance(app: &App) {
             }
         }
     }
-    // big deletes the server holds for this person's answer (0.36.0), for everyone, not only admins
-    for (held, _) in crate::admin::held(app) {
+    // big deletes held for this person's answer (0.36.0): the only rows a person who isn't an admin sees
+    if !admin {
+        rows.clear();
+        needs.clear();
+    }
+    for (held, _) in h.held.clone() {
         rows.push(crate::NeedRow {
             icon: crate::icon("bin"),
             text: plenty_ui::brake::waiting_line(&held, "").into(),
@@ -1176,6 +1192,15 @@ pub fn need_acted(app: &Rc<App>, i: usize) {
         Some(Need::Held) => crate::admin::open(app, crate::admin::MINE_DELETED.to_string()),
         None => {}
     }
+}
+
+/// A held delete was answered on Recently deleted: off Home's Needs you.
+pub fn answered(app: &App, id: &str) {
+    app.home
+        .borrow_mut()
+        .held
+        .retain(|(h, _)| h.hold.as_deref() != Some(id));
+    draw(app);
 }
 
 /// Joins one app on this phone (as "Join all my apps" does, for that app alone).
