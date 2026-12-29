@@ -249,7 +249,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
             // Home shows the server's health and what's waiting, for admins (0.36.0)
-            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH;
+            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH || k == MINE_HELD_PATH;
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -275,7 +275,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
 
 /// Home's check (Sync now, or the screen coming back): the Server tab asks Home Assistant's page again.
 pub fn tabs_stale(app: &App) {
-    forget(app, &[HA_PATH, HEALTH_PATH, REQUESTS_PATH]);
+    forget(app, &[HA_PATH, HEALTH_PATH, REQUESTS_PATH, MINE_HELD_PATH]);
 }
 
 /// Home's line on the server's health, for admins (0.36.0, K5): what needs fixing first, in the server's words,
@@ -4865,7 +4865,7 @@ fn mine_deleted(app: &App) -> Page {
 
 /// The deletes the server holds for your answer, each with the phone that asked (`GET /api/v1/mine/deletes/held`,
 /// read as Plenty Core's `brake::server_held` reads it).
-fn held(app: &App) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
+pub(crate) fn held(app: &App) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
     let v = get(app, MINE_HELD_PATH);
     let n = |h: &Value, k: &str| {
         h.get(k)
@@ -6435,8 +6435,24 @@ fn deleted(app: &App) -> Page {
                     action_with(deleted_name(x), "put_back", Some(line), None, false)
                 })
                 .collect();
+            // your own deleted things, and the deletes held for your answer (0.36.0): never a dead end
+            let asks = if held(app).is_empty() {
+                None
+            } else {
+                Some(w("cn_held_title").to_string())
+            };
+            let mine = page_row(
+                w("cn_deleted_mine").into(),
+                "bin",
+                MINE_DELETED.into(),
+                asks,
+            );
             vec![
                 note(w("cn_deleted_info").into()),
+                Section {
+                    label: None,
+                    rows: vec![mine],
+                },
                 Section {
                     label: None,
                     rows: if rows.is_empty() {

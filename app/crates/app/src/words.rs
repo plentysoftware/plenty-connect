@@ -179,6 +179,7 @@ const NEW: &[(&str, &str)] = &[
     ("cn_held_title", "Waiting for you"),
     ("cn_held_from", "From %1$s"),
     ("cn_held_went", "Gone ahead. They're deleted."),
+    ("cn_deleted_mine", "What I deleted"),
     // the storage meter on the Server tab (Plenty Core 0.35.0's StorageMeter)
     ("cn_meter_backups", "Backups"),
     ("cn_meter_else", "Everything else"),

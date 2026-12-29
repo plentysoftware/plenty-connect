@@ -85,6 +85,8 @@ enum Need {
     Device(String),
     /// An app a phone is asking to have turned on: opens its page.
     Asking(String),
+    /// Deletes the server holds for your answer (0.36.0): opens Recently deleted's Waiting for you.
+    Held,
 }
 
 impl Home {
@@ -1101,6 +1103,15 @@ pub fn draw_glance(app: &App) {
             }
         }
     }
+    // big deletes the server holds for this person's answer (0.36.0), for everyone, not only admins
+    for (held, _) in crate::admin::held(app) {
+        rows.push(crate::NeedRow {
+            icon: crate::icon("bin"),
+            text: plenty_ui::brake::waiting_line(&held, "").into(),
+            button: SharedString::new(),
+        });
+        needs.push(Need::Held);
+    }
     win.set_needs_title(w("rd_needs_you").into());
     win.set_needs(ModelRc::new(VecModel::from(rows)));
     h.needs = needs;
@@ -1162,6 +1173,7 @@ pub fn need_acted(app: &Rc<App>, i: usize) {
         Some(Need::Join(pkg)) => join_one(app, pkg),
         Some(Need::Device(id)) => crate::admin::open(app, format!("{}{id}", crate::admin::PHONE)),
         Some(Need::Asking(key)) => crate::apps::open(app, key, None),
+        Some(Need::Held) => crate::admin::open(app, crate::admin::MINE_DELETED.to_string()),
         None => {}
     }
 }
