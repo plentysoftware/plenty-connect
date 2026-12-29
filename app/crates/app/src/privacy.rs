@@ -214,33 +214,52 @@ pub fn page(app: &App, id: &str) -> Option<Page> {
             pp::emergency_person_page(n, &e.waits)
         }
         ids::MAP => {
-            let enc = app.phone.as_ref().is_some_and(|p| p.client.is_encrypted());
-            let connect = if enc {
-                "cn_map_connect_enc"
-            } else {
-                "cn_map_connect"
-            };
-            pp::map_page(&[
-                pp::Where {
-                    place: pp::Place::Phone,
-                    how: w("cn_map_phone").into(),
-                    kinds: Vec::new(),
-                },
-                pp::Where {
-                    place: pp::Place::Connect,
-                    how: w(connect).into(),
-                    kinds: Vec::new(),
-                },
-                pp::Where {
-                    place: pp::Place::Backups,
-                    how: w("cn_map_backups").into(),
-                    kinds: Vec::new(),
-                },
-            ])
+            let mut p = map_page(app);
+            // Anywhere else's ⓘ beside its title and value runs past the right margin with large text: its words go
+            // under it as a note instead, all still shown
+            for section in &mut p.sections {
+                let mut notes = Vec::new();
+                for row in &mut section.rows {
+                    if let Row::Fixed { info, .. } = row {
+                        if let Some(text) = info.take() {
+                            notes.push(Row::Note { text });
+                        }
+                    }
+                }
+                section.rows.extend(notes);
+            }
+            p
         }
         _ => return None,
     };
     Some(page)
+}
+
+/// Where my data lives (F10) for the Connect app: what's on this phone, on the server and in its backups.
+fn map_page(app: &App) -> Page {
+    let enc = app.phone.as_ref().is_some_and(|p| p.client.is_encrypted());
+    let connect = if enc {
+        "cn_map_connect_enc"
+    } else {
+        "cn_map_connect"
+    };
+    pp::map_page(&[
+        pp::Where {
+            place: pp::Place::Phone,
+            how: w("cn_map_phone").into(),
+            kinds: Vec::new(),
+        },
+        pp::Where {
+            place: pp::Place::Connect,
+            how: w(connect).into(),
+            kinds: Vec::new(),
+        },
+        pp::Where {
+            place: pp::Place::Backups,
+            how: w("cn_map_backups").into(),
+            kinds: Vec::new(),
+        },
+    ])
 }
 
 /// A row is tapped on Settings: an emergency contact's page remembers whose it is.
