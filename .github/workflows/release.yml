@@ -40,8 +40,12 @@ jobs:
 
   checks:
     needs: gate
+    # a called workflow can't ask for more than its caller gives: server.yml's test-image job (0.36.0) declares
+    # packages: write, so without it here GitHub refuses to start the release (v0.36.0's first run). test-image
+    # never runs from here: it needs workflow_dispatch with test_image on a branch, and workflow_call leaves it false.
     permissions:
       contents: read
+      packages: write
     uses: ./.github/workflows/server.yml
 
   image:
