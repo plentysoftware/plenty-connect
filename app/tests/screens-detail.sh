@@ -17,7 +17,9 @@ system_dialog_away
 $UI tap "Apps" 30 >> "$OUT/log.txt" || fail "no Apps tab"
 $UI tap-start "Calendar" 20 >> "$OUT/log.txt" || fail "no Calendar on the Apps tab"
 $UI wait "Phones using it" 20 >> "$OUT/log.txt" || fail "Calendar's page didn't open"
-$UI wait "Keeps calendars, events and saved shifts" 5 >> "$OUT/log.txt" || fail "Calendar's page has no header card"
+# the header card's words come with the server's list of apps, which can arrive after the page: asked again every
+# second for up to 30 s (5 s gave up twice on a busy emulator), and still a failure, with the screen's words, if never
+$UI wait "Keeps calendars, events and saved shifts" 30 >> "$OUT/log.txt" || fail "Calendar's page has no header card"
 sleep 1
 shot detail-app-page
 say "an app's page: pictured (detail-app-page.png)"

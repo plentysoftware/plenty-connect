@@ -11,6 +11,8 @@ fail() {
   say "FAILED: $*"
   adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null
   $UI words > "$OUT/failed-words.txt" 2>/dev/null
+  # what was on screen, in the job's own log too
+  echo "-- on screen when it failed:"; cat "$OUT/failed-words.txt" 2>/dev/null
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml > "$OUT/failed-ui.xml" 2>/dev/null
   adb logcat -d > "$OUT/logcat.txt" 2>/dev/null
   exit 1

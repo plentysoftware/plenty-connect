@@ -59,8 +59,11 @@ jobs:
         working-directory: .
         run: |
           bad=$(grep -nE '^\s*image:' compose.yaml README.md | grep -v 'ghcr.io/plentysoftware/plenty-connect:latest' | grep -v '@sha256:[0-9a-f]\{64\}' || true)
-          bad="$bad$(grep -nE '^ARG [A-Z_]+_IMAGE=' Dockerfile.rust | grep -v '@sha256:[0-9a-f]\{64\}' || true)"
+          bad="$bad$(grep -nE '^ARG [A-Z_]+_IMAGE=' Dockerfile.rust tools/fixtures.Dockerfile | grep -v '@sha256:[0-9a-f]\{64\}' || true)"
           if [ -n "$bad" ]; then echo "Not pinned by digest:"; echo "$bad"; exit 1; fi
+          # the family checks' test server is built with the release's own Rust image
+          a=$(grep -E '^ARG RUST_IMAGE=' Dockerfile.rust); b=$(grep -E '^ARG RUST_IMAGE=' tools/fixtures.Dockerfile)
+          [ "$a" = "$b" ] || { echo "tools/fixtures.Dockerfile's RUST_IMAGE differs from Dockerfile.rust's"; exit 1; }
       - name: Every action pinned to a commit
         if: ${{ !cancelled() }}
         working-directory: .
@@ -84,6 +87,15 @@ jobs:
           for bad in "$r:latest" "$r:0.36.0" "$r:0.36" "$r:node" "$r:test-latest" "$r:testing" "other/plenty-connect:test" "$r:test,$r:latest"; do
             if sh tools/image-tag-guard.sh "$bad" 2>/dev/null; then echo "the guard let $bad through"; exit 1; fi
           done
+          # the family checks' image (0.36.0): only :fixtures and :fixtures-<version>, only from that version's tag
+          sh tools/fixtures-tag-guard.sh v0.36.0 "$r:fixtures" "$r:fixtures-0.36.0"
+          for bad in "$r:latest" "$r:0.36.0" "$r:test" "$r:fixtures-0.35.0" "$r:fixtures-latest" "other/plenty-connect:fixtures"; do
+            if sh tools/fixtures-tag-guard.sh v0.36.0 "$bad" 2>/dev/null; then echo "the fixtures guard let $bad through"; exit 1; fi
+          done
+          for src in connect-0360 main 0.36.0 v0.36 ""; do
+            if sh tools/fixtures-tag-guard.sh "$src" "$r:fixtures" 2>/dev/null; then echo "the fixtures guard took $src as a version tag"; exit 1; fi
+          done
+          if sh tools/image-tag-guard.sh "$r:fixtures" 2>/dev/null; then echo "a branch image may not be :fixtures"; exit 1; fi
           # the test-image job pushes only what the guard allowed, and names no release tag
           job=$(sed -n '/^  test-image:$/,$p' .github/workflows/server.yml)
           echo "$job" | grep -q 'sh tools/image-tag-guard.sh' || { echo "the test-image job doesn't run the guard"; exit 1; }
@@ -182,6 +194,19 @@ jobs:
         run: |
           v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' server/Cargo.toml | head -1)
           sudo EXPECT_VERSION="$v" server/tests/image.sh plenty-connect-rust:ci docker
+      - name: The release image has no test server (PLENTY-04)
+        run: |
+          id=$(docker create plenty-connect-rust:ci)
+          docker cp "$id:/app/plenty-connect" /tmp/release-bin > /dev/null && docker rm "$id" > /dev/null
+          if PLENTY_TEST_FIXTURES=1 timeout 10 /tmp/release-bin test-server 18996 2> /tmp/release-bin.log; then
+            echo "the release image's server ran test-server"; exit 1
+          fi
+          grep -q 'no test server' /tmp/release-bin.log || { cat /tmp/release-bin.log; exit 1; }
+      - name: The family checks' test server (tools/fixtures.Dockerfile) builds, runs test-server and has its fixtures
+        run: |
+          v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' server/Cargo.toml | head -1)
+          docker build -f tools/fixtures.Dockerfile -t plenty-connect-fixtures:ci .
+          sh tools/fixtures-check.sh plenty-connect-fixtures:ci "$v"
 
   test-image:
     # run by hand only (test_image), after every other job here is green: the test server's image

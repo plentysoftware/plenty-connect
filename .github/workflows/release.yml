@@ -8,6 +8,10 @@ name: Release
 #   2. server.yml (lints, unit tests, the black-box suite, cargo deny, the image test) is green on this commit,
 #   3. one amd64 image, built and started on an empty folder, says that version in its health.
 # Run by hand with dry_run (and a tag) to check the gates without pushing anything.
+# 0.36.0: after the release image, the family apps' test server goes out too: this release's server built with its
+# fixtures (tools/fixtures.Dockerfile) as :fixtures and :fixtures-<version>, which test/blackbox/start-node.mjs runs for
+# their Household and Restore checks (the release image has no test server since PLENTY-04). Run by hand with
+# fixtures_only (and a version tag) to build just that one for a release that's already out.
 on:
   push:
     tags: ['v*']
@@ -20,6 +24,10 @@ on:
         description: 'Check the gates only: build nothing for ghcr, release nothing'
         type: boolean
         default: true
+      fixtures_only:
+        description: 'Only the family checks test server for this (already released) tag: :fixtures and :fixtures-<version>'
+        type: boolean
+        default: false
 permissions:
   contents: write
   packages: write
@@ -40,6 +48,7 @@ jobs:
 
   checks:
     needs: gate
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.fixtures_only) }}
     # a called workflow can't ask for more than its caller gives: server.yml's test-image job (0.36.0) declares
     # packages: write, so without it here GitHub refuses to start the release (v0.36.0's first run). test-image
     # never runs from here: it needs workflow_dispatch with test_image on a branch, and workflow_call leaves it false.
@@ -50,6 +59,7 @@ jobs:
 
   image:
     needs: [gate, checks]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.fixtures_only) }}
     runs-on: ubuntu-latest
     env:
       DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -114,3 +124,50 @@ jobs:
         run: |
           docker buildx imagetools inspect ghcr.io/plentysoftware/plenty-connect:node >/dev/null 2>&1 \
             || docker buildx imagetools create -t ghcr.io/plentysoftware/plenty-connect:node ghcr.io/plentysoftware/plenty-connect:0.22.0
+
+  fixtures:
+    # the family apps' test server (0.36.0): after this release's image went out, or by hand with fixtures_only for a
+    # release already out. Built from the tag's code (src) with this workflow's tools/fixtures.Dockerfile (wf); only
+    # :fixtures and :fixtures-<version>, from a version tag (tools/fixtures-tag-guard.sh); never :latest or a version tag
+    needs: [gate, image]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && ((github.event_name == 'push' && needs.image.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.fixtures_only)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: wf
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.tag }}
+          path: src
+      - name: The tags (only :fixtures and :fixtures-<version>, from the version tag, checked by the guard)
+        id: t
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          r=ghcr.io/plentysoftware/plenty-connect
+          v="${TAG#v}"
+          sh wf/tools/fixtures-tag-guard.sh "$TAG" "$r:fixtures" "$r:fixtures-$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tags=$r:fixtures $r:fixtures-$v" >> "$GITHUB_OUTPUT"
+      - name: Built from the tag's code; it runs test-server within 25 s, says the version and has its fixtures
+        env:
+          VERSION: ${{ steps.t.outputs.version }}
+        run: |
+          docker build -f wf/tools/fixtures.Dockerfile -t plenty-connect-fixtures:release src
+          sh wf/tools/fixtures-check.sh plenty-connect-fixtures:release "$VERSION"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push it (the guard again, on exactly what is pushed)
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+          TAGS: ${{ steps.t.outputs.tags }}
+        run: |
+          sh wf/tools/fixtures-tag-guard.sh "$TAG" $TAGS
+          for t in $TAGS; do docker tag plenty-connect-fixtures:release "$t" && docker push "$t"; done

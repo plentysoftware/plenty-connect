@@ -6,8 +6,10 @@
 // now starts the Rust server's test mode (`plenty-connect test-server`, the server that ships), with the same
 // /__test/ fixtures (test/blackbox/README.md), so every app's Household check keeps working unchanged:
 //   - the server built in this checkout (server/target/debug/plenty-connect) when there is one;
-//   - otherwise the server from the released image (PLENTY_CONNECT_IMAGE, ghcr.io/plentysoftware/plenty-connect:latest
-//     by default), copied out of it with Docker and run here (the test switch is never allowed inside a container).
+//   - otherwise the family checks' test server image (PLENTY_CONNECT_IMAGE, ghcr.io/plentysoftware/plenty-connect:fixtures
+//     by default: the latest release built with its fixtures, tools/fixtures.Dockerfile), its server copied out with
+//     Docker and run here (the test switch is never allowed inside a container). Since 0.36.0 (PLENTY-04) the release
+//     image (:latest) has no test server at all ("This build has no test server"), so it can't be used here.
 // The name stays for the apps that call it. Never in the Docker image (test/ isn't copied).
 
 import { spawn, execFileSync } from 'node:child_process';
@@ -27,7 +29,7 @@ const port = process.argv[2] ?? '18990';
 function serverBinary() {
   const built = join(ROOT, 'server/target/debug/plenty-connect');
   if (existsSync(built)) return built;
-  const image = process.env.PLENTY_CONNECT_IMAGE || 'ghcr.io/plentysoftware/plenty-connect:latest';
+  const image = process.env.PLENTY_CONNECT_IMAGE || 'ghcr.io/plentysoftware/plenty-connect:fixtures';
   const dir = mkdtempSync(join(tmpdir(), 'plenty-connect-bin-'));
   const out = join(dir, 'plenty-connect');
   execFileSync('docker', ['pull', '-q', image], { stdio: ['ignore', 'ignore', 'inherit'] });

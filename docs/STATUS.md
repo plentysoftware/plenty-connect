@@ -1,8 +1,8 @@
 # Plenty Connect: status
 
 ## Version
-- **Released:** server `v0.35.5` (24 Dec, ab3be3b); app `android-v0.35.6` (26 Dec, main 1796f8f, version code 44, on Plenty Core 0.34.8). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
-- **In progress: 0.36.0, server and app** (bundle 3, "The foundations"; branch `connect-0360` from main 1796f8f). Version 0.36.0 everywhere, version code 45. The app is on Plenty Core 0.35.0 (v0.35.0, 83d2c2e).
+- **Released:** server `v0.36.0` and app `android-v0.36.0` (30 Dec, 2c2bf66, version code 45, on Plenty Core 0.35.0). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
+- **The family checks' test server (30 Dec):** since 0.36.0 the release image has no test server (PLENTY-04), so every app's Household and Restore check failed (start-node.mjs copied it out of `:latest`). Now `start-node.mjs` uses `ghcr.io/plentysoftware/plenty-connect:fixtures`: the release's server built with its fixtures by `tools/fixtures.Dockerfile`, pushed by release.yml after each release as `:fixtures` and `:fixtures-<version>`, from the version tag only (`tools/fixtures-tag-guard.sh`). For 0.36.0, which is already out: run release.yml by hand with tag `v0.36.0` and fixtures_only. server.yml checks the release image refuses test-server and the fixtures image answers.
 
 ## What it does now
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the admins' web page.
@@ -36,4 +36,4 @@ The household's own sync server and its phone app: people, devices, every Plenty
 - On the 6a (30 Dec, test server): checked the privacy pages, Emergency access, the Safety reset preview, What's new, the health card, the storage meter, the accent on dark, the data map at font 1.3, and Go ahead and Keep them on held deletes. Home's held-delete row comes first in Needs you (Core shows one need at a time; on 44ce31c and ceebb19 it sat behind a Join row): check it once on the release build.
 
 ## Next
-- Release 0.36.0, server and app together, from the release commit (tags `v0.36.0` and `android-v0.36.0` on the same commit). The app's new pages need the 0.36.0 server.
+- The next bundle in the work plan. The test server keeps made-up probe devices from the 0.36.0 phone check (Brake probe one to four).

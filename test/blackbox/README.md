@@ -36,7 +36,7 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 **Safety:**
 - `test/` is never copied into the Docker image.
 - The server never offers the switch outside `test-server`, and `test-server` refuses to start when `NODE_ENV=production` (as the image sets) or inside a container (Docker or Podman).
-- `start-node.mjs` keeps its name for the family apps' Household checks, which start the test server through it: it runs the Rust test server (built here, or copied out of the released image).
+- `start-node.mjs` keeps its name for the family apps' Household checks, which start the test server through it: it runs the Rust test server (built here, or copied out of `ghcr.io/plentysoftware/plenty-connect:fixtures`, the latest release built with its fixtures by `tools/fixtures.Dockerfile`; the release image itself has no test server since 0.36.0).
 
 ## Writing a test
 
