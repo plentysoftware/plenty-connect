@@ -16,8 +16,10 @@ pub mod door;
 mod home;
 mod join;
 pub mod phone;
+mod privacy;
 mod settings;
 mod signin;
+mod whats_new;
 pub mod words;
 mod words_table;
 
@@ -283,6 +285,7 @@ struct App {
     add: RefCell<admin::AddPhone>,
     two_step: RefCell<signin::TwoStep>,
     settings: RefCell<settings::Settings>,
+    privacy: RefCell<privacy::Privacy>,
 }
 
 /// Runs the app. `opened` is the `plentyconnect://join` link it was opened with, if any.
@@ -314,12 +317,16 @@ pub fn run(
         add: RefCell::new(admin::AddPhone::default()),
         two_step: RefCell::new(signin::TwoStep::default()),
         settings: RefCell::new(settings::Settings::default()),
+        privacy: RefCell::new(privacy::Privacy::default()),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     // Home as kept last time, drawn before anything is asked (plan A4)
     app.home.borrow_mut().opened = Some(std::time::Instant::now());
     home::load_cache(&app);
     settings::load(&app);
+    // Simple mode (Plenty Core 0.35.0): nothing of Connect's moves into Settings; its four tabs are already its
+    // everyday ones, so Accessibility says so
+    plenty_ui::accessibility::set_simple_moves(&[]);
     settings::wire_lock(&app);
     // first open shows once; a phone that's already joined (through another app, or the old app's join screen)
     // never sees "Join your household"
@@ -338,6 +345,22 @@ pub fn run(
         ));
     }
     first_open(&app, welcome_done);
+    // What's new after an update, before the first screen (Plenty Core 0.35.0); a new install skips it
+    if welcome_done {
+        whats_new::at_start(&app);
+    }
+    win.on_wn_done_pressed({
+        let app = app.clone();
+        move || whats_new::done(&app)
+    });
+    win.on_wn_back({
+        let app = app.clone();
+        move || whats_new::done(&app)
+    });
+    win.on_wn_open_skipped({
+        let app = app.clone();
+        move || whats_new::open_skipped(&app)
+    });
     win.on_scan({
         let app = app.clone();
         move || scan(&app)

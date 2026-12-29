@@ -159,6 +159,29 @@ const NEW: &[(&str, &str)] = &[
     ("cn_update_none", "Nothing newer to install. Up to date (%1$s)."),
     ("cn_update_same", "The server restarted, still on %1$s: the updater didn't install the new version. Check the server's compose file names :latest, then try again."),
     ("cn_update_slow", "The server hasn't restarted after 3 minutes, so the update didn't happen. Check the updater in Dockge, then try again."),
+    // Privacy and security's Plenty Connect card (Plenty Core 0.35.0's privacy pages, 0.36.0)
+    ("cn_map_phone", "Only how this phone joins, signed with its own key"),
+    ("cn_map_connect", "Everything your Plenty apps sync, on your household's server"),
+    ("cn_map_connect_enc", "Everything your Plenty apps sync, encrypted on your household's server"),
+    ("cn_map_backups", "The server's own backups, kept at home"),
+    ("cn_ask_why_body", "Ask %1$s why they downloaded your things: in person, by text or in Plenty Talk. Who saw what keeps every download, so you can show them."),
+    ("cn_remove", "Remove"),
+    ("cn_emergency_remove_sure", "%1$s can no longer ask for your things. Anything they already have stays with them."),
+    ("cn_emergency_removed", "%1$s is off emergency access"),
+    ("cn_emergency_refused", "Said no. %1$s doesn't get access."),
+    ("cn_emergency_asked", "Asked. %1$s is told straight away, and you get access after the wait unless they say no."),
+    ("cn_emergency_added", "%1$s can ask for access now"),
+    ("cn_emergency_no_one", "Everyone at home is named already, or there's no one else yet."),
+    ("cn_privacy_in_app", "That's in the app the thing belongs to."),
+    ("cn_safety_nothing", "Turn on at least one of the two first."),
+    ("cn_safety_done", "Done. Your sharing is reset."),
+    // the brake on mass deletes (0.36.0): what the server holds for your answer, on Recently deleted
+    ("cn_held_title", "Waiting for you"),
+    ("cn_held_from", "From %1$s"),
+    ("cn_held_went", "Gone ahead. They're deleted."),
+    // the storage meter on the Server tab (Plenty Core 0.35.0's StorageMeter)
+    ("cn_meter_backups", "Backups"),
+    ("cn_meter_else", "Everything else"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
 ];
 

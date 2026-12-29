@@ -1,0 +1,150 @@
+//! What's new (Plenty Core 0.35.0, C11): after an update, before the first screen, the new version's changes on
+//! Core's `WhatsNewScreen` (screen 8), with "You skipped 2 updates" when some came between; About's What's new opens
+//! every version's changes. The version last seen is kept on this phone under Core's key.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use plenty_model::source::Ledger;
+use plenty_ui::whats_new as wn;
+use slint::{Image, ModelRc, VecModel};
+
+use crate::{App, WhatsNewRow};
+
+/// The Connect app's notes, newest first: `[{ version, date, items: [{ icon, title, line }] }]`.
+const NOTES: &str = r#"[
+  {"version":"0.36.0","date":"","items":[
+    {"icon":"shield","title":"Safety reset","line":"Stop all your sharing at once, from Privacy and security"},
+    {"icon":"eye-log","title":"Who saw what","line":"You're told whenever someone downloads your things"},
+    {"icon":"sos","title":"Emergency access","line":"Choose who can ask for your things, and how long they wait"},
+    {"icon":"history","title":"Big deletes ask first","line":"Deleting most of something waits for your yes"}]},
+  {"version":"0.35.6","date":"","items":[
+    {"icon":"sync","title":"Steadier joining","line":"Every Plenty app on this phone joins from this one"}]}
+]"#;
+
+thread_local! {
+    /// The version seen before this one, and whether the screen was opened from Settings.
+    static NOW: RefCell<(String, bool)> = const { RefCell::new((String::new(), false)) };
+}
+
+fn current() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+fn seen(app: &App) -> String {
+    app.phone
+        .as_ref()
+        .and_then(|p| Ledger::get(p.store.as_ref(), wn::SEEN_KEY).ok().flatten())
+        .unwrap_or_default()
+}
+
+fn keep(app: &App, version: &str) {
+    if let Some(p) = app.phone.as_ref() {
+        let _ = Ledger::put(p.store.as_ref(), wn::SEEN_KEY, version);
+    }
+}
+
+fn icon(name: &str) -> Image {
+    plenty_ui::icons::svg(name)
+        .and_then(|b| Image::load_from_svg_data(b).ok())
+        .unwrap_or_default()
+}
+
+fn rows(list: Vec<wn::ScreenRow>) -> ModelRc<WhatsNewRow> {
+    ModelRc::new(VecModel::from(
+        list.into_iter()
+            .map(|r| WhatsNewRow {
+                heading: r.heading,
+                icon: icon(&r.icon),
+                title: r.title.into(),
+                line: r.line.into(),
+            })
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// At the start, once first open is done: What's new before the first screen after an update (kept as seen
+/// straight away, so it shows once). True when it's showing.
+pub fn at_start(app: &Rc<App>) -> bool {
+    let notes = wn::parse(NOTES);
+    let was = seen(app);
+    match wn::show(&notes, &was, current()) {
+        wn::Show::Seen => false,
+        wn::Show::Nothing { save } => {
+            keep(app, &save);
+            false
+        }
+        wn::Show::After { save, .. } => {
+            keep(app, &save);
+            let Some(win) = app.w.upgrade() else {
+                return false;
+            };
+            let Some(this) = wn::this_version(&notes, current()) else {
+                return false;
+            };
+            let skipped = wn::skipped(&notes, &was, current());
+            win.set_wn_title(wn::title(crate::words::w("app_name")).into());
+            win.set_wn_version(wn::version_line(this).into());
+            win.set_wn_rows(rows(wn::after_rows(this)));
+            win.set_wn_skipped_title(wn::skipped_title(skipped.len()).into());
+            win.set_wn_skipped_line(wn::skipped_line(&skipped).into());
+            win.set_wn_every(false);
+            NOW.with(|n| *n.borrow_mut() = (was, false));
+            win.set_screen(8);
+            true
+        }
+    }
+}
+
+/// About's What's new: every version's changes, newest first, under a top bar with Back.
+pub fn open_every(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    let notes = wn::parse(NOTES);
+    let was = seen(app);
+    win.set_wn_title(plenty_ui::words::word("plenty_about_whats_new").into());
+    win.set_wn_rows(rows(wn::every_row(&notes, current(), &was, None)));
+    win.set_wn_every(true);
+    NOW.with(|n| *n.borrow_mut() = (was, true));
+    win.set_screen(8);
+}
+
+/// "You skipped 2 updates": the skipped versions' changes, as the full list shows them.
+pub fn open_skipped(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    let notes = wn::parse(NOTES);
+    let was = NOW.with(|n| n.borrow().0.clone());
+    let skipped = wn::skipped(&notes, &was, current());
+    win.set_wn_title(wn::skipped_title(skipped.len()).into());
+    win.set_wn_rows(rows(wn::every_row(
+        &notes,
+        current(),
+        &was,
+        Some(skipped.as_slice()),
+    )));
+    win.set_wn_every(true);
+}
+
+/// Got it, or Back: to Settings when it was opened there, else the app.
+pub fn done(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    let from_settings = NOW.with(|n| n.borrow().1);
+    win.set_screen(i32::from(from_settings));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_notes_read_and_this_version_has_its_own() {
+        let notes = wn::parse(NOTES);
+        assert!(notes.len() >= 2);
+        assert!(wn::this_version(&notes, current()).is_some());
+        assert!(notes.iter().all(|v| !v.items.is_empty()));
+        for v in &notes {
+            for i in &v.items {
+                assert!(plenty_ui::icons::svg(&i.icon).is_some(), "{}", i.icon);
+            }
+        }
+    }
+}

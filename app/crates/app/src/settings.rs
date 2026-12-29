@@ -33,6 +33,8 @@ pub struct Settings {
     checking: bool,
     /// Sync now's last check answered (the card says "Synced" until the page is drawn after another change).
     checked: bool,
+    /// A change that waits for App lock's PIN (turning a locked Simple mode off).
+    after_pin: Option<(String, Value)>,
 }
 
 /// The shared pages' description of this app.
@@ -319,10 +321,32 @@ fn connect_page(app: &App) -> settings::Page {
     page
 }
 
+/// Which server's household defaults were applied here (Plenty Core 0.35.0): once for each server joined.
+const HOUSEHOLD_DONE: &str = "connect_app.household_defaults";
+
+/// The household's defaults, from the first hello after joining a server (Plenty Core 0.35.0's
+/// `household::at_join`): onto the rows still at Use device default, then kept. Once for each server.
+pub fn household(app: &App, hello: &Json) {
+    let Some(p) = app.phone.as_ref() else { return };
+    let server = p.client.server_id().unwrap_or_default();
+    let done = Ledger::get(p.store.as_ref(), HOUSEHOLD_DONE).ok().flatten();
+    if server.is_empty() || done.as_deref() == Some(server.as_str()) {
+        return;
+    }
+    let changed = plenty_ui::household::at_join(&mut app.settings.borrow_mut().shared, hello);
+    let _ = Ledger::put(p.store.as_ref(), HOUSEHOLD_DONE, &server);
+    if !changed.is_empty() {
+        save(app);
+        look(app);
+    }
+}
+
 /// The app's own pages: Plenty Connect, and Permissions (the camera, with this app's reason).
 fn own(app: &App, id: &str) -> Option<Page> {
     match id {
         settings::ids::CONNECT => Some(connect_page(app)),
+        // Privacy and security's Plenty Connect card (Plenty Core 0.35.0, F1 to F10)
+        id if crate::privacy::owns(id) => crate::privacy::page(app, id),
         settings::ids::PERMISSIONS => Some(settings::permissions(
             &[settings::Need {
                 id: "camera",
@@ -449,6 +473,7 @@ fn row(app: &App, s_: usize, r: usize) -> Option<Row> {
 /// A row was tapped (or a switch turned).
 pub fn tapped(app: &Rc<App>, s_: usize, r: usize) {
     let Some(row) = row(app, s_, r) else { return };
+    crate::privacy::opening(app, &row, r);
     let t = app.settings.borrow_mut().nav.tap(&row);
     match t {
         Tapped::Opened => draw(app),
@@ -465,6 +490,9 @@ pub fn tapped(app: &Rc<App>, s_: usize, r: usize) {
             });
         }
         Tapped::Set(key, v) => set(app, &key, v),
+        Tapped::Action(id) if crate::privacy::answers(&id) => {
+            crate::privacy::act(app, &id, &row, r)
+        }
         Tapped::Action(id) => act(app, &id),
         // Help's Plenty Software row (Plenty Core 0.30.0)
         Tapped::Open(url) => app.sys.open_link(&url),
@@ -494,6 +522,11 @@ pub fn tapped(app: &Rc<App>, s_: usize, r: usize) {
 /// A switch on a Settings page.
 pub fn toggled(app: &Rc<App>, s_: usize, r: usize, on: bool) {
     if let Some(Row::Toggle { key, .. }) = row(app, s_, r) {
+        // a sync switch Plenty Core added to the Plenty Connect page is Core's (0.35.0)
+        if plenty_ui::sync_needs::toggled(key, on) {
+            draw(app);
+            return;
+        }
         set(app, key, Value::Bool(on));
     }
 }
@@ -504,6 +537,27 @@ pub fn colour_used(app: &Rc<App>, key: &str, colour: u32) {
 }
 
 fn set(app: &Rc<App>, key: &str, v: Value) {
+    if crate::privacy::set(app, key, &v) {
+        draw(app);
+        return;
+    }
+    // turning a locked Simple mode off asks App lock's PIN first (Plenty Core 0.35.0)
+    let ask_pin = {
+        let s = app.settings.borrow();
+        s.lock.on && plenty_ui::accessibility::needs_pin(&s.shared.choices, key, &v)
+    };
+    if ask_pin {
+        let lock = {
+            let mut s = app.settings.borrow_mut();
+            s.after_pin = Some((key.to_string(), v));
+            s.lock.clone()
+        };
+        draw(app);
+        if let Some(win) = app.w.upgrade() {
+            crate::open_lock(&win, plenty_ui::lock::Purpose::Open, &lock);
+        }
+        return;
+    }
     if key == "plenty_connect_every" {
         if let Value::Int(m) = v {
             if let Some(p) = app.phone.as_ref() {
@@ -539,6 +593,8 @@ fn act(app: &Rc<App>, id: &str) {
         "join_all" => crate::home::join_all(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
+        // About's What's new: every version's changes (Plenty Core 0.35.0's WhatsNewScreen)
+        "whats_new" => crate::whats_new::open_every(app),
         "camera" => {
             app.sys.ask_camera();
             draw(app);
@@ -655,7 +711,7 @@ fn paste(app: &Rc<App>) {
 }
 
 /// "Disconnect this app": only this app leaves the server.
-fn leave_this(app: &Rc<App>) {
+pub(crate) fn leave_this(app: &Rc<App>) {
     let house = app
         .phone
         .as_ref()
@@ -782,6 +838,17 @@ pub fn wire_lock(app: &Rc<App>) {
             let Some(app) = a2.upgrade() else { return };
             app.settings.borrow_mut().lock = lock;
             save(&app);
+            // the right PIN lets the change that waited for it through
+            if matches!(outcome, Some(plenty_ui::lock::Outcome::Opened)) {
+                let waiting = app.settings.borrow_mut().after_pin.take();
+                if let Some((key, v)) = waiting {
+                    let changed = app.settings.borrow_mut().shared.set(&key, &v);
+                    if changed {
+                        save(&app);
+                        look(&app);
+                    }
+                }
+            }
             if let (Some(win), Some(plenty_ui::lock::Outcome::On(said))) =
                 (app.w.upgrade(), outcome)
             {

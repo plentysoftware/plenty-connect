@@ -19,6 +19,11 @@
 - **A brake on mass deletes:** a phone that deletes more than half of something at once (50 or more) is stopped on the server, and nothing goes until someone says go ahead. Admins can also bring back everything one person's phones deleted, on Recently deleted.
 - **A home server with its own certificate (server):** give its fingerprint with the addresses, and new QR codes carry it so phones can trust it.
 - **Plainer limits:** Safety reset says it doesn't stop an admin, and Who saw what says it can't see someone opening the server's files directly.
+- **Your privacy, in the app:** Settings › Privacy and security has a Plenty Connect card: your role, who can see your things, who saw what, emergency access, where your data lives, Download everything and Safety reset.
+- **Big deletes wait for you in the app too:** Recently deleted shows what the server is holding, and you say Go ahead or Keep them.
+- **What's new** shows after an update, and About › What's new lists every version.
+- **Home's health card and the server's storage:** admins see the server's health on Home, with a light while phones sync instantly, and the Server tab shows how full the disk is.
+- **The household's defaults** (time format, units, theme and the rest) apply when you join, wherever you haven't chosen your own.
 - **Shortcuts on a person's page** (Add device, Download, Rename) **and a device's** (Rename, Disconnect).
 
 Server and app 0.36.0.

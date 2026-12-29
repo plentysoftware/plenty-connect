@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -22,7 +22,7 @@ export component ConnectWindow inherits PlentyWindow {
     // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
     // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 ? 1 : 0);
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 ? 1 : 0);
     go-back => {
         if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -36,10 +36,21 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 1) { root.settings-back(); }
         else if (root.screen == 6) { root.screen = 1; }
         else if (root.screen == 7) { root.screen = root.fb-from; }
+        else if (root.screen == 8) { root.wn-back(); }
         else { root.screen = 0; }
     }
     in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join,
-    // 6 Help, 7 Send feedback (Plenty Core 0.33.0's own pages; they opened the web page and the email app before 0.35.3)
+    // 6 Help, 7 Send feedback (Plenty Core 0.33.0's own pages; they opened the web page and the email app before 0.35.3),
+    // 8 What's new (Plenty Core 0.35.0's WhatsNewScreen: after an update, or every version from About)
+    in property <string> wn-title;
+    in property <string> wn-version;
+    in property <[WhatsNewRow]> wn-rows;
+    in property <bool> wn-every;
+    in property <string> wn-skipped-title;
+    in property <string> wn-skipped-line;
+    callback wn-done-pressed();
+    callback wn-open-skipped();
+    callback wn-back();
     in-out property <string> message;
     in property <bool> long-messages;
 
@@ -97,6 +108,13 @@ export component ConnectWindow inherits PlentyWindow {
     in property <bool> step-ok: true;
     in property <string> step-title;
     in property <string> step-line;
+    // Plenty Core 0.35.0's HealthCard: the line under it, and the instant-sync light
+    in property <[string]> health-lines;
+    in property <bool> health-live;
+    in property <string> health-live-words;
+    // the Server tab's storage meter (Plenty Core 0.35.0's StorageMeter), for admins
+    in property <string> meter-summary;
+    in property <[MeterPart]> meter-parts;
     in property <[NumberItem]> numbers;
     in property <string> needs-title;
     in property <[NeedRow]> needs;
@@ -404,22 +422,13 @@ export component ConnectWindow inherits PlentyWindow {
                                 Text { text: root.nj-small; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                             }
                         }
-                        // admins: Home at a glance
-                        if root.joined && root.is-admin && root.tab == 0: Rectangle {
-                            background: root.step-ok ? #0C2A20 : PlentyTheme.card;
-                            border-radius: PlentyTheme.card-corner;
-                            accessible-role: text;
-                            accessible-label: root.step-title + ". " + root.step-line;
-                            HorizontalLayout {
-                                padding: 16px;
-                                spacing: 12px;
-                                Image { source: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); colorize: root.step-ok ? PlentyTheme.text-accent : PlentyTheme.danger; width: 28px; height: 28px; y: 4px; accessible-role: none; }
-                                VerticalLayout {
-                                    spacing: 4px;
-                                    Text { text: root.step-title; color: PlentyTheme.text; font-size: 1.25rem; font-weight: 700; wrap: word-wrap; accessible-role: none; }
-                                    if root.step-line != "": Text { text: root.step-line; color: PlentyTheme.quiet; font-size: 0.95rem; wrap: word-wrap; accessible-role: none; }
-                                }
-                            }
+                        // admins: Home at a glance, on Plenty Core 0.35.0's health card (K5): in step, or what's wrong
+                        if root.joined && root.is-admin && root.tab == 0: HealthCard {
+                            headline: root.step-title;
+                            ok: root.step-ok;
+                            lines: root.health-lines;
+                            live: root.health-live;
+                            live-words: root.health-live-words;
                         }
                         if root.joined && root.is-admin && root.tab == 0: NumbersRow { items: root.numbers; chosen(i) => { root.number-chosen(i); } }
                         if root.joined && root.is-admin && root.tab == 0: NeedsYou { title: root.needs-title; rows: root.needs; acted(i) => { root.need-acted(i); } }
@@ -560,6 +569,8 @@ export component ConnectWindow inherits PlentyWindow {
                                 }
                             }
                         }
+                        // room under the last row for People's round + (Plenty Core 0.35.0)
+                        if root.joined && root.is-admin && root.tab == 2: Rectangle { height: PlentyTheme.room-under-action; }
                         if root.joined && root.tab == 2 && !root.people-admin: Text { text: root.people-not-admin; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
                         if root.joined && root.tab == 3: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
@@ -583,6 +594,12 @@ export component ConnectWindow inherits PlentyWindow {
                                         Row { icon: r.icon; has-icon: true; tile: true; label: r.title; line: r.line; opens: r.opens; clicked => { root.main-row(r.id); } }
                                     }
                                 }
+                            }
+                        }
+                        if root.joined && root.tab == 3 && root.meter-parts.length > 0: Card {
+                            VerticalLayout {
+                                padding: 16px;
+                                StorageMeter { summary: root.meter-summary; parts: root.meter-parts; }
                             }
                         }
                         if root.joined && root.tab == 3 && root.server-note != "": Text { text: root.server-note; color: PlentyTheme.quiet; font-size: 0.9rem; wrap: word-wrap; accessible-role: text; }
@@ -707,6 +724,20 @@ export component ConnectWindow inherits PlentyWindow {
             web => { root.help-web(); }
             feedback => { root.fb-from = 6; root.screen = 7; }
         }
+        if root.screen == 8: WhatsNewScreen {
+            logo: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plenty-connect.svg");
+            has-logo: true;
+            title: root.wn-title;
+            version-line: root.wn-version;
+            rows: root.wn-rows;
+            every: root.wn-every;
+            skipped-title: root.wn-skipped-title;
+            skipped-line: root.wn-skipped-line;
+            done => { root.wn-done-pressed(); }
+            open-skipped => { root.wn-open-skipped(); }
+            go-back => { root.wn-back(); }
+        }
+
         if root.screen == 7: FeedbackScreen {
             title: root.fb-title;
             details: root.fb-details;

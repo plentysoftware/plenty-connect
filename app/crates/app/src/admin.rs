@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use plenty_sync::privacy::Role;
 use plenty_ui::settings::{Page, Row, Section};
 use serde_json::{json, Value};
 use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -53,6 +54,8 @@ pub const FEED: &str = "feed:";
 pub const MINE_DELETED: &str = "mine:deleted";
 pub const MINE_DOWNLOAD: &str = "mine:download";
 const MINE_DELETED_PATH: &str = "/api/v1/mine/deleted";
+/// The deletes the server holds for your answer (0.36.0, the brake on mass deletes).
+const MINE_HELD_PATH: &str = "/api/v1/mine/deletes/held";
 pub const LINKS: &str = "links";
 pub const LINK: &str = "link:";
 const LINKS_PATH: &str = "/api/v1/web/links";
@@ -82,14 +85,6 @@ const HEALTH_PATH: &str = "/api/v1/web/health";
 const ROLES_PATH: &str = "/api/v1/web/roles";
 const REQUESTS_PATH: &str = "/api/v1/web/requests";
 pub const REQUESTS: &str = "requests";
-/// The roles, in the order the pick-one list shows them, with their words.
-const ROLES: [(&str, &str); 5] = [
-    ("admin", "rd_role_admin"),
-    ("adult", "rd_role_adult"),
-    ("teen", "rd_role_teen"),
-    ("child", "rd_role_child"),
-    ("carer", "rd_role_carer"),
-];
 
 /// What the admin pages know.
 #[derive(Default)]
@@ -292,6 +287,33 @@ pub fn health_line(app: &App) -> Option<String> {
     }
     let made = h.pointer("/lastBackup/made").and_then(Value::as_i64)?;
     Some(fill("rd_last_backup_line", &[&ago(Some(made))]))
+}
+
+/// The server's storage for the Server tab's meter, for admins (Plenty Core 0.35.0's StorageMeter, K17): backups and
+/// everything else over the whole disk, from Server health.
+pub fn storage_meter(app: &App) -> Option<plenty_ui::foundations::Meter> {
+    let h = get(app, HEALTH_PATH)?;
+    let n = |k: &str| h.pointer(k).and_then(Value::as_u64);
+    let total = n("/disk/total")?;
+    let used = n("/disk/used").unwrap_or(0);
+    let backups = n("/disk/backups").unwrap_or(0).min(used);
+    Some(plenty_ui::foundations::meter(
+        &[
+            (w("cn_meter_backups").into(), backups),
+            (w("cn_meter_else").into(), used.saturating_sub(backups)),
+        ],
+        total,
+    ))
+}
+
+/// How many phones hear the household's changes straight away (instant sync), for Home's health card; None while
+/// instant sync is off or the server hasn't said.
+pub fn listening(app: &App) -> Option<u64> {
+    let h = get(app, HEALTH_PATH)?;
+    if h.pointer("/push/on").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    h.pointer("/push/listening").and_then(Value::as_u64)
 }
 
 /// Home's line on what teens and children asked for, for admins (0.36.0, F6), when anything is waiting.
@@ -1263,6 +1285,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
         mine_put_back(app, r);
         return;
     }
+    if page == MINE_DELETED && id == "mine_held" {
+        mine_held(app, r);
+        return;
+    }
     if page == MINE_DOWNLOAD && id == "mine_download" {
         mine_download(app);
         return;
@@ -1877,15 +1903,24 @@ fn role_row(app: &App, id: &str, admin: bool) -> Row {
     let kept = kept.as_ref().and_then(|r| r.pointer(&path));
     let fallback = if admin { "admin" } else { "adult" };
     let chosen = kept.and_then(Value::as_str).unwrap_or(fallback);
+    // Plenty Core 0.35.0's roles and their names, in its order; Guest only once the server has guests (or when it's
+    // already someone's role)
+    let picked = Role::of(chosen);
+    let hello = app.home.borrow().hello.clone();
+    let features = hello.as_ref().and_then(|h| h.get("features"));
+    let guests = features
+        .and_then(Value::as_array)
+        .is_some_and(|f| f.iter().any(|x| x.as_str() == Some("guests")));
     Row::Choice {
         title: w("rd_role").into(),
         info: Some(w("rd_role_info").into()),
         key: "person_role",
-        options: ROLES
-            .iter()
-            .map(|(k, name)| (V::Text((*k).into()), w(name).into()))
+        options: Role::ALL
+            .into_iter()
+            .filter(|r| guests || *r != Role::Guest || *r == picked)
+            .map(|r| (V::Text(r.id().into()), plenty_ui::privacy_pages::role_name(r)))
             .collect(),
-        chosen: V::Text(chosen.into()),
+        chosen: V::Text(picked.id().into()),
     }
 }
 
@@ -4786,19 +4821,33 @@ fn mine_deleted(app: &App) -> Page {
                     )
                 })
                 .collect();
-            vec![
-                note(w("cn_deleted_yours_info").into()),
-                Section {
-                    label: None,
-                    rows: if rows.is_empty() {
-                        vec![Row::Note {
-                            text: w("cn_deleted_none").into(),
-                        }]
-                    } else {
-                        rows
-                    },
+            let mut sections = vec![note(w("cn_deleted_yours_info").into())];
+            // Waiting for you: deletes the server holds until you say Go ahead or Keep them
+            let waiting_rows: Vec<Row> = held(app)
+                .iter()
+                .map(|(h, from)| {
+                    let line = plenty_ui::brake::waiting_line(h, "");
+                    let from = from.as_ref().map(|d| fill("cn_held_from", &[d]));
+                    action_with(line, "mine_held", None, from, true)
+                })
+                .collect();
+            if !waiting_rows.is_empty() {
+                sections.push(Section {
+                    label: Some(w("cn_held_title").into()),
+                    rows: waiting_rows,
+                });
+            }
+            sections.push(Section {
+                label: None,
+                rows: if rows.is_empty() {
+                    vec![Row::Note {
+                        text: w("cn_deleted_none").into(),
+                    }]
+                } else {
+                    rows
                 },
-            ]
+            });
+            sections
         }
     };
     Page {
@@ -4806,6 +4855,72 @@ fn mine_deleted(app: &App) -> Page {
         title: w("cn_deleted").into(),
         description: w("cn_deleted_yours_desc").into(),
         sections,
+    }
+}
+
+/// The deletes the server holds for your answer, each with the phone that asked (`GET /api/v1/mine/deletes/held`,
+/// read as Plenty Core's `brake::server_held` reads it).
+fn held(app: &App) -> Vec<(plenty_sync::brake::Held, Option<String>)> {
+    let v = get(app, MINE_HELD_PATH);
+    let n = |h: &Value, k: &str| {
+        h.get(k)
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    list(v.as_ref(), "held")
+        .into_iter()
+        .filter(|h| s(h, "state") == Some("waiting"))
+        .filter_map(|h| {
+            let held = plenty_sync::brake::Held {
+                c: s(h, "c")?.to_string(),
+                count: n(h, "count"),
+                total: n(h, "total"),
+                hold: Some(s(h, "id")?.to_string()),
+            };
+            Some((held, s(h, "deviceName").map(str::to_string)))
+        })
+        .collect()
+}
+
+/// A held delete (row `r`): Plenty Core's question, in red. Go ahead lets them through; Keep them (or Back) keeps
+/// the things, and they come back on the phone.
+fn mine_held(app: &Rc<App>, r: usize) {
+    let Some((h, _)) = held(app).into_iter().nth(r) else {
+        return;
+    };
+    let Some(id) = h.hold.clone() else { return };
+    let (title, body, go, keep) = plenty_ui::brake::question(&h, "");
+    let answer = move |app: &Rc<App>, go: bool| {
+        let Some(p) = app.phone.clone() else { return };
+        let id = id.clone();
+        let c = h.c.clone();
+        let count = h.count;
+        std::thread::spawn(move || {
+            let r = plenty_sync::brake::answer(&p.client, &id, go);
+            later(move |app| {
+                match r {
+                    Err(e) => dialog::problem(app, w("cn_deleted"), &connect_api::problem(&e).text),
+                    Ok(_) if go => say(app, w("cn_held_went")),
+                    Ok(_) => say(app, &plenty_ui::brake::kept(count, &c)),
+                }
+                forget(app, &[MINE_HELD_PATH, MINE_DELETED_PATH]);
+                draw(app);
+            });
+        });
+    };
+    let keep_them = answer.clone();
+    dialog::ask(
+        app,
+        title,
+        body,
+        go,
+        true,
+        move |app| answer(app, true),
+        move |app| keep_them(app, false),
+    );
+    if let Some(win) = app.w.upgrade() {
+        win.set_dialog_cancel(keep.into());
     }
 }
 
@@ -4848,7 +4963,7 @@ fn mine_put_back(app: &Rc<App>, r: usize) {
 }
 
 /// Everything that's yours, as a zip saved where you pick.
-fn mine_download(app: &Rc<App>) {
+pub(crate) fn mine_download(app: &Rc<App>) {
     let Some(p) = app.phone.clone() else { return };
     say(
         app,
@@ -6864,6 +6979,35 @@ pub fn draw_tabs(app: &App) {
         ),
     ]));
     win.set_server_note(SharedString::new());
+    // the server's storage, for admins (Plenty Core 0.35.0's StorageMeter): its parts in the family's colours
+    let meter = if app.home.borrow().admin() {
+        storage_meter(app)
+    } else {
+        None
+    };
+    let green = slint::Color::from_rgb_u8(0x2D, 0x6A, 0x4F);
+    let colours = [green, slint::Color::from_rgb_u8(0xF2, 0x99, 0x4A)];
+    let (summary, parts) = meter.map_or_else(Default::default, |m| {
+        let parts: Vec<crate::MeterPart> = m
+            .parts
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| crate::MeterPart {
+                label: p.label.into(),
+                value: p.value.into(),
+                start: p.start,
+                share: p.share,
+                colour: if p.free {
+                    slint::Color::from_argb_u8(0, 0, 0, 0)
+                } else {
+                    colours.get(i).copied().unwrap_or(green)
+                },
+            })
+            .collect();
+        (m.summary, parts)
+    });
+    win.set_meter_summary(summary.into());
+    win.set_meter_parts(ModelRc::new(VecModel::from(parts)));
     let enc = app.phone.as_ref().is_some_and(|p| p.client.is_encrypted());
     let version = hello
         .as_ref()

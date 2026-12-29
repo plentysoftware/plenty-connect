@@ -473,6 +473,10 @@ pub fn check_now(app: &Rc<App>) {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         later(move |app| {
+            // the household's defaults, once after joining (Plenty Core 0.35.0)
+            if let Some(hello) = hello.as_ref() {
+                crate::settings::household(app, hello);
+            }
             {
                 let mut h = app.home.borrow_mut();
                 if hello.is_some() {
@@ -972,6 +976,22 @@ pub fn draw_glance(app: &App) {
             win.set_step_line(parts.join(" · ").into());
         }
     }
+    // Plenty Core 0.35.0's HealthCard: the line under it, and the instant-sync light while phones listen (K5)
+    let line = win.get_step_line();
+    let lines: Vec<SharedString> = if line.is_empty() {
+        Vec::new()
+    } else {
+        vec![line]
+    };
+    win.set_health_lines(ModelRc::new(VecModel::from(lines)));
+    let live = if admin {
+        crate::admin::listening(app)
+    } else {
+        None
+    };
+    win.set_health_live(live.is_some());
+    let live_words = live.map(plenty_ui::foundations::live_words);
+    win.set_health_live_words(live_words.unwrap_or_default().into());
     // the three numbers: People · Devices · Apps on
     let people_n = ov
         .as_ref()
