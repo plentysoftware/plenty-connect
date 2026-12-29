@@ -26,14 +26,14 @@ The household's own sync server and its phone app: people, devices, every Plenty
 
 ## Recent (0.36.0, round 9: the app on Plenty Core 0.35.0)
 - **Privacy and security's Plenty Connect card** (F1 to F10): Your role, Who can see my things, Who saw what, Keep for…, Emergency access (add, Say no, Ask for access, the wait, Remove), Where my data lives, Download everything and Safety reset, answered in `privacy.rs` from the server on a background thread. **What's new** (`whats_new.rs`, screen 8). **Recently deleted** shows the deletes the server holds (Go ahead or Keep them, Core's red question). **Home's** card is Core's `HealthCard` (with the instant-sync light); the Server tab has Core's `StorageMeter`; People leaves `room-under-action`. Roles use Core's names (Guest once the server has guests). The household's defaults apply once per server after the first hello. A locked Simple mode asks App lock's PIN to turn off.
+- **Rounds 12 and 13 (the 6a check):** held deletes had no way in. Now Home's Needs you has a row for each one (Home asks the server itself, for everyone), and the Server tab's Recently deleted starts with What I deleted.
 - **Not for Connect:** sync_job, the phone-side brake count, clashes, Undo and history, and Lock the data on this phone (the app keeps no records of its own); SetupSteps (no set-up on the phone) and a child's limits (no server side yet).
 
 ## Carry list (still open before 0.36.0)
-- **Done:** 13 (Core's shared pages hide the rows Connect doesn't use), 54 (above), 90 (above), 92 (App lock is Core's). 76–89: done in 0.35.6 or with Core's pieces (see the history).
-- **Not relevant:** 1 and 8 (the app has no Your data, export or import of its own; downloads are the server's), 2, 18 and 25 (no list acts on several at once: people and devices are changed one at a time), 91 (no switch, see above).
+- **Done:** 13 (Core's shared pages hide the rows Connect doesn't use), 54 (above), 90 (above), 92 (App lock is Core's). 76–89: done in 0.35.6 or with Core's pieces (see the history). **Not relevant:** 1 and 8 (the app has no Your data, export or import of its own; downloads are the server's), 2, 18 and 25 (no list acts on several at once: people and devices are changed one at a time), 91 (no switch, see above).
 
 ## Test first
-- On the 6a: App lock; Settings › Privacy and security › Plenty Connect's pages against the test server; What's new after an update; Recently deleted's held deletes; Home's health card and the Server tab's meter.
+- On the 6a (30 Dec, test server): checked the privacy pages, Emergency access, the Safety reset preview, What's new, the health card, the storage meter, the accent on dark, the data map at font 1.3, and Go ahead and Keep them on held deletes. Home's held-delete row comes first in Needs you (Core shows one need at a time; on 44ce31c and ceebb19 it sat behind a Join row): check it once on the release build.
 
 ## Next
-- App green on 6e0c2a0 (App run 52501882346; rounds 10 and 11: the accent on dark is its readable shade, DES-05; the data map inside its margins with large text). Then the phone check on the 6a (when it's free) and the release commit.
+- Release 0.36.0, server and app together, from the release commit (tags `v0.36.0` and `android-v0.36.0` on the same commit). The app's new pages need the 0.36.0 server.

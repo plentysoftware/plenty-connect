@@ -1120,13 +1120,15 @@ pub fn draw_glance(app: &App) {
         rows.clear();
         needs.clear();
     }
-    for (held, _) in h.held.clone() {
-        rows.push(crate::NeedRow {
+    // first: Plenty Core's Needs you shows one row at a time, and these can't wait (the phone keeps asking)
+    for (held, _) in h.held.clone().into_iter().rev() {
+        let row = crate::NeedRow {
             icon: crate::icon("bin"),
             text: plenty_ui::brake::waiting_line(&held, "").into(),
             button: SharedString::new(),
-        });
-        needs.push(Need::Held);
+        };
+        rows.insert(0, row);
+        needs.insert(0, Need::Held);
     }
     win.set_needs_title(w("rd_needs_you").into());
     win.set_needs(ModelRc::new(VecModel::from(rows)));
