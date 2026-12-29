@@ -433,7 +433,11 @@ fn emergency_add(app: &Rc<App>) {
         return;
     }
     let names: Vec<String> = can.iter().map(|(_, n)| n.clone()).collect();
-    let wait = if e.default_wait > 0 { e.default_wait } else { 7 };
+    let wait = if e.default_wait > 0 {
+        e.default_wait
+    } else {
+        7
+    };
     dialog::radio(
         app,
         plenty_ui::words::word("plenty_core_emergency_add").into(),
@@ -501,7 +505,13 @@ mod tests {
 
     #[test]
     fn the_card_pages_are_answered_here_and_consent_is_cores() {
-        for id in [ids::ROLE, ids::WHO_SAW, ids::SAFETY, ids::EMERGENCY, ids::MAP] {
+        for id in [
+            ids::ROLE,
+            ids::WHO_SAW,
+            ids::SAFETY,
+            ids::EMERGENCY,
+            ids::MAP,
+        ] {
             assert!(owns(id), "{id}");
         }
         assert!(!owns(ids::CONSENT));

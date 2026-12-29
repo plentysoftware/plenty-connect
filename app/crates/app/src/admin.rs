@@ -1918,7 +1918,12 @@ fn role_row(app: &App, id: &str, admin: bool) -> Row {
         options: Role::ALL
             .into_iter()
             .filter(|r| guests || *r != Role::Guest || *r == picked)
-            .map(|r| (V::Text(r.id().into()), plenty_ui::privacy_pages::role_name(r)))
+            .map(|r| {
+                (
+                    V::Text(r.id().into()),
+                    plenty_ui::privacy_pages::role_name(r),
+                )
+            })
             .collect(),
         chosen: V::Text(picked.id().into()),
     }

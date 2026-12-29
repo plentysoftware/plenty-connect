@@ -146,31 +146,21 @@ pub(crate) fn save(app: &App) {
 pub fn look(app: &App) {
     let Some(win) = app.w.upgrade() else { return };
     let s = app.settings.borrow();
-    crate::apply_theme(
-        &win,
-        &s.shared.choices,
-        app.sys.dark(),
-        crate::BAR,
-        crate::ACCENT,
-    );
-    // accent words and icons on dark in the accent's lighter shade, so they read at 4.5:1 (the redesign's #11A778)
+    // on dark, the accent's lighter shade (the redesign's #11A778) for everything drawn in it: words, icons, switches
+    // and chosen marks all read at 4.5:1 on the page, cards and menus (Plenty Core 0.35.0's contrast rule, DES-05)
     let t = plenty_ui::theme::Theme::for_app(
         &s.shared.choices,
         app.sys.dark(),
         crate::BAR,
         crate::ACCENT,
     );
-    if t.dark {
-        let card = if t.page == 0 { 0x1C1C1E } else { 0x1B2433 };
-        let shade = plenty_ui::theme::accent_text_shade(t.accent, card);
-        use slint::ComponentHandle;
-        win.global::<crate::PlentyTheme>()
-            .set_text_accent(slint::Color::from_rgb_u8(
-                (shade >> 16) as u8,
-                (shade >> 8) as u8,
-                shade as u8,
-            ));
-    }
+    let accent = if t.dark {
+        let menu = plenty_ui::theme::raised_on(t.page, true);
+        plenty_ui::theme::readable_text_accent(crate::ACCENT, t.page, menu, false)
+    } else {
+        crate::ACCENT
+    };
+    crate::apply_theme(&win, &s.shared.choices, app.sys.dark(), crate::BAR, accent);
     win.set_long_messages(s.shared.choices.long_messages);
     app.sys.secure_screen(s.shared.hide_screens);
 }
