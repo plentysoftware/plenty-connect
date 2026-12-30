@@ -1,8 +1,8 @@
 # Plenty Connect: status
 
 ## Version
-- **Released:** server `v0.36.0` and app `android-v0.36.0` (30 Dec, 2c2bf66, version code 45, on Plenty Core 0.35.0). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
-- **Next: 0.36.1** (branch `connect-0361`, version code 46): household messages for Plenty Talk's TALK-03 (below).
+- **Released:** server `v0.36.1` and app `android-v0.36.1` (30 Dec, bc18080, version code 46; the app's release reran one screens job after the emulator dropped off adb mid-walk). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
+- **Next: 0.36.2** (branch `connect-0361-detail`, version code 47): an app's page says "Couldn't reach your server" with Try again instead of "Loading…" for good (`apps.rs` `unreached`; `screens-detail.sh` takes the server away and checks it); `screens-detail.sh` sets up its adb reverse port again after the walk.
 - **The family checks' test server (30 Dec):** `start-node.mjs` uses `ghcr.io/plentysoftware/plenty-connect:fixtures` (the release's server built with its fixtures by `tools/fixtures.Dockerfile`, pushed by release.yml from the version tag only). `GET /__test/household-messages` (0.36.1) shows every household message kept, for Talk's checks too.
 
 ## 0.36.1: household messages (TALK-03, Ring a phone and I'm OK)

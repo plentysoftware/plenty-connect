@@ -188,6 +188,9 @@ pub struct AppPage {
     page: Option<Page>,
     /// How many of the household's things it has (Calendar, Notes, To Do, Talk's family contacts).
     shared: Option<usize>,
+    /// The server couldn't be reached when the page asked (0.36.2): it says so, with Try again, and nothing on it
+    /// stays on "Loading…".
+    unreached: bool,
 }
 
 /// The household collection an app makes things in, its "New" words and the admin page for them.
@@ -299,17 +302,28 @@ pub fn load_server(app: &Rc<App>) {
     std::thread::spawn(move || {
         let r = connect_api::Api::new(&p.client).web("GET", "apps", None);
         later(move |app| {
-            if let Ok(m) = r {
-                let list = m
-                    .get("apps")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                app.apps.borrow_mut().server = Some(list);
-                draw(app);
-                if app.page.borrow().is_some() {
-                    page_server_loaded(app);
+            let Ok(m) = r else {
+                // an open page says the server couldn't be reached (and keeps what it showed before)
+                let open = if let Some(pg) = app.page.borrow_mut().as_mut() {
+                    pg.unreached = true;
+                    true
+                } else {
+                    false
+                };
+                if open {
+                    draw_page(app);
                 }
+                return;
+            };
+            let list = m
+                .get("apps")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            app.apps.borrow_mut().server = Some(list);
+            draw(app);
+            if app.page.borrow().is_some() {
+                page_server_loaded(app);
             }
         });
     });
@@ -351,6 +365,7 @@ pub fn open(app: &Rc<App>, key: String, pkg: Option<String>) {
         busy: None,
         page: None,
         shared: None,
+        unreached: false,
     });
     draw_page(app);
     if let Some(win) = app.w.upgrade() {
@@ -374,10 +389,9 @@ fn load_page(app: &Rc<App>) {
         let st = pkg.as_deref().and_then(|pk| sys.status(pk));
         let h = p.client.hello().ok();
         // the household's own things, counted (never anyone's private ones)
-        let shared = coll.and_then(|c| {
+        let listed = coll.map(|c| {
             p.client
                 .call("GET", &format!("/api/v1/web/list/{c}"), None)
-                .ok()
                 .map(|l| {
                     l.get("items").and_then(Value::as_array).map_or(0, |items| {
                         items
@@ -392,11 +406,14 @@ fn load_page(app: &Rc<App>) {
                     })
                 })
         });
+        let unreached = h.is_none() || matches!(listed, Some(Err(_)));
+        let shared = listed.and_then(Result::ok);
         later(move |app| {
             if let Some(pg) = app.page.borrow_mut().as_mut() {
                 pg.status = st;
                 pg.asked = true;
                 pg.shared = shared;
+                pg.unreached = unreached;
             }
             if h.is_some() {
                 app.home.borrow_mut().hello = h;
@@ -405,6 +422,16 @@ fn load_page(app: &Rc<App>) {
             load_server(app);
         });
     });
+}
+
+/// The household row's value: the count, "Loading…" only while the page is still asking, and nothing once the
+/// server couldn't be reached (the page says so above, with Try again).
+fn shared_value(shared: Option<usize>, unreached: bool) -> String {
+    match shared {
+        Some(n) => n.to_string(),
+        None if unreached => String::new(),
+        None => w("cn_loading").to_string(),
+    }
 }
 
 fn page_server_loaded(app: &Rc<App>) {
@@ -594,17 +621,18 @@ pub fn draw_page(app: &App) {
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     win.set_ap_phones_label(w("rd_phones_using").into());
+    // the server out of reach: said, with Try again
+    let unreached = pg.unreached.then_some(w("cn_page_unreached"));
+    win.set_ap_unreached(unreached.unwrap_or_default().into());
+    win.set_ap_unreached_line(w("cn_page_unreached_line").into());
+    win.set_ap_try_again(w("cn_page_try_again").into());
     win.set_ap_phones(phones.to_string().into());
     // Shared with the household
     match (household(&pg.key), pg.shared) {
         (Some((_, new, what)), shared) => {
             win.set_ap_shared_label(w("rd_shared_household").into());
             win.set_ap_shared_what(w(what).into());
-            win.set_ap_shared(
-                shared
-                    .map_or_else(|| w("cn_loading").to_string(), |n| n.to_string())
-                    .into(),
-            );
+            win.set_ap_shared(shared_value(shared, pg.unreached).into());
             win.set_ap_new(w(new).into());
         }
         (None, _) => {
@@ -693,6 +721,15 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
             if let Some((coll, _, _)) = household(&key) {
                 crate::admin::house_new_from(app, coll.to_string());
             }
+        }
+        // the server couldn't be reached: ask again
+        "retry" => {
+            if let Some(pg) = app.page.borrow_mut().as_mut() {
+                pg.unreached = false;
+                pg.asked = false;
+            }
+            draw_page(app);
+            load_page(app);
         }
         "download" => crate::admin::open(app, crate::admin::DOWNLOAD.to_string()),
         "put_back" => crate::admin::open(app, crate::admin::DELETED.to_string()),
@@ -941,6 +978,15 @@ pub fn info(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_never_stays_loading_once_the_server_couldnt_be_reached() {
+        assert_eq!(shared_value(None, false), w("cn_loading"));
+        assert_eq!(shared_value(None, true), "");
+        assert_eq!(shared_value(Some(3), true), "3");
+        assert_eq!(shared_value(Some(0), false), "0");
+        assert!(!w("cn_page_unreached").is_empty() && !w("cn_page_try_again").is_empty());
+    }
 
     #[test]
     fn the_main_button_follows_one_rule() {

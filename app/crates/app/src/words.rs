@@ -35,6 +35,10 @@ const NEW: &[(&str, &str)] = &[
     ("cn_help_a_backup", "The server backs itself up every night and keeps the copies as long as an admin chooses (Server, then Backups). Keep the server's keys.json file safe somewhere else too: without it, the data and backups can't be read."),
     ("cn_help_q_update", "How do I update the server?"),
     ("cn_help_a_update", "Admins: Home shows when a newer server is out; tap Update. That needs the updater the server's guide adds. Without it, pull the newest image and restart it."),
+    // an app's page when the server couldn't be reached (0.36.2)
+    ("cn_page_unreached", "Couldn't reach your server"),
+    ("cn_page_unreached_line", "Check this phone is online, then try again."),
+    ("cn_page_try_again", "Try again"),
     // Plenty Refuel's page (its own words are in admin/refuel.rs)
     ("cn_refuel_prices", "Prices and chargers"),
     ("rd_fo_body", "Your household's own server keeps your Plenty apps in step and keeps a copy at home. Nothing goes to us, and there are no ads, tracking or accounts."),

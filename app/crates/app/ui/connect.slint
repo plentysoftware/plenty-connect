@@ -141,6 +141,9 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> ap-this-phone;
     in property <string> ap-phones-label;
     in property <string> ap-phones;
+    in property <string> ap-unreached;
+    in property <string> ap-unreached-line;
+    in property <string> ap-try-again;
     in property <string> ap-shared-label;
     in property <string> ap-shared;
     in property <string> ap-shared-what;
@@ -812,6 +815,14 @@ export component ConnectWindow inherits PlentyWindow {
                             detail: root.ap-keeps;
                             shortcuts: root.ap-shortcuts;
                             shortcut(i) => { root.ap-action(root.ap-shortcut-ids[i]); }
+                        }
+                        // the server couldn't be reached (0.36.2): said, with Try again, never a page left on "Loading…"
+                        if root.ap-unreached != "": Card {
+                            VerticalLayout {
+                                Row { label: root.ap-unreached; line: root.ap-unreached-line; line-danger: true; }
+                                RowLine { }
+                                Row { label: root.ap-try-again; opens: true; clicked => { root.ap-action("retry"); } }
+                            }
                         }
                         Card {
                             VerticalLayout {

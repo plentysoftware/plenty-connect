@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "connect-api"
-version = "0.36.1"
+version = "0.36.2"
 dependencies = [
  "plenty-sync",
  "serde_json",
@@ -4356,7 +4356,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-connect-app"
-version = "0.36.1"
+version = "0.36.2"
 dependencies = [
  "connect-api",
  "plenty-crypto",
