@@ -308,6 +308,7 @@ fn connect_page(app: &App) -> settings::Page {
                 .into_iter()
                 .chain(crate::admin::switching_row(app))
                 .chain(crate::admin::dav_row(app))
+                .chain(crate::admin::sheet_row(app))
                 .collect(),
             },
         );
@@ -408,6 +409,7 @@ pub fn draw(app: &App) {
     win.set_settings_has_menu(false);
     // Settings' pages keep their own header; only a person's or a device's page has the header card
     win.set_hc_show(false);
+    win.set_sheet_show(false);
 }
 
 /// The app's own icon, for the Settings main page's header card.
@@ -596,6 +598,8 @@ fn act(app: &Rc<App>, id: &str) {
         "switching" => crate::admin::open_switching(app),
         // 0.36.2 (K2): calendars and contacts in other apps (CalDAV and CardDAV)
         "dav_apps" => crate::admin::open_dav(app),
+        // 0.36.3 (K15): the family emergency sheet
+        "emergency_sheet" => crate::admin::open_sheet(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
         // About's What's new: every version's changes (Plenty Core 0.35.0's WhatsNewScreen)

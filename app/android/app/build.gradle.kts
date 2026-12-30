@@ -42,6 +42,18 @@ android {
         }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
+    // Android Lint as a failing check (Plenty Core 0.35.2, outside review ENG-04, as Core's Check runs it on the
+    // shell's libraries): App's apk job runs lintRelease, and any error or warning fails it. Off only: the checks that
+    // ask what's newest upstream (Maven, Google, and the newest Android for the target), which change by themselves
+    // and not with this code; the family raises its target together.
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        textReport = true
+        textOutput = file("stdout")
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+    }
     // one APK per phone processor (Declan, 14 December 2026): about a third the size of one APK carrying all three
     splits {
         abi {

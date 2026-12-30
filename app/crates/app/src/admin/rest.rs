@@ -3,6 +3,7 @@
 //! only when the server has it (hello's features), and uses the same routes as the web page.
 
 pub mod more;
+pub mod sheet;
 
 use std::rc::Rc;
 
@@ -54,7 +55,7 @@ const EVERY: [(&str, &str); 3] = [
     ("quarter", "letter_quarter"),
 ];
 /// The kinds of thing a new guest can be given here, as the approved New guest page shows them (the emergency sheet
-/// joins with K15): (collection, only this kind, the words under it).
+/// is its own switch under them, 0.36.3): (collection, only this kind, the words under it).
 const KINDS: [(&str, Option<&str>, &str); 3] = [
     ("calendars", None, "from_calendar"),
     ("todo", Some("list"), "from_todo"),
@@ -254,6 +255,8 @@ pub struct Draft {
     merge_undo_until: Option<i64>,
     /// A new person being prepared with the new member pack (round 5).
     pack: more::Pack,
+    /// The new guest is given the emergency sheet (0.36.3, K15; off unless ticked).
+    sheet: bool,
 }
 
 fn now() -> i64 {
@@ -273,6 +276,7 @@ pub fn has(app: &App, feature: &str) -> bool {
 /// Whether a page is one of these.
 pub fn owns(page: &str) -> bool {
     more::owns(page)
+        || sheet::owns(page)
         || page == INVITES
         || page == GUESTS
         || page == NEW_GUEST
@@ -287,6 +291,8 @@ pub fn owns(page: &str) -> bool {
 pub fn page(app: &App, id: &str) -> Page {
     if more::owns(id) {
         more::page(app, id)
+    } else if sheet::owns(id) {
+        sheet::page(app, id)
     } else if id == INVITES {
         invites(app)
     } else if id == NEW_GUEST {
@@ -352,6 +358,7 @@ pub fn server_rows(app: &App) -> Vec<Row> {
     if has(app, "admin-letter") {
         rows.push(page_row(rw("letter"), "mail", LETTER.into(), None));
     }
+    rows.extend(sheet::row(app));
     rows.extend(more::server_rows(app));
     rows
 }
@@ -572,9 +579,19 @@ fn guest(app: &App, id: &str) -> Page {
                     value_row(label.to_string(), right_name(s(x, "right")))
                 })
                 .collect();
-            if things.is_empty() {
+            if things.is_empty() && !flag(g, "sheet") {
                 things.push(Row::Note {
                     text: rw("guest_nothing"),
+                });
+            }
+            if has(app, "emergency-sheet") && !flag(g, "ended") {
+                let (title, info) = sheet::guest_words();
+                things.push(Row::Toggle {
+                    title,
+                    info: Some(info),
+                    key: "rest_guest_sheet",
+                    on: flag(g, "sheet"),
+                    summary: None,
                 });
             }
             let mut out = vec![
@@ -763,6 +780,16 @@ fn new_guest(app: &App) -> Page {
                     text: rw("guest_ticks_none"),
                 });
             }
+            if has(app, "emergency-sheet") {
+                let (title, info) = sheet::guest_words();
+                rows.push(Row::Toggle {
+                    title,
+                    info: Some(info),
+                    key: "rest_guest_sheet_new",
+                    on: app.admin.borrow().guest_draft.sheet,
+                    summary: None,
+                });
+            }
             sections.push(Section {
                 label: Some(rfill("guest_ticks", &[&them])),
                 rows,
@@ -811,10 +838,15 @@ fn guest_name(app: &Rc<App>) {
 }
 
 fn guest_make(app: &Rc<App>) {
-    let (name, days, ticks) = {
+    let (name, days, ticks, given_sheet) = {
         let a = app.admin.borrow();
         let g = &a.guest_draft;
-        (g.name.clone(), g.days.unwrap_or(7), g.ticks.clone())
+        (
+            g.name.clone(),
+            g.days.unwrap_or(7),
+            g.ticks.clone(),
+            g.sheet,
+        )
     };
     if name.is_empty() {
         dialog::problem(app, &rw("guest_new"), &rw("guest_make_no_name"));
@@ -826,7 +858,7 @@ fn guest_make(app: &Rc<App>) {
         .collect();
     // a few minutes past the day, so a phone clock a little behind the server's still asks for a whole day
     let ends = now() + days * DAY + 5 * 60_000;
-    let body = json!({ "name": name, "ends": ends, "sees": sees });
+    let body = json!({ "name": name, "ends": ends, "sees": sees, "sheet": given_sheet });
     change(
         app,
         "POST",
@@ -1653,6 +1685,10 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
         more::act(app, page, id, r);
         return;
     }
+    if id.starts_with("rest_s_") {
+        sheet::act(app, page, id, r);
+        return;
+    }
     match id {
         "rest_invite_new" => invite_new(app),
         "rest_invite" => invite_end(app, r),
@@ -1700,9 +1736,31 @@ pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
         more::toggled(app, key, on);
         return;
     }
+    if key.starts_with("rest_s_") {
+        sheet::toggled(app, key, on);
+        return;
+    }
     match key {
         "rest_tidy_quiet" => tidy_put(app, json!({ "quietOff": on })),
         "rest_letter_on" => letter_put(app, json!({ "on": on })),
+        // 0.36.3 (K15): the emergency sheet for a new guest, or a guest's own
+        "rest_guest_sheet_new" => {
+            app.admin.borrow_mut().guest_draft.sheet = on;
+            draw(app);
+        }
+        "rest_guest_sheet" => {
+            let top = app.admin.borrow().stack.top().cloned().unwrap_or_default();
+            if let Some(g) = top.strip_prefix(GUEST) {
+                change(
+                    app,
+                    "PUT",
+                    format!("{GUESTS_PATH}/{g}/sheet"),
+                    Some(json!({ "on": on })),
+                    &[GUESTS_PATH],
+                    |_, _| {},
+                );
+            }
+        }
         "rest_merge_replace" => {
             app.admin.borrow_mut().guest_draft.merge_replace = on;
             draw(app);

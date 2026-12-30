@@ -5,8 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- App lock with a fingerprint or face (Plenty Core 0.15.0: without it Android refused the prompt) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Android's backup and device transfer off, as the shell's own manifest says (the app's lines repeat it, so Lint
+         reads it here too) -->
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:extractNativeLibs="false"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true" android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/plenty_data_extraction">
         <!-- the Rust library plenty-shell loads when the app isn't open (the family door) -->
         <meta-data android:name="org.plentysoftware.rust_lib" android:value="plenty_connect" />
         <!-- plenty-shell's PlentyActivity: Android's NativeActivity, which also keeps a new intent handed to the open

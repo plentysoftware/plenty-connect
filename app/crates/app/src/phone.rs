@@ -87,6 +87,12 @@ impl Phone {
     pub fn open(shell: &plenty_shell::phone::Phone) -> Option<Arc<Phone>> {
         let files = shell.files()?;
         let store = Arc::new(plenty_store::Store::open(&files.join("connect")).ok()?);
+        // Plenty Core 0.35.2: the lock is applied straight after opening, before anything is read. Connect doesn't
+        // offer Lock the data on this phone (it keeps no records of its own), so it's always off: a plain file stays
+        // as it is, and one left sealed is opened back to plain
+        if let Err(e) = plenty_shell::secret::apply_data_lock(shell, store.as_ref(), false) {
+            shell.log(&format!("data lock: {e}"));
+        }
         if let Some(prefs) = files.parent().map(|d| d.join("shared_prefs")) {
             let n = take_over(store.as_ref(), &prefs);
             if n > 0 {

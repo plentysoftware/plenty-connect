@@ -87,6 +87,7 @@ mod restore;
 mod roles;
 mod safety;
 mod seen;
+mod sheet;
 mod signin;
 mod storage;
 mod store;

@@ -1,6 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
+import { SheetGroupData, EmergencySheetPage } from "@plenty/plenty.slint";
 import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
@@ -321,6 +322,16 @@ export component ConnectWindow inherits PlentyWindow {
     // a person's or a device's page starts with the header card (Plenty Core 0.34.1's HeaderCard): the person's
     // initial, or the device's icon, at 72px; the name and the main detail. Other pages keep Settings' own header.
     in property <bool> hc-show;
+    // the emergency sheet's page (0.36.3, K15) starts with the sheet as it prints (Plenty Core 0.35.2's
+    // EmergencySheetPage: paper colours in every theme, the whole sheet spoken as one)
+    in property <bool> sheet-show;
+    in property <string> sheet-title;
+    in property <[SheetGroupData]> sheet-groups;
+    in property <string> sheet-spoken;
+    // Home's row for it, for everyone but admins (the redesign's page 31); "" when the server hasn't got it
+    in property <string> sheet-label;
+    in property <string> sheet-line;
+    callback sheet-open();
     in property <string> hc-name;
     in property <string> hc-detail;
     in property <string> hc-initial;
@@ -487,6 +498,9 @@ export component ConnectWindow inherits PlentyWindow {
                                     }
                                 }
                             }
+                        }
+                        if root.joined && !root.is-admin && root.sheet-label != "": Card {
+                            Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sos.svg"); has-icon: true; tile: true; label: root.sheet-label; line: root.sheet-line; opens: true; clicked => { root.sheet-open(); } }
                         }
                         if root.joined && !root.is-admin: Card {
                             HorizontalLayout {
@@ -712,6 +726,11 @@ export component ConnectWindow inherits PlentyWindow {
                 shortcuts: root.hc-shortcuts;
                 shortcut(i) => { root.hc-shortcut(root.hc-shortcut-ids[i]); }
             }
+            if root.sheet-show: EmergencySheetPage {
+                title: root.sheet-title;
+                groups: root.sheet-groups;
+                spoken: root.sheet-spoken;
+            }
             SettingsList {
                 sections: root.settings-sections;
                 tapped(s, r) => { root.settings-tapped(s, r); }
@@ -753,8 +772,10 @@ export component ConnectWindow inherits PlentyWindow {
             background: PlentyTheme.page;
             VerticalLayout {
                 TopBar { title: root.this-phone-title; back: true; go-back => { root.screen = 0; } }
-                // the cards in the family's gaps (Plenty Core 0.34.0's CardList)
+                // the cards in the family's gaps (Plenty Core 0.34.0's CardList); no round + on this screen, so no room
+                // kept for one under the last card (Plenty Core 0.35.2 keeps it unless told)
                 CardList {
+                    has-main-action: false;
                     vertical-stretch: 1;
                     VerticalLayout {
                         spacing: PlentyTheme.gap;
@@ -796,8 +817,10 @@ export component ConnectWindow inherits PlentyWindow {
                     back: true;
                     go-back => { root.ap-back(); }
                 }
-                // the cards in the family's gaps (Plenty Core 0.34.0's CardList)
+                // the cards in the family's gaps (Plenty Core 0.34.0's CardList); no round + on this screen, so no room
+                // kept for one under the last card (Plenty Core 0.35.2 keeps it unless told)
                 CardList {
+                    has-main-action: false;
                     vertical-stretch: 1;
                     VerticalLayout {
                         spacing: PlentyTheme.gap;

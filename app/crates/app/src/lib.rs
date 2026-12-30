@@ -138,6 +138,11 @@ pub trait System: Send + Sync {
     fn h24(&self) -> bool {
         true
     }
+    /// Opens Android's print screen (a printer, or Save as PDF) for a PDF the app made (0.36.3, the emergency
+    /// sheet). An error when the phone can't print.
+    fn print(&self, _title: &str, _pdf: &[u8]) -> Result<(), String> {
+        Err("This phone can't print.".into())
+    }
     /// Picks a file to open; `then` gets its address, or None.
     fn pick_file(&self, then: Box<dyn FnOnce(Option<String>) + Send>) {
         then(None);
@@ -559,6 +564,10 @@ pub fn run(
     win.on_join_all({
         let app = app.clone();
         move || home::join_all(&app)
+    });
+    win.on_sheet_open({
+        let app = app.clone();
+        move || admin::open_sheet_from_home(&app)
     });
     win.on_j_pressed({
         let app = app.clone();

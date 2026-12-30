@@ -214,7 +214,7 @@ pub fn rrule_of(e: &Value) -> Option<String> {
 }
 
 /// The address people outside the house use, for a link to work anywhere ("away"), else the home one (`publicBase`).
-fn public_base(house: Option<&Value>) -> Option<String> {
+pub(crate) fn public_base(house: Option<&Value>) -> Option<String> {
     let a = crate::web::addresses(house);
     let away = a.get("away").and_then(Value::as_str);
     let pick = away.or_else(|| a.get("home").and_then(Value::as_str))?;
@@ -679,6 +679,9 @@ fn read_thing(
     from: Option<&str>,
     to: Option<&str>,
 ) -> Result<Value, HttpError> {
+    if crate::sheet::is_link(s, token)? {
+        return crate::sheet::public_view(s);
+    }
     let o = open_link(s, token)?;
     let d = &o.d;
     if o.f.coll == "bookmarks" {
@@ -1263,6 +1266,10 @@ impl App {
                 "slow",
                 "Too many wrong links. Wait a few minutes and try again.",
             ));
+        }
+        // the emergency sheet's link (0.36.3, K15) is kept by the sheet, not in feeds
+        if crate::sheet::is_link(s, &t)? {
+            return Ok(t);
         }
         if let Err(e) = open_link(s, &t) {
             self.limit("public-bad", &c.ip, 1000, 600_000)?;

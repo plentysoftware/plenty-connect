@@ -652,3 +652,32 @@ A stored file's piece is named by an HMAC of its name (`v1/names`), so no record
   Docker); at the start `keys.json` comes back (its box key too, so phones and the friend still know it) and the data
   key goes where this server keeps it (`PLENTY_DATA_KEY_FILE` must already hold it; `PLENTY_KEY_DIR` gets it), then
   the copy goes in whole (sign-ins and invites end; what was there goes to `before-restore-*`).
+
+## The family emergency sheet (0.36.3, K15, feature `emergency-sheet`)
+
+One page with who to call first, the doctor, each person's allergies and where the water main is, printed or saved
+as a PDF in the app (Plenty Core's `plenty_ui::printed`). It starts with Core's four groups (`call` CALL FIRST,
+`doctor` DOCTOR, `allergies` ALLERGIES "each person chose", `water` WATER MAIN). Admins keep the household's lines;
+each person adds their own, shown with their name ("Leo Child: peanuts"). Everyone at home reads it; a guest only
+once an admin gives it to them. Kept sealed in `meta` like every meta value.
+
+- **Everyone, `/api/v1/mine/sheet`:** `GET` gives `{ household, groups: [{ id, heading, note, lines: [{ left, right,
+  who? }] }], changed, offline, public, mine: [{ group, left, right }], admin, guest }` (`who` is the person a line of
+  their own came from; 403 `not-given` for a guest without it). `PUT` `{ lines: [{ group, left, right }] }` sets this
+  person's own lines: up to 10 (400 `lines`), each under one of the sheet's groups (400 `group`), each side up to 120
+  characters (400 `too-long`); an empty list takes them all off. Guests can't (403 `guest`). Logged as `sheet-mine`.
+- **Admins, `/api/v1/web/sheet`:** `GET` gives `{ groups, offline, public, link, people: [{ id, name, lines }], sheet,
+  most }` (`sheet` is the whole sheet as `GET /api/v1/mine/sheet` gives it; `people` who added lines of their own).
+  `PUT` `{ groups: [{ id?, heading, note?, lines: [{ left, right }] }] }` sets the household's groups in order: up to
+  12 with a heading each (400 `groups`), 30 lines each (400 `lines`); a group without an id is new (`grp_…`). A group
+  taken off takes people's lines under it off the sheet too (they're kept, and show again under a group with that
+  id). Logged as `sheet-changed`.
+- **The two switches:** `PUT /api/v1/web/sheet/settings` `{ offline?, public?, newLink? }`. **Offline copy, on by
+  default:** the app keeps the last sheet it read on the phone and opens it with no internet; turned off, phones drop
+  their copy at their next look. **Public link, off by default:** on, `link` is `<address>/link#<token>` and anyone
+  with it reads the sheet with no sign-in (`GET /api/v1/public` with `X-Plenty-Link`: `{ kind: "sheet", name,
+  household, groups, write: false }`, never `who`); off, it stops at once (404 `gone`); `newLink` replaces it. Logged
+  as `sheet-offline`, `sheet-link-on` and `sheet-link-off`.
+- **Guests:** `POST /api/v1/web/guests` takes `sheet: true` (off unless ticked), and `PUT
+  /api/v1/web/guests/<id>/sheet` `{ on }` gives it or takes it back (`{ guest }`, with `sheet`; 409 `ended`). Logged as
+  `guest-sheet`.

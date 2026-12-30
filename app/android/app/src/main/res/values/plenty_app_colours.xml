@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- the defaults are read from this file by the family's tools (plenty-fdroid's make_icons.py), never by the app
+     itself, so Lint's unused check doesn't apply to them -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <!-- The family's navy and green, the same as the server's web page (bar #13233F, accent #2FBF71) and the
          first choices in Make it yours, so the app and the page it runs look like one thing. -->
     <color name="connect_icon_background">#FF0F1F3A</color>

@@ -91,6 +91,21 @@ impl crate::System for Android {
     fn h24(&self) -> bool {
         plenty_shell::phone::uses_24_hour(self.0)
     }
+    fn print(&self, title: &str, pdf: &[u8]) -> Result<(), String> {
+        if !plenty_shell::print::available(self.0) {
+            return Err("This phone can't print.".into());
+        }
+        // a file of the app's own, kept until printing is done (the next print replaces it)
+        let dir = self
+            .0
+            .files()
+            .ok_or_else(|| "The app's folder isn't there.".to_string())?
+            .join("print");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join("emergency-sheet.pdf");
+        std::fs::write(&file, pdf).map_err(|e| e.to_string())?;
+        plenty_shell::print::print(self.0, &file, title)
+    }
     fn pick_file(&self, then: Box<dyn FnOnce(Option<String>) + Send>) {
         let pick = plenty_shell::files::Pick::Open("*/*".into());
         if plenty_shell::files::pick(self.0, &pick, then).is_err() {

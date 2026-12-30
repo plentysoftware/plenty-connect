@@ -1210,6 +1210,10 @@ pub fn draw_glance(app: &App) {
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     };
+    // the emergency sheet's row (0.36.3, K15), when the server has it
+    let (label, line) = crate::admin::sheet_home(app).unwrap_or_default();
+    win.set_sheet_label(label.into());
+    win.set_sheet_line(line.into());
     win.set_admins_line(
         fill(
             if admins.len() > 1 {

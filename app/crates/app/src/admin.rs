@@ -533,6 +533,26 @@ pub fn open_friend(app: &Rc<App>, id: &str) {
     open(app, format!("{}{id}", rest::more::FRIEND));
 }
 
+/// Settings › Plenty Connect's Emergency sheet row (0.36.3, K15), for everyone, when the server has it.
+pub fn sheet_row(app: &App) -> Option<Row> {
+    rest::sheet::settings_row(app)
+}
+
+/// Opens the emergency sheet from Settings.
+pub fn open_sheet(app: &Rc<App>) {
+    open_over_settings(app, rest::sheet::SHEET.to_string());
+}
+
+/// Home's words for the emergency sheet's row, when the server has it.
+pub fn sheet_home(app: &App) -> Option<(String, String)> {
+    rest::sheet::home_words(app)
+}
+
+/// Opens the emergency sheet from Home.
+pub fn open_sheet_from_home(app: &Rc<App>) {
+    open(app, rest::sheet::SHEET.to_string());
+}
+
 /// Opens Calendars and contacts in other apps (each person's own app passwords).
 pub fn open_dav(app: &Rc<App>) {
     open_over_settings(app, rest::more::DAV.to_string());
@@ -606,6 +626,33 @@ pub fn draw(app: &App) {
     let person = id.starts_with(PERSON);
     let detail = person || id.starts_with(PHONE);
     win.set_hc_show(detail);
+    // the emergency sheet's own page starts with the sheet as it prints (Plenty Core 0.35.2's EmergencySheetPage)
+    let sheet = rest::sheet::preview(app, &id);
+    win.set_sheet_show(sheet.is_some());
+    if let Some(sh) = sheet {
+        win.set_sheet_title(sh.title().into());
+        win.set_sheet_spoken(sh.spoken().into());
+        let groups: Vec<crate::SheetGroupData> = sh
+            .groups
+            .iter()
+            .map(|g| {
+                let lines: Vec<crate::SheetLineData> = g
+                    .lines
+                    .iter()
+                    .map(|l| crate::SheetLineData {
+                        left: l.left.as_str().into(),
+                        right: l.right.as_str().into(),
+                    })
+                    .collect();
+                crate::SheetGroupData {
+                    heading: g.heading.as_str().into(),
+                    note: g.note.as_str().into(),
+                    lines: ModelRc::new(VecModel::from(lines)),
+                }
+            })
+            .collect();
+        win.set_sheet_groups(ModelRc::new(VecModel::from(groups)));
+    }
     win.set_hc_name(page.title.clone().into());
     win.set_hc_detail(page.description.clone().into());
     win.set_hc_initial(initial_of(&page.title).into());

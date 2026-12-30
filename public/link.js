@@ -36,10 +36,10 @@ function gone() {
   main.replaceChildren(h('section', { class: 'card card-body gone' }, h('h1', {}, "This link doesn't work any more"), h('p', { class: 'muted' }, 'Ask whoever sent it for a new one.')), foot());
 }
 // 0.30: a navy top bar with what it is and whose; the same look and font as the web page
-const WHAT = { note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'], bookmarks: ['A folder of links', 'read only'] };
+const WHAT = { sheet: ['An emergency sheet', 'read only'], note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'], bookmarks: ['A folder of links', 'read only'] };
 const top = (d, ...more) => {
   const [what, can] = WHAT[d.kind] ?? ['Something', 'you can change it'];
-  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${({ note: 'notes', bookmarks: 'bookmarks' })[d.kind] ?? 'todo'}.svg`, alt: '', width: 36, height: 36 });
+  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${({ note: 'notes', bookmarks: 'bookmarks', sheet: 'connect' })[d.kind] ?? 'todo'}.svg`, alt: '', width: 36, height: 36 });
   if (d.kind === 'calendar') dot.style.background = d.color;
   return [h('header', { class: 'link-bar' }, dot, h('div', { class: 'grow' }, h('h1', {}, d.name), h('p', {}, `${what} shared by ${d.house ?? 'a household'} · ${d.write ? can : 'read only'}`)), ...more), err];
 };
@@ -84,6 +84,15 @@ function note(d) {
   box.addEventListener('input', () => { state.textContent = box.value === saved ? '' : 'Not saved yet'; });
   addEventListener('beforeunload', (e) => { if (box.isConnected && box.value !== saved) e.preventDefault(); });
   main.replaceChildren(...top(d), h('section', { class: 'card card-body' }, box, h('div', { class: 'bar' }, h('span', { class: 'grow' }, state), save)), foot());
+}
+
+// ---- the family emergency sheet (0.36.3, K15): its groups and lines, read only, and Print
+function sheet(d) {
+  const groups = (d.groups ?? []).map((g) => h('section', { class: 'card card-body' },
+    h('h2', {}, g.heading, g.note ? h('span', { class: 'muted' }, ` (${g.note})`) : null),
+    g.lines.length ? g.lines.map((l) => h('div', { class: 'todo' }, h('span', { class: 'grow' }, h('strong', {}, l.left)), l.right ? h('span', {}, l.right) : null)) : h('p', { class: 'muted' }, 'Nothing yet')));
+  const printing = h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Print');
+  main.replaceChildren(...top(d, printing), h('p', { class: 'muted' }, 'Keep it where everyone at home can find it.'), ...groups, foot());
 }
 
 // ---- a to-do list
@@ -258,7 +267,7 @@ async function load() {
     const d = await ask('GET', `?from=${month.getTime() - 2 * 86_400_000}&to=${next(1).getTime() + 2 * 86_400_000}`);
     if (mine !== turn) return;
     document.title = d.name;
-    ({ note, list, calendar, bookmarks })[d.kind]?.(d);
+    ({ note, list, calendar, bookmarks, sheet })[d.kind]?.(d);
   } catch (e) {
     if (e.status === 404) gone();
     else if (!main.childElementCount) main.replaceChildren(h('section', { class: 'card card-body' }, say('error', e.message), h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => load() }, 'Try again'))));

@@ -13,9 +13,10 @@
 //! - **People:** a guest sees only themselves, whoever made them a guest and the owners of what they've been given.
 //!   Guests take no part in household messages.
 //!
-//! Kept in `meta` as `guest:<person>` (`{ ends, made, by, sees }`), so the data folder's shape doesn't change. Routes:
-//! admins `GET` and `POST /api/v1/web/guests`, `POST /api/v1/web/guests/<id>/end`; anyone who can change a thing
-//! `GET /api/v1/guests/on?c=&id=`, `POST /api/v1/guests/<id>/sees` and `DELETE /api/v1/guests/<id>/sees?c=&id=`.
+//! Kept in `meta` as `guest:<person>` (`{ ends, made, by, sees, sheet }`), so the data folder's shape doesn't change.
+//! Routes: admins `GET` and `POST /api/v1/web/guests`, `POST /api/v1/web/guests/<id>/end` and (0.36.3, the emergency
+//! sheet) `PUT /api/v1/web/guests/<id>/sheet`; anyone who can change a thing `GET /api/v1/guests/on?c=&id=`, `POST
+//! /api/v1/guests/<id>/sees` and `DELETE /api/v1/guests/<id>/sees?c=&id=`.
 
 use crate::api::{Answer, Ctx};
 use crate::error::HttpError;
@@ -77,6 +78,12 @@ fn over(g: &Value, now: i64) -> bool {
 /// Whether this person is a guest whose time is over: then everything they ask is refused.
 pub fn ended(s: &Store, person: &str, now: i64) -> rusqlite::Result<bool> {
     Ok(kept(s, person)?.is_some_and(|g| over(&g, now)))
+}
+
+/// Whether a guest was given the emergency sheet (K15) and their time isn't over; `None` for someone who isn't a
+/// guest (everyone else reads it).
+pub fn sheet_given(s: &Store, person: &str, now: i64) -> rusqlite::Result<Option<bool>> {
+    Ok(kept(s, person)?.map(|g| !over(&g, now) && g.get("sheet") == Some(&Value::Bool(true))))
 }
 
 /// A right from its word.
@@ -259,6 +266,7 @@ fn out(s: &Store, person: &str, g: &Value, now: i64) -> Result<Value, HttpError>
     Ok(json!({
         "id": person, "name": name, "ends": ends, "ended": over(g, now), "made": g.get("made"),
         "by": by, "byName": by_name, "sees": sees, "gone": p.and_then(|p| p.gone),
+        "sheet": g.get("sheet") == Some(&Value::Bool(true)),
     }))
 }
 
@@ -278,7 +286,8 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     ))
 }
 
-/// `POST /api/v1/web/guests` (admins): `{ name, ends, sees: [{ c, id, right }] }`. Someone new on the server as a
+/// `POST /api/v1/web/guests` (admins): `{ name, ends, sees: [{ c, id, right }], sheet? }` (`sheet`: the emergency
+/// sheet, K15, off unless ticked). Someone new on the server as a
 /// guest until `ends` (ms, from a day to a year away), given only what's listed (each something the admin can
 /// change). `{ guest, code, link, expires }`: the code joins their phone (the QR code), for 15 minutes.
 pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
@@ -312,7 +321,8 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
     let p = s.add_person(&name, false)?;
     let p = p.ok_or_else(crate::error::server_error)?;
     s.meta_set(&format!("role:{}", p.id), &json!("guest"))?;
-    let g = json!({ "ends": ends, "made": now, "by": me.id });
+    let sheet = c.body.get("sheet") == Some(&Value::Bool(true));
+    let g = json!({ "ends": ends, "made": now, "by": me.id, "sheet": sheet });
     keep_sees(&s, &p.id, g, &sees)?;
     crate::ha::person_added(&s, &p.id)?;
     let detail = json!({ "person": p.id, "ends": ends, "things": sees.len(), "by": me.id });
@@ -364,6 +374,23 @@ pub fn end(c: &mut Ctx) -> Result<Answer, HttpError> {
     let me = c.me.clone().ok_or_else(crate::error::server_error)?;
     end_now(&mut s, &id, &me.id)?;
     Ok(Answer::Json(json!({ "ok": true })))
+}
+
+/// `PUT /api/v1/web/guests/<id>/sheet` (admins): `{ on }`, gives a guest the emergency sheet (K15) or takes it back.
+pub fn sheet(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let id = c.m.first().cloned().unwrap_or_default();
+    let app = c.app.clone();
+    let mut s = app.store()?;
+    let Some(on) = c.body.get("on").and_then(Value::as_bool) else {
+        return Err(HttpError::new(400, "on", "Send on: true or on: false."));
+    };
+    let mut g = guest_of(&s, &id, app.clock.now())?;
+    crate::json::set(&mut g, "sheet", json!(on));
+    s.meta_set(&key(&id), &g)?;
+    let by = c.me.as_ref().map(|p| p.id.clone());
+    s.note("guest-sheet", &json!({ "person": id, "on": on, "by": by }))?;
+    let now = app.clock.now();
+    Ok(Answer::Json(json!({ "guest": out(&s, &id, &g, now)? })))
 }
 
 /// The every-minute part: guests whose end date has passed are ended.

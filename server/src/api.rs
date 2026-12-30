@@ -1764,6 +1764,33 @@ impl Routes {
             crate::dav::mine_remove,
         );
         r.on("GET", "/api/v1/web/guests", Kind::Web, crate::guests::list);
+        // 0.36.3 (K15): the family emergency sheet, and giving it to a guest
+        r.on(
+            "PUT",
+            "/api/v1/web/guests/(per_[A-Za-z0-9_-]{8})/sheet",
+            Kind::Web,
+            crate::guests::sheet,
+        );
+        r.on(
+            "GET",
+            "/api/v1/mine/sheet",
+            Kind::Phone,
+            crate::sheet::mine_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/mine/sheet",
+            Kind::Phone,
+            crate::sheet::mine_put,
+        );
+        r.on("GET", "/api/v1/web/sheet", Kind::Web, crate::sheet::web_get);
+        r.on("PUT", "/api/v1/web/sheet", Kind::Web, crate::sheet::web_put);
+        r.on(
+            "PUT",
+            "/api/v1/web/sheet/settings",
+            Kind::Web,
+            crate::sheet::web_settings,
+        );
         r.on("POST", "/api/v1/web/guests", Kind::Web, crate::guests::make);
         r.on(
             "POST",
@@ -2083,7 +2110,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 310);
+        assert_eq!(Routes::new().0.len(), 316);
     }
 
     #[test]
