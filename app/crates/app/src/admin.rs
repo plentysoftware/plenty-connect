@@ -112,6 +112,9 @@ pub struct Admin {
     guest_draft: rest::Draft,
     /// Until when the last "Disconnect old ones" can be undone (0.36.2).
     undo_until: Option<i64>,
+    /// These pages were opened from Settings (the switching guide, other apps): Back from the last one goes back to
+    /// Settings where it was (0.36.2).
+    back_to_settings: bool,
 }
 
 fn now() -> i64 {
@@ -509,7 +512,15 @@ pub fn switching_row(app: &App) -> Option<Row> {
 
 /// Opens the switching guide.
 pub fn open_switching(app: &Rc<App>) {
-    open(app, rest::more::SWITCHING.to_string());
+    open_over_settings(app, rest::more::SWITCHING.to_string());
+}
+
+/// Opens one of these pages from Settings: Settings steps aside (so taps reach these pages, not the Settings page
+/// under them) and comes back, on the page it was on, when Back leaves the last of them.
+fn open_over_settings(app: &Rc<App>, id: String) {
+    app.settings.borrow_mut().open = false;
+    app.admin.borrow_mut().back_to_settings = true;
+    open(app, id);
 }
 
 /// Settings › Plenty Connect's Calendars and contacts in other apps row (0.36.2, K2), when the server has it.
@@ -519,7 +530,7 @@ pub fn dav_row(app: &App) -> Option<Row> {
 
 /// Opens Calendars and contacts in other apps (each person's own app passwords).
 pub fn open_dav(app: &Rc<App>) {
-    open(app, rest::more::DAV.to_string());
+    open_over_settings(app, rest::more::DAV.to_string());
 }
 
 /// Opens an admin page over what's showing.
@@ -549,8 +560,15 @@ pub fn back(app: &Rc<App>) {
         a.data.clear();
         a.problems.clear();
     }
+    let to_settings = !showing(app) && std::mem::take(&mut app.admin.borrow_mut().back_to_settings);
     if showing(app) {
         draw(app);
+    } else if to_settings {
+        app.settings.borrow_mut().open = true;
+        crate::settings::draw(app);
+        if let Some(win) = app.w.upgrade() {
+            win.set_screen(1);
+        }
     } else if app.page.borrow().is_some() {
         crate::apps::draw_page(app);
         if let Some(win) = app.w.upgrade() {

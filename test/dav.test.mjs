@@ -105,7 +105,7 @@ only('signing in: the right person with their own password, or nothing; from awa
   const opt = await dav('OPTIONS', '/dav/', null);
   assert.equal(opt.status, 200);
   assert.match(opt.headers.get('dav') ?? '', /calendar-access/);
-  const wk = await T.req('GET', '/.well-known/carddav');
+  const wk = await fetch(`${T.base}/.well-known/carddav`, { redirect: 'manual' });
   assert.equal(wk.status, 301);
   assert.equal(wk.headers.get('location'), '/dav/');
 });

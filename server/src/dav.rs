@@ -1244,13 +1244,13 @@ mod tests {
 
     #[test]
     fn a_vcard_reads_back_as_plenty_keeps_it() {
-        let v = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u-1\r\nFN:Gran Rivers\r\nN:Rivers;Gran;;;\r\nTEL;TYPE=CELL,VOICE:0400 000 000\r\nEMAIL:gran@example.com\r\nADR;TYPE=home:;;1 Main St;Townsville;QLD;4810;Australia\r\nNOTE:Likes tea\\, strong\r\nEND:VCARD\r\n";
+        let v = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u-1\r\nFN:Gran Rivers\r\nN:Rivers;Gran;;;\r\nTEL;TYPE=CELL,VOICE:0400 000 000\r\nEMAIL:gran@example.com\r\nADR;TYPE=home:;;1 Main St;Rivertown;QLD;4999;Australia\r\nNOTE:Likes tea\\, strong\r\nEND:VCARD\r\n";
         let d = read_vcard(v).unwrap_or_default();
         assert_eq!(d.pointer("/name/display"), Some(&json!("Gran Rivers")));
         assert_eq!(d.pointer("/name/family"), Some(&json!("Rivers")));
         assert_eq!(d.pointer("/phones/0/type"), Some(&json!("cell")));
         assert_eq!(d.pointer("/emails/0/type"), Some(&json!("home")));
-        assert_eq!(d.pointer("/addresses/0/postcode"), Some(&json!("4810")));
+        assert_eq!(d.pointer("/addresses/0/postcode"), Some(&json!("4999")));
         assert_eq!(d.get("notes"), Some(&json!("Likes tea, strong")));
         assert_eq!(d.get("uid"), Some(&json!("u-1")));
         assert!(read_vcard("BEGIN:VCALENDAR\r\nEND:VCALENDAR").is_none());
