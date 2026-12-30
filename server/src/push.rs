@@ -139,8 +139,28 @@ pub fn changed(app: &Arc<App>, s: &Store, from: &str) {
     let (Ok(all), Ok(devices)) = (addresses(s), s.devices(false)) else {
         return;
     };
+    ping(app, &all, devices.iter().filter(|d| d.id != from));
+}
+
+/// Something for `person` only (a household message, 0.36.1): ping their listening phones, off the request's thread.
+pub fn to_person(app: &Arc<App>, s: &Store, person: &str) {
+    if !matches!(on(s), Ok(true)) {
+        return;
+    }
+    let (Ok(all), Ok(devices)) = (addresses(s), s.devices(false)) else {
+        return;
+    };
+    ping(app, &all, devices.iter().filter(|d| d.person == person));
+}
+
+/// Sends each of these phones that has a push address the empty ping.
+fn ping<'a>(
+    app: &Arc<App>,
+    all: &Map<String, Value>,
+    devices: impl Iterator<Item = &'a DeviceRow>,
+) {
     let mut to: Vec<String> = Vec::new();
-    for d in devices.iter().filter(|d| d.id != from) {
+    for d in devices {
         let url = all.get(&d.id).and_then(|x| x.get("endpoint"));
         if let Some(url) = url.and_then(Value::as_str) {
             to.push(url.to_string());

@@ -346,3 +346,34 @@ someone opening the server's files directly.
 this }] }`, newest first. When a phone joins as someone already on the server, their other phones get a sync ping,
 so the app can tell them. **The brake's limits:** `GET` and `PUT /api/v1/web/delete-brake` `{ min, share }` (admins):
 at least 20, 50 (the default), 100 or 250 things, and more than 25, 50 (the default), 75 or 90 per cent.
+
+## Household messages: Ring a phone and I'm OK (0.36.1, TALK-03, feature `household-messages`)
+
+A small relay between people on the same server, for Plenty Talk. Nothing else is kept: a message goes from the
+server once every listening phone of its person has it, or when it runs out.
+
+- **Kinds:** `ring` (only from someone the owner allowed; nobody by default; at most 3 in 10 minutes from one person
+  to another; waits 10 minutes), `ok-ask` (from anyone in the household unless the owner turned I'm OK questions off;
+  on by default; at most 1 an hour from one person to another; waits a day) and `ok-answer` (only to a question still
+  waiting, back to whoever asked; it says nothing but that it was answered, and when).
+- **Your settings:** `GET /api/v1/mine/household-messages` (signed): `{ ring: [{ id, name }], okAsks, people: [{ id,
+  name, role, canRing, canAsk }], limits }`: who may ring your phones, whether questions are on, and everyone else in
+  the household with whether you may ring them and ask them. `PUT` the same path `{ ring?: [person ids], okAsks? }`
+  (up to 20 others on the server; `[]` is nobody; 400 `ring` or `okAsks` otherwise). Rings waiting from someone taken
+  off the list go at once, and so do waiting questions when they're turned off. Logged as
+  `household-messages-changed` with the numbers only.
+- **Send:** `POST /api/v1/household-messages` `{ kind, to, body? }` for a ring or a question, `{ kind: "ok-answer",
+  re, body? }` for an answer: `{ ok, message: { id, kind, from, fromName, at, until, re? }, to, phones }` (`id` is the
+  server's, `hm_…`; `phones` is how many of their phones listen, and 0 means it waits until one does). Refused: 400
+  `kind`, `to` (yourself, or no one on the server), `body` (text up to 2048 characters, passed on as it came and never
+  read); 403 `ring-not-allowed` ("Sam hasn't let you ring their phone."), `ok-asks-off`; 404 `re` (no such question
+  waiting for you); 429 `too-many` with `retryAt` (ms).
+- **Receive:** `GET /api/v1/household-messages` (signed): `{ messages: [{ id, kind, from, fromName, at, until, re?,
+  body? }] }`, oldest first. Asking makes the phone one that listens: from then on, what's sent to its person waits
+  until it has it too. `POST /api/v1/household-messages/ack` `{ ids }`: this phone has them (`{ ok, waiting }`).
+  Answering a question takes it off the person's other phones.
+- **At once:** the live channel (`POST /api/v1/live`) of a listening phone answers at once with `messages` (each
+  offered there once; still `ack` it), and a phone with a push address (`PUT /api/v1/push`) hears the usual empty
+  ping. Otherwise the app asks at its next sync.
+- **The test server:** `GET /__test/household-messages`: `{ waiting: [{ to, id, kind, from }], open }`, everything
+  kept right now.

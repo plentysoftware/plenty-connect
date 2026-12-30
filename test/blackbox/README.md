@@ -32,6 +32,7 @@ With `PLENTY_TEST_FIXTURES=1`, a server under test offers these, and nothing els
 | `GET /__test/data-mode?name=plenty.db` | `{ "mode": 384 }`: a file's or folder's permission bits in the data folder (384 is `0600`), 404 if there's none. For the promise that what's in `/data` is the server's alone |
 | `POST /__test/tidy` | Runs the clean-up of old files and note versions now (normally done after the nightly backup) |
 | `GET /__test/logs` | `{ "logs": [ … ] }`: everything logged since the last reset, so tests can check nothing personal is in them |
+| `GET /__test/household-messages` | `{ "waiting": [{ "to", "id", "kind", "from" }], "open": n }`: every household message the server keeps right now (0.36.1), so a check (Connect's or Plenty Talk's) can see nothing stays once every listening phone has it |
 
 **Safety:**
 - `test/` is never copied into the Docker image.

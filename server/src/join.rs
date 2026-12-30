@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 60] = [
+pub const FEATURES: [&str; 61] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -159,6 +159,9 @@ pub const FEATURES: [&str; 60] = [
     // 0.35.5: `GET /api/v1/sync?…&totals=1` adds `totals` (per collection) and `total`: the changes from `since` on
     // that this person gets, this page included, so a long first sync can say "N of M"
     "sync-totals",
+    // 0.36.1 (TALK-03): Ring a phone and I'm OK, household messages between people on the server
+    // (`/api/v1/household-messages`, `/api/v1/mine/household-messages`)
+    "household-messages",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

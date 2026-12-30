@@ -3,7 +3,8 @@
 //! soon as something this person can see changes in those collections (or after about 25 seconds with nothing,
 //! `PLENTY_LIVE_HOLD_MS`), with `{ changed: [collections], nudges: [{ id, data }], cursor }`: which collections
 //! changed, any Need a hand? calls for them (Little Joey's `nudge` records to or from them) and where to carry on
-//! from. One waiting poll per phone: a new one answers the old one at once.
+//! from. One waiting poll per phone: a new one answers the old one at once. A phone that listens for household
+//! messages (0.36.1, [`crate::messages`]) also hears `messages` here, at once, when one waits for it.
 //!
 //! Every record written ([`crate::records`]' `put_record`) calls [`heard`]; a waiting poll then looks again, after
 //! the write's request lets go of the store. Each poll waits on its own thread of the blocking pool.
@@ -155,8 +156,9 @@ pub fn poll(c: &mut Ctx) -> Result<Answer, HttpError> {
         s.touch_device(&dev.id, None, None, None, Some(app.clock.now()), None)?;
         // read under the store's lock: a write after this bumps the tick
         let t = tick();
-        let first = news(&s, &dev.person, &colls, since)?;
-        if changed_any(&first) {
+        let mut first = news(&s, &dev.person, &colls, since)?;
+        crate::messages::on_live(&s, &dev.person, &dev.id, &mut first)?;
+        if changed_any(&first) || crate::messages::any(&first) {
             return Ok(Answer::Json(first));
         }
         t
@@ -195,8 +197,9 @@ pub fn poll(c: &mut Ctx) -> Result<Answer, HttpError> {
         drop(st);
         let s = app.store()?;
         seen = tick();
-        let out = news(&s, &dev.person, &colls, since)?;
-        if done || changed_any(&out) {
+        let mut out = news(&s, &dev.person, &colls, since)?;
+        crate::messages::on_live(&s, &dev.person, &dev.id, &mut out)?;
+        if done || changed_any(&out) || crate::messages::any(&out) {
             if !done {
                 if let Ok(mut st) = m.lock() {
                     if st.polls.get(&dev.id) == Some(&me) {

@@ -378,6 +378,18 @@ pub async fn handle(
             }
         }
         ("GET", "/__test/logs") => answer(200, &json!({ "logs": crate::log::kept() })),
+        // 0.36.1: every household message kept right now (to, id, kind, from), so a check sees what stays
+        ("GET", "/__test/household-messages") => {
+            let Some(app) = holder.app() else {
+                return Some(answer(500, &json!({ "error": "server" })));
+            };
+            let s = app.store();
+            let kept = s.and_then(|s| crate::messages::everything_kept(&s));
+            match kept {
+                Ok(v) => answer(200, &v),
+                Err(_) => answer(500, &json!({ "error": "store" })),
+            }
+        }
         ("GET" | "PUT", "/__test/data-file") => {
             let name = query_name(query);
             if !plain_name(&name, false) {

@@ -13,6 +13,8 @@ use crate::{App, WhatsNewRow};
 
 /// The Connect app's notes, newest first: `[{ version, date, items: [{ icon, title, line }] }]`.
 const NOTES: &str = r#"[
+  {"version":"0.36.1","date":"30 December 2026","items":[
+    {"icon":"sync","title":"Ready for Ring a phone and I'm OK","line":"Your server carries Plenty Talk's rings and I'm OK questions"}]},
   {"version":"0.36.0","date":"30 December 2026","items":[
     {"icon":"shield","title":"Safety reset","line":"Stop all your sharing at once, from Privacy and security"},
     {"icon":"eye-log","title":"Who saw what","line":"You're told whenever someone downloads your things"},

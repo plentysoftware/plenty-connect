@@ -51,6 +51,7 @@ mod logonly;
 mod mail;
 mod maps;
 mod maptiles;
+mod messages;
 mod music;
 mod names;
 mod net;

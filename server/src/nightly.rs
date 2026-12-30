@@ -334,6 +334,7 @@ impl Store {
         }
         self.prune_versions(now - 30 * DAY)?;
         self.prune_log()?;
+        crate::messages::tidy(self, now)?;
         let dropped = self.drop_unused_files(now - 30 * DAY)?;
         if dropped > 0 {
             self.note("files-dropped", &json!({ "files": dropped }))?;

@@ -2,19 +2,15 @@
 
 ## Version
 - **Released:** server `v0.36.0` and app `android-v0.36.0` (30 Dec, 2c2bf66, version code 45, on Plenty Core 0.35.0). Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/STATUS-history.md`.
-- **The family checks' test server (30 Dec):** since 0.36.0 the release image has no test server (PLENTY-04), so every app's Household and Restore check failed (start-node.mjs copied it out of `:latest`). Now `start-node.mjs` uses `ghcr.io/plentysoftware/plenty-connect:fixtures`: the release's server built with its fixtures by `tools/fixtures.Dockerfile`, pushed by release.yml after each release as `:fixtures` and `:fixtures-<version>`, from the version tag only (`tools/fixtures-tag-guard.sh`). For 0.36.0, which is already out: run release.yml by hand with tag `v0.36.0` and fixtures_only. server.yml checks the release image refuses test-server and the fixtures image answers.
+- **Next: 0.36.1** (branch `connect-0361`, version code 46): household messages for Plenty Talk's TALK-03 (below).
+- **The family checks' test server (30 Dec):** `start-node.mjs` uses `ghcr.io/plentysoftware/plenty-connect:fixtures` (the release's server built with its fixtures by `tools/fixtures.Dockerfile`, pushed by release.yml from the version tag only). `GET /__test/household-messages` (0.36.1) shows every household message kept, for Talk's checks too.
+
+## 0.36.1: household messages (TALK-03, Ring a phone and I'm OK)
+- **Server:** `messages.rs`, feature `household-messages`. `ring` (only from people the owner allowed; nobody by default; 3 in 10 minutes; waits 10 minutes), `ok-ask` (anyone unless turned off; on by default; 1 an hour; waits a day), `ok-answer` (only to a waiting question, back to the asker). Each goes once every listening phone of its person has acked it, or when it runs out (nightly clean-up too). Live channel `messages` and a push ping to that person only (`push::to_person`). `docs/api.md`; `test/messages.test.mjs`.
+- **Different from Talk's first proposal** (written in Talk's plan doc): the id is the server's; no parent link exists on the server, so a child rings a parent once the parent allows it, like anyone; the ring log is kept on the phone.
 
 ## What it does now
 The household's own sync server and its phone app: people, devices, every Plenty app's collections, sharing, Recently deleted, backups, Files parcels, calendar links, public links, Home Assistant for apps, Jellyfin household accounts, Restock, and the admins' web page.
-
-## Recent (0.36.0, step 1: onto Plenty Core 0.34.9)
-- **App lock is Core's:** `PlentyLockHost` exported; the app's own `LockScreen`, its 20 `lock-*` properties and callbacks, and the lock's place in `depth` and Back are gone (`PlentyWindow` draws the lock over everything, hides every screen and dialog under it, and takes Back first). `wire_lock` still opens it at start; Lock again after is Core's (Android's Start), with no timer of the app's own.
-- **Home and away addresses:** Settings › Plenty Connect's quiet line says which address is in use (`in_use` from `client.last_worked()`), and Home says it too. The Server addresses form, its page and Add a device's QR page use Core's words, "Server address (at home, optional)" and "Server address (away from home)", and "Either address is enough. With both, the one at home is tried first." The server already hands out both in every join link and QR code (`h` and `a`; `web::join_link`), and an invite needs only one (409 `address` with neither).
-- **Header card shortcuts** (Carry row 54): a person's page has Add device · Download · Rename; a device's page Rename · Disconnect (not for this phone).
-
-## Recent (0.36.0, step 2: the foundations, round 1)
-- **Server:** `health.rs` (K5, `GET /api/v1/web/health`), `roles.rs` (F1; `you.role` in hello), `requests.rs` (F6), `household.rs` (K24; `household` in hello), `push.rs` (K1, UnifiedPush pings after a sync), `mail.rs` (K23, SMTP on the rustls already in the build), `seen.rs` (F3). Features `push`, `roles`, `requests`, `household-defaults`, `who-saw`; `docs/api.md` has them; `test/foundations.test.mjs` checks each, and that every admin route refuses a phone that isn't an admin's.
-- **App:** a person's Role row; Waiting for you (Server tab, Allow or Refuse); Home's health and requests lines for admins. The Admin switch stays beside Role for now.
 
 ## Recent (0.36.0, step 2, round 2)
 - **K9:** `passkeys.rs` (WebAuthn ES256, discoverable, no attestation; name-only pages over https) and `oidc.rs` (Pocket ID or any OpenID Connect sign-in: code flow with PKCE, userinfo `sub`, each admin links their own). `about.signIn` tells the sign-in page; Settings › Privacy and security adds and removes them. `test/signin.test.mjs`.

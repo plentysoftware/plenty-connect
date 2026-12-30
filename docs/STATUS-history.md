@@ -1,6 +1,17 @@
-# Plenty Connect: status history (to 0.35.6)
+# Plenty Connect: status history (to 0.36.0)
 
 _The full STATUS as it stood on 26 December 2026, kept when STATUS.md was cut to its short form (under 40 lines). Each release's runs, decisions and Carry rows up to 0.35.5 are here._
+
+## 0.36.0 (moved here from STATUS.md on 30 Dec 2026)
+
+### Recent (0.36.0, step 1: onto Plenty Core 0.34.9)
+- **App lock is Core's:** `PlentyLockHost` exported; the app's own `LockScreen`, its 20 `lock-*` properties and callbacks, and the lock's place in `depth` and Back are gone (`PlentyWindow` draws the lock over everything, hides every screen and dialog under it, and takes Back first). `wire_lock` still opens it at start; Lock again after is Core's (Android's Start), with no timer of the app's own.
+- **Home and away addresses:** Settings › Plenty Connect's quiet line says which address is in use (`in_use` from `client.last_worked()`), and Home says it too. The Server addresses form, its page and Add a device's QR page use Core's words, "Server address (at home, optional)" and "Server address (away from home)", and "Either address is enough. With both, the one at home is tried first." The server already hands out both in every join link and QR code (`h` and `a`; `web::join_link`), and an invite needs only one (409 `address` with neither).
+- **Header card shortcuts** (Carry row 54): a person's page has Add device · Download · Rename; a device's page Rename · Disconnect (not for this phone).
+
+### Recent (0.36.0, step 2: the foundations, round 1)
+- **Server:** `health.rs` (K5, `GET /api/v1/web/health`), `roles.rs` (F1; `you.role` in hello), `requests.rs` (F6), `household.rs` (K24; `household` in hello), `push.rs` (K1, UnifiedPush pings after a sync), `mail.rs` (K23, SMTP on the rustls already in the build), `seen.rs` (F3). Features `push`, `roles`, `requests`, `household-defaults`, `who-saw`; `docs/api.md` has them; `test/foundations.test.mjs` checks each, and that every admin route refuses a phone that isn't an admin's.
+- **App:** a person's Role row; Waiting for you (Server tab, Allow or Refuse); Home's health and requests lines for admins. The Admin switch stays beside Role for now.
 
 ## 0.35.6 (app only; bundle 2, "the new look", on Plenty Core 0.34.8; released 26 Dec 2026 as `android-v0.35.6` on main 1796f8f)
 

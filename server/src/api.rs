@@ -1496,6 +1496,37 @@ impl Routes {
             Kind::Web,
             crate::brake::bring_back,
         );
+        // 0.36.1 (TALK-03): household messages, Ring a phone and I'm OK
+        r.on(
+            "GET",
+            "/api/v1/mine/household-messages",
+            Kind::Phone,
+            crate::messages::mine,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/mine/household-messages",
+            Kind::Phone,
+            crate::messages::put,
+        );
+        r.on(
+            "GET",
+            "/api/v1/household-messages",
+            Kind::Phone,
+            crate::messages::list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/household-messages",
+            Kind::Phone,
+            crate::messages::send,
+        );
+        r.on(
+            "POST",
+            "/api/v1/household-messages/ack",
+            Kind::Phone,
+            crate::messages::ack,
+        );
         r
     }
 
@@ -1795,7 +1826,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 251);
+        assert_eq!(Routes::new().0.len(), 256);
     }
 
     #[test]
