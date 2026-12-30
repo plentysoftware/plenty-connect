@@ -54,7 +54,8 @@ const BAD_KIND: &str = "Say which kind: ring, ok-ask or ok-answer.";
 const BAD_BODY: &str = "The body is text, up to 2048 characters.";
 const PICK: &str = "Pick someone else in the household.";
 const PICK_RING: &str = "Pick up to 20 other people in the household.";
-const NO_QUESTION: &str = "That question isn't waiting any more (it was answered, or it's over a day old).";
+const NO_QUESTION: &str =
+    "That question isn't waiting any more (it was answered, or it's over a day old).";
 const ASKS_WORDS: &str = "Say okAsks: true or okAsks: false.";
 
 /// A text field of `v`, or "".
@@ -423,7 +424,7 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
     for p in others(&s, &dev.person)? {
         let (theirs, open) = settings(&s, &p.id)?;
         let role = crate::roles::of(&s, &p)?;
-        let can_ring = theirs.iter().any(|x| *x == dev.person);
+        let can_ring = theirs.contains(&dev.person);
         if ring.contains(&p.id) {
             allowed.push(json!({ "id": p.id, "name": p.name }));
         }
