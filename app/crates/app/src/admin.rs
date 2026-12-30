@@ -512,6 +512,16 @@ pub fn open_switching(app: &Rc<App>) {
     open(app, rest::more::SWITCHING.to_string());
 }
 
+/// Settings › Plenty Connect's Calendars and contacts in other apps row (0.36.2, K2), when the server has it.
+pub fn dav_row(app: &App) -> Option<Row> {
+    rest::more::dav_row(app)
+}
+
+/// Opens Calendars and contacts in other apps (each person's own app passwords).
+pub fn open_dav(app: &Rc<App>) {
+    open(app, rest::more::DAV.to_string());
+}
+
 /// Opens an admin page over what's showing.
 pub fn open(app: &Rc<App>, id: String) {
     if id == DOWNLOAD {

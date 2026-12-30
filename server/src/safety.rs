@@ -139,18 +139,22 @@ pub fn reset(c: &mut Ctx) -> Result<Answer, HttpError> {
         links = s.db.execute(LINKS_OFF, params![dev.person])?;
     }
     let mut signed_out = 0;
+    let mut other_apps = 0;
     if phones {
         for d in &p.devices {
             if s.remove_device(d)? {
                 signed_out += 1;
             }
         }
+        // 0.36.2 (K2): other calendar and contacts apps are signed out too (their app passwords go)
+        other_apps = crate::dav::forget(&s, &dev.person)?;
     }
     let detail = json!({
         "person": dev.person,
         "things": stopped,
         "links": links,
         "devices": signed_out,
+        "otherApps": other_apps,
     });
     s.note("safety-reset", &detail)?;
     if stopped > 0 {
@@ -162,6 +166,7 @@ pub fn reset(c: &mut Ctx) -> Result<Answer, HttpError> {
         "people": if sharing { p.people.len() } else { 0 },
         "links": links,
         "phones": if phones { p.phones } else { 0 },
+        "otherApps": other_apps,
     })))
 }
 

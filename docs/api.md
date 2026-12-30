@@ -577,3 +577,36 @@ Phones, everyone. `GET /api/v1/switching`: `{ steps: [{ id, kinds, count, done }
 `texts`, `photos` and `notes`: how many of the asker's own things of those kinds the server holds, and `done` once
 something came in (null for photos, which stay on the phone and are ticked there). The steps' words are in the app
 and in `docs/switching.md`.
+
+## Calendars and contacts in other apps (0.36.2, K2, feature `dav`)
+
+CalDAV and CardDAV, built in and **off** until an admin turns it on. Then other apps (Thunderbird, GNOME, KDE, an
+iPhone, DAVx⁵) reach the household's calendars and contacts at `<address>/dav/`, each with an app password its person
+made. A person's app sees and changes exactly what their phones do: every write goes through the same checks as a
+phone's sync (`sync::change_for`: rights, versions as ETags, the mass-delete brake, room, instant sync to the phones).
+Never "last wins": a change made since is `412`.
+
+- **Admins:** `GET /api/v1/web/dav` gives `{ on, address }`; `PUT /api/v1/web/dav` `{ on }` (400 `on`; logs
+  `dav-changed`). Off, every `/dav/` and `/.well-known/` request is `404` and every app password stops (they stay,
+  so on again needs no new ones).
+- **Each person, for themselves (phones):** `GET /api/v1/mine/dav` gives `{ on, address, user, passwords: [{ id,
+  label, made, used }] }`; `POST /api/v1/mine/dav/passwords` `{ label }` (up to 60 characters) gives `{ id, label,
+  password, user, address }`, the password shown only then (24 letters in six groups; only its SHA-256 is kept, sealed
+  with the other settings); `DELETE /api/v1/mine/dav/passwords/<id>` (their own only, else 404). 403 `guest` (a guest
+  never has one), 409 `off`, 409 `too-many` (20). Safety reset with `phones` also removes the person's app passwords
+  (`otherApps` in its answer).
+- **Signing in:** HTTP Basic, the user name being the person's id or their name, and an app password. A removed
+  person or a guest is refused. Away from home only over https (`X-Forwarded-Proto: https`); plain http only from
+  home. 20 wrong passwords from one address wait 10 minutes (`429`).
+- **The tree:** `/dav/principals/<person>/` (`current-user-principal`, `calendar-home-set`, `addressbook-home-set`),
+  `/dav/calendars/<person>/<calendar>/<event>.ics` (the calendars the person can see; a calendar link or a view-only
+  share is read-only), `/dav/contacts/<person>/all/<contact>.vcf` (every contact the person can see). Another person's
+  part of the tree is `403`. `/.well-known/caldav` and `carddav` lead to `/dav/`.
+- **Methods:** `OPTIONS`, `PROPFIND` (Depth 0 or 1), `REPORT` (`calendar-multiget`, `calendar-query`,
+  `addressbook-multiget`, `addressbook-query`; a query gives the whole collection, its filters aren't applied),
+  `GET`, `HEAD`, `PUT` (`If-Match`, `If-None-Match: *`) and `DELETE`. ETags are record revs; `getctag` is the server's
+  rev. A `PUT` changes only the fields another app knows (title, start, end, all day, time zone, location, notes,
+  repeat rule and UID; a contact's names, phones, emails, addresses, organisation, birthday, notes and groups) and
+  keeps Plenty's own. A new file's name is its record id (letters, digits and `_ . : -`); a name already used by
+  something the person can't see is `409`. The other app's UID is kept and given back. An event's own exceptions
+  (RECURRENCE-ID) aren't kept. Nothing an app sends is written to the log.

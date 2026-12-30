@@ -397,6 +397,58 @@ pub fn post(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "results": results, "rev": rev })))
 }
 
+/// One change made for a person from outside their phones (0.36.2, K2: another calendar or contacts app, signed in
+/// with an app password), as `dev`, a pretend phone that's in no list: the same checks and writing as a phone's sync
+/// (rights, versions, the mass-delete brake, room, instant sync). Never "last wins": a change made since is a conflict.
+pub fn change_for(
+    app: &std::sync::Arc<crate::app::App>,
+    s: &mut Store,
+    dev: &crate::store::Device,
+    change: &Value,
+) -> Result<Value, HttpError> {
+    let admin = s.is_admin(&dev.person)?;
+    if !crate::web::truthy(change.get("deleted").unwrap_or(&Value::Null)) {
+        app.disk_room(&s.dir, 0)?;
+    }
+    let limit = app.limit_for(s, &dev.person);
+    let mut room: Option<i64> = if limit > 0 {
+        Some(limit - app.used_now(s, &dev.person)?)
+    } else {
+        None
+    };
+    let prefixes = s.device_prefixes_of(&dev.person)?;
+    let own_prefix = crate::people::prefix_of(&dev.id);
+    let list = vec![change.clone()];
+    let held = crate::brake::check(s, dev, &list, app.clock.now())?;
+    if let Some(r) = crate::brake::held(&held, change) {
+        return Ok(r);
+    }
+    s.db.execute_batch("BEGIN IMMEDIATE")?;
+    let r = one(
+        s,
+        app,
+        dev,
+        change,
+        admin,
+        false,
+        &mut room,
+        &prefixes,
+        &own_prefix,
+    );
+    match &r {
+        Ok(_) => s.db.execute_batch("COMMIT")?,
+        Err(_) => {
+            let _ = s.db.execute_batch("ROLLBACK");
+        }
+    }
+    if r.as_ref()
+        .is_ok_and(|v| v.get("ok") == Some(&Value::Bool(true)))
+    {
+        crate::push::changed(app, s, &dev.id);
+    }
+    r.map(with_words)
+}
+
 fn err(c: &str, id: &str, code: &str) -> Value {
     json!({ "c": c, "id": id, "error": code })
 }

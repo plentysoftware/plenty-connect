@@ -204,7 +204,7 @@ fn fold(line: &str) -> String {
     out.join("\r\n")
 }
 
-fn vcf(rows: &[Row]) -> Made {
+pub(crate) fn vcf(rows: &[Row]) -> Made {
     let mut out: Vec<String> = Vec::new();
     for r in rows {
         let c = &r.data;
@@ -233,7 +233,16 @@ fn vcf(rows: &[Row]) -> Made {
         let mut lines = vec![
             "BEGIN:VCARD".to_string(),
             "VERSION:3.0".into(),
-            format!("UID:{}", esc_s(&r.id)),
+            // 0.36.2 (K2): a contact another app made keeps that app's UID
+            format!(
+                "UID:{}",
+                esc_s(
+                    c.get("uid")
+                        .and_then(Value::as_str)
+                        .filter(|u| !u.is_empty())
+                        .unwrap_or(&r.id)
+                )
+            ),
             format!("FN:{}", esc_s(&display)),
             format!(
                 "N:{};{};{};{};{}",
@@ -359,7 +368,11 @@ pub fn ics(rows: &[Row], name: Option<&str>) -> Made {
         let tz = e.get("tz").and_then(Value::as_str);
         let start = num("start").unwrap_or(f64::NAN);
         lines.push("BEGIN:VEVENT".into());
-        lines.push(format!("UID:{}@plenty", esc_s(&r.id)));
+        // 0.36.2 (K2): an event another app made keeps that app's UID
+        lines.push(match e.get("uid").and_then(Value::as_str) {
+            Some(u) if !u.is_empty() => format!("UID:{}", esc_s(u)),
+            _ => format!("UID:{}@plenty", esc_s(&r.id)),
+        });
         lines.push(format!(
             "DTSTAMP:{}",
             ics_date(num("updated").unwrap_or(real_now), false)

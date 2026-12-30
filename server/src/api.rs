@@ -1668,6 +1668,22 @@ impl Routes {
             Kind::Phone,
             crate::switching::get,
         );
+        // 0.36.2 (K2): CalDAV and CardDAV for other apps (off), and each person's app passwords
+        r.on("GET", "/api/v1/web/dav", Kind::Web, crate::dav::web_get);
+        r.on("PUT", "/api/v1/web/dav", Kind::Web, crate::dav::web_put);
+        r.on("GET", "/api/v1/mine/dav", Kind::Phone, crate::dav::mine_get);
+        r.on(
+            "POST",
+            "/api/v1/mine/dav/passwords",
+            Kind::Phone,
+            crate::dav::mine_make,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/mine/dav/passwords/(dav_[A-Za-z0-9_-]{11})",
+            Kind::Phone,
+            crate::dav::mine_remove,
+        );
         r.on("GET", "/api/v1/web/guests", Kind::Web, crate::guests::list);
         r.on("POST", "/api/v1/web/guests", Kind::Web, crate::guests::make);
         r.on(
@@ -1988,7 +2004,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 293);
+        assert_eq!(Routes::new().0.len(), 297);
     }
 
     #[test]

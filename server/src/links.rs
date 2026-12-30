@@ -34,14 +34,14 @@ fn refresh_every(r: Option<&Value>) -> i64 {
 
 // ---------------------------------------------------------------- a small iCalendar reader
 
-struct Line {
-    name: String,
-    params: Vec<(String, String)>,
-    value: String,
+pub(crate) struct Line {
+    pub(crate) name: String,
+    pub(crate) params: Vec<(String, String)>,
+    pub(crate) value: String,
 }
 
 impl Line {
-    fn param(&self, k: &str) -> Option<&str> {
+    pub(crate) fn param(&self, k: &str) -> Option<&str> {
         self.params
             .iter()
             .rev()
@@ -51,7 +51,7 @@ impl Line {
 }
 
 /// Unfolds lines and splits each into name, params and value (`lines`).
-fn lines(text: &str) -> Vec<Line> {
+pub(crate) fn lines(text: &str) -> Vec<Line> {
     let t = unfold_once(&text.replace("\r\n", "\n").replace('\r', "\n"));
     t.split('\n')
         .filter(|l| !l.is_empty())
@@ -103,7 +103,7 @@ fn unfold_once(t: &str) -> String {
 }
 
 /// `\n` and `\N` as line breaks, then `\,` `\;` `\\` as themselves (`unescape`).
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let mut a = String::new();
     let mut it = s.chars().peekable();
     while let Some(c) = it.next() {
@@ -177,22 +177,22 @@ fn ics_time(value: &str, l: &Line) -> Option<(f64, bool, Option<String>)> {
 
 /// One VEVENT as read.
 #[derive(Default)]
-struct Ev {
-    uid: Option<String>,
-    title: Option<String>,
-    location: Option<String>,
-    notes: Option<String>,
-    rrule: Option<String>,
-    recurrence_id: Option<String>,
+pub(crate) struct Ev {
+    pub(crate) uid: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) location: Option<String>,
+    pub(crate) notes: Option<String>,
+    pub(crate) rrule: Option<String>,
+    pub(crate) recurrence_id: Option<String>,
     cancelled: bool,
-    start: Option<f64>,
-    all_day: Option<bool>,
-    tz: Option<String>,
-    end: Option<f64>,
+    pub(crate) start: Option<f64>,
+    pub(crate) all_day: Option<bool>,
+    pub(crate) tz: Option<String>,
+    pub(crate) end: Option<f64>,
 }
 
 /// The VEVENTs in an .ics file (`parseIcs`), cancelled ones left out.
-fn parse_ics(text: &str) -> Vec<Ev> {
+pub(crate) fn parse_ics(text: &str) -> Vec<Ev> {
     let mut events = Vec::new();
     let mut ev: Option<Ev> = None;
     let mut depth = 0;

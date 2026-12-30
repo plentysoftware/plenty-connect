@@ -29,6 +29,7 @@ mod check;
 mod clock;
 mod config;
 mod countrynames;
+mod dav;
 mod devtidy;
 mod download;
 mod emergency;

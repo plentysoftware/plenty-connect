@@ -34,6 +34,13 @@ const BOX_WORDS: &str =
 
 type Out = Response<crate::stream::Body>;
 
+/// The most a calendar or contacts app may send at once (one event or contact, or a report).
+const DAV_LIMIT: usize = 2 * 1024 * 1024;
+
+fn plain_type() -> Vec<(&'static str, String)> {
+    vec![("content-type", "text/plain; charset=utf-8".into())]
+}
+
 fn respond(status: u16, headers: Vec<(&'static str, String)>, body: Vec<u8>, https: bool) -> Out {
     let mut r = Response::new(crate::stream::full(body));
     *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
@@ -187,6 +194,62 @@ pub async fn serve(
             .trim_start_matches("::ffff:")
             .to_string();
         return Ok(crate::restock::serve(app, parts, body, direct).await);
+    }
+    // 0.36.2 (K2): CalDAV and CardDAV for other apps (off unless an admin turns it on)
+    if crate::dav::is_path(&path) {
+        let direct = peer
+            .ip()
+            .to_string()
+            .trim_start_matches("::ffff:")
+            .to_string();
+        let headers: Vec<(String, String)> = parts
+            .headers
+            .iter()
+            .filter_map(|(k, v)| {
+                v.to_str()
+                    .ok()
+                    .map(|v| (k.as_str().to_string(), v.to_string()))
+            })
+            .collect();
+        let declared = header("content-length").and_then(|v| v.parse().ok());
+        let raw = match read_body(body, declared, DAV_LIMIT).await {
+            Ok(r) => r,
+            Err(e) => {
+                return Ok(respond(
+                    e.status,
+                    plain_type(),
+                    e.message.into_bytes(),
+                    https,
+                ))
+            }
+        };
+        let app2 = Arc::clone(&app);
+        let (m2, p2, pq2) = (method.clone(), path.clone(), path_and_query.clone());
+        let reply = tokio::task::spawn_blocking(move || {
+            let r = Request {
+                method: &m2,
+                path: &p2,
+                path_and_query: &pq2,
+                query: Vec::new(),
+                headers: headers.clone(),
+                direct,
+                boxed: false,
+                box_header: None,
+            };
+            let asked = crate::dav::Asked {
+                method: &m2,
+                path: &p2,
+                headers: &headers,
+                body: &raw,
+                https,
+            };
+            crate::dav::serve(&app2, &r, &asked)
+        })
+        .await;
+        return Ok(match reply {
+            Ok(r) => respond(r.status, r.headers, r.body, https),
+            Err(_) => respond(500, plain_type(), Vec::new(), https),
+        });
     }
     if path.starts_with("/api/") {
         // an encrypted request: open the body, and encrypt the answer

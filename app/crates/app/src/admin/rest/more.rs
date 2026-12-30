@@ -1,7 +1,8 @@
 //! The rest of Plenty Connect, round 5 (0.36.2, bundle 6): backups that prove themselves (K4, the weekly test
 //! restore), the off-site copy (K3), away from home made easy (K6), the new family member pack (X18) and the
-//! switching guide (X14, for everyone). Each shows only when the server has it (hello's features), and uses the same
-//! routes as the web page.
+//! switching guide (X14, for everyone). Round 6: calendars and contacts for other apps (K2, CalDAV and CardDAV: off
+//! until an admin turns it on; each person makes their own app passwords). Each shows only when the server has it
+//! (hello's features), and uses the same routes as the web page.
 
 use std::rc::Rc;
 
@@ -31,6 +32,12 @@ const AWAY_PATH: &str = "/api/v1/web/away";
 const AWAY_CHECK: &str = "/api/v1/away/check";
 const PACK_PATH: &str = "/api/v1/web/member-pack";
 const SWITCH_PATH: &str = "/api/v1/switching";
+const DAV_WEB: &str = "/api/v1/web/dav";
+const DAV_MINE: &str = "/api/v1/mine/dav";
+const DAV_PASSWORDS: &str = "/api/v1/mine/dav/passwords";
+
+/// Calendars and contacts in other apps (CalDAV and CardDAV).
+pub const DAV: &str = "dav";
 
 /// The off-site copies to choose from (the server's `kinds`; a friend's Plenty Connect comes later).
 const OFFSITE: [(&str, &str); 2] = [("none", "off_none"), ("usb", "off_usb")];
@@ -47,6 +54,28 @@ const STEPS: [(&str, &str, &str, usize); 5] = [
 
 /// This part's own words.
 const WORDS: &[(&str, &str)] = &[
+    ("dav", "Calendars and contacts in other apps"),
+    ("dav_desc", "Use your Plenty calendars and contacts in Thunderbird, GNOME, KDE, an iPhone or DAVx⁵. Each app signs in with its own app password; it sees and changes exactly what your phones do."),
+    ("dav_row_info", "CalDAV and CardDAV, with an app password for each app"),
+    ("dav_on", "Calendars and contacts in other apps"),
+    ("dav_on_info", "Lets each person use their calendars and contacts in other apps (CalDAV and CardDAV), with app passwords they make themselves. Turning it off stops every one at once. Default: off"),
+    ("dav_off", "This is off on your server. Ask an admin to turn on Calendars and contacts in other apps in Server settings."),
+    ("dav_address", "Server address"),
+    ("dav_no_address", "Set the server's address first"),
+    ("dav_user", "User name"),
+    ("dav_passwords", "App passwords"),
+    ("dav_none", "No app passwords yet."),
+    ("dav_made", "Made %1$s · last used %2$s"),
+    ("dav_never", "never"),
+    ("dav_make", "Make an app password"),
+    ("dav_make_info", "One for each app, so you can stop one without the others"),
+    ("dav_label", "Which app is it for?"),
+    ("dav_label_hint", "Like Thunderbird"),
+    ("dav_shown", "App password for %1$s"),
+    ("dav_steps", "In %1$s, add a CalDAV or CardDAV account: server %2$s, user name %3$s, and this password. It's shown only now; write it into the app, not anywhere else."),
+    ("dav_remove", "Remove this app password?"),
+    ("dav_remove_sure", "%1$s stops reaching your calendars and contacts at once."),
+    ("dav_remove_yes", "Remove"),
     ("tr_label", "Test restore"),
     ("tr_on", "Weekly test restore"),
     ("tr_on_info", "Each Sunday the newest backup is opened in a closed-off copy and checked. Nothing on the server changes. Default: on"),
@@ -159,7 +188,11 @@ pub struct Pack {
 
 /// Whether a page is one of these.
 pub fn owns(page: &str) -> bool {
-    page == AWAY || page == PACK || page == SWITCHING || page.starts_with(SWITCH_STEP)
+    page == AWAY
+        || page == PACK
+        || page == SWITCHING
+        || page == DAV
+        || page.starts_with(SWITCH_STEP)
 }
 
 /// Builds one of these pages.
@@ -168,6 +201,8 @@ pub fn page(app: &App, id: &str) -> Page {
         away(app)
     } else if id == PACK {
         pack(app)
+    } else if id == DAV {
+        dav(app)
     } else if let Some(step) = id.strip_prefix(SWITCH_STEP) {
         switch_step(step)
     } else {
@@ -188,12 +223,36 @@ pub fn people_rows(app: &App) -> Vec<Row> {
     )]
 }
 
-/// Server settings' extra row: Away from home.
+/// Server settings' extra rows: Away from home, and the switch for calendars and contacts in other apps.
 pub fn server_rows(app: &App) -> Vec<Row> {
-    if !has(app, "away-guide") {
-        return Vec::new();
+    let mut rows = Vec::new();
+    if has(app, "away-guide") {
+        rows.push(page_row(rw("away"), "globe", AWAY.into(), None));
     }
-    vec![page_row(rw("away"), "globe", AWAY.into(), None)]
+    if has(app, "dav") {
+        if let Some(d) = get(app, DAV_WEB) {
+            rows.push(Row::Toggle {
+                title: rw("dav_on"),
+                info: Some(rw("dav_on_info")),
+                key: "rest_m_dav_on",
+                on: flag(&d, "on"),
+                summary: None,
+            });
+        }
+    }
+    rows
+}
+
+/// Settings › Plenty Connect's row for calendars and contacts in other apps, for everyone, when the server has it.
+pub fn dav_row(app: &App) -> Option<Row> {
+    has(app, "dav").then(|| Row::Action {
+        title: rw("dav"),
+        info: Some(rw("dav_row_info")),
+        id: "dav_apps",
+        value: None,
+        danger: false,
+        icon: Some("sync"),
+    })
 }
 
 /// Settings › Plenty Connect's row for the switching guide, for everyone, when the server has it.
@@ -739,6 +798,155 @@ fn switch_step(step: &str) -> Page {
     }
 }
 
+// ------------------------------------------------------------------ calendars and contacts in other apps (K2)
+
+fn dav(app: &App) -> Page {
+    let sections = match get(app, DAV_MINE) {
+        None => waiting(app, DAV_MINE),
+        Some(d) if !flag(&d, "on") => vec![note(rw("dav_off"))],
+        Some(d) => {
+            let address = s(&d, "address").map_or_else(|| rw("dav_no_address"), str::to_string);
+            let user = s(&d, "user").unwrap_or("").to_string();
+            let mut out = vec![Section {
+                label: None,
+                rows: vec![
+                    action_with(
+                        rw("dav_address"),
+                        "rest_m_dav_copy_address",
+                        None,
+                        Some(address),
+                        false,
+                    ),
+                    action_with(
+                        rw("dav_user"),
+                        "rest_m_dav_copy_user",
+                        None,
+                        Some(user),
+                        false,
+                    ),
+                ],
+            }];
+            let mut rows: Vec<Row> = list(Some(&d), "passwords")
+                .into_iter()
+                .map(|p| {
+                    let used = p
+                        .get("used")
+                        .and_then(Value::as_i64)
+                        .map_or_else(|| rw("dav_never"), |u| date(app, u));
+                    action_with(
+                        s(p, "label").unwrap_or("?").to_string(),
+                        "rest_m_dav_remove",
+                        Some(rfill("dav_made", &[&date(app, int(p, "made")), &used])),
+                        None,
+                        true,
+                    )
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(Row::Note {
+                    text: rw("dav_none"),
+                });
+            }
+            rows.push(action_with(
+                rw("dav_make"),
+                "rest_m_dav_make",
+                Some(rw("dav_make_info")),
+                None,
+                false,
+            ));
+            out.push(Section {
+                label: Some(rw("dav_passwords")),
+                rows,
+            });
+            out
+        }
+    };
+    Page {
+        id: DAV.into(),
+        title: rw("dav"),
+        description: rw("dav_desc"),
+        sections,
+    }
+}
+
+fn dav_copy(app: &Rc<App>, key: &str) {
+    let d = get(app, DAV_MINE).unwrap_or(Value::Null);
+    if let Some(v) = s(&d, key) {
+        if app.sys.copy(v) {
+            say(app, crate::words::w("cn_copied"));
+        }
+    }
+}
+
+fn dav_make(app: &Rc<App>) {
+    let fields = vec![Field::new("label", rw("dav_label_hint"))];
+    dialog::form(
+        app,
+        rw("dav_label"),
+        None,
+        fields,
+        rw("dav_make"),
+        Vec::new(),
+        |app, v| {
+            let label = v.first().cloned().unwrap_or_default();
+            dialog::form_done(app, None);
+            change(
+                app,
+                "POST",
+                DAV_PASSWORDS.into(),
+                Some(json!({ "label": label })),
+                &[DAV_MINE],
+                |app, out| {
+                    let label = s(&out, "label").unwrap_or("").to_string();
+                    let steps = rfill(
+                        "dav_steps",
+                        &[
+                            &label,
+                            s(&out, "address").unwrap_or(""),
+                            s(&out, "user").unwrap_or(""),
+                        ],
+                    );
+                    show_text_code(
+                        app,
+                        &rfill("dav_shown", &[&label]),
+                        s(&out, "password").unwrap_or(""),
+                        &steps,
+                    );
+                },
+            );
+        },
+    );
+}
+
+fn dav_remove(app: &Rc<App>, r: usize) {
+    let d = get(app, DAV_MINE).unwrap_or(Value::Null);
+    let Some(p) = list(Some(&d), "passwords").get(r).copied().cloned() else {
+        return;
+    };
+    let Some(id) = s(&p, "id").map(str::to_string) else {
+        return;
+    };
+    let label = s(&p, "label").unwrap_or("").to_string();
+    dialog::ask(
+        app,
+        rw("dav_remove"),
+        rfill("dav_remove_sure", &[&label]),
+        rw("dav_remove_yes"),
+        true,
+        move |app| {
+            change(
+                app,
+                "DELETE",
+                format!("{DAV_PASSWORDS}/{id}"),
+                None,
+                &[DAV_MINE],
+                |_, _| {},
+            );
+        },
+        |_| {},
+    );
+}
+
 // ------------------------------------------------------------------ what's tapped
 
 /// An action row of these was tapped (its id starts `rest_m_`).
@@ -753,6 +961,10 @@ pub fn act(app: &Rc<App>, id: &str, r: usize) {
             draw(app);
         }
         "rest_m_pack_make" => pack_make(app),
+        "rest_m_dav_make" => dav_make(app),
+        "rest_m_dav_remove" => dav_remove(app, r),
+        "rest_m_dav_copy_address" => dav_copy(app, "address"),
+        "rest_m_dav_copy_user" => dav_copy(app, "user"),
         "rest_m_switch_step" => {
             if let Some((sid, _, _, _)) = STEPS.get(r) {
                 super::super::open(app, format!("{SWITCH_STEP}{sid}"));
@@ -771,6 +983,14 @@ pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
             TEST_PATH.into(),
             Some(json!({ "on": on })),
             &[TEST_PATH],
+            |_, _| {},
+        ),
+        "rest_m_dav_on" => change(
+            app,
+            "PUT",
+            DAV_WEB.into(),
+            Some(json!({ "on": on })),
+            &[DAV_WEB, DAV_MINE],
             |_, _| {},
         ),
         "rest_m_pack_simple" => {

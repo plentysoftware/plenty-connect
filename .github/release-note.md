@@ -14,6 +14,7 @@
 - **Away from home, made easy:** Server settings explains Tailscale, Cloudflare Tunnel and a port on your router, ticks off the steps it can see, and Test from outside says how this phone reached the server.
 - **New family member pack:** prepare someone once (name, role, Simple mode on their phone, what of yours to share, the apps to offer) and one QR code sets up their phone. It works once and ends in 48 hours.
 - **Switching from Google or Microsoft:** a step list in Settings › Plenty Connect for contacts, calendars, texts, photos and notes, ticked as your things come in.
+- **Calendars and contacts in other apps:** use your Plenty calendars and contacts in Thunderbird, GNOME, KDE, an iPhone or DAVx⁵ (CalDAV and CardDAV). It's off until an admin turns it on; then each person makes an app password for each app in Settings › Plenty Connect, and can remove one at any time.
 - **In the app:** People has Invite links and Guests (a new guest gets an end date, a list of your calendars, lists and Wallet cards, each View only or Can change, and a QR code to join), a person with many devices gets Disconnect old ones, and a household thing's page lists its guests, with one tap to take it back.
 - **Steadier checks:** the screen checks set up their link to the test server again after the hour-long walk, so a moment offline can't fail a release.
 
