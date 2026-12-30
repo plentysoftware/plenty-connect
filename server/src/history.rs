@@ -58,9 +58,8 @@ pub fn keeps(s: &Store, coll: &str) -> Result<bool, rusqlite::Error> {
 
 /// What the admins see: `{ on, days, kinds, versions }`.
 fn out(s: &Store) -> Result<Value, HttpError> {
-    let n: i64 = s
-        .db
-        .query_row("SELECT COUNT(*) FROM versions", [], |r| r.get(0))?;
+    let n: i64 =
+        s.db.query_row("SELECT COUNT(*) FROM versions", [], |r| r.get(0))?;
     Ok(json!({ "on": on(s)?, "days": DAYS, "kinds": KEPT, "versions": n }))
 }
 

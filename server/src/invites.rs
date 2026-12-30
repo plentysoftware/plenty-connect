@@ -155,10 +155,15 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
     let mut list = all(&s)?;
     list.push(l.clone());
     keep(&s, list, now)?;
-    s.note("invite-link-made", &json!({ "id": id, "role": role, "by": by }))?;
+    s.note(
+        "invite-link-made",
+        &json!({ "id": id, "role": role, "by": by }),
+    )?;
     let url = crate::web::join_link(&s, h.as_ref(), &code);
     let link = shown(&s, &l, now)?;
-    Ok(Answer::Json(json!({ "link": link, "code": code, "url": url })))
+    Ok(Answer::Json(
+        json!({ "link": link, "code": code, "url": url }),
+    ))
 }
 
 /// `POST /api/v1/web/invite-links/<id>/end`: ends a waiting link now (its code stops working at once).

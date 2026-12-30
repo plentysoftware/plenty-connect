@@ -121,6 +121,18 @@ only('server-history', 'only someone who can change a thing puts a version back;
   assert.equal((await stranger.call('POST', '/api/v1/history/todo/list1/put-back', { rev: h.versions[0].rev })).status, 404, 'not theirs to see');
 });
 
+only('server-history', 'deleting someone for good takes their things\' server versions too; a deleted thing\'s go after 30 days', async () => {
+  const gus = await joinAs(T, 'Gus Gone', { app: 'contacts' });
+  const one = await sync(gus, { c: 'contacts', id: 'gus1', data: { name: 'Friend (made up)' } });
+  await sync(gus, { c: 'contacts', id: 'gus1', base: one.rev, data: { name: 'Friend (made up) 2' } });
+  assert.equal(ok(await gus.call('GET', '/api/v1/history/contacts/gus1')).versions.length, 1);
+  const kept = async (id) => (await T.query('SELECT COUNT(*) AS n FROM versions WHERE coll = ? AND id = ?', 'contacts', id))[0].n;
+  assert.equal(await kept('gus1'), 1);
+  ok(await T.web('DELETE', `/api/v1/web/people/${gus.person}`));
+  ok(await T.web('DELETE', `/api/v1/web/people/${gus.person}?now=1`));
+  assert.equal(await kept('gus1'), 0, 'deleted for good: no versions left on the server');
+});
+
 only('server-history', 'with history off only notes keep versions; versions go after 30 days', async () => {
   ok(await T.web('PUT', '/api/v1/web/history', { on: false }));
   assert.equal(ok(await T.web('GET', '/api/v1/web/history')).on, false);
@@ -136,9 +148,15 @@ only('server-history', 'with history off only notes keep versions; versions go a
   const two = await recordAs(pat, 'contacts', 'aunt1');
   await sync(pat, { c: 'contacts', id: 'aunt1', base: two.rev, data: { name: 'Auntie (made up)' } });
   assert.equal(ok(await pat.call('GET', '/api/v1/history/contacts/aunt1')).versions.length, 1, 'on again');
+  await sync(pat, { c: 'contacts', id: 'aunt2', data: { name: 'Uncle (made up)' } });
+  const u = await recordAs(pat, 'contacts', 'aunt2');
+  await sync(pat, { c: 'contacts', id: 'aunt2', base: u.rev, deleted: true });
+  const count = async (id) => (await T.query('SELECT COUNT(*) AS n FROM versions WHERE coll = ? AND id = ?', 'contacts', id))[0].n;
+  assert.equal(await count('aunt2'), 1, 'a deleted thing keeps its copy for Recently deleted');
   await T.advance(31 * DAY);
   await T.tidy();
   assert.equal(ok(await pat.call('GET', '/api/v1/history/contacts/aunt1')).versions.length, 0, 'gone after 30 days');
+  assert.equal(await count('aunt2'), 0, 'and a deleted thing\'s copy too');
   await T.signIn();
 });
 

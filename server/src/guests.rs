@@ -69,7 +69,9 @@ fn kept(s: &Store, person: &str) -> rusqlite::Result<Option<Value>> {
 
 /// Whether a guest's time is over (no end date kept counts as over).
 fn over(g: &Value, now: i64) -> bool {
-    g.get("ends").and_then(Value::as_i64).is_none_or(|e| e <= now)
+    g.get("ends")
+        .and_then(Value::as_i64)
+        .is_none_or(|e| e <= now)
 }
 
 /// Whether this person is a guest whose time is over: then everything they ask is refused.
@@ -169,9 +171,8 @@ pub fn people_seen(s: &Store, person: &str) -> rusqlite::Result<Option<Vec<Strin
 fn touch(s: &Store, guest: &str, coll: &str, id: &str, taken: bool) -> rusqlite::Result<()> {
     let mut all = vec![(coll.to_string(), id.to_string())];
     if let Some((cc, _)) = children(coll) {
-        let mut st = s
-            .db
-            .prepare("SELECT id FROM parents WHERE coll = ? AND parent = ?")?;
+        let mut st =
+            s.db.prepare("SELECT id FROM parents WHERE coll = ? AND parent = ?")?;
         let it = st.query_map(params![cc, id], |r| r.get::<_, String>(0))?;
         for k in it {
             all.push((cc.to_string(), k?));
@@ -272,7 +273,9 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
             guests.push(out(&s, &p.id, &g, now)?);
         }
     }
-    Ok(Answer::Json(json!({ "guests": guests, "mostDays": MOST_DAYS })))
+    Ok(Answer::Json(
+        json!({ "guests": guests, "mostDays": MOST_DAYS }),
+    ))
 }
 
 /// `POST /api/v1/web/guests` (admins): `{ name, ends, sees: [{ c, id, right }] }`. Someone new on the server as a
@@ -328,7 +331,9 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
     let g = kept(&s, &p.id)?.unwrap_or(Value::Null);
     let guest = out(&s, &p.id, &g, now)?;
     let expires = now + crate::web::INVITE_TTL;
-    Ok(Answer::Json(json!({ "guest": guest, "code": code, "link": link, "expires": expires })))
+    Ok(Answer::Json(
+        json!({ "guest": guest, "code": code, "link": link, "expires": expires }),
+    ))
 }
 
 /// Ends a guest now: their list goes, their phones are disconnected and they go to People's bin.
@@ -385,7 +390,11 @@ fn thing(s: &Store, c: &Ctx, person: &str) -> Result<(String, String), HttpError
     let id = c.q("id").unwrap_or("").to_string();
     let row = s.get_record(&coll, &id)?.filter(|r| !r.deleted);
     let Some(row) = row else {
-        return Err(HttpError::new(404, "not-found", "That isn't on the server."));
+        return Err(HttpError::new(
+            404,
+            "not-found",
+            "That isn't on the server.",
+        ));
     };
     if is_guest(s, person)? || !s.can_edit(person, &row.owner, &row.share)? {
         return Err(HttpError::new(403, "not-yours", NOT_YOURS));

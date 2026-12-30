@@ -678,9 +678,7 @@ fn my_link(
             "That calendar link isn't on this server.",
         ));
     };
-    if d.get("kind").and_then(Value::as_str) != Some("link")
-        || !s.can_see_row(person, &r)?
-    {
+    if d.get("kind").and_then(Value::as_str) != Some("link") || !s.can_see_row(person, &r)? {
         return Err(HttpError::new(
             404,
             "not-found",

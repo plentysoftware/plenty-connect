@@ -182,7 +182,9 @@ pub fn person(c: &mut Ctx) -> Result<Answer, HttpError> {
     let quiet = mine.iter().filter(|x| now - x.seen > old).count();
     let ask_on = set.get("askMany").and_then(Value::as_bool) == Some(true);
     let ask = ask_on && mine.len() >= MANY;
-    Ok(Answer::Json(json!({ "phones": out, "ask": ask, "quiet": quiet })))
+    Ok(Answer::Json(
+        json!({ "phones": out, "ask": ask, "quiet": quiet }),
+    ))
 }
 
 /// Disconnects these phones (each app on them); gives the device rows taken off and their parcel keys, for Undo.
@@ -190,9 +192,8 @@ fn disconnect(s: &mut Store, picked: &[&Phone]) -> Result<Vec<Value>, HttpError>
     let mut gone = Vec::new();
     for x in picked {
         for d in &x.ids {
-            let key: Option<(String, Option<String>, i64)> = s
-                .db
-                .query_row(
+            let key: Option<(String, Option<String>, i64)> =
+                s.db.query_row(
                     "SELECT key, app, added FROM inbox_keys WHERE device = ?",
                     params![d],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -241,7 +242,9 @@ pub fn disconnect_some(c: &mut Ctx) -> Result<Answer, HttpError> {
     let detail = json!({ "person": id, "phones": n, "by": by });
     s.note("devices-disconnected", &detail)?;
     let until = now + UNDO_FOR;
-    Ok(Answer::Json(json!({ "ok": true, "disconnected": n, "undoUntil": until })))
+    Ok(Answer::Json(
+        json!({ "ok": true, "disconnected": n, "undoUntil": until }),
+    ))
 }
 
 /// `POST /api/v1/web/devices/undo`: brings back the devices the last disconnect took off, within 10 minutes.

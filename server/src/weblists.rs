@@ -230,7 +230,13 @@ pub fn history(c: &mut Ctx) -> Result<Answer, HttpError> {
     // (0.36.2, K14: a guest's allow list by the record's id)
     let cur = match cur {
         Some(r) if s.can_see_row(&dev.person, &r)? => r,
-        _ => return Err(HttpError::new(404, "not-found", "That isn't on the server.")),
+        _ => {
+            return Err(HttpError::new(
+                404,
+                "not-found",
+                "That isn't on the server.",
+            ))
+        }
     };
     let admin = s.is_admin(&dev.person)?;
     let n = names(&s)?;
