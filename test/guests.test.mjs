@@ -87,6 +87,18 @@ only('a guest never sees household shares: only what she was given, a calendar w
   assert.equal((await priya.call('GET', '/api/v1/history/events/ev-swim')).status, 200);
 });
 
+only('a Wallet card can be given too (the New guest page offers calendars, lists and Wallet cards)', async () => {
+  await sync(alice, { c: 'wallet', id: 'wifi-card', share: 'household', data: { name: 'Wi-Fi (made up)' } });
+  await sync(alice, { c: 'wallet', id: 'other-card', share: 'household', data: { name: 'Library card (made up)' } });
+  assert.equal(await sees(priya, 'wallet', 'wifi-card'), false, 'not before it is given');
+  ok(await alice.call('POST', `/api/v1/guests/${guestId}/sees`, { c: 'wallet', id: 'wifi-card', right: 'view' }));
+  assert.equal(await sees(priya, 'wallet', 'wifi-card'), true, 'the ticked card');
+  assert.equal(await sees(priya, 'wallet', 'other-card'), false, 'an unticked household card');
+  const card = await recordAs(priya, 'wallet', 'wifi-card');
+  const r = await sync(priya, { c: 'wallet', id: 'wifi-card', base: card.rev, data: { name: 'Changed' } });
+  assert.ok(r.error, 'View only: no writes');
+});
+
 only('View only refuses writes; Can change lets her change and add to the list', async () => {
   const ev = await recordAs(priya, 'events', 'ev-swim');
   const w = await sync(priya, { c: 'events', id: 'ev-swim', base: ev.rev, data: { title: 'Changed', calendar: 'famcal' } });

@@ -17,7 +17,7 @@ const LAST_BACKUP: &str = "SELECT kind, detail FROM log WHERE kind IN ('backed-u
 const DAY: i64 = 86_400_000;
 
 /// The disk the data folder is on: its size and what's free, in bytes.
-fn disk(s: &Store) -> Option<(u64, u64)> {
+pub(crate) fn disk(s: &Store) -> Option<(u64, u64)> {
     let st = rustix::fs::statvfs(&s.dir).ok()?;
     let unit = if st.f_frsize > 0 {
         st.f_frsize

@@ -111,7 +111,7 @@ fn phones_of(s: &Store, person: &str) -> Result<Vec<Phone>, HttpError> {
 }
 
 /// How long a device can be quiet before it counts as old, in ms.
-fn quiet_ms(set: &Value) -> i64 {
+pub fn quiet_ms(set: &Value) -> i64 {
     let days = set.get("quietDays").and_then(Value::as_i64);
     days.unwrap_or(QUIET_DAYS) * DAY
 }

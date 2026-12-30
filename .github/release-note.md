@@ -6,7 +6,10 @@
 - **Old devices tidy-up:** when someone has 4 or more devices, admins can disconnect the old ones, keeping the most recent, with Undo. Their backups from those phones stay unless you choose "Delete their data too". Disconnecting quiet devices by itself is off unless an admin turns it on (after 90 days), and it never deletes anything. It's in Server settings, Old devices tidy-up.
 - **History on the server:** contacts, events, lists and other everyday things keep each version for 30 days, and one can be put back without losing today's. It's on, and admins can turn it off in Backups.
 - **Emptied means gone:** when an app empties its recycle bin, the server deletes those things' last copies and versions at once, instead of keeping them for 30 days.
-- **In the app:** People has Invite links and Guests (a new guest gets an end date, a tick list of your calendars and a QR code to join), a person with many devices gets Disconnect old ones, and a household thing's page lists its guests, with one tap to take it back.
+- **Storage clean-up:** each person's page shows what takes their room on the server (old phone backups, Recently deleted, the rest), with Tidy or Empty for each, asked first.
+- **Admin's letter:** a summary for admins in the app, every week, month or 3 months. It's off and silent until you turn it on (Server settings).
+- **Move or merge:** put one person's things, files and phones into another's, choosing what happens when both have the same thing. Replace everything needs REPLACE typed. A snapshot is kept for 30 days, and Undo works for an hour.
+- **In the app:** People has Invite links and Guests (a new guest gets an end date, a list of your calendars, lists and Wallet cards, each View only or Can change, and a QR code to join), a person with many devices gets Disconnect old ones, and a household thing's page lists its guests, with one tap to take it back.
 - **Steadier checks:** the screen checks set up their link to the test server again after the hour-long walk, so a moment offline can't fail a release.
 
 Server and app 0.36.2.

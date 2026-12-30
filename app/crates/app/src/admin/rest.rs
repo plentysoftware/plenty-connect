@@ -24,12 +24,40 @@ pub const GUEST: &str = "guest:";
 pub const NEW_GUEST: &str = "newguest";
 /// The old devices tidy-up.
 pub const TIDY: &str = "devicetidy";
+/// A person's storage clean-up ("storage:per_…").
+pub const STORAGE: &str = "storage:";
+/// Move or merge a person's data ("merge:per_…").
+pub const MERGE: &str = "merge:";
+/// The admin's letter.
+pub const LETTER: &str = "letter";
 
 const INVITES_PATH: &str = "/api/v1/web/invite-links";
 const GUESTS_PATH: &str = "/api/v1/web/guests";
 const TIDY_PATH: &str = "/api/v1/web/device-tidy";
 const HISTORY_PATH: &str = "/api/v1/web/history";
-const CALENDARS: &str = "/api/v1/web/list/calendars";
+const LETTER_PATH: &str = "/api/v1/web/letter";
+/// What has to be typed to replace everything in a merge (the server's word).
+const REPLACE_WORD: &str = "REPLACE";
+/// When both have the same thing, in the order the page offers them.
+const DUPS: [(&str, &str); 4] = [
+    ("both", "merge_both"),
+    ("newest", "merge_newest"),
+    ("target", "merge_target"),
+    ("pick", "merge_pick"),
+];
+/// How often the admin's letter comes.
+const EVERY: [(&str, &str); 3] = [
+    ("week", "letter_week"),
+    ("month", "letter_month"),
+    ("quarter", "letter_quarter"),
+];
+/// The kinds of thing a new guest can be given here, as the approved New guest page shows them (the emergency sheet
+/// joins with K15): (collection, only this kind, the words under it).
+const KINDS: [(&str, Option<&str>, &str); 3] = [
+    ("calendars", None, "from_calendar"),
+    ("todo", Some("list"), "from_todo"),
+    ("wallet", None, "from_wallet"),
+];
 const DAY: i64 = 86_400_000;
 /// How long a guest can stay, in days.
 const GUEST_DAYS: [i64; 9] = [1, 2, 3, 7, 14, 30, 90, 180, 365];
@@ -85,10 +113,13 @@ const WORDS: &[(&str, &str)] = &[
     ("guest_days", "%1$s days"),
     ("guest_day", "1 day"),
     ("guest_year", "1 year"),
-    ("guest_right", "What they can do"),
-    ("guest_right_info", "For everything ticked. View only means no changes at all."),
-    ("guest_ticks", "What they can see"),
-    ("guest_ticks_none", "None of your calendars yet. You can give them more later, from each thing's share sheet."),
+    ("guest_not_shared", "Not shared"),
+    ("guest_ticks", "What %1$s sees"),
+    ("guest_ticks_none", "Nothing of yours or the household's to give yet. You can give more later, from each thing's share sheet."),
+    ("guest_nothing_else", "Nothing else is shared. View only means no changes at all."),
+    ("from_calendar", "Calendar"),
+    ("from_todo", "List"),
+    ("from_wallet", "From Wallet"),
     ("guest_others", "Other people can share their own things with %1$s."),
     ("guest_make", "Make the guest"),
     ("guest_make_no_name", "Give them a name first."),
@@ -123,6 +154,69 @@ const WORDS: &[(&str, &str)] = &[
     ("history_info", "The server keeps everyday things' earlier versions for %1$s days, so a change can be put back."),
     ("history_count", "%1$s versions kept"),
     ("history_label", "History"),
+    ("storage", "Storage clean-up"),
+    ("storage_desc", "What takes the room, and what can go"),
+    ("storage_used", "%1$s of %2$s used"),
+    ("storage_used_free", "%1$s used"),
+    ("storage_backups", "Old phone backups"),
+    ("storage_backups_line", "%1$s phones not in use · %2$s"),
+    ("storage_deleted", "Recently deleted"),
+    ("storage_deleted_line", "%1$s · goes by itself in %2$s days"),
+    ("storage_other", "Other"),
+    ("storage_other_line", "Their things, files and parcels waiting · %1$s"),
+    ("storage_nothing", "Nothing to tidy"),
+    ("storage_tidy", "Tidy"),
+    ("storage_empty", "Empty"),
+    ("storage_tidy_title", "Delete the old phone backups?"),
+    ("storage_tidy_sure", "The backups from phones %1$s no longer uses are deleted for good. Phones in use keep theirs."),
+    ("storage_empty_title", "Empty Recently deleted?"),
+    ("storage_empty_sure", "%1$s's deleted things go for good now, instead of in their 30 days. They can't be put back."),
+    ("storage_freed", "%1$s freed."),
+    ("storage_info", "Nothing goes without asking first."),
+    ("merge", "Move or merge their data"),
+    ("merge_desc", "Put one person's things, files and phones into another's"),
+    ("merge_into", "Into"),
+    ("merge_pick_person", "Pick someone"),
+    ("merge_counts", "%1$s things · %2$s devices"),
+    ("merge_from", "From"),
+    ("merge_dups", "When both have the same thing"),
+    ("merge_both", "Keep both"),
+    ("merge_newest", "Keep the newest"),
+    ("merge_target", "Keep %1$s's"),
+    ("merge_pick", "Pick each one"),
+    ("merge_dups_n", "%1$s things both have"),
+    ("merge_keep_from", "Keep %1$s's"),
+    ("merge_keep_both", "Keep both"),
+    ("merge_replace", "Replace everything"),
+    ("merge_replace_info", "Wipe %1$s clean first, then give them the merged data. Default: off"),
+    ("merge_go", "Merge into %1$s"),
+    ("merge_sure_title", "Merge %1$s into %2$s?"),
+    ("merge_sure", "%1$s's things, files and phones move to %2$s, and %1$s goes to People's recycle bin. A snapshot of the server is kept for 30 days, and you can undo it for an hour."),
+    ("merge_replace_title", "Replace everything in %1$s?"),
+    ("merge_replace_sure", "%1$s's own %3$s things are wiped first, then %2$s's things and phones move in. Type REPLACE to go ahead. You can undo it for an hour, or put things back from Recently deleted for 30 days."),
+    ("merge_type", "Type REPLACE"),
+    ("merge_done", "Merged into %1$s."),
+    ("merge_undo", "Undo the merge"),
+    ("merge_undo_info", "Everything goes back as it was"),
+    ("merge_undone", "The merge is undone."),
+    ("merge_pick_first", "Pick who to merge into first."),
+    ("letter", "Admin's letter"),
+    ("letter_desc", "A summary for admins, in this app"),
+    ("letter_on", "Admin's letter"),
+    ("letter_on_info", "A summary for admins, in this app. Until you turn it on it never notifies anyone. Default: off"),
+    ("letter_every", "How often"),
+    ("letter_week", "Every week"),
+    ("letter_month", "Every month"),
+    ("letter_quarter", "Every 3 months"),
+    ("letter_none", "The first letter comes once a whole period has passed."),
+    ("letter_joined", "Joined: %1$s"),
+    ("letter_joined_none", "Joined: nobody new"),
+    ("letter_guest", "%1$s (guest, ends %2$s)"),
+    ("letter_backups", "Backups: %1$s made, %2$s failed"),
+    ("letter_updates", "Updates: %1$s · now %2$s"),
+    ("letter_storage", "Storage: %1$s used · %2$s free"),
+    ("letter_signins", "Web sign-ins: %1$s"),
+    ("letter_held", "Deletes held for an answer: %1$s"),
 ];
 
 /// One of this page's words.
@@ -147,9 +241,15 @@ fn rfill(name: &str, values: &[&str]) -> String {
 pub struct Draft {
     name: String,
     days: Option<i64>,
-    edit: bool,
-    ticks: Vec<String>,
+    /// What's given: (collection, id, "view" or "edit").
+    ticks: Vec<(String, String, String)>,
     invite_role: Option<String>,
+    merge_into: Option<String>,
+    merge_how: Option<String>,
+    merge_replace: bool,
+    /// For Pick each one: (collection, the first person's id, "from", "into" or "both").
+    merge_picks: Vec<(String, String, String)>,
+    merge_undo_until: Option<i64>,
 }
 
 fn now() -> i64 {
@@ -172,7 +272,10 @@ pub fn owns(page: &str) -> bool {
         || page == GUESTS
         || page == NEW_GUEST
         || page == TIDY
+        || page == LETTER
         || page.starts_with(GUEST)
+        || page.starts_with(STORAGE)
+        || page.starts_with(MERGE)
 }
 
 /// Builds one of these pages.
@@ -185,6 +288,12 @@ pub fn page(app: &App, id: &str) -> Page {
         tidy(app)
     } else if let Some(g) = id.strip_prefix(GUEST) {
         guest(app, g)
+    } else if let Some(p) = id.strip_prefix(STORAGE) {
+        storage(app, p)
+    } else if let Some(p) = id.strip_prefix(MERGE) {
+        merge(app, p)
+    } else if id == LETTER {
+        letter(app)
     } else {
         guests(app)
     }
@@ -213,16 +322,29 @@ pub fn people_rows(app: &App) -> Vec<Row> {
     if has(app, "guests") {
         rows.push(page_row(rw("guests"), "people", GUESTS.into(), None));
     }
+    let until = app.admin.borrow().guest_draft.merge_undo_until;
+    if until.is_some_and(|t| t > now()) {
+        rows.push(action_with(
+            rw("merge_undo"),
+            "rest_merge_undo",
+            Some(rw("merge_undo_info")),
+            None,
+            false,
+        ));
+    }
     rows
 }
 
 /// Server settings' extra rows: the old devices tidy-up.
 pub fn server_rows(app: &App) -> Vec<Row> {
+    let mut rows = Vec::new();
     if has(app, "device-tidy") {
-        vec![page_row(rw("tidy"), "tidy", TIDY.into(), None)]
-    } else {
-        Vec::new()
+        rows.push(page_row(rw("tidy"), "tidy", TIDY.into(), None));
     }
+    if has(app, "admin-letter") {
+        rows.push(page_row(rw("letter"), "mail", LETTER.into(), None));
+    }
+    rows
 }
 
 // ------------------------------------------------------------------ invite links (K13)
@@ -508,10 +630,21 @@ fn guest_end(app: &Rc<App>, id: String) {
     );
 }
 
-/// The calendars a new guest can be given: only the admin's own and the household's (the server checks again that
-/// the maker can change each one).
-fn candidates(app: &App) -> Option<Vec<(String, String)>> {
-    let d = get(app, CALENDARS)?;
+/// One thing a new guest can be given.
+struct Candidate {
+    c: &'static str,
+    id: String,
+    label: String,
+    from: &'static str,
+}
+
+fn list_path(c: &str) -> String {
+    format!("/api/v1/web/list/{c}")
+}
+
+/// What a new guest can be given: only the admin's own and the household's calendars, lists and Wallet cards (the
+/// server checks again that the maker can change each one). `Err` with the list still loading.
+fn candidates(app: &App) -> Result<Vec<Candidate>, String> {
     let me = app
         .home
         .borrow()
@@ -520,17 +653,28 @@ fn candidates(app: &App) -> Option<Vec<(String, String)>> {
         .and_then(|h| h.pointer("/you/person/id"))
         .and_then(Value::as_str)
         .map(str::to_string);
-    Some(
-        list(Some(&d), "items")
-            .into_iter()
-            .filter(|x| flag(x, "household") || s(x, "ownerId") == me.as_deref())
-            .filter_map(|x| {
-                let id = s(x, "id")?.to_string();
-                let label = s(x, "label").filter(|l| !l.is_empty()).unwrap_or("?");
-                Some((id, label.to_string()))
-            })
-            .collect(),
-    )
+    let mut out = Vec::new();
+    for (c, kind, from) in KINDS {
+        let path = list_path(c);
+        let Some(d) = get(app, &path) else {
+            return Err(path);
+        };
+        for x in list(Some(&d), "items") {
+            let mine = flag(x, "household") || s(x, "ownerId") == me.as_deref();
+            if !mine || kind.is_some_and(|k| s(x, "kind") != Some(k)) {
+                continue;
+            }
+            let Some(id) = s(x, "id") else { continue };
+            let label = s(x, "label").filter(|l| !l.is_empty()).unwrap_or("?");
+            out.push(Candidate {
+                c,
+                id: id.to_string(),
+                label: label.to_string(),
+                from,
+            });
+        }
+    }
+    Ok(out)
 }
 
 fn days_name(days: i64) -> String {
@@ -542,10 +686,10 @@ fn days_name(days: i64) -> String {
 }
 
 fn new_guest(app: &App) -> Page {
-    let (name, days, edit, ticks) = {
+    let (name, days, ticks) = {
         let a = app.admin.borrow();
         let g = &a.guest_draft;
-        (g.name.clone(), g.days.unwrap_or(7), g.edit, g.ticks.clone())
+        (g.name.clone(), g.days.unwrap_or(7), g.ticks.clone())
     };
     let shown = if name.is_empty() {
         rw("guest_name_none")
@@ -577,29 +721,32 @@ fn new_guest(app: &App) -> Page {
                     .collect(),
                 chosen: V::Int(days),
             },
-            Row::Choice {
-                title: rw("guest_right"),
-                info: Some(rw("guest_right_info")),
-                key: "rest_guest_right",
-                options: vec![
-                    (V::Text("view".into()), rw("guest_view")),
-                    (V::Text("edit".into()), rw("guest_edit")),
-                ],
-                chosen: V::Text(if edit { "edit" } else { "view" }.into()),
-            },
         ],
     }];
     match candidates(app) {
-        None => sections.extend(waiting(app, CALENDARS)),
-        Some(c) => {
+        Err(path) => sections.extend(waiting(app, &path)),
+        Ok(c) => {
             let mut rows: Vec<Row> = c
                 .iter()
-                .map(|(id, label)| Row::Toggle {
-                    title: label.clone(),
-                    info: None,
-                    key: "rest_tick",
-                    on: ticks.contains(id),
-                    summary: None,
+                .enumerate()
+                .map(|(i, x)| {
+                    let given = ticks
+                        .iter()
+                        .find(|(tc, tid, _)| tc == x.c && *tid == x.id)
+                        .map_or("none", |(_, _, r)| r.as_str());
+                    // each option says which thing it's for, as "<row>:<right>"
+                    let pick = |r: &str| V::Text(format!("{i}:{r}"));
+                    Row::Choice {
+                        title: x.label.clone(),
+                        info: Some(rw(x.from)),
+                        key: "rest_tick",
+                        options: vec![
+                            (pick("none"), rw("guest_not_shared")),
+                            (pick("view"), rw("guest_view")),
+                            (pick("edit"), rw("guest_edit")),
+                        ],
+                        chosen: pick(given),
+                    }
                 })
                 .collect();
             if rows.is_empty() {
@@ -608,9 +755,10 @@ fn new_guest(app: &App) -> Page {
                 });
             }
             sections.push(Section {
-                label: Some(rw("guest_ticks")),
+                label: Some(rfill("guest_ticks", &[&them])),
                 rows,
             });
+            sections.push(note(rw("guest_nothing_else")));
         }
     }
     sections.push(note(rfill("guest_others", &[&them])));
@@ -654,19 +802,18 @@ fn guest_name(app: &Rc<App>) {
 }
 
 fn guest_make(app: &Rc<App>) {
-    let (name, days, edit, ticks) = {
+    let (name, days, ticks) = {
         let a = app.admin.borrow();
         let g = &a.guest_draft;
-        (g.name.clone(), g.days.unwrap_or(7), g.edit, g.ticks.clone())
+        (g.name.clone(), g.days.unwrap_or(7), g.ticks.clone())
     };
     if name.is_empty() {
         dialog::problem(app, &rw("guest_new"), &rw("guest_make_no_name"));
         return;
     }
-    let right = if edit { "edit" } else { "view" };
     let sees: Vec<Value> = ticks
         .iter()
-        .map(|id| json!({ "c": "calendars", "id": id, "right": right }))
+        .map(|(c, id, right)| json!({ "c": c, "id": id, "right": right }))
         .collect();
     // a few minutes past the day, so a phone clock a little behind the server's still asks for a whole day
     let ends = now() + days * DAY + 5 * 60_000;
@@ -839,17 +986,35 @@ fn devices_path(person: &str) -> String {
 
 /// A person's page: Disconnect old ones when they have many (and Undo just after).
 pub fn person_section(app: &App, person: &str) -> Option<Section> {
-    if !has(app, "device-tidy") {
-        return None;
+    let mut rows = Vec::new();
+    if has(app, "storage-tidy") {
+        rows.push(page_row(
+            rw("storage"),
+            "data",
+            format!("{STORAGE}{person}"),
+            None,
+        ));
     }
-    let d = get(app, &devices_path(person))?;
+    if has(app, "merge-people") {
+        rows.push(page_row(
+            rw("merge"),
+            "merge",
+            format!("{MERGE}{person}"),
+            None,
+        ));
+    }
+    let tidy = has(app, "device-tidy")
+        .then(|| get(app, &devices_path(person)))
+        .flatten();
+    let Some(d) = tidy else {
+        return (!rows.is_empty()).then_some(Section { label: None, rows });
+    };
     let undo = app
         .admin
         .borrow()
         .undo_until
         .filter(|t| *t > now())
         .is_some();
-    let mut rows = Vec::new();
     if flag(&d, "ask") {
         rows.push(action_with(
             rw("old"),
@@ -954,6 +1119,522 @@ pub fn with_history(app: &App, mut sections: Vec<Section>) -> Vec<Section> {
     sections
 }
 
+// ------------------------------------------------------------------ the storage clean-up helper (K17)
+
+fn storage_path(person: &str) -> String {
+    format!("/api/v1/web/storage/people/{person}")
+}
+
+fn person_name(app: &App, id: &str) -> String {
+    let o = get(app, OVERVIEW);
+    list(o.as_ref(), "people")
+        .into_iter()
+        .find(|p| s(p, "id") == Some(id))
+        .and_then(|p| s(p, "name"))
+        .unwrap_or("?")
+        .to_string()
+}
+
+fn storage(app: &App, person: &str) -> Page {
+    let key = storage_path(person);
+    let sections = match get(app, &key) {
+        None => waiting(app, &key),
+        Some(d) => {
+            let used = int(&d, "used");
+            let limit = int(&d, "limit");
+            let top = if limit > 0 {
+                rfill("storage_used", &[&super::size(used), &super::size(limit)])
+            } else {
+                rfill("storage_used_free", &[&super::size(used)])
+            };
+            let line = |k: &str| {
+                list(Some(&d), "lines")
+                    .into_iter()
+                    .find(|l| s(l, "kind") == Some(k))
+                    .cloned()
+                    .unwrap_or(Value::Null)
+            };
+            let b = line("backups");
+            let del = line("deleted");
+            let other = line("other");
+            let mut rows = Vec::new();
+            let b_n = int(&b, "count");
+            rows.push(action_with(
+                rw("storage_backups"),
+                if b_n > 0 { "rest_storage_backups" } else { "" },
+                Some(rfill(
+                    "storage_backups_line",
+                    &[
+                        &int(&b, "phones").to_string(),
+                        &super::size(int(&b, "bytes")),
+                    ],
+                )),
+                Some(if b_n > 0 {
+                    rw("storage_tidy")
+                } else {
+                    rw("storage_nothing")
+                }),
+                false,
+            ));
+            let d_n = int(&del, "count");
+            rows.push(action_with(
+                rw("storage_deleted"),
+                if d_n > 0 { "rest_storage_deleted" } else { "" },
+                Some(rfill(
+                    "storage_deleted_line",
+                    &[
+                        &super::size(int(&del, "bytes")),
+                        &int(&del, "goesInDays").to_string(),
+                    ],
+                )),
+                Some(if d_n > 0 {
+                    rw("storage_empty")
+                } else {
+                    rw("storage_nothing")
+                }),
+                false,
+            ));
+            rows.push(value_row(
+                rw("storage_other"),
+                rfill("storage_other_line", &[&super::size(int(&other, "bytes"))]),
+            ));
+            vec![
+                Section {
+                    label: Some(top),
+                    rows,
+                },
+                note(rw("storage_info")),
+            ]
+        }
+    };
+    Page {
+        id: format!("{STORAGE}{person}"),
+        title: rw("storage"),
+        description: rw("storage_desc"),
+        sections,
+    }
+}
+
+fn storage_tidy(app: &Rc<App>, person: String, kind: &'static str) {
+    let name = person_name(app, &person);
+    let (title, body, yes) = if kind == "backups" {
+        (
+            rw("storage_tidy_title"),
+            rfill("storage_tidy_sure", &[&name]),
+            rw("storage_tidy"),
+        )
+    } else {
+        (
+            rw("storage_empty_title"),
+            rfill("storage_empty_sure", &[&name]),
+            rw("storage_empty"),
+        )
+    };
+    dialog::ask(
+        app,
+        title,
+        body,
+        yes,
+        true,
+        move |app| {
+            let key = storage_path(&person);
+            change(
+                app,
+                "POST",
+                format!("{key}/tidy"),
+                Some(json!({ "kind": kind })),
+                &[key.as_str()],
+                |app, out| {
+                    say(
+                        app,
+                        &rfill("storage_freed", &[&super::size(int(&out, "freed"))]),
+                    )
+                },
+            )
+        },
+        |_| {},
+    );
+}
+
+// ------------------------------------------------------------------ move or merge (K22)
+
+fn merge_path(from: &str, into: &str) -> String {
+    format!("/api/v1/web/people/{from}/merge?into={into}")
+}
+
+fn merge(app: &App, from: &str) -> Page {
+    let (into, how, replace, picks) = {
+        let a = app.admin.borrow();
+        let g = &a.guest_draft;
+        let how = g.merge_how.clone().unwrap_or_else(|| "both".into());
+        (
+            g.merge_into.clone(),
+            how,
+            g.merge_replace,
+            g.merge_picks.clone(),
+        )
+    };
+    let from_name = person_name(app, from);
+    let o = get(app, OVERVIEW);
+    let others: Vec<(String, String)> = list(o.as_ref(), "people")
+        .into_iter()
+        .filter_map(|p| {
+            let id = s(p, "id")?;
+            (id != from).then(|| (id.to_string(), s(p, "name").unwrap_or("?").to_string()))
+        })
+        .collect();
+    let into = into.filter(|i| others.iter().any(|(id, _)| id == i));
+    let into_name = into
+        .as_ref()
+        .map(|i| person_name(app, i))
+        .unwrap_or_default();
+    let mut options = vec![(V::Text(String::new()), rw("merge_pick_person"))];
+    options.extend(
+        others
+            .iter()
+            .map(|(id, n)| (V::Text(id.clone()), n.clone())),
+    );
+    let mut sections = vec![Section {
+        label: None,
+        rows: vec![
+            value_row(rw("merge_from"), from_name.clone()),
+            Row::Choice {
+                title: rw("merge_into"),
+                info: None,
+                key: "rest_merge_into",
+                options,
+                chosen: V::Text(into.clone().unwrap_or_default()),
+            },
+        ],
+    }];
+    if let Some(into) = &into {
+        let key = merge_path(from, into);
+        match get(app, &key) {
+            None => sections.extend(waiting(app, &key)),
+            Some(d) => {
+                let counts = |k: &str| {
+                    let x = d.get(k).cloned().unwrap_or(Value::Null);
+                    rfill(
+                        "merge_counts",
+                        &[
+                            &int(&x, "things").to_string(),
+                            &int(&x, "devices").to_string(),
+                        ],
+                    )
+                };
+                sections.push(Section {
+                    label: None,
+                    rows: vec![
+                        value_row(from_name.clone(), counts("from")),
+                        value_row(into_name.clone(), counts("into")),
+                    ],
+                });
+                let dups = list(Some(&d), "duplicates");
+                let mut rows = vec![Row::Choice {
+                    title: rw("merge_dups"),
+                    info: Some(rfill("merge_dups_n", &[&dups.len().to_string()])),
+                    key: "rest_merge_how",
+                    options: DUPS
+                        .iter()
+                        .map(|(k, w)| (V::Text((*k).into()), rfill(w, &[&into_name])))
+                        .collect(),
+                    chosen: V::Text(how.clone()),
+                }];
+                if how == "pick" {
+                    for (i, x) in dups.iter().enumerate() {
+                        let c = s(x, "c").unwrap_or("");
+                        let fid = s(x, "from").unwrap_or("");
+                        let kept = picks
+                            .iter()
+                            .find(|(pc, pid, _)| pc == c && pid == fid)
+                            .map_or("both", |(_, _, k)| k.as_str());
+                        let pick = |k: &str| V::Text(format!("{i}:{k}"));
+                        rows.push(Row::Choice {
+                            title: s(x, "name").unwrap_or("?").to_string(),
+                            info: None,
+                            key: "rest_merge_dup",
+                            options: vec![
+                                (pick("both"), rw("merge_keep_both")),
+                                (pick("from"), rfill("merge_keep_from", &[&from_name])),
+                                (pick("into"), rfill("merge_keep_from", &[&into_name])),
+                            ],
+                            chosen: pick(kept),
+                        });
+                    }
+                }
+                rows.push(Row::Toggle {
+                    title: rw("merge_replace"),
+                    info: Some(rfill("merge_replace_info", &[&into_name])),
+                    key: "rest_merge_replace",
+                    on: replace,
+                    summary: None,
+                });
+                sections.push(Section { label: None, rows });
+                sections.push(Section {
+                    label: None,
+                    rows: vec![action_with(
+                        rfill("merge_go", &[&into_name]),
+                        "rest_merge_go",
+                        None,
+                        None,
+                        replace,
+                    )],
+                });
+            }
+        }
+    }
+    Page {
+        id: format!("{MERGE}{from}"),
+        title: rw("merge"),
+        description: rw("merge_desc"),
+        sections,
+    }
+}
+
+fn merge_go(app: &Rc<App>, from: String) {
+    let (into, how, replace, picks) = {
+        let a = app.admin.borrow();
+        let g = &a.guest_draft;
+        let how = g.merge_how.clone().unwrap_or_else(|| "both".into());
+        (
+            g.merge_into.clone(),
+            how,
+            g.merge_replace,
+            g.merge_picks.clone(),
+        )
+    };
+    let Some(into) = into.filter(|i| !i.is_empty()) else {
+        dialog::problem(app, &rw("merge"), &rw("merge_pick_first"));
+        return;
+    };
+    let from_name = person_name(app, &from);
+    let into_name = person_name(app, &into);
+    let preview = get(app, &merge_path(&from, &into)).unwrap_or(Value::Null);
+    let theirs = preview
+        .get("into")
+        .map_or(0, |x| int(x, "things"))
+        .to_string();
+    // Pick each one: every thing both have is sent, Keep both where nothing was picked (as the page shows it)
+    let picks: Vec<Value> = list(Some(&preview), "duplicates")
+        .into_iter()
+        .filter_map(|x| {
+            let c = s(x, "c")?;
+            let id = s(x, "from")?;
+            let keep = picks
+                .iter()
+                .find(|(pc, pid, _)| pc == c && pid == id)
+                .map_or("both", |(_, _, k)| k.as_str());
+            Some(json!({ "c": c, "from": id, "keep": keep }))
+        })
+        .collect();
+    let body = json!({ "into": into, "duplicates": how, "picks": picks, "replace": replace });
+    let path = format!("/api/v1/web/people/{from}/merge");
+    let done = move |app: &Rc<App>, out: Value| {
+        {
+            let mut a = app.admin.borrow_mut();
+            a.guest_draft.merge_undo_until = out.get("undoUntil").and_then(Value::as_i64);
+            a.guest_draft.merge_into = None;
+            a.guest_draft.merge_picks.clear();
+            a.guest_draft.merge_replace = false;
+        }
+        super::finish_page(app);
+    };
+    if replace {
+        let fields = vec![Field {
+            help: REPLACE_WORD.into(),
+            ..Field::new("confirm", rw("merge_type"))
+        }];
+        let intro = rfill("merge_replace_sure", &[&into_name, &from_name, &theirs]);
+        let say_done = rfill("merge_done", &[&into_name]);
+        super::form(
+            app,
+            rfill("merge_replace_title", &[&into_name]),
+            Some(intro),
+            fields,
+            rw("merge_replace"),
+            super::call("POST", path, &[OVERVIEW]),
+            move |v| {
+                let mut b = body.clone();
+                if let Some(o) = b.as_object_mut() {
+                    o.insert(
+                        "confirm".into(),
+                        json!(v.first().cloned().unwrap_or_default()),
+                    );
+                }
+                b
+            },
+            move |app, out| {
+                done(app, out);
+                say(app, &say_done);
+            },
+        );
+        return;
+    }
+    dialog::ask(
+        app,
+        rfill("merge_sure_title", &[&from_name, &into_name]),
+        rfill("merge_sure", &[&from_name, &into_name]),
+        rfill("merge_go", &[&into_name]),
+        false,
+        move |app| {
+            let words = rfill("merge_done", &[&into_name]);
+            change(
+                app,
+                "POST",
+                path,
+                Some(body),
+                &[OVERVIEW],
+                move |app, out| {
+                    done(app, out);
+                    say(app, &words);
+                },
+            )
+        },
+        |_| {},
+    );
+}
+
+fn merge_undo(app: &Rc<App>) {
+    change(
+        app,
+        "POST",
+        "/api/v1/web/merge/undo".into(),
+        Some(json!({})),
+        &[OVERVIEW],
+        |app, _| {
+            app.admin.borrow_mut().guest_draft.merge_undo_until = None;
+            say(app, &rw("merge_undone"));
+        },
+    );
+}
+
+/// A pick for one thing both have ("<row>:<keep>").
+fn merge_dup(app: &App, from: &str, pick: &str) {
+    let Some((row, keep)) = pick.split_once(':') else {
+        return;
+    };
+    let into = app.admin.borrow().guest_draft.merge_into.clone();
+    let Some(into) = into else { return };
+    let d = get(app, &merge_path(from, &into)).unwrap_or(Value::Null);
+    let dups = list(Some(&d), "duplicates");
+    let Some(x) = row.parse::<usize>().ok().and_then(|i| dups.get(i)) else {
+        return;
+    };
+    let c = s(x, "c").unwrap_or("").to_string();
+    let fid = s(x, "from").unwrap_or("").to_string();
+    let mut a = app.admin.borrow_mut();
+    let picks = &mut a.guest_draft.merge_picks;
+    picks.retain(|(pc, pid, _)| !(*pc == c && *pid == fid));
+    picks.push((c, fid, keep.to_string()));
+}
+
+// ------------------------------------------------------------------ the admin's letter (K18)
+
+fn letter_lines(app: &App, l: &Value) -> Vec<Row> {
+    let joined: Vec<String> = list(Some(l), "joined")
+        .into_iter()
+        .map(|j| {
+            let name = s(j, "name").unwrap_or("?");
+            match j.get("guestEnds").and_then(Value::as_i64) {
+                Some(e) => rfill("letter_guest", &[name, &date(app, e)]),
+                None => name.to_string(),
+            }
+        })
+        .collect();
+    let b = l.get("backups").cloned().unwrap_or(Value::Null);
+    let st = l.get("storage").cloned().unwrap_or(Value::Null);
+    let mut lines = vec![
+        if joined.is_empty() {
+            rw("letter_joined_none")
+        } else {
+            rfill("letter_joined", &[&joined.join(", ")])
+        },
+        rfill(
+            "letter_backups",
+            &[&int(&b, "ok").to_string(), &int(&b, "failed").to_string()],
+        ),
+        rfill(
+            "letter_updates",
+            &[
+                &int(l, "updates").to_string(),
+                s(l, "version").unwrap_or("?"),
+            ],
+        ),
+    ];
+    if !st.is_null() {
+        lines.push(rfill(
+            "letter_storage",
+            &[
+                &super::size(int(&st, "used")),
+                &super::size(int(&st, "free")),
+            ],
+        ));
+    }
+    lines.push(rfill("letter_signins", &[&int(l, "signIns").to_string()]));
+    lines.push(rfill("letter_held", &[&int(l, "held").to_string()]));
+    lines.into_iter().map(|text| Row::Note { text }).collect()
+}
+
+fn letter(app: &App) -> Page {
+    let sections = match get(app, LETTER_PATH) {
+        None => waiting(app, LETTER_PATH),
+        Some(d) => {
+            let on = flag(&d, "on");
+            let every = s(&d, "every").unwrap_or("month").to_string();
+            let mut out = vec![Section {
+                label: None,
+                rows: vec![
+                    Row::Toggle {
+                        title: rw("letter_on"),
+                        info: Some(rw("letter_on_info")),
+                        key: "rest_letter_on",
+                        on,
+                        summary: None,
+                    },
+                    Row::Choice {
+                        title: rw("letter_every"),
+                        info: None,
+                        key: "rest_letter_every",
+                        options: EVERY
+                            .iter()
+                            .map(|(k, w)| (V::Text((*k).into()), rw(w)))
+                            .collect(),
+                        chosen: V::Text(every),
+                    },
+                ],
+            }];
+            let letters = list(Some(&d), "letters");
+            if on && letters.is_empty() {
+                out.push(note(rw("letter_none")));
+            }
+            for l in letters {
+                out.push(Section {
+                    label: Some(s(l, "title").unwrap_or("").to_string()),
+                    rows: letter_lines(app, l),
+                });
+            }
+            out
+        }
+    };
+    Page {
+        id: LETTER.into(),
+        title: rw("letter"),
+        description: rw("letter_desc"),
+        sections,
+    }
+}
+
+fn letter_put(app: &Rc<App>, body: Value) {
+    change(
+        app,
+        "PUT",
+        LETTER_PATH.into(),
+        Some(body),
+        &[LETTER_PATH],
+        |_, _| {},
+    );
+}
+
 // ------------------------------------------------------------------ what's tapped
 
 /// An action row of these was tapped (its id starts `rest_`).
@@ -979,6 +1660,22 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
                 undo(app, p);
             }
         }
+        "rest_storage_backups" | "rest_storage_deleted" => {
+            if let Some(p) = page.strip_prefix(STORAGE) {
+                let kind = if id == "rest_storage_backups" {
+                    "backups"
+                } else {
+                    "deleted"
+                };
+                storage_tidy(app, p.to_string(), kind);
+            }
+        }
+        "rest_merge_go" => {
+            if let Some(p) = page.strip_prefix(MERGE) {
+                merge_go(app, p.to_string());
+            }
+        }
+        "rest_merge_undo" => merge_undo(app),
         _ => {}
     }
 }
@@ -986,20 +1683,12 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
 /// A switch of these was turned (its key starts `rest_`).
 pub fn toggled(app: &Rc<App>, key: &str, r: usize, on: bool) {
     match key {
-        "rest_tick" => {
-            let Some(c) = candidates(app) else { return };
-            let Some((id, _)) = c.get(r) else { return };
-            {
-                let mut a = app.admin.borrow_mut();
-                let t = &mut a.guest_draft.ticks;
-                t.retain(|x| x != id);
-                if on {
-                    t.push(id.clone());
-                }
-            }
+        "rest_tidy_quiet" => tidy_put(app, json!({ "quietOff": on })),
+        "rest_letter_on" => letter_put(app, json!({ "on": on })),
+        "rest_merge_replace" => {
+            app.admin.borrow_mut().guest_draft.merge_replace = on;
             draw(app);
         }
-        "rest_tidy_quiet" => tidy_put(app, json!({ "quietOff": on })),
         "rest_tidy_ask" => tidy_put(app, json!({ "askMany": on })),
         "rest_history" => change(
             app,
@@ -1010,6 +1699,23 @@ pub fn toggled(app: &Rc<App>, key: &str, r: usize, on: bool) {
             |_, _| {},
         ),
         _ => draw(app),
+    }
+}
+
+/// A thing's pick in New guest ("<row>:<right>"): Not shared takes it off, View only or Can change gives it.
+fn pick_thing(app: &App, pick: &str) {
+    let Some((row, right)) = pick.split_once(':') else {
+        return;
+    };
+    let Ok(c) = candidates(app) else { return };
+    let Some(x) = row.parse::<usize>().ok().and_then(|i| c.get(i)) else {
+        return;
+    };
+    let mut a = app.admin.borrow_mut();
+    let t = &mut a.guest_draft.ticks;
+    t.retain(|(tc, tid, _)| !(tc == x.c && *tid == x.id));
+    if right == "view" || right == "edit" {
+        t.push((x.c.to_string(), x.id.clone(), right.to_string()));
     }
 }
 
@@ -1024,11 +1730,30 @@ pub fn chose(app: &Rc<App>, key: &str, v: &V) -> bool {
             app.admin.borrow_mut().guest_draft.days = Some(*d);
             draw(app);
         }
-        ("rest_guest_right", V::Text(r)) => {
-            app.admin.borrow_mut().guest_draft.edit = r == "edit";
+        ("rest_tick", V::Text(pick)) => {
+            pick_thing(app, pick);
             draw(app);
         }
         ("rest_tidy_days", V::Int(d)) => tidy_put(app, json!({ "quietDays": d })),
+        ("rest_letter_every", V::Text(e)) => letter_put(app, json!({ "every": e })),
+        ("rest_merge_into", V::Text(i)) => {
+            {
+                let mut a = app.admin.borrow_mut();
+                a.guest_draft.merge_into = (!i.is_empty()).then(|| i.clone());
+                a.guest_draft.merge_picks.clear();
+            }
+            draw(app);
+        }
+        ("rest_merge_how", V::Text(h)) => {
+            app.admin.borrow_mut().guest_draft.merge_how = Some(h.clone());
+            draw(app);
+        }
+        ("rest_merge_dup", V::Text(pick)) => {
+            if let Some(from) = super::top(app).strip_prefix(MERGE) {
+                merge_dup(app, from, pick);
+            }
+            draw(app);
+        }
         _ => return false,
     }
     true
@@ -1061,5 +1786,11 @@ mod tests {
         assert!(GUEST_DAYS.iter().all(|d| (1..=366).contains(d)));
         assert!(QUIET_DAYS.iter().all(|d| (30..=730).contains(d)));
         assert!(QUIET_DAYS.contains(&90));
+        for (_, _, from) in KINDS {
+            assert!(!rw(from).is_empty(), "no word for {from}");
+        }
+        for (_, w) in DUPS.iter().chain(EVERY.iter()) {
+            assert!(!rw(w).is_empty(), "no word for {w}");
+        }
     }
 }

@@ -337,6 +337,8 @@ impl Store {
         crate::messages::tidy(self, now)?;
         // 0.36.2 (K25): quiet devices disconnected, when an admin turned it on
         crate::devtidy::nightly(self, now)?;
+        // 0.36.2 (K22): merge snapshots after their 30 days
+        crate::merge::prune_snapshots(self, now);
         let dropped = self.drop_unused_files(now - 30 * DAY)?;
         if dropped > 0 {
             self.note("files-dropped", &json!({ "files": dropped }))?;
@@ -504,6 +506,8 @@ impl App {
         }
         // 0.36.2 (K14): guests whose end date has passed
         crate::guests::tick(&mut s, now)?;
+        // 0.36.2 (K18): the admin's letter, once its period is over (only when an admin turned it on)
+        crate::letter::tick(&mut s, now)?;
         Ok(())
     }
 }

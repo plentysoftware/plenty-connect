@@ -1592,6 +1592,41 @@ impl Routes {
             crate::history::put_back,
         );
         // 0.36.2 (K14): guests with an end date
+        // 0.36.2 (K17): the storage clean-up helper
+        r.on(
+            "GET",
+            "/api/v1/web/storage/people/(per_[A-Za-z0-9_-]{8})",
+            Kind::Web,
+            crate::storage::person,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/storage/people/(per_[A-Za-z0-9_-]{8})/tidy",
+            Kind::Web,
+            crate::storage::tidy,
+        );
+        // 0.36.2 (K18): the admin's letter
+        r.on("GET", "/api/v1/web/letter", Kind::Web, crate::letter::get);
+        r.on("PUT", "/api/v1/web/letter", Kind::Web, crate::letter::put);
+        // 0.36.2 (K22): move or merge one person's data into another's
+        r.on(
+            "GET",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/merge",
+            Kind::Web,
+            crate::merge::preview,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/merge",
+            Kind::Web,
+            crate::merge::merge,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/merge/undo",
+            Kind::Web,
+            crate::merge::undo,
+        );
         r.on("GET", "/api/v1/web/guests", Kind::Web, crate::guests::list);
         r.on("POST", "/api/v1/web/guests", Kind::Web, crate::guests::make);
         r.on(
@@ -1912,7 +1947,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 274);
+        assert_eq!(Routes::new().0.len(), 281);
     }
 
     #[test]

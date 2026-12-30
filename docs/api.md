@@ -474,3 +474,50 @@ so other phones still hear it went. Only the owner, or someone who can change it
 Nothing is forgotten unless all of them can be: 400 `bad`; 403 `not-yours`; 409 `not-deleted` (delete it first).
 Answer: `{ ok, forgotten }`. Logged as `deleted-forgotten`. Apps call it only when hello's features say
 `delete-forget`.
+
+## Storage clean-up helper (0.36.2, K17, feature `storage-tidy`)
+
+Admins. `GET /api/v1/web/storage/people/<id>`: `{ used, limit, lines }` (`limit` 0: no limit). Each line is
+`{ kind, bytes, count }`:
+- `backups`: backups from that person's phones that are disconnected or quiet (not in touch for the tidy-up's quiet
+  time), with `phones`;
+- `deleted`: their deleted things' kept copies and versions, with `goesInDays` (when the oldest goes by itself);
+- `other`: the rest of what they use (nothing to tidy).
+
+`POST /api/v1/web/storage/people/<id>/tidy` `{ kind: "backups" | "deleted" }` deletes those backups, or empties
+Recently deleted for good (as `delete-forget` does): `{ ok, freed, count }`; 400 `kind`; 404 `not-found`. Logged as
+`storage-tidied`. The app asks first.
+
+## The admin's letter (0.36.2, K18, feature `admin-letter`)
+
+Admins. **Off** by default and silent until turned on: nothing is written, kept or sent before then.
+`GET /api/v1/web/letter`: `{ on, every, since, letters, choices }`. `PUT` the same path `{ on?, every? }` (`every`:
+`week`, `month` or `quarter`; 400 otherwise); what isn't sent stays. Turning it off deletes the letters kept.
+
+Once a whole period (the week from Monday, the calendar month or quarter, UTC) has passed since it was turned on,
+the every-minute work writes that period's letter: `{ title, every, from, to, made, joined: [{ name, guestEnds }],
+backups: { ok, failed }, updates, version, storage: { used, free }, signIns, held }`. The newest 12 are kept, newest
+first. Letters are read in the Plenty Connect app; nothing is pushed.
+
+## Move or merge (0.36.2, K22, feature `merge-people`)
+
+Admins. `GET /api/v1/web/people/<from>/merge?into=<id>`: the preview, `{ from, into, duplicates, confirm }`, each
+person with `{ id, name, things, devices }`, and each thing both have (same kind and name) as `{ c, name, from, into,
+fromUpdated, intoUpdated }`.
+
+`POST /api/v1/web/people/<from>/merge` `{ into, duplicates?, picks?, replace?, confirm? }`:
+- everything `from` owns (deleted things too), their files and their phones move to `into`; `from` goes to People's
+  recycle bin;
+- `duplicates`: `both` (default), `newest`, `target`, or `pick` with `picks: [{ c, from, keep: "from" | "into" |
+  "both" }]` for every thing both have (400 `picks` otherwise). A thing not kept is deleted the usual way, into
+  Recently deleted;
+- `replace: true` (off unless sent) needs `confirm: "REPLACE"` (400 `confirm`): `into`'s own things are deleted
+  first, then everything moves in;
+- a full snapshot of the data (`snapshots/merge-<time>/`: the database and the stored files) is made before anything
+  changes, and kept 30 days.
+
+Answer: `{ ok, moved, deleted, devices, snapshot, undoUntil }`. 400 `into` (the same person), 404 `not-found`, 409
+`guest`. Logged as `people-merged`.
+
+`POST /api/v1/web/merge/undo`, within an hour: things, files and phones go back, what was deleted is put back, and
+`from` comes out of the bin: `{ ok, back }`; 409 `no-undo` otherwise.

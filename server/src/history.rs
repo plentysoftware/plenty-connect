@@ -133,6 +133,20 @@ const BAD_FORGET: &str = "Send { c, id } or { items: [{ c, id }] } (up to 500)."
 const NOT_YOURS: &str = "Only its owner, or someone who can change it, can delete that for good.";
 const NOT_DELETED: &str = "That isn't deleted. Delete it first.";
 
+/// A deleted thing goes for good: its kept copy and every version (the record stays as a delete with no data, so
+/// phones still hear it went). Gives how many versions went.
+pub fn forget_one(s: &Store, coll: &str, id: &str) -> Result<usize, rusqlite::Error> {
+    let n = s.db.execute(
+        "DELETE FROM versions WHERE coll = ? AND id = ?",
+        rusqlite::params![coll, id],
+    )?;
+    s.db.execute(
+        "UPDATE records SET data = NULL WHERE coll = ? AND id = ? AND deleted = 1",
+        rusqlite::params![coll, id],
+    )?;
+    Ok(n)
+}
+
 /// What a phone asked to forget: `{ c, id }`, or `{ items: [{ c, id }…] }`.
 fn asked(b: &Value) -> Option<Vec<(String, String)>> {
     let one = |x: &Value| {
@@ -176,14 +190,7 @@ pub fn forget(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     let mut n = 0;
     for (coll, id) in &items {
-        n += s.db.execute(
-            "DELETE FROM versions WHERE coll = ? AND id = ?",
-            rusqlite::params![coll, id],
-        )?;
-        s.db.execute(
-            "UPDATE records SET data = NULL WHERE coll = ? AND id = ? AND deleted = 1",
-            rusqlite::params![coll, id],
-        )?;
+        n += forget_one(&s, coll, id)?;
     }
     let detail = json!({ "things": items.len(), "versions": n, "by": dev.person });
     s.note("deleted-forgotten", &detail)?;
