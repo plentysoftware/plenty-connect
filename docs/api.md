@@ -530,6 +530,10 @@ otherwise.
 Admins. **On** by default: each Sunday from 3 am (the server's time), after the night's backup, the newest backup is
 opened read-only, apart from the live data, and checked: the database's integrity check, every kind counted, up to 20
 of each kind opened with the data key, and every stored file it names found beside it. Nothing on the server changes.
+The data key is the server's own at-rest key (`keys.json`'s `dataKey`), the one it already uses for its live
+data and its backups; the test never needs, asks for or keeps a key only the phones hold, and things a phone sealed
+itself (its phone backups) aren't opened. Nothing of what's in a record is logged or answered: the result is only
+counts, the kinds' names and pass or fail, with a plain problem line that names no contents.
 `GET /api/v1/web/test-restore`: `{ on, every: "week", last }`, `last` being `{ at, from, ok, kinds: [{ c, name, count,
 opened }], files, problem }` or null. `PUT` the same path `{ on }` (400 otherwise). `POST /api/v1/web/test-restore/now`
 tests now and answers `last`; 409 `no-backup` before any backup. Logged as `test-restore-ok` or `test-restore-failed`.
