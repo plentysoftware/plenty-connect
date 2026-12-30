@@ -50,8 +50,6 @@ android {
         abortOnError = true
         warningsAsErrors = true
         checkReleaseBuilds = true
-        textReport = true
-        textOutput = file("stdout")
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }
     // one APK per phone processor (Declan, 14 December 2026): about a third the size of one APK carrying all three

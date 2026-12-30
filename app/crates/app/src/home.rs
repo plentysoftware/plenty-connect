@@ -954,6 +954,8 @@ pub fn draw_glance(app: &App) {
     if !c.is_joined() {
         return;
     }
+    // the emergency sheet's row (0.36.3, K15), read before Home is borrowed: it reads the server's features from it
+    let sheet = crate::admin::sheet_home(app).unwrap_or_default();
     let mut h = app.home.borrow_mut();
     let admin = h.admin();
     win.set_is_admin(admin);
@@ -1211,7 +1213,7 @@ pub fn draw_glance(app: &App) {
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     };
     // the emergency sheet's row (0.36.3, K15), when the server has it
-    let (label, line) = crate::admin::sheet_home(app).unwrap_or_default();
+    let (label, line) = sheet;
     win.set_sheet_label(label.into());
     win.set_sheet_line(line.into());
     win.set_admins_line(
