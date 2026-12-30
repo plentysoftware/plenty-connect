@@ -866,7 +866,7 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     };
     let page = top(app);
     if key.starts_with("rest_") {
-        rest::toggled(app, key, r, on);
+        rest::toggled(app, key, on);
         return;
     }
     if page == HA {

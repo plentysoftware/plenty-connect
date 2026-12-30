@@ -1681,7 +1681,7 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
 }
 
 /// A switch of these was turned (its key starts `rest_`).
-pub fn toggled(app: &Rc<App>, key: &str, r: usize, on: bool) {
+pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
     match key {
         "rest_tidy_quiet" => tidy_put(app, json!({ "quietOff": on })),
         "rest_letter_on" => letter_put(app, json!({ "on": on })),
