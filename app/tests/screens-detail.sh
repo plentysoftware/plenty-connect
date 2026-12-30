@@ -4,13 +4,18 @@
 # on the Apps tab) and a person's page (Alex, on the People tab) start with the header card (0.35.1, Plenty Core
 # 0.34.1; the Standard 4.7.0 §0b point 3); the check fails if either page doesn't open or its header card's words
 # aren't there, or if the app stops.
-# The test server is on this computer at PORT (already reached through adb reverse by screens-join.sh).
+# The test server is on this computer at PORT, reached through adb reverse (made by screens-join.sh, made again here).
 # Usage: app/tests/screens-detail.sh <port>
 set -u
 PORT=${1:-18990}
 OUT=${OUT:-screens-out}
 . "$(dirname "$0")/household.sh"
 mkdir -p "$OUT"
+# the walk takes up to an hour, and when the emulator drops off adb for a moment ("adb: device offline") its reverse
+# port goes with it, so the app can't reach the server at all and every page waits on "Loading…" (the 0.36.1 release
+# run, 30 Dec): set it up again, and say in the log what's there
+adb reverse "tcp:$PORT" "tcp:$PORT" > /dev/null || fail "adb reverse"
+echo "reverse ports: $(adb reverse --list | tr '\n' ' ')" >> "$OUT/log.txt"
 adb shell am force-stop "$PKG"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 system_dialog_away
