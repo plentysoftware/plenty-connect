@@ -17,6 +17,8 @@ use crate::{later, App, MainRow};
 
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
+/// The rest of Plenty Connect (0.36.2): invite links, guests, the old devices tidy-up, history on the server.
+mod rest;
 
 /// The server's overview (people, devices, who you are).
 pub const OVERVIEW: &str = "/api/v1/web/overview";
@@ -106,6 +108,10 @@ pub struct Admin {
     pub people_query: String,
     /// The share sheet open (who sees a calendar link), and the link it's for.
     sheet: Option<(plenty_ui::share::Sheet, String)>,
+    /// A new guest being made, and who new invite links are for (0.36.2).
+    guest_draft: rest::Draft,
+    /// Until when the last "Disconnect old ones" can be undone (0.36.2).
+    undo_until: Option<i64>,
 }
 
 fn now() -> i64 {
@@ -642,6 +648,8 @@ fn build(app: &App, id: &str) -> Page {
         parcels(app)
     } else if id == PLANTS {
         plants(app)
+    } else if rest::owns(id) {
+        rest::page(app, id)
     } else if id == refuel::PAGE {
         refuel::page(app)
     } else if let Some(st) = id.strip_prefix(refuel::STATE) {
@@ -763,7 +771,7 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
 /// A choice row's new value.
 fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
     use plenty_ui::settings::Value as V;
-    if refuel::chose(app, key, &v) {
+    if refuel::chose(app, key, &v) || rest::chose(app, key, &v) {
         return;
     }
     match (key, v) {
@@ -857,6 +865,10 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
         return;
     };
     let page = top(app);
+    if key.starts_with("rest_") {
+        rest::toggled(app, key, r, on);
+        return;
+    }
     if page == HA {
         ha_toggled(app, key, s, r, on);
         return;
@@ -1074,6 +1086,10 @@ fn pass_field() -> Field {
 
 /// What an action row does.
 fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
+    if id.starts_with("rest_") {
+        rest::act(app, page, id, r);
+        return;
+    }
     if page == PEOPLE {
         if id == "add_person" {
             form(
@@ -1752,7 +1768,10 @@ fn people(app: &App) -> Page {
                             BIN.into(),
                             (removed > 0).then(|| removed.to_string()),
                         ),
-                    ],
+                    ]
+                    .into_iter()
+                    .chain(rest::people_rows(app))
+                    .collect(),
                 },
             ]
         }
@@ -1876,6 +1895,10 @@ fn person(app: &App, id: &str) -> Page {
                     rows: access,
                 },
             ];
+            // 0.36.2 (K25): Disconnect old ones, when they have many
+            if let Some(old) = rest::person_section(app, id) {
+                out.push(old);
+            }
             if !extra.rows.is_empty() {
                 out.push(extra);
             }
@@ -3936,7 +3959,7 @@ fn item(app: &App, r: &str) -> Page {
         id: format!("{ITEM}{r}"),
         title: label,
         description: house_title(coll).into(),
-        sections,
+        sections: rest::with_guests(app, coll, id, sections),
     }
 }
 
@@ -5899,7 +5922,10 @@ fn server_settings(app: &App) -> Page {
                 rows: vec![
                     page_row(w("cn_addresses").into(), "globe", ADDRESSES.into(), None),
                     update_row(app),
-                ],
+                ]
+                .into_iter()
+                .chain(rest::server_rows(app))
+                .collect(),
             },
             security(o),
         ],
@@ -6401,7 +6427,7 @@ fn backups(app: &App) -> Page {
         id: BACKUPS.into(),
         title: w("cn_backups").into(),
         description: w("cn_backups_desc").into(),
-        sections,
+        sections: rest::with_history(app, sections),
     }
 }
 

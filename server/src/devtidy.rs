@@ -1,11 +1,13 @@
 //! The old devices tidy-up (0.36.2, K25, `device-tidy` in hello.features). A device here is one phone: every Plenty
 //! app joined from it (one group), or a single app that joined on its own. Disconnecting signs it out of Plenty
-//! Connect; no data is deleted, and it can join again with one tap from any Plenty app on it.
+//! Connect; no data is deleted unless asked, and it can join again with one tap from any Plenty app on it.
 //!
 //! - **Disconnect quiet devices:** off by default. When an admin turns it on, each night a device that hasn't been in
 //!   touch for the time chosen (90 days unless changed) is disconnected.
 //! - **Ask when someone has many:** on by default. From 4 devices, a person's devices page offers "Disconnect old
 //!   ones": keep the most recent and disconnect the others, or pick each one.
+//! - **Delete their data too?** Unticked unless the admin ticks it: then those phones' backups on the server go
+//!   too. The nightly tidy-up never deletes anything.
 //! - **Undo:** for 10 minutes after an admin disconnects some, they can be brought back as they were.
 //!
 //! The choices are kept in `meta` as `device-tidy`, and the last disconnect's undo as `device-undo`, so the data
@@ -35,6 +37,7 @@ const NO_PERSON: &str = "That person isn't on this server.";
 const NONE_PICKED: &str = "Pick at least one of their devices to disconnect.";
 const NOT_THEIRS: &str = "Those aren't all this person's devices.";
 const NO_UNDO: &str = "There's nothing to undo (Undo works for 10 minutes).";
+const BAD_DATA: &str = "Delete their data too is yes or no.";
 const BAD_KEEP: &str = "Say which devices to disconnect, or keep the most recent.";
 
 /// One phone of a person's: its key (`grp_…`, or the app's own device id), name, app devices and when last seen.
@@ -188,10 +191,23 @@ pub fn person(c: &mut Ctx) -> Result<Answer, HttpError> {
 }
 
 /// Disconnects these phones (each app on them); gives the device rows taken off and their parcel keys, for Undo.
-fn disconnect(s: &mut Store, picked: &[&Phone]) -> Result<Vec<Value>, HttpError> {
+/// With `data`, each phone's backups on the server go too (Undo can't bring those back).
+fn disconnect(s: &mut Store, picked: &[&Phone], data: bool) -> Result<Vec<Value>, HttpError> {
     let mut gone = Vec::new();
     for x in picked {
         for d in &x.ids {
+            if data {
+                let backups: Vec<String> = {
+                    let mut st =
+                        s.db.prepare("SELECT id FROM phone_backups WHERE device = ?")?;
+                    let r = st.query_map(params![d], |r| r.get(0))?;
+                    r.collect::<rusqlite::Result<_>>()?
+                };
+                // each goes the usual way, so a big backup's file goes with it
+                for b in backups {
+                    s.delete_phone_backup(&b)?;
+                }
+            }
             let key: Option<(String, Option<String>, i64)> =
                 s.db.query_row(
                     "SELECT key, app, added FROM inbox_keys WHERE device = ?",
@@ -209,7 +225,8 @@ fn disconnect(s: &mut Store, picked: &[&Phone]) -> Result<Vec<Value>, HttpError>
 }
 
 /// `POST /api/v1/web/people/<id>/devices/disconnect`: `{ keep: "recent" }` disconnects all but the most recent
-/// phone; `{ phones: [key…] }` disconnects those. `{ disconnected, undoUntil }`.
+/// phone; `{ phones: [key…] }` disconnects those. `deleteData: true` (off unless sent) deletes those phones'
+/// backups on the server too. `{ disconnected, undoUntil }`.
 pub fn disconnect_some(c: &mut Ctx) -> Result<Answer, HttpError> {
     let id = c.m.first().cloned().unwrap_or_default();
     let app = c.app.clone();
@@ -234,12 +251,17 @@ pub fn disconnect_some(c: &mut Ctx) -> Result<Answer, HttpError> {
         }
         _ => return Err(HttpError::new(400, "keep", BAD_KEEP)),
     };
+    let data = match c.body.get("deleteData") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(HttpError::new(400, "deleteData", BAD_DATA)),
+    };
     let n = picked.len();
-    let gone = disconnect(&mut s, &picked)?;
+    let gone = disconnect(&mut s, &picked, data)?;
     let by = c.me.as_ref().map(|p| p.id.clone());
     let undo = json!({ "at": now, "by": by, "person": id, "devices": gone });
     s.meta_set("device-undo", &undo)?;
-    let detail = json!({ "person": id, "phones": n, "by": by });
+    let detail = json!({ "person": id, "phones": n, "by": by, "deleteData": data });
     s.note("devices-disconnected", &detail)?;
     let until = now + UNDO_FOR;
     Ok(Answer::Json(
@@ -302,7 +324,7 @@ pub fn nightly(s: &mut Store, now: i64) -> Result<usize, HttpError> {
         return Ok(0);
     }
     let n = quiet.len();
-    disconnect(s, &quiet)?;
+    disconnect(s, &quiet, false)?;
     let mut detail = Map::new();
     detail.insert("phones".into(), json!(n));
     detail.insert("by".into(), json!("quiet devices"));

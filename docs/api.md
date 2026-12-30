@@ -410,7 +410,9 @@ from any Plenty app on it.
   mostRecent, quiet }], ask, quiet }`, the most recently seen first. `ask` says to offer "Disconnect old ones".
 - **Disconnect:** `POST /api/v1/web/people/<id>/devices/disconnect` `{ keep: "recent" }` (keep the most recent,
   disconnect the others) or `{ phones: [key…] }` (pick each one): `{ ok, disconnected, undoUntil }`. 400 `phones`
-  (none picked, or not all theirs), 400 `keep`. Logged as `devices-disconnected`.
+  (none picked, or not all theirs), 400 `keep`. Logged as `devices-disconnected`. "Delete their data too?" is
+  `deleteData: true`, unticked (false) unless sent: those phones' backups on the server are deleted too, and Undo
+  doesn't bring them back (400 `deleteData` if it isn't true or false). The night's tidy-up never deletes data.
 - **Undo:** `POST /api/v1/web/devices/undo` within 10 minutes brings back what the last disconnect took off, parcel
   keys included: `{ ok, back }`; 409 `no-undo` otherwise. Restock's own phone inside isn't brought back (a Restock
   joins again by itself).
@@ -462,3 +464,13 @@ what's on their allow list, each with the right it was given, and nothing else. 
   `people`, `GET /api/v1/people`, `GET /api/v1/people/photos` and each photo). Guests take no part in household
   messages: a guest can't send them (403 `guest`), nobody can send one to a guest (400 `to`), and a guest's list of
   people there is empty.
+
+## Deleted for good (0.36.2, feature `delete-forget`)
+
+`POST /api/v1/mine/deleted/forget` `{ c, id }`, or `{ items: [{ c, id }] }` for a whole bin (up to 500): deleted
+things go for good. Their kept copy and every version go at once, so they leave Recently deleted and can't be put
+back. This is how an emptied bin on a phone is gone from the server too. The record stays as a delete with no data,
+so other phones still hear it went. Only the owner, or someone who can change it, may do this; a guest never can.
+Nothing is forgotten unless all of them can be: 400 `bad`; 403 `not-yours`; 409 `not-deleted` (delete it first).
+Answer: `{ ok, forgotten }`. Logged as `deleted-forgotten`. Apps call it only when hello's features say
+`delete-forget`.

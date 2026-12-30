@@ -1269,6 +1269,13 @@ impl Routes {
             Kind::Phone,
             crate::download::mine_restore,
         );
+        // 0.36.2: deleted things go for good, their kept copy and versions at once (feature `delete-forget`)
+        r.on(
+            "POST",
+            "/api/v1/mine/deleted/forget",
+            Kind::Phone,
+            crate::history::forget,
+        );
         r.on(
             "GET",
             "/api/v1/mine/download/([a-z][a-z-]*)",
@@ -1905,7 +1912,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 273);
+        assert_eq!(Routes::new().0.len(), 274);
     }
 
     #[test]

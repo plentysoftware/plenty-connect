@@ -160,6 +160,31 @@ only('server-history', 'with history off only notes keep versions; versions go a
   await T.signIn();
 });
 
+// ---------------------------------------------------------------- deleted for good (an emptied bin)
+
+only('delete-forget', 'forgetting a deleted thing leaves no copy or version on the server; someone else\'s gets 403', async () => {
+  const fay = await joinAs(T, 'Fay Forget', { app: 'contacts' });
+  const gil = await joinAs(T, 'Gil Other', { app: 'contacts' });
+  const one = await sync(fay, { c: 'contacts', id: 'fay1', data: { name: 'Plumber (made up)' } });
+  const two = await sync(fay, { c: 'contacts', id: 'fay1', base: one.rev, data: { name: 'Plumber (made up) 2' } });
+  await sync(fay, { c: 'contacts', id: 'fay1', base: two.rev, deleted: true });
+  await sync(fay, { c: 'contacts', id: 'fay2', data: { name: 'Still here (made up)' } });
+  const versions = async (id) => (await T.query('SELECT COUNT(*) AS n FROM versions WHERE coll = ? AND id = ?', 'contacts', id))[0].n;
+  const copy = async (id) => (await T.query('SELECT COUNT(*) AS n FROM records WHERE coll = ? AND id = ? AND data IS NOT NULL', 'contacts', id))[0].n;
+  assert.ok(await versions('fay1') >= 2, 'its kept copy and its version');
+  assert.ok(ok(await fay.call('GET', '/api/v1/mine/deleted')).items.some((x) => x.id === 'fay1'));
+  assert.equal((await gil.call('POST', '/api/v1/mine/deleted/forget', { c: 'contacts', id: 'fay1' })).status, 403, 'someone else\'s');
+  assert.equal((await fay.call('POST', '/api/v1/mine/deleted/forget', { c: 'contacts', id: 'fay2' })).status, 409, 'not deleted');
+  assert.equal((await fay.call('POST', '/api/v1/mine/deleted/forget', {})).status, 400);
+  const f = ok(await fay.call('POST', '/api/v1/mine/deleted/forget', { items: [{ c: 'contacts', id: 'fay1' }] }));
+  assert.equal(f.forgotten, 1);
+  assert.equal(await versions('fay1'), 0, 'no versions');
+  assert.equal(await copy('fay1'), 0, 'no copy');
+  assert.ok(!ok(await fay.call('GET', '/api/v1/mine/deleted')).items.some((x) => x.id === 'fay1'), 'gone from Recently deleted');
+  assert.equal((await fay.call('POST', '/api/v1/mine/deleted/restore', { c: 'contacts', id: 'fay1' })).status, 404, 'nothing to put back');
+  assert.equal(await copy('fay2'), 1, 'the rest stays');
+});
+
 // ---------------------------------------------------------------- K25, the old devices tidy-up
 
 only('device-tidy', 'the tidy-up is off, asks from 4 devices, and only takes days from 30 to 730', async () => {
@@ -208,6 +233,28 @@ only('device-tidy', 'Disconnect old ones keeps the most recent, deletes no data,
   assert.equal((await T.web('POST', `/api/v1/web/people/${first.person}/devices/disconnect`, { phones: ['dev_notTheirs0'] })).status, 400);
   assert.equal((await T.web('POST', `/api/v1/web/people/${first.person}/devices/disconnect`, { phones: [] })).status, 400);
   assert.equal((await T.web('POST', `/api/v1/web/people/${first.person}/devices/disconnect`, {})).status, 400);
+});
+
+only('device-tidy', 'Delete their data too is unticked unless sent; ticked, the old phones\' backups go and the rest stay', async () => {
+  const one = await joinAs(T, 'Mia Backups', { app: 'notes', group: 'mia0000000000001' });
+  const two = await joinAs(T, 'x', { person: one.person, app: 'notes', group: 'mia0000000000002' });
+  const backup = async (p, text) => {
+    const r = await p.call('PUT', '/api/v1/backups?app=notes&name=notes-backup.zip.locked', null, { raw: Buffer.from(text) });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+  };
+  await backup(one, 'made-up backup one');
+  await T.advance(DAY);
+  await backup(two, 'made-up backup two');
+  const count = async () => (await T.query('SELECT COUNT(*) AS n FROM phone_backups'))[0].n;
+  const before = await count();
+  assert.equal((await T.web('POST', `/api/v1/web/people/${one.person}/devices/disconnect`, { keep: 'recent', deleteData: 'yes' })).status, 400);
+  ok(await T.web('POST', `/api/v1/web/people/${one.person}/devices/disconnect`, { keep: 'recent' }));
+  assert.equal(await count(), before, 'unticked: no backup deleted');
+  ok(await T.web('POST', '/api/v1/web/devices/undo'));
+  ok(await T.web('POST', `/api/v1/web/people/${one.person}/devices/disconnect`, { keep: 'recent', deleteData: true }));
+  assert.equal(await count(), before - 1, 'ticked: the old phone\'s backup goes');
+  assert.equal((await two.call('GET', '/api/v1/backups')).status, 200, 'the most recent stays');
+  assert.equal((await one.call('GET', '/api/v1/hello')).status, 401);
 });
 
 only('device-tidy', 'nothing is disconnected by itself while it\'s off; once on, a quiet device goes in the night', async () => {

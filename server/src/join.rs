@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 65] = [
+pub const FEATURES: [&str; 66] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -171,6 +171,8 @@ pub const FEATURES: [&str; 65] = [
     "server-history",
     // 0.36.2 (K14): guests with an end date and their allow list (`/api/v1/web/guests`, `/api/v1/guests/…`)
     "guests",
+    // 0.36.2: `POST /api/v1/mine/deleted/forget`, deleted things gone for good (an emptied bin)
+    "delete-forget",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).

@@ -127,6 +127,70 @@ pub fn put_back(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "ok": true, "rev": rev })))
 }
 
+/// The most things forgotten at once (a whole bin).
+const MOST_FORGET: usize = 500;
+const BAD_FORGET: &str = "Send { c, id } or { items: [{ c, id }] } (up to 500).";
+const NOT_YOURS: &str = "Only its owner, or someone who can change it, can delete that for good.";
+const NOT_DELETED: &str = "That isn't deleted. Delete it first.";
+
+/// What a phone asked to forget: `{ c, id }`, or `{ items: [{ c, id }…] }`.
+fn asked(b: &Value) -> Option<Vec<(String, String)>> {
+    let one = |x: &Value| {
+        let c = x.get("c").and_then(Value::as_str)?;
+        let id = x.get("id").and_then(Value::as_str)?;
+        Some((c.to_string(), id.to_string()))
+    };
+    let list: Vec<Option<(String, String)>> = match b.get("items") {
+        Some(Value::Array(items)) => items.iter().map(one).collect(),
+        None => vec![one(b)],
+        Some(_) => return None,
+    };
+    let list: Option<Vec<(String, String)>> = list.into_iter().collect();
+    list.filter(|l| !l.is_empty() && l.len() <= MOST_FORGET)
+}
+
+/// `POST /api/v1/mine/deleted/forget` (0.36.2, feature `delete-forget`): `{ c, id }` or `{ items: [{ c, id }] }`.
+/// Deleted things go for good: their kept copy and every version, at once, so an emptied bin is gone from the
+/// server too (Plenty Talk's "Emptied means gone"). Only the owner, or someone who can change it; never a guest.
+/// `{ ok, forgotten }`. 400 `bad`; 403 `not-yours`; 409 `not-deleted` (nothing is forgotten unless all can be).
+pub fn forget(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
+    let Some(items) = asked(&c.body) else {
+        return Err(HttpError::new(400, "bad", BAD_FORGET));
+    };
+    let app = c.app.clone();
+    let mut s = app.store()?;
+    if crate::guests::is_guest(&s, &dev.person)? {
+        return Err(HttpError::new(403, "not-yours", NOT_YOURS));
+    }
+    for (coll, id) in &items {
+        let Some(r) = s.get_record(coll, id)? else {
+            return Err(HttpError::new(403, "not-yours", NOT_YOURS));
+        };
+        if !s.can_edit(&dev.person, &r.owner, &r.share)? {
+            return Err(HttpError::new(403, "not-yours", NOT_YOURS));
+        }
+        if !r.deleted {
+            return Err(HttpError::new(409, "not-deleted", NOT_DELETED));
+        }
+    }
+    let mut n = 0;
+    for (coll, id) in &items {
+        n += s.db.execute(
+            "DELETE FROM versions WHERE coll = ? AND id = ?",
+            rusqlite::params![coll, id],
+        )?;
+        s.db.execute(
+            "UPDATE records SET data = NULL WHERE coll = ? AND id = ? AND deleted = 1",
+            rusqlite::params![coll, id],
+        )?;
+    }
+    let detail = json!({ "things": items.len(), "versions": n, "by": dev.person });
+    s.note("deleted-forgotten", &detail)?;
+    let out = json!({ "ok": true, "forgotten": items.len() });
+    Ok(Answer::Json(out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
