@@ -304,7 +304,10 @@ fn connect_page(app: &App) -> settings::Page {
                         danger: false,
                         icon: None,
                     },
-                ],
+                ]
+                .into_iter()
+                .chain(crate::admin::switching_row(app))
+                .collect(),
             },
         );
     }
@@ -324,8 +327,15 @@ pub fn household(app: &App, hello: &Json) {
         return;
     }
     let changed = plenty_ui::household::at_join(&mut app.settings.borrow_mut().shared, hello);
+    // 0.36.2 (X18): the new member pack an admin made for this person can turn Simple mode on here
+    let simple = hello.pointer("/you/pack/simple").and_then(Json::as_bool) == Some(true)
+        && app
+            .settings
+            .borrow_mut()
+            .shared
+            .set(plenty_ui::accessibility::SIMPLE_KEY, &Value::Bool(true));
     let _ = Ledger::put(p.store.as_ref(), HOUSEHOLD_DONE, &server);
-    if !changed.is_empty() {
+    if !changed.is_empty() || simple {
         save(app);
         look(app);
     }
@@ -581,6 +591,8 @@ fn act(app: &Rc<App>, id: &str) {
         // "Welcome back": Plenty Core's join flow, which asks "Use Plenty Connect?" first
         "connect_this" => crate::join::open(app),
         "join_all" => crate::home::join_all(app),
+        // 0.36.2 (X14): Switching from Google or Microsoft
+        "switching" => crate::admin::open_switching(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
         // About's What's new: every version's changes (Plenty Core 0.35.0's WhatsNewScreen)

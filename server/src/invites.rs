@@ -137,33 +137,58 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
             Some(p.id)
         }
     };
+    let by = c.me.as_ref().map(|p| p.id.clone());
+    Ok(Answer::Json(new_link(
+        &mut s,
+        &label,
+        &role,
+        person.as_deref(),
+        by,
+        now,
+    )?))
+}
+
+/// Whether phones know where to find the server (an address at home or away); else 409 `address`.
+pub fn has_address(s: &Store) -> Result<(), HttpError> {
     let h = s.house()?;
     let a = crate::web::addresses(h.as_ref());
     let none = |k: &str| a.get(k).is_none_or(Value::is_null);
     if none("home") && none("away") {
         return Err(HttpError::new(409, "address", NO_ADDRESS));
     }
+    Ok(())
+}
+
+/// A new link that works once and ends in 48 hours (`role` one of the link roles, or `admin` for someone made by
+/// the new member pack): `{ link, code, url }`.
+pub fn new_link(
+    s: &mut Store,
+    label: &str,
+    role: &str,
+    person: Option<&str>,
+    by: Option<String>,
+    now: i64,
+) -> Result<Value, HttpError> {
+    has_address(s)?;
+    let h = s.house()?;
     let code = b64u(&plenty_crypto::keys::random_bytes(18));
-    s.add_invite(&code, person.as_deref(), LASTS)?;
-    let by = c.me.as_ref().map(|p| p.id.clone());
+    s.add_invite(&code, person, LASTS)?;
     let id = crate::people::new_id("inv", 6);
     let hash = b64u(&sha256(code.as_bytes()));
     let mut l = json!({ "id": id, "hash": hash, "label": label, "role": role, "made": now });
     crate::json::set(&mut l, "expires", json!(now + LASTS));
     crate::json::set(&mut l, "person", json!(person));
     crate::json::set(&mut l, "by", json!(by));
-    let mut list = all(&s)?;
+    let mut list = all(s)?;
     list.push(l.clone());
-    keep(&s, list, now)?;
+    keep(s, list, now)?;
     s.note(
         "invite-link-made",
         &json!({ "id": id, "role": role, "by": by }),
     )?;
-    let url = crate::web::join_link(&s, h.as_ref(), &code);
-    let link = shown(&s, &l, now)?;
-    Ok(Answer::Json(
-        json!({ "link": link, "code": code, "url": url }),
-    ))
+    let url = crate::web::join_link(s, h.as_ref(), &code);
+    let link = shown(s, &l, now)?;
+    Ok(json!({ "link": link, "code": code, "url": url }))
 }
 
 /// `POST /api/v1/web/invite-links/<id>/end`: ends a waiting link now (its code stops working at once).

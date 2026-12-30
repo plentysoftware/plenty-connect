@@ -247,6 +247,10 @@ impl Store {
         let Some(to) = self.copy_dir.clone() else {
             return;
         };
+        // 0.36.2 (K3): only when the drive is the off-site copy chosen
+        if !crate::offsite::to_drive(self) {
+            return;
+        }
         let from = self.dir.join("backups").join(date);
         let now = self.clock.now();
         let result = copy_tree(&from, &to, date);
@@ -508,6 +512,8 @@ impl App {
         crate::guests::tick(&mut s, now)?;
         // 0.36.2 (K18): the admin's letter, once its period is over (only when an admin turned it on)
         crate::letter::tick(&mut s, now)?;
+        // 0.36.2 (K4): Sundays from 3 am, the newest backup opened in a closed-off copy and checked
+        crate::testrestore::tick(&mut s, now)?;
         Ok(())
     }
 }

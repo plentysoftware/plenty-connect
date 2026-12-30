@@ -9,6 +9,11 @@
 - **Storage clean-up:** each person's page shows what takes their room on the server (old phone backups, Recently deleted, the rest), with Tidy or Empty for each, asked first.
 - **Admin's letter:** a summary for admins in the app, every week, month or 3 months. It's off and silent until you turn it on (Server settings).
 - **Move or merge:** put one person's things, files and phones into another's, choosing what happens when both have the same thing. Replace everything needs REPLACE typed. A snapshot is kept for 30 days, and Undo works for an hour.
+- **Backups that prove themselves:** every Sunday the newest backup is opened in a closed-off copy and checked, kind by kind, and Backups shows "Last test restore: OK". It's on; Test now runs it straight away.
+- **Off-site copy:** each night's backup can also go to a USB drive on the server. None is chosen until you choose one.
+- **Away from home, made easy:** Server settings explains Tailscale, Cloudflare Tunnel and a port on your router, ticks off the steps it can see, and Test from outside says how this phone reached the server.
+- **New family member pack:** prepare someone once (name, role, Simple mode on their phone, what of yours to share, the apps to offer) and one QR code sets up their phone. It works once and ends in 48 hours.
+- **Switching from Google or Microsoft:** a step list in Settings › Plenty Connect for contacts, calendars, texts, photos and notes, ticked as your things come in.
 - **In the app:** People has Invite links and Guests (a new guest gets an end date, a list of your calendars, lists and Wallet cards, each View only or Can change, and a QR code to join), a person with many devices gets Disconnect old ones, and a household thing's page lists its guests, with one tap to take it back.
 - **Steadier checks:** the screen checks set up their link to the test server again after the hour-long walk, so a moment offline can't fail a release.
 

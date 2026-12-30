@@ -502,6 +502,16 @@ fn value_row(title: String, value: String) -> Row {
 
 // ------------------------------------------------------------------ the stack
 
+/// Settings › Plenty Connect's Switching from Google or Microsoft row (0.36.2, X14), when the server has the guide.
+pub fn switching_row(app: &App) -> Option<Row> {
+    rest::more::switching_row(app)
+}
+
+/// Opens the switching guide.
+pub fn open_switching(app: &Rc<App>) {
+    open(app, rest::more::SWITCHING.to_string());
+}
+
 /// Opens an admin page over what's showing.
 pub fn open(app: &Rc<App>, id: String) {
     if id == DOWNLOAD {

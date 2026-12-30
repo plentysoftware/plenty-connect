@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 69] = [
+pub const FEATURES: [&str; 74] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -177,6 +177,11 @@ pub const FEATURES: [&str; 69] = [
     "storage-tidy",
     "admin-letter",
     "merge-people",
+    "test-restore",
+    "offsite",
+    "away-guide",
+    "member-pack",
+    "switching-guide",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -740,6 +745,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
             "person": person,
             "apps": same,
             "role": crate::roles::of_id(&s, &dev.person)?,
+            "pack": crate::pack::of(&s, &dev.person)?,
         },
         "household": crate::household::for_phones(&s)?,
         "restore": s.restore_out(&dev.id)?,

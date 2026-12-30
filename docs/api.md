@@ -519,5 +519,57 @@ fromUpdated, intoUpdated }`.
 Answer: `{ ok, moved, deleted, devices, snapshot, undoUntil }`. 400 `into` (the same person), 404 `not-found`, 409
 `guest`. Logged as `people-merged`.
 
-`POST /api/v1/web/merge/undo`, within an hour: things, files and phones go back, what was deleted is put back, and
-`from` comes out of the bin: `{ ok, back }`; 409 `no-undo` otherwise.
+`POST /api/v1/web/merge/undo`, within an hour, reverses only what the merge did, never the snapshot: things, files
+and phones go back, what was deleted is put back, and `from` comes out of the bin. Every change made since is kept: a
+moved thing changed since goes back with that change, and one whose owner or deletion changed since stays as it is;
+both are listed. `{ ok, back, changedSince: [{ c, id, kept: "change" | "owner" | "live" }] }`; 409 `no-undo`
+otherwise.
+
+## Backups that prove themselves (0.36.2, K4, feature `test-restore`)
+
+Admins. **On** by default: each Sunday from 3 am (the server's time), after the night's backup, the newest backup is
+opened read-only, apart from the live data, and checked: the database's integrity check, every kind counted, up to 20
+of each kind opened with the data key, and every stored file it names found beside it. Nothing on the server changes.
+`GET /api/v1/web/test-restore`: `{ on, every: "week", last }`, `last` being `{ at, from, ok, kinds: [{ c, name, count,
+opened }], files, problem }` or null. `PUT` the same path `{ on }` (400 otherwise). `POST /api/v1/web/test-restore/now`
+tests now and answers `last`; 409 `no-backup` before any backup. Logged as `test-restore-ok` or `test-restore-failed`.
+
+## The off-site copy (0.36.2, K3, feature `offsite`)
+
+Admins. **None** until one is chosen. `GET /api/v1/web/offsite`: `{ kind, kinds, drive, last }`; `kinds` are `none`
+and `usb` (a drive on the server: the folder given as `PLENTY_BACKUP_COPY_DIR`, mounted from the drive); `drive` is that
+folder or null; `last` is how the last copy went (`{ dir, last, ok, files, message }`). `PUT` the same path `{ kind }`:
+400 `kind`; 409 `no-drive` for `usb` with no folder set. With `usb`, each night's backup is copied there (never the
+key). A server that had the folder set before 0.36.2 reads `usb` until an admin changes it. A friend's Plenty Connect
+comes later.
+
+## Away from home (0.36.2, K6, feature `away-guide`)
+
+Admins. `GET /api/v1/web/away`: `{ method, methods, away }`; `methods` are Tailscale, Cloudflare Tunnel and a port on
+the router, each `{ id, name, what, steps: [{ id, words, done, byItself, line }] }`; `method` is null until one is
+picked; `away` is the away address. Steps the server can see tick themselves (`byItself`): the away address set, and
+every phone reaching it through Tailscale (`line`: "4 of 6 phones"). `PUT` the same path `{ method }` or `{ step, done }`
+(400 `method` or `step`).
+
+Phones: `GET /api/v1/away/check` (Test from outside): `{ ok, via, home, at }`, `via` being `tailscale` (an address in
+100.64.0.0/10), `cloudflare` (a `cf-connecting-ip` header), `away` or `home`. Each phone's last answer is kept for the
+guide.
+
+## The new family member pack (0.36.2, X18, feature `member-pack`)
+
+Admins. `GET /api/v1/web/member-pack`: `{ roles: [{ key, name, line }], apps: [{ key, name }], kinds, hours }` (only
+the apps that are on). `POST` the same path `{ name, role, simple?, share?: [{ c, id, right }], apps?: [key] }` makes
+the person with that role, shares each of the admin's own calendars and lists ticked with them (`view` or `edit`;
+something the household already sees needs nothing and is listed in `already`), keeps their pack, and makes their QR
+code: an invite link for them that works once and ends in 48 hours. `{ person, role, shared, already, link, code, url }`.
+Everything is checked first and nothing changes when any is refused: 400 `name`, `role`, `simple`, `share` or `apps`;
+403 `not-yours`; 409 `name-taken` or `address`. Logged as `member-pack-made`. Their phone hears the pack in hello's
+`you.pack` (`{ simple, apps }`; null for someone added another way): the Plenty Connect app turns Simple mode on when
+it's asked, and offers those apps.
+
+## The switching guide (0.36.2, X14, feature `switching-guide`)
+
+Phones, everyone. `GET /api/v1/switching`: `{ steps: [{ id, kinds, count, done }] }` for `contacts`, `calendar`,
+`texts`, `photos` and `notes`: how many of the asker's own things of those kinds the server holds, and `done` once
+something came in (null for photos, which stay on the phone and are ticked there). The steps' words are in the app
+and in `docs/switching.md`.

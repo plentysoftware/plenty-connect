@@ -1,6 +1,8 @@
 //! The rest of Plenty Connect (0.36.2, bundle 6), for admins: invite links that end (K13), guests with an end date
-//! (K14), the old devices tidy-up (K25) and history on the server (K7). Each shows only when the server has it
-//! (hello's features), and uses the same routes as the web page.
+//! (K14), the old devices tidy-up (K25) and history on the server (K7); round 5's pieces are in `more`. Each shows
+//! only when the server has it (hello's features), and uses the same routes as the web page.
+
+pub mod more;
 
 use std::rc::Rc;
 
@@ -250,6 +252,8 @@ pub struct Draft {
     /// For Pick each one: (collection, the first person's id, "from", "into" or "both").
     merge_picks: Vec<(String, String, String)>,
     merge_undo_until: Option<i64>,
+    /// A new person being prepared with the new member pack (round 5).
+    pack: more::Pack,
 }
 
 fn now() -> i64 {
@@ -268,7 +272,8 @@ pub fn has(app: &App, feature: &str) -> bool {
 
 /// Whether a page is one of these.
 pub fn owns(page: &str) -> bool {
-    page == INVITES
+    more::owns(page)
+        || page == INVITES
         || page == GUESTS
         || page == NEW_GUEST
         || page == TIDY
@@ -280,7 +285,9 @@ pub fn owns(page: &str) -> bool {
 
 /// Builds one of these pages.
 pub fn page(app: &App, id: &str) -> Page {
-    if id == INVITES {
+    if more::owns(id) {
+        more::page(app, id)
+    } else if id == INVITES {
         invites(app)
     } else if id == NEW_GUEST {
         new_guest(app)
@@ -322,6 +329,7 @@ pub fn people_rows(app: &App) -> Vec<Row> {
     if has(app, "guests") {
         rows.push(page_row(rw("guests"), "people", GUESTS.into(), None));
     }
+    rows.extend(more::people_rows(app));
     let until = app.admin.borrow().guest_draft.merge_undo_until;
     if until.is_some_and(|t| t > now()) {
         rows.push(action_with(
@@ -344,6 +352,7 @@ pub fn server_rows(app: &App) -> Vec<Row> {
     if has(app, "admin-letter") {
         rows.push(page_row(rw("letter"), "mail", LETTER.into(), None));
     }
+    rows.extend(more::server_rows(app));
     rows
 }
 
@@ -448,7 +457,7 @@ fn invite_new(app: &Rc<App>) {
             json!({ "label": (!label.is_empty()).then_some(label), "role": role })
         },
         |app, out| {
-            if let Some(link) = s(&out, "link") {
+            if let Some(link) = s(&out, "url") {
                 let hours = get(app, INVITES_PATH).map_or(48, |d| int(&d, "hours"));
                 let steps = rfill("invite_steps", &[&hours.to_string()]);
                 show_text_code(app, &rw("invite_made"), link, &steps);
@@ -1094,7 +1103,8 @@ fn undo(app: &Rc<App>, person: &str) {
 // ------------------------------------------------------------------ history on the server (K7)
 
 /// Backups' History on the server switch, when the server has it.
-pub fn with_history(app: &App, mut sections: Vec<Section>) -> Vec<Section> {
+pub fn with_history(app: &App, sections: Vec<Section>) -> Vec<Section> {
+    let mut sections = more::with_backups(app, sections);
     if !has(app, "server-history") {
         return sections;
     }
@@ -1639,6 +1649,10 @@ fn letter_put(app: &Rc<App>, body: Value) {
 
 /// An action row of these was tapped (its id starts `rest_`).
 pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
+    if id.starts_with("rest_m_") {
+        more::act(app, id, r);
+        return;
+    }
     match id {
         "rest_invite_new" => invite_new(app),
         "rest_invite" => invite_end(app, r),
@@ -1682,6 +1696,10 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
 
 /// A switch of these was turned (its key starts `rest_`).
 pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
+    if key.starts_with("rest_m_") {
+        more::toggled(app, key, on);
+        return;
+    }
     match key {
         "rest_tidy_quiet" => tidy_put(app, json!({ "quietOff": on })),
         "rest_letter_on" => letter_put(app, json!({ "on": on })),
@@ -1721,6 +1739,9 @@ fn pick_thing(app: &App, pick: &str) {
 
 /// A choice of these; false when it isn't one.
 pub fn chose(app: &Rc<App>, key: &str, v: &V) -> bool {
+    if more::chose(app, key, v) {
+        return true;
+    }
     match (key, v) {
         ("rest_invite_role", V::Text(role)) => {
             app.admin.borrow_mut().guest_draft.invite_role = Some(role.clone());

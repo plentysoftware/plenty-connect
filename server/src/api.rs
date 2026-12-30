@@ -1627,6 +1627,47 @@ impl Routes {
             Kind::Web,
             crate::merge::undo,
         );
+        r.on(
+            "GET",
+            "/api/v1/web/test-restore",
+            Kind::Web,
+            crate::testrestore::get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/test-restore",
+            Kind::Web,
+            crate::testrestore::put,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/test-restore/now",
+            Kind::Web,
+            crate::testrestore::now,
+        );
+        r.on("GET", "/api/v1/web/offsite", Kind::Web, crate::offsite::get);
+        r.on("PUT", "/api/v1/web/offsite", Kind::Web, crate::offsite::put);
+        r.on("GET", "/api/v1/web/away", Kind::Web, crate::away::get);
+        r.on("PUT", "/api/v1/web/away", Kind::Web, crate::away::put);
+        r.on("GET", "/api/v1/away/check", Kind::Phone, crate::away::check);
+        r.on(
+            "GET",
+            "/api/v1/web/member-pack",
+            Kind::Web,
+            crate::pack::get,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/member-pack",
+            Kind::Web,
+            crate::pack::make,
+        );
+        r.on(
+            "GET",
+            "/api/v1/switching",
+            Kind::Phone,
+            crate::switching::get,
+        );
         r.on("GET", "/api/v1/web/guests", Kind::Web, crate::guests::list);
         r.on("POST", "/api/v1/web/guests", Kind::Web, crate::guests::make);
         r.on(
@@ -1947,7 +1988,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 281);
+        assert_eq!(Routes::new().0.len(), 293);
     }
 
     #[test]
