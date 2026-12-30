@@ -90,7 +90,7 @@ async function startLocal() {
 export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787', fetchFn, alone = false } = {}) {
   // alone: a server of its own even when the suite runs against one (0.36.3: a friend's server beside it)
   const own = process.env.PLENTY_TEST_URL && !alone ? null : await startLocal();
-  const base = (process.env.PLENTY_TEST_URL ?? own.url).replace(/\/+$/, '');
+  const base = (own?.url ?? process.env.PLENTY_TEST_URL).replace(/\/+$/, '');
   const T = { base, cookie: null, adminId: null, fakeWebs: [] };
 
   T.req = async (method, path, { body, headers = {}, raw } = {}) => {
