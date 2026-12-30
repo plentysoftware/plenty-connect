@@ -1668,6 +1668,85 @@ impl Routes {
             Kind::Phone,
             crate::switching::get,
         );
+        // 0.36.3 (K3): a copy to a friend's Plenty Connect (the calls between the two servers are in http.rs)
+        r.on(
+            "GET",
+            "/api/v1/web/friends",
+            Kind::Web,
+            crate::friend::web_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/friends",
+            Kind::Web,
+            crate::friend::web_settings,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/code",
+            Kind::Web,
+            crate::friend::web_code,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/join",
+            Kind::Web,
+            crate::friend::web_join,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})/confirm",
+            Kind::Web,
+            crate::friend::web_confirm,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::friend::web_put,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})/send",
+            Kind::Web,
+            crate::friend::web_send,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})/keep",
+            Kind::Web,
+            crate::friend::web_keep,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})/handback",
+            Kind::Web,
+            crate::friend::web_handback,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})/copy",
+            Kind::Web,
+            crate::friend::web_delete_copy,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/web/friends/(frd_[A-Za-z0-9_-]{12})",
+            Kind::Web,
+            crate::friend::web_unpair,
+        );
+        r.on(
+            "POST",
+            "/api/v1/setup/from-friend",
+            Kind::Open,
+            crate::friend::from_friend,
+        );
+        r.on(
+            "GET",
+            "/api/v1/setup/from-friend",
+            Kind::Open,
+            crate::friend::from_friend_status,
+        );
         // 0.36.2 (K2): CalDAV and CardDAV for other apps (off), and each person's app passwords
         r.on("GET", "/api/v1/web/dav", Kind::Web, crate::dav::web_get);
         r.on("PUT", "/api/v1/web/dav", Kind::Web, crate::dav::web_put);
@@ -2004,7 +2083,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 297);
+        assert_eq!(Routes::new().0.len(), 310);
     }
 
     #[test]

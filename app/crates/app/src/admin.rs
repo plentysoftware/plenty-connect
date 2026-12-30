@@ -528,6 +528,11 @@ pub fn dav_row(app: &App) -> Option<Row> {
     rest::more::dav_row(app)
 }
 
+/// A friend's Plenty Connect's page (0.36.3, K3), from Home's Needs you.
+pub fn open_friend(app: &Rc<App>, id: &str) {
+    open(app, format!("{}{id}", rest::more::FRIEND));
+}
+
 /// Opens Calendars and contacts in other apps (each person's own app passwords).
 pub fn open_dav(app: &Rc<App>) {
     open_over_settings(app, rest::more::DAV.to_string());

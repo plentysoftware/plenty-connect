@@ -107,6 +107,8 @@ impl App {
         web: crate::outside::Web,
         exits_to_restore: bool,
     ) -> Result<App, StoreError> {
+        // 0.36.3 (K3): a copy brought back from a friend's server goes in whole, keys included, first
+        crate::friend::apply_restore(dir, &env);
         // a backup asked for from the web page goes back before the database opens
         if let Err(e) = crate::restore::restore_pending(dir) {
             crate::log::line(&format!("plenty-connect: {e}"));

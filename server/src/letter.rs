@@ -141,6 +141,8 @@ fn write(s: &Store, every: &str, from: i64, to: i64, now: i64) -> Result<Value, 
         "storage": storage,
         "signIns": count(s, "signed-in", from, to)?,
         "held": count(s, "delete-held", from, to)?,
+        // 0.36.3 (K3): friends silent for 14 days whose copy is kept here, and copies of ours behind
+        "friends": crate::friend::needs(s, now)?,
     }))
 }
 

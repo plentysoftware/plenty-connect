@@ -37,6 +37,9 @@ type Out = Response<crate::stream::Body>;
 /// The most a calendar or contacts app may send at once (one event or contact, or a report).
 const DAV_LIMIT: usize = 2 * 1024 * 1024;
 
+/// The most a friend's server sends at once: one piece of a copy (4 MB, sealed).
+const FRIEND_LIMIT: usize = 5 * 1024 * 1024;
+
 fn plain_type() -> Vec<(&'static str, String)> {
     vec![("content-type", "text/plain; charset=utf-8".into())]
 }
@@ -195,8 +198,10 @@ pub async fn serve(
             .to_string();
         return Ok(crate::restock::serve(app, parts, body, direct).await);
     }
-    // 0.36.2 (K2): CalDAV and CardDAV for other apps (off unless an admin turns it on)
-    if crate::dav::is_path(&path) {
+    // 0.36.2 (K2): CalDAV and CardDAV for other apps (off unless an admin turns it on); 0.36.3 (K3): the calls
+    // between friends' servers (raw pieces of a copy, signed with the pairing's secret)
+    let friend = crate::friend::is_path(&path);
+    if friend || crate::dav::is_path(&path) {
         let direct = peer
             .ip()
             .to_string()
@@ -212,7 +217,8 @@ pub async fn serve(
             })
             .collect();
         let declared = header("content-length").and_then(|v| v.parse().ok());
-        let raw = match read_body(body, declared, DAV_LIMIT).await {
+        let limit = if friend { FRIEND_LIMIT } else { DAV_LIMIT };
+        let raw = match read_body(body, declared, limit).await {
             Ok(r) => r,
             Err(e) => {
                 return Ok(respond(
@@ -243,7 +249,11 @@ pub async fn serve(
                 body: &raw,
                 https,
             };
-            crate::dav::serve(&app2, &r, &asked)
+            if friend {
+                crate::friend::serve(&app2, &r, &asked)
+            } else {
+                crate::dav::serve(&app2, &r, &asked)
+            }
         })
         .await;
         return Ok(match reply {

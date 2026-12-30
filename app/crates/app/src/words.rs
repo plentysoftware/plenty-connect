@@ -55,6 +55,8 @@ const NEW: &[(&str, &str)] = &[
     ("rd_needs_you", "Needs you"),
     ("rd_need_join", "%1$s isn't joined on this phone yet"),
     ("rd_need_asking", "%1$s's phone is asking to turn on %2$s"),
+    ("rd_need_friend_silent", "%1$s's server hasn't been heard from for %2$s days. Their copy is kept here in case they need it back."),
+    ("rd_need_friend_behind", "Your copy hasn't reached %1$s's server for %2$s nights"),
     ("rd_join", "Join"),
     ("rd_this_phone", "This phone"),
     ("rd_joined_title", "This phone is joined"),

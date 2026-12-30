@@ -1650,7 +1650,7 @@ fn letter_put(app: &Rc<App>, body: Value) {
 /// An action row of these was tapped (its id starts `rest_`).
 pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
     if id.starts_with("rest_m_") {
-        more::act(app, id, r);
+        more::act(app, page, id, r);
         return;
     }
     match id {

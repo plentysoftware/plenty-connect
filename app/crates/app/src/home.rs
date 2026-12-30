@@ -89,6 +89,9 @@ enum Need {
     Asking(String),
     /// Deletes the server holds for your answer (0.36.0): opens Recently deleted's Waiting for you.
     Held,
+    /// A friend's Plenty Connect (0.36.3, K3): silent for 14 days with their copy kept here, or ours 3 nights behind:
+    /// opens that friend's page.
+    Friend(String),
 }
 
 impl Home {
@@ -1113,6 +1116,42 @@ pub fn draw_glance(app: &App) {
                     ));
                 }
             }
+            // a friend's Plenty Connect (0.36.3, K3): their copy is kept here whatever happens; the admin chooses
+            for f in o
+                .get("friends")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let name = f.get("name").and_then(Value::as_str).unwrap_or("?");
+                let text = match f.get("kind").and_then(Value::as_str) {
+                    Some("silent") => {
+                        let days = f
+                            .get("days")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(14)
+                            .to_string();
+                        fill("rd_need_friend_silent", &[name, &days])
+                    }
+                    Some("behind") => {
+                        let nights = f
+                            .get("nights")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(3)
+                            .to_string();
+                        fill("rd_need_friend_behind", &[name, &nights])
+                    }
+                    _ => continue,
+                };
+                rows.push(crate::NeedRow {
+                    icon: crate::icon("backup"),
+                    text: text.into(),
+                    button: SharedString::new(),
+                });
+                needs.push(Need::Friend(
+                    f.get("id").and_then(Value::as_str).unwrap_or("").into(),
+                ));
+            }
         }
     }
     // big deletes held for this person's answer (0.36.0): the only rows a person who isn't an admin sees
@@ -1192,6 +1231,7 @@ pub fn need_acted(app: &Rc<App>, i: usize) {
         Some(Need::Device(id)) => crate::admin::open(app, format!("{}{id}", crate::admin::PHONE)),
         Some(Need::Asking(key)) => crate::apps::open(app, key, None),
         Some(Need::Held) => crate::admin::open(app, crate::admin::MINE_DELETED.to_string()),
+        Some(Need::Friend(id)) => crate::admin::open_friend(app, &id),
         None => {}
     }
 }

@@ -84,10 +84,12 @@ async function startLocal() {
  * A fresh server. Options: env (extra settings), now (ms: the server's clock starts there), setup (set up the
  * household and sign in on the web page, as the old tests did), host (the Host the web page was opened on), fetchFn
  * (a stand-in for the web, written the old way: (url, opts) -> a Response or { ok, status, text(), json() }; it
- * answers through the pretend web, so the server's requests really go over HTTP).
+ * answers through the pretend web, so the server's requests really go over HTTP), alone (a server of its own, started
+ * here, even when PLENTY_TEST_URL names the suite's server: for tests with two or three servers).
  */
-export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787', fetchFn } = {}) {
-  const own = process.env.PLENTY_TEST_URL ? null : await startLocal();
+export async function startServer({ env = {}, now, setup = true, host = '192.168.1.20:8787', fetchFn, alone = false } = {}) {
+  // alone: a server of its own even when the suite runs against one (0.36.3: a friend's server beside it)
+  const own = process.env.PLENTY_TEST_URL && !alone ? null : await startLocal();
   const base = (process.env.PLENTY_TEST_URL ?? own.url).replace(/\/+$/, '');
   const T = { base, cookie: null, adminId: null, fakeWebs: [] };
 

@@ -336,6 +336,8 @@ pub fn overview(c: &mut Ctx) -> Result<Answer, HttpError> {
         "apps": apps_out(c, &s)?,
         "using": using,
         "backups": h.get("backups").cloned().unwrap_or(Value::Null),
+        // 0.36.3 (K3): a friend silent for 14 days whose copy is kept here, or our copy 3 nights behind (Needs you)
+        "friends": crate::friend::needs(&s, app.clock.now())?,
         "signInAway": truthy(h.get("signInAway")),
         "twoStep": {
             "on": truthy(t.and_then(|t| t.get("on"))),

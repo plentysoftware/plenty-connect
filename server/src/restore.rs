@@ -45,6 +45,16 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Puts the backup from `date` back now (the database must not be open); gives where the old data went (`restoreBackup`).
 pub fn restore_backup(dir: &Path, date: &str) -> Result<std::path::PathBuf, String> {
+    put_back(dir, date, true)
+}
+
+/// Puts a backup back whole, as it was that night (0.36.3, K3: a copy brought back from a friend onto a new server,
+/// where nobody is set up yet to keep): only sign-ins and invites end. Gives where the data from before went.
+pub fn restore_whole(dir: &Path, date: &str) -> Result<std::path::PathBuf, String> {
+    put_back(dir, date, false)
+}
+
+fn put_back(dir: &Path, date: &str, keep_now: bool) -> Result<std::path::PathBuf, String> {
     if !has_backup(dir, date) {
         return Err(format!(
             "There's no backup from {date} in {}.",
@@ -76,7 +86,13 @@ pub fn restore_backup(dir: &Path, date: &str) -> Result<std::path::PathBuf, Stri
     } else {
         std::fs::create_dir_all(dir.join("files")).map_err(|e| e.to_string())?;
     }
-    keep_access(&keep.join("plenty.db"), &dir.join("plenty.db")).map_err(|e| e.to_string())?;
+    if keep_now {
+        keep_access(&keep.join("plenty.db"), &dir.join("plenty.db")).map_err(|e| e.to_string())?;
+    } else {
+        let db = Connection::open(dir.join("plenty.db")).map_err(|e| e.to_string())?;
+        db.execute_batch("DELETE FROM sessions; DELETE FROM invites;")
+            .map_err(|e| e.to_string())?;
+    }
     Ok(keep)
 }
 

@@ -569,6 +569,11 @@ async function setupPage() {
         Object.assign(first, { setupCode: f.setupCode.value, houseName: f.houseName.value.trim(), yourName: f.yourName.value, passphrase: f.passphrase.value, region: f.region.value, regionList: region });
         two();
       });
+    // 0.36.3 (K3): a household whose server was lost brings its copy back from a friend's Plenty Connect instead
+    document.querySelector('main form')?.append(h('p', { class: 'muted forgot' }, h('a', { href: '#', onclick: (e) => {
+      e.preventDefault();
+      friendRestorePage();
+    } }, 'Bring back from a friend\'s copy')));
   };
   const two = () => {
     const on = new Set();
@@ -610,6 +615,62 @@ async function setupPage() {
     document.getElementById('main').focus();
   };
   one();
+}
+/**
+ * 0.36.3 (K3): a new server takes the household's copy back from a friend's Plenty Connect: the friend's address,
+ * the hand-back code their admin made, this server's setup code and the old server's data key. It comes back whole
+ * (people, phones, passphrases, keys) at the next start.
+ */
+function friendRestorePage() {
+  welcomeStep('Bring back from a friend\'s copy', 'For a server that was lost. Your friend\'s admin taps Hand back their copy on their server and gives you a code. Your copy comes back whole: people, phones, things and passphrases.',
+    [field('Setup code', 'setupCode', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', hint: 'This new server\'s, from its log: in Dockge, open the container and look for "setup code".' }),
+      field('Your friend\'s away address', 'address', { autocomplete: 'off', spellcheck: 'false', placeholder: 'https://', maxlength: 300 }),
+      field('Hand-back code', 'code', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', hint: 'From your friend\'s admin. It works once, for 24 hours.' }),
+      field('Your data key', 'dataKey', { autocomplete: 'off', spellcheck: 'false', maxlength: 100, hint: 'The old server\'s: 43 letters and digits, from its plenty-data-key file or keys.json. Without it nobody can open the copy, your friend included.' })],
+    'Bring it back', 'Set up Plenty Connect', async (f) => {
+      for (const k of ['setupCode', 'address', 'code', 'dataKey']) if (!f[k].value.trim()) return fieldError(f[k], 'Fill this in.');
+      const btn = f.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        await api('POST', '/api/v1/setup/from-friend', { setupCode: f.setupCode.value, address: f.address.value.trim(), code: f.code.value, dataKey: f.dataKey.value.trim() });
+        friendRestoreProgress();
+      } catch (ex) {
+        btn.disabled = false;
+        const box = { setupCode: f.setupCode, address: f.address, code: f.code, dataKey: f.dataKey }[ex.code];
+        if (box) return fieldError(box, ex.message);
+        f.append(message('error', ex.message));
+      }
+    });
+  document.querySelector('main form')?.append(h('p', { class: 'muted forgot' }, h('a', { href: '#', onclick: (e) => {
+    e.preventDefault();
+    setupPage();
+  } }, 'Set up a new household instead')));
+}
+/** How the copy coming back from a friend is going, every few seconds, until the server starts again with it. */
+function friendRestoreProgress() {
+  const line = h('p', { role: 'status' }, 'Fetching your copy…');
+  $app.replaceChildren(h('main', { id: 'main', class: 'welcome fade' }, welcomeHead('Set up Plenty Connect', 'Bringing your copy back', 'Leave this page open. It can take a while for a big household.'), h('section', { class: 'card' }, h('div', { class: 'card-body' }, line))));
+  const tick = async () => {
+    let r;
+    try {
+      r = await api('GET', '/api/v1/setup/from-friend');
+    } catch {
+      // the server is starting again with the copy: once it answers set up, sign in
+      setTimeout(tick, 4000);
+      return;
+    }
+    if (r.state === 'getting') line.textContent = `Fetching your copy: ${r.got ?? 0} of ${r.total ?? '?'} pieces`;
+    else if (r.state === 'ready') line.textContent = 'All here and opened. The server is starting again with your household…';
+    else if (r.state === 'failed') {
+      line.replaceChildren(message('error', r.problem ?? 'That didn\'t work.'), h('button', { class: 'btn', type: 'button', onclick: friendRestorePage }, 'Try again'));
+      return;
+    } else if (r.state === null) {
+      location.reload();
+      return;
+    }
+    setTimeout(tick, 4000);
+  };
+  setTimeout(tick, 1000);
 }
 /** The country this browser's language names (en-AU gives AU), or empty. */
 function guessRegion() {

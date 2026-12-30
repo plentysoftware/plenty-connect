@@ -545,7 +545,7 @@ and `usb` (a drive on the server: the folder given as `PLENTY_BACKUP_COPY_DIR`, 
 folder or null; `last` is how the last copy went (`{ dir, last, ok, files, message }`). `PUT` the same path `{ kind }`:
 400 `kind`; 409 `no-drive` for `usb` with no folder set. With `usb`, each night's backup is copied there (never the
 key). A server that had the folder set before 0.36.2 reads `usb` until an admin changes it. A friend's Plenty Connect
-comes later.
+(0.36.3, below) works beside it: either, both or neither.
 
 ## Away from home (0.36.2, K6, feature `away-guide`)
 
@@ -610,3 +610,45 @@ Never "last wins": a change made since is `412`.
   keeps Plenty's own. A new file's name is its record id (letters, digits and `_ . : -`); a name already used by
   something the person can't see is `409`. The other app's UID is kept and given back. An event's own exceptions
   (RECURRENCE-ID) aren't kept. Nothing an app sends is written to the log.
+
+## A copy to a friend's Plenty Connect (0.36.3, K3, feature `friend-copy`)
+
+Two households keep each other's nightly backup. Off until both admins pair; up to 3 friends. The friend's server
+sees only how many pieces there are, how big they are and the date: every piece is sealed (`atrest`, label
+`friend/<name>`) with a key from the sender's data key (HKDF, `plenty-friend-copy`, `v1/seal`), which is never sent.
+A stored file's piece is named by an HMAC of its name (`v1/names`), so no record, id, name, count or file hash shows.
+
+- **Admins, `/api/v1/web/friends`:** `GET` gives `{ address, cap, allDay, rooms, caps, friends: [{ id, name, address,
+  state (half, waiting, paired), give, gets, heard, quietDays, silentDays, theirs: { date, size, at }, used, mine:
+  { date, at, ok, size, secs, problem, failedNights, trying }, check: { at, ok }, handBack }], code }`. `PUT` `{ cap,
+  allDay }` (cap 1, 5 (the default), 20 Mbit/s or 0 for none; it sends 3 to 7 am unless `allDay`).
+- **Pairing:** A: `POST …/code` `{ give }` (0, 10, 50, 100 or 250 GB) gives `{ code, address, until }` (30 minutes,
+  once; 409 `no-address` without an https away address, 409 `too-many`). B: `POST …/join` `{ address, code, give }`
+  asks A's server and gives `{ id, name, code }`, B's own code. A: `POST …/<id>/confirm` `{ code }` proves the
+  pairing's secret to B's server; both are then `paired`. 403 `code` (5 wrong ones end a half-made pairing), 502
+  `unreachable`. The secret is HKDF over both servers' P-256 agreement (their box keys) and both codes.
+- **Each friend:** `PUT …/<id>` `{ give }` (less room drops the oldest copies kept here first); `POST …/<id>/send`
+  (now, whatever the hour); `POST …/<id>/keep` (a silent friend's copy stays; Needs you is quiet for 30 days);
+  `POST …/<id>/handback` gives `{ code, until }` (24 hours, once) for the friend's new server; `DELETE …/<id>/copy`
+  deletes what's kept here; `DELETE …/<id>` unpairs: what each keeps for the other is deleted, here at once and there
+  when the friend's server answers (told again in the every-minute work for 30 days). `{ ok, told }`.
+- **Between the two servers, `/api/v1/friend/`** (https only, read raw up to 5 MB): `pair`, `confirm`, `back` and
+  `back/<token>/<name>` take a code or token; everything else carries `X-Plenty-Friend: id=<id>, n=<counter>,
+  sig=<HMAC-SHA256(secret, "plenty-friend-v1\n<METHOD>\n<path>\n<n>\n<b64u(sha256(body))>")>`, the counter only
+  going up (a call sent twice is `401`). `POST hello` `{ name, give }` gives `{ name, room, used, free, held, give }`;
+  `POST have` `{ names }` gives `{ have }`; `PUT o/<name>` (`507 full` past the room given or the disk's reserve; the
+  older copy goes first when the new one needs the room); `GET o/<name>`; `POST commit` `{ date, names }` (409
+  `missing`; the newest 2 whole copies are kept); `POST unpair`. 20 wrong codes from one address wait 10 minutes.
+- **Sending:** in the every-minute work, 50 seconds at a time under the cap, 4 MB pieces of `plenty.db`, the stored
+  files, `keys.json` without the data key and a manifest. It asks what the friend has first, so a dropped night
+  carries on. A copy that won't fit isn't sent and says why. Monthly it takes 3 pieces back and opens them.
+- **A silent friend:** their copy is never deleted by itself. After 14 days without a word, the overview's `friends`
+  (Home's Needs you) and the admin's letter say so, again every 30 days until Keep, Delete their copy or Unpair.
+  Our copy 3 nights behind shows there too (`kind: behind`).
+- **Bringing it back:** on a new server not set up yet, `POST /api/v1/setup/from-friend` `{ setupCode, address, code,
+  dataKey }` (403 `setupCode` or `code`, 400 `dataKey` when it doesn't open the copy's manifest, 502). The rest comes
+  in the every-minute work; `GET /api/v1/setup/from-friend` gives `{ state (getting, ready, failed), got, total, size,
+  from, problem }`. Once every piece opens, the copy is written as a backup and the server starts again (exit 75 in
+  Docker); at the start `keys.json` comes back (its box key too, so phones and the friend still know it) and the data
+  key goes where this server keeps it (`PLENTY_DATA_KEY_FILE` must already hold it; `PLENTY_KEY_DIR` gets it), then
+  the copy goes in whole (sign-ins and invites end; what was there goes to `before-restore-*`).

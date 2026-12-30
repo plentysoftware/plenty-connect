@@ -1,8 +1,9 @@
 //! The rest of Plenty Connect, round 5 (0.36.2, bundle 6): backups that prove themselves (K4, the weekly test
 //! restore), the off-site copy (K3), away from home made easy (K6), the new family member pack (X18) and the
 //! switching guide (X14, for everyone). Round 6: calendars and contacts for other apps (K2, CalDAV and CardDAV: off
-//! until an admin turns it on; each person makes their own app passwords). Each shows only when the server has it
-//! (hello's features), and uses the same routes as the web page.
+//! until an admin turns it on; each person makes their own app passwords). 0.36.3: a copy to a friend's Plenty
+//! Connect (K3: pairing with a code from each admin, the room each gives, and each friend's page). Each shows only
+//! when the server has it (hello's features), and uses the same routes as the web page.
 
 use std::rc::Rc;
 
@@ -10,8 +11,8 @@ use plenty_ui::settings::{Page, Row, Section, Value as V};
 use serde_json::{json, Value};
 
 use super::super::{
-    action_with, change, draw, flag, get, list, note, page_row, s, say, show_text_code, value_row,
-    waiting, OVERVIEW,
+    action_with, call, change, draw, flag, form, get, list, note, page_row, s, say, show_text_code,
+    size, value_row, waiting, OVERVIEW,
 };
 use super::{candidates, date, has, int, rw as rest_word};
 use crate::dialog::{self, Field};
@@ -38,6 +39,15 @@ const DAV_PASSWORDS: &str = "/api/v1/mine/dav/passwords";
 
 /// Calendars and contacts in other apps (CalDAV and CardDAV).
 pub const DAV: &str = "dav";
+/// A friend's Plenty Connect (K3): the friends.
+pub const FRIENDS: &str = "friends";
+/// One friend's page ("friend:frd_…").
+pub const FRIEND: &str = "friend:";
+const FRIENDS_PATH: &str = "/api/v1/web/friends";
+/// The room each side gives, in GB (the server's `rooms`).
+const ROOMS: [i64; 5] = [0, 10, 50, 100, 250];
+/// The caps on sending, in Mbit/s (0: none; the server's `caps`).
+const CAPS: [i64; 4] = [1, 5, 20, 0];
 
 /// The off-site copies to choose from (the server's `kinds`; a friend's Plenty Connect comes later).
 const OFFSITE: [(&str, &str); 2] = [("none", "off_none"), ("usb", "off_usb")];
@@ -54,6 +64,77 @@ const STEPS: [(&str, &str, &str, usize); 5] = [
 
 /// This part's own words.
 const WORDS: &[(&str, &str)] = &[
+    ("fr_label", "A friend's Plenty Connect"),
+    ("fr_row", "A friend's Plenty Connect"),
+    ("fr_row_info", "Keep each other's backup, sealed so neither can read it"),
+    ("fr_count", "Paired with %1$s"),
+    ("fr_title", "A friend's Plenty Connect"),
+    ("fr_desc", "You keep a friend's nightly backup and they keep yours, each sealed so the other's server can't read a thing in it. It works beside the USB drive."),
+    ("fr_no_address", "Set this server's away address first (it starts with https://): Server settings › Away from home. Your friend's server reaches yours there."),
+    ("fr_friends", "Friends"),
+    ("fr_none", "Not paired with anyone yet."),
+    ("fr_state_half", "Type your friend's code to finish"),
+    ("fr_state_waiting", "Waiting for your friend to type your code"),
+    ("fr_state_paired", "You give %1$s · they give %2$s"),
+    ("fr_pair", "Pair with a friend"),
+    ("fr_pair_info", "Makes a code for your friend to type on their server (30 minutes, once)"),
+    ("fr_have_code", "I have a friend's code"),
+    ("fr_have_code_info", "Type their server's address and the code they gave you"),
+    ("fr_room_pick", "How much room do you give them?"),
+    ("fr_room_pick_info", "Their copy can use up to this much of your server's disk. 0 means you keep nothing of theirs and only send yours."),
+    ("fr_room_gb", "%1$s GB"),
+    ("fr_room_none", "None (0)"),
+    ("fr_code_title", "Your pairing code"),
+    ("fr_code_steps", "On their server: Server settings › Backups › A friend's Plenty Connect › I have a friend's code. They type %1$s and this code. It works once, for 30 minutes."),
+    ("fr_code_now", "Your pairing code"),
+    ("fr_code_until", "Works until %1$s"),
+    ("fr_address", "Their server's away address"),
+    ("fr_address_hint", "https://…"),
+    ("fr_code", "Their code"),
+    ("fr_code_hint", "Like ABCD-EFGH-JKLM"),
+    ("fr_join_go", "Pair"),
+    ("fr_back_title", "Your code for %1$s"),
+    ("fr_back_steps", "Read this code to %1$s. They type it on their server to finish pairing."),
+    ("fr_confirm", "Their code"),
+    ("fr_confirm_intro", "The code %1$s's server showed them after they typed yours."),
+    ("fr_paired", "Paired with %1$s."),
+    ("fr_waiting_words", "Read your code to %1$s. Once they've typed it, you're paired."),
+    ("fr_how", "How it sends"),
+    ("fr_cap", "Speed cap"),
+    ("fr_cap_info", "So the copy never fills your internet. Default: 5 Mbit/s"),
+    ("fr_cap_mbit", "%1$s Mbit/s"),
+    ("fr_cap_none", "No cap"),
+    ("fr_all_day", "Send at any hour"),
+    ("fr_all_day_info", "Normally it sends from 3 to 7 am only. Default: off"),
+    ("fr_state", "State"),
+    ("fr_give", "Room you give them"),
+    ("fr_gets", "Room they give you"),
+    ("fr_theirs", "Their copy here"),
+    ("fr_theirs_line", "%1$s · %2$s"),
+    ("fr_nothing", "Nothing yet"),
+    ("fr_mine", "Your copy there"),
+    ("fr_mine_ok", "%1$s · %2$s"),
+    ("fr_mine_problem", "Not sent: %1$s"),
+    ("fr_check", "Last check"),
+    ("fr_check_ok", "OK · %1$s"),
+    ("fr_check_bad", "Pieces didn't open · %1$s"),
+    ("fr_heard", "Last heard from"),
+    ("fr_silent", "%1$s's server hasn't been heard from for %2$s days. Their copy is kept here in case they need it back."),
+    ("fr_send", "Send a copy now"),
+    ("fr_send_info", "Sends tonight's backup now, whatever the hour"),
+    ("fr_sending", "It goes in the next minutes; this page shows when it's there."),
+    ("fr_handback", "Hand back their copy"),
+    ("fr_handback_info", "For when their server is lost: a code their new server types at set-up (24 hours, once)"),
+    ("fr_handback_title", "Hand-back code for %1$s"),
+    ("fr_handback_steps", "On their new server's set-up page: Bring back from a friend's copy. They type this server's away address, this code, their setup code and their own data key (from their key file or keys.json). Their copy comes back whole."),
+    ("fr_keep", "Keep their copy"),
+    ("fr_keep_info", "Asks again in a month"),
+    ("fr_delete", "Delete their copy"),
+    ("fr_delete_sure", "Delete %1$s's copy from this server? If their server is lost, this copy can't bring it back."),
+    ("fr_delete_yes", "Delete their copy"),
+    ("fr_unpair", "Unpair"),
+    ("fr_unpair_sure", "Unpair from %1$s? Their copy here is deleted now, and yours on their server as soon as it hears."),
+    ("fr_unpair_yes", "Unpair"),
     ("dav", "Calendars and contacts in other apps"),
     ("dav_desc", "Use your Plenty calendars and contacts in Thunderbird, GNOME, KDE, an iPhone or DAVx⁵. Each app signs in with its own app password; it sees and changes exactly what your phones do."),
     ("dav_row_info", "CalDAV and CardDAV, with an app password for each app"),
@@ -189,6 +270,8 @@ pub struct Pack {
 /// Whether a page is one of these.
 pub fn owns(page: &str) -> bool {
     page == AWAY
+        || page == FRIENDS
+        || page.starts_with(FRIEND)
         || page == PACK
         || page == SWITCHING
         || page == DAV
@@ -203,6 +286,10 @@ pub fn page(app: &App, id: &str) -> Page {
         pack(app)
     } else if id == DAV {
         dav(app)
+    } else if id == FRIENDS {
+        friends(app)
+    } else if let Some(f) = id.strip_prefix(FRIEND) {
+        friend(app, f)
     } else if let Some(step) = id.strip_prefix(SWITCH_STEP) {
         switch_step(step)
     } else {
@@ -341,7 +428,477 @@ pub fn with_backups(app: &App, mut sections: Vec<Section>) -> Vec<Section> {
             });
         }
     }
+    if has(app, "friend-copy") {
+        let paired: Vec<String> = get(app, FRIENDS_PATH)
+            .map(|d| {
+                list(Some(&d), "friends")
+                    .into_iter()
+                    .filter(|f| s(f, "state") == Some("paired"))
+                    .filter_map(|f| s(f, "name").map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let summary = if paired.is_empty() {
+            rw("fr_row_info")
+        } else {
+            rfill("fr_count", &[&paired.join(", ")])
+        };
+        sections.push(Section {
+            label: Some(rw("fr_label")),
+            rows: vec![page_row(
+                rw("fr_row"),
+                "backup",
+                FRIENDS.into(),
+                Some(summary),
+            )],
+        });
+    }
     sections
+}
+
+// ------------------------------------------------------------------ a friend's Plenty Connect (K3)
+
+fn room_words(gb: i64) -> String {
+    if gb == 0 {
+        rw("fr_room_none")
+    } else {
+        rfill("fr_room_gb", &[&gb.to_string()])
+    }
+}
+
+fn friend_state(f: &Value) -> String {
+    match s(f, "state") {
+        Some("half") => rw("fr_state_half"),
+        Some("waiting") => rw("fr_state_waiting"),
+        _ => rfill(
+            "fr_state_paired",
+            &[&room_words(int(f, "give")), &room_words(int(f, "gets"))],
+        ),
+    }
+}
+
+fn friends(app: &App) -> Page {
+    let sections = match get(app, FRIENDS_PATH) {
+        None => waiting(app, FRIENDS_PATH),
+        Some(d) => {
+            let mut out = Vec::new();
+            if s(&d, "address").is_none() {
+                out.push(note(rw("fr_no_address")));
+            }
+            let mut rows: Vec<Row> = list(Some(&d), "friends")
+                .into_iter()
+                .map(|f| {
+                    action_with(
+                        s(f, "name").unwrap_or("?").to_string(),
+                        "rest_m_fr_open",
+                        Some(friend_state(f)),
+                        None,
+                        false,
+                    )
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(Row::Note {
+                    text: rw("fr_none"),
+                });
+            }
+            out.push(Section {
+                label: Some(rw("fr_friends")),
+                rows,
+            });
+            let mut pair = Vec::new();
+            if let Some(c) = d.get("code").filter(|c| !c.is_null()) {
+                pair.push(action_with(
+                    rw("fr_code_now"),
+                    "rest_m_fr_show_code",
+                    Some(rfill("fr_code_until", &[&date(app, int(c, "until"))])),
+                    s(c, "code").map(str::to_string),
+                    false,
+                ));
+            }
+            pair.push(action_with(
+                rw("fr_pair"),
+                "rest_m_fr_pair",
+                Some(rw("fr_pair_info")),
+                None,
+                false,
+            ));
+            pair.push(action_with(
+                rw("fr_have_code"),
+                "rest_m_fr_join",
+                Some(rw("fr_have_code_info")),
+                None,
+                false,
+            ));
+            out.push(Section {
+                label: None,
+                rows: pair,
+            });
+            let cap = int(&d, "cap");
+            out.push(Section {
+                label: Some(rw("fr_how")),
+                rows: vec![
+                    Row::Choice {
+                        title: rw("fr_cap"),
+                        info: Some(rw("fr_cap_info")),
+                        key: "rest_m_fr_cap",
+                        options: CAPS
+                            .iter()
+                            .map(|c| {
+                                let words = if *c == 0 {
+                                    rw("fr_cap_none")
+                                } else {
+                                    rfill("fr_cap_mbit", &[&c.to_string()])
+                                };
+                                (V::Text(c.to_string()), words)
+                            })
+                            .collect(),
+                        chosen: V::Text(cap.to_string()),
+                    },
+                    Row::Toggle {
+                        title: rw("fr_all_day"),
+                        info: Some(rw("fr_all_day_info")),
+                        key: "rest_m_fr_all_day",
+                        on: flag(&d, "allDay"),
+                        summary: None,
+                    },
+                ],
+            });
+            out
+        }
+    };
+    Page {
+        id: FRIENDS.into(),
+        title: rw("fr_title"),
+        description: rw("fr_desc"),
+        sections,
+    }
+}
+
+/// A friend from the list (the server's answer, as last fetched).
+fn friend_of(app: &App, id: &str) -> Option<Value> {
+    let d = get(app, FRIENDS_PATH)?;
+    list(Some(&d), "friends")
+        .into_iter()
+        .find(|f| s(f, "id") == Some(id))
+        .cloned()
+}
+
+fn friend(app: &App, id: &str) -> Page {
+    let name = friend_of(app, id)
+        .and_then(|f| s(&f, "name").map(str::to_string))
+        .unwrap_or_default();
+    let sections = match (get(app, FRIENDS_PATH), friend_of(app, id)) {
+        (None, _) => waiting(app, FRIENDS_PATH),
+        (Some(_), None) => vec![note(rw("fr_none"))],
+        (Some(_), Some(f)) => {
+            let mut out = Vec::new();
+            if let Some(days) = f.get("silentDays").and_then(Value::as_i64) {
+                out.push(note(rfill("fr_silent", &[&name, &days.to_string()])));
+            }
+            let theirs = f.get("theirs").filter(|t| !t.is_null());
+            let mine = f.get("mine").filter(|m| !m.is_null());
+            let mine_words = match mine {
+                Some(m) if s(m, "problem").is_some() => {
+                    rfill("fr_mine_problem", &[s(m, "problem").unwrap_or("")])
+                }
+                Some(m) if flag(m, "ok") => rfill(
+                    "fr_mine_ok",
+                    &[s(m, "date").unwrap_or(""), &size(int(m, "size"))],
+                ),
+                _ => rw("fr_nothing"),
+            };
+            let mut rows = vec![
+                value_row(rw("fr_state"), friend_state(&f)),
+                Row::Choice {
+                    title: rw("fr_give"),
+                    info: Some(rw("fr_room_pick_info")),
+                    key: "rest_m_fr_room",
+                    options: ROOMS
+                        .iter()
+                        .map(|g| (V::Text(format!("{id}:{g}")), room_words(*g)))
+                        .collect(),
+                    chosen: V::Text(format!("{id}:{}", int(&f, "give"))),
+                },
+                value_row(rw("fr_gets"), room_words(int(&f, "gets"))),
+                value_row(
+                    rw("fr_theirs"),
+                    theirs.map_or_else(
+                        || rw("fr_nothing"),
+                        |t| {
+                            rfill(
+                                "fr_theirs_line",
+                                &[s(t, "date").unwrap_or(""), &size(int(t, "size"))],
+                            )
+                        },
+                    ),
+                ),
+                value_row(rw("fr_mine"), mine_words),
+            ];
+            if let Some(c) = f.get("check").filter(|c| !c.is_null()) {
+                let when = date(app, int(c, "at"));
+                let words = if flag(c, "ok") {
+                    rfill("fr_check_ok", &[&when])
+                } else {
+                    rfill("fr_check_bad", &[&when])
+                };
+                rows.push(value_row(rw("fr_check"), words));
+            }
+            if f.get("heard").and_then(Value::as_i64).is_some() {
+                rows.push(value_row(rw("fr_heard"), date(app, int(&f, "heard"))));
+            }
+            out.push(Section { label: None, rows });
+            let mut acts = Vec::new();
+            if s(&f, "state") == Some("half") {
+                acts.push(action_with(
+                    rw("fr_confirm"),
+                    "rest_m_fr_confirm",
+                    None,
+                    None,
+                    false,
+                ));
+            }
+            if s(&f, "state") == Some("paired") {
+                acts.push(action_with(
+                    rw("fr_send"),
+                    "rest_m_fr_send",
+                    Some(rw("fr_send_info")),
+                    None,
+                    false,
+                ));
+                if theirs.is_some() {
+                    acts.push(action_with(
+                        rw("fr_handback"),
+                        "rest_m_fr_handback",
+                        Some(rw("fr_handback_info")),
+                        None,
+                        false,
+                    ));
+                }
+                if f.get("silentDays").and_then(Value::as_i64).is_some() {
+                    acts.push(action_with(
+                        rw("fr_keep"),
+                        "rest_m_fr_keep",
+                        Some(rw("fr_keep_info")),
+                        None,
+                        false,
+                    ));
+                }
+                if theirs.is_some() {
+                    acts.push(action_with(
+                        rw("fr_delete"),
+                        "rest_m_fr_delete",
+                        None,
+                        None,
+                        true,
+                    ));
+                }
+            }
+            acts.push(action_with(
+                rw("fr_unpair"),
+                "rest_m_fr_unpair",
+                None,
+                None,
+                true,
+            ));
+            out.push(Section {
+                label: None,
+                rows: acts,
+            });
+            out
+        }
+    };
+    Page {
+        id: format!("{FRIEND}{id}"),
+        title: if name.is_empty() {
+            rw("fr_title")
+        } else {
+            name
+        },
+        description: rw("fr_desc"),
+        sections,
+    }
+}
+
+/// Which room to give: then `go` with it.
+fn pick_room(app: &App, go: fn(&Rc<App>, i64)) {
+    let choices: Vec<(String, String, bool, dialog::Then)> = ROOMS
+        .iter()
+        .map(|g| {
+            let g = *g;
+            let then: dialog::Then = Box::new(move |app: &Rc<App>| go(app, g));
+            (room_words(g), String::new(), false, then)
+        })
+        .collect();
+    dialog::choose(app, rw("fr_room_pick"), rw("fr_room_pick_info"), choices);
+}
+
+fn fr_pair(app: &Rc<App>, give: i64) {
+    change(
+        app,
+        "POST",
+        format!("{FRIENDS_PATH}/code"),
+        Some(json!({ "give": give })),
+        &[FRIENDS_PATH],
+        |app, out| {
+            let steps = rfill("fr_code_steps", &[s(&out, "address").unwrap_or("")]);
+            show_text_code(
+                app,
+                &rw("fr_code_title"),
+                s(&out, "code").unwrap_or(""),
+                &steps,
+            );
+        },
+    );
+}
+
+fn fr_join(app: &Rc<App>, give: i64) {
+    let fields = vec![
+        Field {
+            help: rw("fr_address_hint"),
+            ..Field::new("address", rw("fr_address"))
+        },
+        Field {
+            help: rw("fr_code_hint"),
+            ..Field::new("code", rw("fr_code"))
+        },
+    ];
+    form(
+        app,
+        rw("fr_have_code"),
+        None,
+        fields,
+        rw("fr_join_go"),
+        call("POST", format!("{FRIENDS_PATH}/join"), &[FRIENDS_PATH]),
+        move |v| {
+            json!({
+                "address": v.first().cloned().unwrap_or_default(),
+                "code": v.get(1).cloned().unwrap_or_default(),
+                "give": give,
+            })
+        },
+        |app, out| {
+            let name = s(&out, "name").unwrap_or("").to_string();
+            show_text_code(
+                app,
+                &rfill("fr_back_title", &[&name]),
+                s(&out, "code").unwrap_or(""),
+                &rfill("fr_back_steps", &[&name]),
+            );
+        },
+    );
+}
+
+fn fr_confirm(app: &Rc<App>, id: String) {
+    let name = friend_of(app, &id)
+        .and_then(|f| s(&f, "name").map(str::to_string))
+        .unwrap_or_default();
+    let fields = vec![Field {
+        help: rw("fr_code_hint"),
+        ..Field::new("code", rw("fr_code"))
+    }];
+    form(
+        app,
+        rw("fr_confirm"),
+        Some(rfill("fr_confirm_intro", &[&name])),
+        fields,
+        rw("fr_join_go"),
+        call(
+            "POST",
+            format!("{FRIENDS_PATH}/{id}/confirm"),
+            &[FRIENDS_PATH],
+        ),
+        |v| json!({ "code": v.first().cloned().unwrap_or_default() }),
+        move |app, _| say(app, &rfill("fr_paired", &[&name])),
+    );
+}
+
+fn fr_open(app: &Rc<App>, r: usize) {
+    let d = get(app, FRIENDS_PATH).unwrap_or(Value::Null);
+    let Some(f) = list(Some(&d), "friends").get(r).copied().cloned() else {
+        return;
+    };
+    let id = s(&f, "id").unwrap_or("").to_string();
+    let name = s(&f, "name").unwrap_or("").to_string();
+    match s(&f, "state") {
+        Some("half") => fr_confirm(app, id),
+        Some("waiting") => dialog::problem(app, &name, &rfill("fr_waiting_words", &[&name])),
+        _ => super::super::open(app, format!("{FRIEND}{id}")),
+    }
+}
+
+fn fr_post(app: &Rc<App>, id: &str, what: &str, words: Option<String>) {
+    change(
+        app,
+        "POST",
+        format!("{FRIENDS_PATH}/{id}/{what}"),
+        Some(json!({})),
+        &[FRIENDS_PATH, OVERVIEW],
+        move |app, _| {
+            if let Some(w) = words {
+                say(app, &w);
+            }
+        },
+    );
+}
+
+fn fr_handback(app: &Rc<App>, id: &str) {
+    let name = friend_of(app, id)
+        .and_then(|f| s(&f, "name").map(str::to_string))
+        .unwrap_or_default();
+    change(
+        app,
+        "POST",
+        format!("{FRIENDS_PATH}/{id}/handback"),
+        Some(json!({})),
+        &[FRIENDS_PATH],
+        move |app, out| {
+            show_text_code(
+                app,
+                &rfill("fr_handback_title", &[&name]),
+                s(&out, "code").unwrap_or(""),
+                &rw("fr_handback_steps"),
+            );
+        },
+    );
+}
+
+fn fr_delete(app: &Rc<App>, id: String, unpair: bool) {
+    let name = friend_of(app, &id)
+        .and_then(|f| s(&f, "name").map(str::to_string))
+        .unwrap_or_default();
+    let (title, sure, yes) = if unpair {
+        ("fr_unpair", "fr_unpair_sure", "fr_unpair_yes")
+    } else {
+        ("fr_delete", "fr_delete_sure", "fr_delete_yes")
+    };
+    dialog::ask(
+        app,
+        rw(title),
+        rfill(sure, &[&name]),
+        rw(yes),
+        true,
+        move |app| {
+            let path = if unpair {
+                format!("{FRIENDS_PATH}/{id}")
+            } else {
+                format!("{FRIENDS_PATH}/{id}/copy")
+            };
+            change(
+                app,
+                "DELETE",
+                path,
+                None,
+                &[FRIENDS_PATH, OVERVIEW],
+                move |app, _| {
+                    if unpair {
+                        super::super::finish_page(app);
+                    }
+                },
+            );
+        },
+        |_| {},
+    );
 }
 
 fn test_now(app: &Rc<App>) {
@@ -949,9 +1506,28 @@ fn dav_remove(app: &Rc<App>, r: usize) {
 
 // ------------------------------------------------------------------ what's tapped
 
-/// An action row of these was tapped (its id starts `rest_m_`).
-pub fn act(app: &Rc<App>, id: &str, r: usize) {
+/// An action row of these was tapped (its id starts `rest_m_`) on `page`.
+pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
+    let friend = page.strip_prefix(FRIEND).unwrap_or("").to_string();
     match id {
+        "rest_m_fr_open" => fr_open(app, r),
+        "rest_m_fr_pair" => pick_room(app, fr_pair),
+        "rest_m_fr_join" => pick_room(app, fr_join),
+        "rest_m_fr_show_code" => {
+            let d = get(app, FRIENDS_PATH).unwrap_or(Value::Null);
+            let code = d
+                .pointer("/code/code")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let steps = rfill("fr_code_steps", &[s(&d, "address").unwrap_or("")]);
+            show_text_code(app, &rw("fr_code_title"), code, &steps);
+        }
+        "rest_m_fr_confirm" => fr_confirm(app, friend),
+        "rest_m_fr_send" => fr_post(app, &friend, "send", Some(rw("fr_sending"))),
+        "rest_m_fr_keep" => fr_post(app, &friend, "keep", None),
+        "rest_m_fr_handback" => fr_handback(app, &friend),
+        "rest_m_fr_delete" => fr_delete(app, friend, false),
+        "rest_m_fr_unpair" => fr_delete(app, friend, true),
         "rest_m_tr_now" => test_now(app),
         "rest_m_away_step" => away_step(app, r),
         "rest_m_away_test" => away_test(app),
@@ -993,6 +1569,14 @@ pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
             &[DAV_WEB, DAV_MINE],
             |_, _| {},
         ),
+        "rest_m_fr_all_day" => change(
+            app,
+            "PUT",
+            FRIENDS_PATH.into(),
+            Some(json!({ "allDay": on })),
+            &[FRIENDS_PATH],
+            |_, _| {},
+        ),
         "rest_m_pack_simple" => {
             app.admin.borrow_mut().guest_draft.pack.simple = on;
             draw(app);
@@ -1013,6 +1597,35 @@ pub fn chose(app: &Rc<App>, key: &str, v: &V) -> bool {
             |_, _| {},
         ),
         ("rest_m_away_method", V::Text(m)) => away_put(app, json!({ "method": m })),
+        ("rest_m_fr_cap", V::Text(c)) => {
+            let Ok(cap) = c.parse::<i64>() else {
+                return true;
+            };
+            change(
+                app,
+                "PUT",
+                FRIENDS_PATH.into(),
+                Some(json!({ "cap": cap })),
+                &[FRIENDS_PATH],
+                |_, _| {},
+            );
+        }
+        ("rest_m_fr_room", V::Text(pick)) => {
+            let Some((id, gb)) = pick.split_once(':') else {
+                return true;
+            };
+            let Ok(give) = gb.parse::<i64>() else {
+                return true;
+            };
+            change(
+                app,
+                "PUT",
+                format!("{FRIENDS_PATH}/{id}"),
+                Some(json!({ "give": give })),
+                &[FRIENDS_PATH],
+                |_, _| {},
+            );
+        }
         ("rest_m_pack_role", V::Text(r)) => {
             app.admin.borrow_mut().guest_draft.pack.role = Some(r.clone());
             draw(app);
@@ -1076,6 +1689,9 @@ mod tests {
     fn the_choices_and_steps_are_the_servers() {
         // the server's off-site kinds and the switching guide's steps, in its order
         assert_eq!(OFFSITE.map(|(k, _)| k), ["none", "usb"]);
+        // a friend's Plenty Connect: the server's rooms and caps (friend.rs ROOMS and CAPS)
+        assert_eq!(ROOMS, [0, 10, 50, 100, 250]);
+        assert_eq!(CAPS, [1, 5, 20, 0]);
         assert_eq!(
             STEPS.map(|(id, _, _, _)| id),
             ["contacts", "calendar", "texts", "photos", "notes"]

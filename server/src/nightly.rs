@@ -23,7 +23,7 @@ pub fn stamp(ms: i64) -> String {
 }
 
 /// The local hour of a time (`new Date(ms).getHours()`), in `TZ` or the system's zone.
-fn local_hour(ms: i64) -> i8 {
+pub(crate) fn local_hour(ms: i64) -> i8 {
     jiff::Timestamp::from_millisecond(ms)
         .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).hour())
         .unwrap_or(0)
@@ -458,6 +458,9 @@ impl App {
 
     fn work_inner(&self) -> Result<(), HttpError> {
         self.check_reset()?;
+        // 0.36.3 (K3): a bit of each copy going to a friend's server, and a restore being fetched onto a server not
+        // set up yet (first, so nothing before it stops it; the store isn't held while the network is used)
+        crate::friend::tick(self);
         // Home Assistant, then calendar links when due (fetched without holding the store)
         crate::ha::cycle(self)?;
         crate::links::tick(self)?;
