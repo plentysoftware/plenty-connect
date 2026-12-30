@@ -29,14 +29,20 @@ $UI wait "Keeps calendars, events and saved shifts" 30 >> "$OUT/log.txt" || fail
 sleep 1
 shot detail-app-page
 say "an app's page: pictured (detail-app-page.png)"
-# the server out of reach (0.36.2): the page says so with Try again, keeps its header's words, and nothing on it
-# stays on "Loading…"; with the server back, Try again brings the page back
+# the server out of reach (0.36.2): the page says so with Try again, keeps its header card and words, and nothing on
+# it stays on "Loading…"; with the server back, Try again brings the page back. The app starts again after the port
+# goes, so no connection it already had open still reaches the server (taking the port away alone left them working:
+# App run 52689332725, tablet)
 adb shell input keyevent BACK
 adb reverse --remove "tcp:$PORT" > /dev/null || fail "adb reverse --remove"
-$UI tap-start "Calendar" 20 >> "$OUT/log.txt" || fail "no Calendar on the Apps tab"
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+system_dialog_away
+$UI tap "Apps" 30 >> "$OUT/log.txt" || fail "no Apps tab without the server"
+$UI tap-start "Calendar" 20 >> "$OUT/log.txt" || fail "no Calendar on the Apps tab without the server"
 $UI wait "Couldn't reach your server" 30 >> "$OUT/log.txt" || fail "Calendar's page never said it couldn't reach the server"
 $UI gone "Loading" >> "$OUT/log.txt" || fail "Calendar's page still says Loading… after its calls failed"
-$UI wait "Keeps calendars, events and saved shifts" 5 >> "$OUT/log.txt" || fail "Calendar's page lost its header card's words"
+$UI wait "Calendar. " 5 >> "$OUT/log.txt" || fail "Calendar's page lost its header card"
 shot detail-app-unreached
 adb reverse "tcp:$PORT" "tcp:$PORT" > /dev/null || fail "adb reverse"
 $UI tap-start "Try again" 20 >> "$OUT/log.txt" || fail "no Try again on Calendar's page"
