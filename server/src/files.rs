@@ -172,13 +172,16 @@ impl Store {
         {
             return Ok(true);
         }
-        let rows: Vec<(String, String)> = {
-            let mut st = self.db.prepare("SELECT r.owner, r.share FROM file_refs f JOIN records r ON r.coll = f.coll AND r.id = f.id WHERE f.hash = ? AND r.deleted = 0")?;
-            let it = st.query_map(params![hash], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let rows: Vec<(String, String, String, String)> = {
+            let mut st = self.db.prepare("SELECT r.coll, r.id, r.owner, r.share FROM file_refs f JOIN records r ON r.coll = f.coll AND r.id = f.id WHERE f.hash = ? AND r.deleted = 0")?;
+            let it = st.query_map(params![hash], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?;
             it.collect::<rusqlite::Result<_>>()?
         };
-        for (o, s) in rows {
-            if self.can_see(person, &o, &s)? {
+        // (0.36.2, K14: a guest sees a file of something they were given)
+        for (c, i, o, s) in rows {
+            if self.can_see_in(person, &c, &i, &o, &s)? {
                 return Ok(true);
             }
         }

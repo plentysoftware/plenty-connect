@@ -15,6 +15,9 @@ static DEVICE: LazyLock<Option<Regex>> =
 static T: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^\d{10,16}$").ok());
 static N: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{16,48}$").ok());
 
+/// What a guest's phone hears once their time is over (0.36.2, K14).
+const GUEST_ENDED: &str = "Your time as a guest on this server is over.";
+
 fn matches(re: &LazyLock<Option<Regex>>, s: &str) -> bool {
     re.as_ref().is_some_and(|r| r.is_match(s))
 }
@@ -214,6 +217,11 @@ impl PhoneAuth {
                 "removed",
                 "This phone was removed from the server. Join it again to keep syncing.",
             ));
+        }
+        // 0.36.2 (K14): a guest whose time is over is refused everything, wherever something still names them
+        if crate::guests::ended(s, &d.person, now)? {
+            self.note_refused(s, &d, now, "guest-ended");
+            return Err(HttpError::new(401, "guest-ended", GUEST_ENDED));
         }
         let nk = format!("{}:{}", d.id, get("n"));
         let expires = t + SKEW_MS * 2;

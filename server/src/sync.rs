@@ -448,7 +448,7 @@ fn one(
             || (dropped, dev.person.clone(), "private".to_string()),
             |r| (r.rev, r.owner.clone(), r.share.clone()),
         );
-        if s.can_see(&dev.person, &owner, &share)? {
+        if s.can_see_in(&dev.person, &c, &id, &owner, &share)? {
             return Ok(
                 json!({ "c": c, "id": id, "ok": true, "rev": rev, "owner": owner, "share": share, "dropped": true }),
             );
@@ -477,7 +477,7 @@ fn one(
     let cur = s.get_record(&c, &id)?;
     if deleted {
         if let Some(cur) = cur.as_ref().filter(|r| r.deleted) {
-            if s.can_see(&dev.person, &cur.owner, &cur.share)? || cur.owner == dev.person {
+            if s.can_see_row(&dev.person, cur)? || cur.owner == dev.person {
                 return Ok(
                     json!({ "c": c, "id": id, "ok": true, "rev": cur.rev, "owner": cur.owner, "share": cur.share }),
                 );
@@ -495,10 +495,11 @@ fn one(
     if let Some(cur) = &cur {
         #[allow(clippy::cast_precision_loss)]
         if cur.rev as f64 != base {
-            if live.is_some() && !s.can_see(&dev.person, &cur.owner, &cur.share)? {
+            if live.is_some() && !s.can_see_row(&dev.person, cur)? {
                 return Ok(err(&c, &id, "taken"));
             }
-            if !last_wins || (live.is_some() && !s.can_edit(&dev.person, &cur.owner, &cur.share)?) {
+            let may = s.can_edit_in(&dev.person, &c, &id, &cur.owner, &cur.share)?;
+            if !last_wins || (live.is_some() && !may) {
                 let data = s.read_data(cur).map_or(Value::Null, |d| {
                     data_for(&dev.person, &c, &cur.owner, d, admin)
                 });
@@ -518,7 +519,7 @@ fn one(
         return Ok(err(&c, &id, "view-only"));
     }
     if let Some(l) = live {
-        if !s.can_edit(&dev.person, &l.owner, &l.share)? && !mine {
+        if !s.can_edit_in(&dev.person, &c, &id, &l.owner, &l.share)? && !mine {
             return Ok(err(&c, &id, "view-only"));
         }
     }
@@ -574,7 +575,8 @@ fn one(
                     && crate::logonly::is_log(&parent.share, &dev.person)
                     && crate::logonly::by_is(&data_in, &dev.person)
                     && (live.is_none() || mine);
-                if !s.can_edit(&dev.person, &parent.owner, &parent.share)? && !logs {
+                let may = s.can_edit_in(&dev.person, pc, pid, &parent.owner, &parent.share)?;
+                if !may && !logs {
                     return Ok(err(&c, &id, "view-only"));
                 }
                 if live.is_none() {
@@ -605,7 +607,7 @@ fn one(
                 None => None,
             };
             let ok = match holder.filter(|h| !h.deleted) {
-                Some(h) => s.can_edit(&dev.person, &h.owner, &h.share)? || mine,
+                Some(h) => s.can_edit_in(&dev.person, &h.coll, &h.id, &h.owner, &h.share)? || mine,
                 None => false,
             };
             if !ok {

@@ -97,10 +97,10 @@ pub fn put_back(c: &mut Ctx) -> Result<Answer, HttpError> {
     let Some(cur) = s.get_record(&coll, &id)? else {
         return Err(HttpError::new(404, "not-found", NOT_HERE));
     };
-    if !s.can_see(&dev.person, &cur.owner, &cur.share)? {
+    if !s.can_see_row(&dev.person, &cur)? {
         return Err(HttpError::new(404, "not-found", NOT_HERE));
     }
-    if !s.can_edit(&dev.person, &cur.owner, &cur.share)? {
+    if !s.can_edit_in(&dev.person, &coll, &id, &cur.owner, &cur.share)? {
         return Err(HttpError::new(403, "view-only", VIEW_ONLY));
     }
     if cur.deleted {

@@ -728,6 +728,10 @@ pub fn person_edit(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     if let Some(v) = c.body.get("admin").filter(|v| !v.is_null()) {
         let want = crate::web::truthy(v);
+        // 0.36.2 (K14): a guest is never made an admin
+        if want && crate::guests::is_guest(&s, &p.id)? {
+            return Err(HttpError::new(409, "guest", crate::roles::GUEST_ROLE));
+        }
         if !want && p.admin && s.admins()?.len() <= 1 {
             return Err(HttpError::new(
                 409,

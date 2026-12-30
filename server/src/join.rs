@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 64] = [
+pub const FEATURES: [&str; 65] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -169,6 +169,8 @@ pub const FEATURES: [&str; 64] = [
     // 0.36.2 (K7): history on the server, everyday things' versions for 30 days, and putting one back
     // (`/api/v1/history/<coll>/<id>/put-back`, `/api/v1/web/history`)
     "server-history",
+    // 0.36.2 (K14): guests with an end date and their allow list (`/api/v1/web/guests`, `/api/v1/guests/…`)
+    "guests",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -675,10 +677,12 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
             json!({ "app": d.app, "version": d.version, "synced": d.synced, "got": r.got, "sent": r.sent, "refused": r.refused })
         })
         .collect();
+    // 0.36.2 (K14): a guest sees only themselves, who made them a guest and the owners of what they were given
+    let seen = crate::guests::people_seen(&s, &dev.person)?;
     let people: Vec<Value> = s
         .people()?
         .iter()
-        .filter(|p| p.gone.is_none())
+        .filter(|p| p.gone.is_none() && crate::guests::shown(seen.as_deref(), &p.id))
         .map(|p| p.out())
         .collect();
     let maps = s

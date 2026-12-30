@@ -227,13 +227,10 @@ pub fn history(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let s = c.app.store()?;
     let cur = s.get_record(&coll, &id)?;
-    let Some(cur) = cur.filter(|r| s.can_see(&dev.person, &r.owner, &r.share).unwrap_or(false))
-    else {
-        return Err(HttpError::new(
-            404,
-            "not-found",
-            "That isn't on the server.",
-        ));
+    // (0.36.2, K14: a guest's allow list by the record's id)
+    let cur = match cur {
+        Some(r) if s.can_see_row(&dev.person, &r)? => r,
+        _ => return Err(HttpError::new(404, "not-found", "That isn't on the server.")),
     };
     let admin = s.is_admin(&dev.person)?;
     let n = names(&s)?;

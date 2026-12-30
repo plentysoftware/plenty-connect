@@ -36,6 +36,7 @@ mod fetchable;
 mod files;
 mod find;
 mod fixtures;
+mod guests;
 mod ha;
 mod health;
 mod history;

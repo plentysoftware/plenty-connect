@@ -69,10 +69,12 @@ pub fn remove(c: &mut Ctx) -> Result<Answer, HttpError> {
 
 /// `GET /api/v1/people/photos`: whose photo changed when (phones fetch only the ones they don't have).
 pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
     let s = c.app.store()?;
+    let seen = crate::guests::people_seen(&s, &dev.person)?;
     let mut out = Vec::new();
     for p in s.people()? {
-        if p.gone.is_some() {
+        if p.gone.is_some() || !crate::guests::shown(seen.as_deref(), &p.id) {
             continue;
         }
         if let Some(m) = s.meta_get(&key(&p.id))?.filter(Value::is_object) {
@@ -85,9 +87,15 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
 /// `GET /api/v1/people/<id>/photo` (a phone) and `GET /api/v1/web/people/<id>/photo` (the web page).
 pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
     let id = c.m.first().cloned().unwrap_or_default();
+    let dev = c.device()?.clone();
     let s = c.app.store()?;
     let none = || HttpError::new(404, "not-found", "No photo for them.");
     if s.person(&id)?.is_none_or(|p| p.gone.is_some()) {
+        return Err(none());
+    }
+    // 0.36.2 (K14): a guest sees only some
+    let seen = crate::guests::people_seen(&s, &dev.person)?;
+    if !crate::guests::shown(seen.as_deref(), &id) {
         return Err(none());
     }
     let m = s

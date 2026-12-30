@@ -54,6 +54,7 @@ const BAD_KIND: &str = "Say which kind: ring, ok-ask or ok-answer.";
 const BAD_BODY: &str = "The body is text, up to 2048 characters.";
 const PICK: &str = "Pick someone else in the household.";
 const PICK_RING: &str = "Pick up to 20 other people in the household.";
+const NO_GUESTS: &str = "A guest can't ring phones or ask if someone's OK.";
 const NO_QUESTION: &str =
     "That question isn't waiting any more (it was answered, or it's over a day old).";
 const ASKS_WORDS: &str = "Say okAsks: true or okAsks: false.";
@@ -119,9 +120,17 @@ fn settings(s: &Store, person: &str) -> Result<(Vec<String>, bool), HttpError> {
 }
 
 /// Everyone on the server who hasn't left, but `me`.
+/// Guests (0.36.2, K14) take no part: a guest has nobody, and nobody has them.
 fn others(s: &Store, me: &str) -> Result<Vec<Person>, HttpError> {
-    let mut out = s.people()?;
-    out.retain(|p| p.gone.is_none() && p.id != me);
+    let mut out = Vec::new();
+    if crate::guests::is_guest(s, me)? {
+        return Ok(out);
+    }
+    for p in s.people()? {
+        if p.gone.is_none() && p.id != me && !crate::guests::is_guest(s, &p.id)? {
+            out.push(p);
+        }
+    }
     Ok(out)
 }
 
@@ -228,6 +237,9 @@ fn target(
     let Some(p) = p.filter(|p| p.gone.is_none() && p.id != me) else {
         return Err(HttpError::new(400, "to", PICK));
     };
+    if crate::guests::is_guest(s, &p.id)? {
+        return Err(HttpError::new(400, "to", PICK));
+    }
     let (ring, asks) = settings(s, &p.id)?;
     if kind == "ring" && !ring.iter().any(|x| x == me) {
         let words = format!("{} hasn't let you ring their phone.", p.name);
@@ -251,6 +263,9 @@ pub fn send(c: &mut Ctx) -> Result<Answer, HttpError> {
     let kind = text(&c.body, "kind").to_string();
     if !KINDS.contains(&kind.as_str()) {
         return Err(HttpError::new(400, "kind", BAD_KIND));
+    }
+    if crate::guests::is_guest(&s, &dev.person)? {
+        return Err(HttpError::new(403, "guest", NO_GUESTS));
     }
     let body = match c.body.get("body") {
         None | Some(Value::Null) => None,

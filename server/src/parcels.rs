@@ -140,12 +140,16 @@ pub fn set_inbox_key(c: &mut Ctx) -> Result<Answer, HttpError> {
 
 /// `GET /api/v1/people`: everyone still on the server, with the devices that can take files.
 pub fn people(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
     let s = c.app.store()?;
+    // 0.36.2 (K14): a guest sees only some
+    let seen = crate::guests::people_seen(&s, &dev.person)?;
     let mut out = Vec::new();
     for p in s
         .people()?
         .into_iter()
         .filter(|p| p.gone.is_none_or(|g| g == 0))
+        .filter(|p| crate::guests::shown(seen.as_deref(), &p.id))
     {
         out.push(json!({ "id": p.id, "name": p.name, "devices": inboxes_of(&s, &p.id)? }));
     }

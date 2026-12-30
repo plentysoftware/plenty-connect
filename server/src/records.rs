@@ -195,16 +195,60 @@ impl Store {
         Ok(owner == person || (owner == HOUSEHOLD && self.is_admin(person)?))
     }
 
-    /// Can this person see a record shared this way (`canSee`)?
+    /// Can this person see a record shared this way (`canSee`)? A guest (0.36.2, K14) never by its share: only what's
+    /// on their allow list, which [`Store::can_see_in`] checks by the record's id.
     pub fn can_see(&self, person: &str, owner: &str, share: &str) -> rusqlite::Result<bool> {
-        Ok(self.owns(person, owner)? || Share::parse(Some(share)).right_of(person).is_some())
+        Ok(self.owns(person, owner)? || self.share_right(person, share)?.is_some())
     }
 
     /// Can this person change it (`canEdit`)? Never a log only person (0.32.0), whom `Share::parse` reads as its default.
     pub fn can_edit(&self, person: &str, owner: &str, share: &str) -> rusqlite::Result<bool> {
         Ok(self.owns(person, owner)?
-            || (Share::parse(Some(share)).right_of(person) == Some(Right::Edit)
+            || (self.share_right(person, share)? == Some(Right::Edit)
                 && !crate::logonly::is_log(share, person)))
+    }
+
+    /// What a share gives this person: nothing for a guest (0.36.2, K14), whatever it says.
+    fn share_right(&self, person: &str, share: &str) -> rusqlite::Result<Option<Right>> {
+        if crate::guests::is_guest(self, person)? {
+            return Ok(None);
+        }
+        Ok(Share::parse(Some(share)).right_of(person))
+    }
+
+    /// `can_see` for one record, with a guest's allow list (0.36.2, K14).
+    pub fn can_see_in(
+        &self,
+        person: &str,
+        coll: &str,
+        id: &str,
+        owner: &str,
+        share: &str,
+    ) -> rusqlite::Result<bool> {
+        if self.can_see(person, owner, share)? {
+            return Ok(true);
+        }
+        Ok(crate::guests::right(self, person, coll, id)?.is_some())
+    }
+
+    /// `can_edit` for one record, with a guest's allow list (0.36.2, K14): only what was given as Can change.
+    pub fn can_edit_in(
+        &self,
+        person: &str,
+        coll: &str,
+        id: &str,
+        owner: &str,
+        share: &str,
+    ) -> rusqlite::Result<bool> {
+        if self.can_edit(person, owner, share)? {
+            return Ok(true);
+        }
+        Ok(crate::guests::right(self, person, coll, id)? == Some(Right::Edit))
+    }
+
+    /// `can_see_in` for a record's row.
+    pub fn can_see_row(&self, person: &str, r: &RecordRow) -> rusqlite::Result<bool> {
+        self.can_see_in(person, &r.coll, &r.id, &r.owner, &r.share)
     }
 
     /// A record's row (`getRecord`).
@@ -279,7 +323,7 @@ impl Store {
             if except.is_some_and(|(ec, ei)| ec == c && ei == i) {
                 continue;
             }
-            if self.can_see(person, &o, &s)? {
+            if self.can_see_in(person, &c, &i, &o, &s)? {
                 return Ok(true);
             }
         }
@@ -553,12 +597,13 @@ impl Store {
         for r in rows.into_iter().take(usize::try_from(limit).unwrap_or(0)) {
             last = r.rev;
             if r.deleted && crate::webdelete::dropped_rev(self, &r.coll, &r.id)? == Some(r.rev) {
-                if kept && (person == "*" || self.can_see(person, &r.owner, &r.share)?) {
+                let sees = person == "*" || self.can_see_row(person, &r)?;
+                if kept && sees {
                     out.push(json!({ "c": r.coll, "id": r.id, "rev": r.rev, "owner": r.owner, "share": r.share, "deleted": true, "updated": r.updated, "data": null, "gone": "kept" }));
                 }
                 continue;
             }
-            if person != "*" && !self.can_see(person, &r.owner, &r.share)? {
+            if person != "*" && !self.can_see_row(person, &r)? {
                 let h: Option<i64> = self
                     .db
                     .query_row(
@@ -622,6 +667,7 @@ impl Store {
             })?
             .collect::<rusqlite::Result<_>>()?;
         let admin = person != "*" && self.is_admin(person)?;
+        let guest = person != "*" && crate::guests::is_guest(self, person)?;
         let set_of = |sql: &str,
                       args: &[rusqlite::types::Value]|
          -> rusqlite::Result<HashSet<(String, String, i64)>> {
@@ -649,14 +695,20 @@ impl Store {
             if deleted != 0 && dropped.contains(&key) && !kept {
                 continue;
             }
-            let sees = person == "*"
-                || owner == person
-                || (owner == HOUSEHOLD && admin)
-                || *rights.entry(share.clone()).or_insert_with(|| {
-                    Share::parse(Some(share.as_str()))
-                        .right_of(person)
-                        .is_some()
-                });
+            // 0.36.2 (K14): a guest's count is what they're given, by id
+            let sees = if guest {
+                let given = crate::guests::right(self, person, &key.0, &key.1)?;
+                owner == person || given.is_some()
+            } else {
+                person == "*"
+                    || owner == person
+                    || (owner == HOUSEHOLD && admin)
+                    || *rights.entry(share.clone()).or_insert_with(|| {
+                        Share::parse(Some(share.as_str()))
+                            .right_of(person)
+                            .is_some()
+                    })
+            };
             if !sees && !hidden.contains(&key) {
                 continue;
             }

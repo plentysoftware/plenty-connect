@@ -525,7 +525,7 @@ pub fn phone_refresh(c: &mut Ctx) -> Result<Answer, HttpError> {
         let s = app.store()?;
         let row = s.get_record("calendars", &id)?;
         match row {
-            Some(r) if s.can_see(&dev.person, &r.owner, &r.share)? => {}
+            Some(r) if s.can_see_row(&dev.person, &r)? => {}
             _ => {
                 return Err(HttpError::new(
                     404,
@@ -679,7 +679,7 @@ fn my_link(
         ));
     };
     if d.get("kind").and_then(Value::as_str) != Some("link")
-        || !s.can_see(person, &r.owner, &r.share)?
+        || !s.can_see_row(person, &r)?
     {
         return Err(HttpError::new(
             404,

@@ -502,6 +502,8 @@ impl App {
                 "plenty-connect: deleted a removed person's data after 30 days ({records} things)"
             ));
         }
+        // 0.36.2 (K14): guests whose end date has passed
+        crate::guests::tick(&mut s, now)?;
         Ok(())
     }
 }

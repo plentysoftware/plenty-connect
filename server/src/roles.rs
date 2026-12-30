@@ -30,8 +30,15 @@ pub fn needs_ok(role: &str) -> bool {
     role == "teen" || role == "child"
 }
 
-/// A person's role: Admin for an admin, else what an admin chose, else Adult.
+/// A guest's role can't be changed (0.36.2, K14): it comes with Add a guest and ends with its end date.
+pub const GUEST_ROLE: &str =
+    "A guest stays a guest until their end date. End it early, then add them again as someone new.";
+
+/// A person's role: Guest for a guest (0.36.2, K14), Admin for an admin, else what an admin chose, else Adult.
 pub fn of(s: &Store, p: &Person) -> Result<String, HttpError> {
+    if crate::guests::is_guest(s, &p.id)? {
+        return Ok("guest".into());
+    }
     if p.admin {
         return Ok("admin".into());
     }
@@ -83,6 +90,9 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
             "That person isn't on this server any more.",
         ));
     };
+    if crate::guests::is_guest(&s, &p.id)? {
+        return Err(HttpError::new(409, "guest", GUEST_ROLE));
+    }
     let want = crate::jsstr::js_string(c.body.get("role"));
     if !ROLES.iter().any(|(k, _, _)| *k == want) {
         return Err(HttpError::new(

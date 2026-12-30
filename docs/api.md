@@ -432,3 +432,33 @@ settings and other things that change all the time don't keep versions, and nor 
 - **On or off:** `GET /api/v1/web/history` (admins): `{ on, days, kinds, versions }`. `PUT` the same path `{ on }`.
   With it off, only notes keep versions, and the ones already kept go after their 30 days. Logged as
   `history-changed`.
+
+## Guests with an end date (0.36.2, K14, feature `guests`)
+
+A guest (a babysitter, a house-sitter, a visiting relative) never sees household shares. They see their own things and
+what's on their allow list, each with the right it was given, and nothing else. Their role is `guest` (hello's
+`you.role`, `GET /api/v1/web/roles`). It can't be changed, and a guest is never made an admin (409 `guest`).
+
+- **The allow list:** `{ c, id, right }`, `right` being `view` (View only: no writes at all) or `edit` (Can change).
+  A calendar on it covers that calendar's events, those added later too; a list covers its items, and a folder what's
+  in it. It's checked by record id in sync (`changes`, `totals` and writes), history, calendar links and files. Only
+  someone who can change a thing may put it on, and the server checks that each time (403 `not-yours`). Budget, Mail
+  settings and Health are never given (400 `private-only`). A guest's own download is only ever their own things.
+- **Add a guest:** `POST /api/v1/web/guests` (admins) `{ name, ends, sees: [{ c, id, right }] }`. `ends` (ms) is from
+  a day to a year away (400 `ends`), with up to 100 things (400 `sees`). Answer: `{ guest, code, link, expires }`;
+  the code joins her phone (the QR code) and lasts 15 minutes. The owners of what she was given hear of it (a push),
+  and it's logged as `guest-added`.
+- **The guests:** `GET /api/v1/web/guests`: `{ guests: [{ id, name, ends, ended, made, by, byName, sees: [{ c, id,
+  right, label }], gone }], mostDays }`. `POST /api/v1/web/guests/<id>/end` ends one now.
+- **The share sheet:** `GET /api/v1/guests/on?c=&id=` (someone who can change the thing): `{ guests: [{ id, name, ends,
+  right }] }`, for "Guest: Priya, until 12 Jan". `POST /api/v1/guests/<id>/sees` `{ c, id, right }` gives one more
+  thing (again: changes the right). `DELETE /api/v1/guests/<id>/sees?c=&id=` takes one back (`{ ok, taken }`), and
+  her phone is told it's gone (`gone: "unshared"`), with what's inside it. 404 `not-found`; 409 `ended`. Logged as
+  `guest-given` and `guest-taken-back`.
+- **The end date:** once it passes, every request from her phones is refused with 401 `guest-ended`, even where
+  something still names her. The every-minute work then deletes her allow list, disconnects her phones and puts her in
+  People's bin, logged as `guest-ended`. Her own things stay until an admin deletes them.
+- **People:** a guest sees only herself, whoever made her a guest and the owners of what she was given (hello's
+  `people`, `GET /api/v1/people`, `GET /api/v1/people/photos` and each photo). Guests take no part in household
+  messages: a guest can't send them (403 `guest`), nobody can send one to a guest (400 `to`), and a guest's list of
+  people there is empty.

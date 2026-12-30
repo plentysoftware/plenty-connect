@@ -284,6 +284,18 @@ test('0.11.1: anything deleted is kept for 30 days and can be put back from the 
 });
 
 test('0.11.1: written over by another phone keeps the old copy; ordinary edits from the same phone don\'t pile up', async () => {
+  // 0.36.2 (K7): history on the server (on by default) keeps every change's version; this 0.11.1 rule is how it is
+  // with history off, so it's checked with it off (and history's own checks are in rest-of-connect.test.mjs)
+  const history = (await web('GET', '/api/v1/web/history')).status === 200;
+  if (history) assert.equal((await web('PUT', '/api/v1/web/history', { on: false })).status, 200);
+  try {
+    await overWritten();
+  } finally {
+    if (history) assert.equal((await web('PUT', '/api/v1/web/history', { on: true })).status, 200);
+  }
+});
+
+async function overWritten() {
   const a = await join({ app: 'todo', group: 'android-id-over-a' });
   const b = await join({ app: 'todo', group: 'android-id-over-b' });
   await send(a, [{ c: 'todo', id: 'item-1', base: 0, data: { title: 'Milk' } }]);
@@ -296,7 +308,7 @@ test('0.11.1: written over by another phone keeps the old copy; ordinary edits f
   const kept = JSON.stringify(h);
   assert.ok(kept.includes('Milk x2'), kept);
   assert.ok(!kept.includes('"Milk"'), 'the same phone changing its own thing keeps no copy');
-});
+}
 
 test('0.11.1: putting back a list brings back the to-dos that were deleted with it', async () => {
   const ph = await join({ app: 'todo', group: 'android-id-list-back' });

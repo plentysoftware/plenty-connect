@@ -1584,6 +1584,28 @@ impl Routes {
             Kind::Phone,
             crate::history::put_back,
         );
+        // 0.36.2 (K14): guests with an end date
+        r.on("GET", "/api/v1/web/guests", Kind::Web, crate::guests::list);
+        r.on("POST", "/api/v1/web/guests", Kind::Web, crate::guests::make);
+        r.on(
+            "POST",
+            "/api/v1/web/guests/(per_[A-Za-z0-9_-]{8})/end",
+            Kind::Web,
+            crate::guests::end,
+        );
+        r.on("GET", "/api/v1/guests/on", Kind::Phone, crate::guests::on);
+        r.on(
+            "POST",
+            "/api/v1/guests/(per_[A-Za-z0-9_-]{8})/sees",
+            Kind::Phone,
+            crate::guests::give,
+        );
+        r.on(
+            "DELETE",
+            "/api/v1/guests/(per_[A-Za-z0-9_-]{8})/sees",
+            Kind::Phone,
+            crate::guests::take_back,
+        );
         r
     }
 
@@ -1883,7 +1905,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 267);
+        assert_eq!(Routes::new().0.len(), 273);
     }
 
     #[test]
