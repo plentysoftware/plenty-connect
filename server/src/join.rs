@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 61] = [
+pub const FEATURES: [&str; 64] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -162,6 +162,13 @@ pub const FEATURES: [&str; 61] = [
     // 0.36.1 (TALK-03): Ring a phone and I'm OK, household messages between people on the server
     // (`/api/v1/household-messages`, `/api/v1/mine/household-messages`)
     "household-messages",
+    // 0.36.2 (K13): invite links that end after 48 hours (`/api/v1/web/invite-links`)
+    "invite-links",
+    // 0.36.2 (K25): the old devices tidy-up (`/api/v1/web/device-tidy`, `/api/v1/web/people/<id>/devices`)
+    "device-tidy",
+    // 0.36.2 (K7): history on the server, everyday things' versions for 30 days, and putting one back
+    // (`/api/v1/history/<coll>/<id>/put-back`, `/api/v1/web/history`)
+    "server-history",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
@@ -515,6 +522,8 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
         };
         Ok((person.id, d, back.is_some(), replaced))
     })?;
+    // 0.36.2 (K13): an invite link is used now, and someone new gets its role
+    crate::invites::used(&s, &code, &person_id, is_new, now)?;
     if is_new {
         crate::ha::person_added(&s, &person_id)?;
     }

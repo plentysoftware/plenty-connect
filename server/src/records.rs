@@ -314,10 +314,11 @@ impl Store {
                 && p.by.as_deref() != by
         });
         if let Some(p) = &prev {
-            if (HISTORY.contains(&coll) || keep || ((deleted || other_hand) && !from_link))
-                && p.data.is_some()
-                && !p.deleted
-            {
+            // 0.36.2 (K7): history on the server keeps everyday things' versions too
+            let everyday = !p.deleted && !from_link && crate::history::keeps(self, coll)?;
+            let kept = HISTORY.contains(&coll) || keep || everyday;
+            let live = p.data.is_some() && !p.deleted;
+            if (kept || ((deleted || other_hand) && !from_link)) && live {
                 self.db.execute("INSERT OR IGNORE INTO versions (coll, id, rev, saved, by, data) VALUES (?, ?, ?, ?, ?, ?)", params![coll, id, p.rev, now, p.by, p.data])?;
             }
             if p.deleted && !deleted && p.owner != owner {

@@ -335,6 +335,8 @@ impl Store {
         self.prune_versions(now - 30 * DAY)?;
         self.prune_log()?;
         crate::messages::tidy(self, now)?;
+        // 0.36.2 (K25): quiet devices disconnected, when an admin turned it on
+        crate::devtidy::nightly(self, now)?;
         let dropped = self.drop_unused_files(now - 30 * DAY)?;
         if dropped > 0 {
             self.note("files-dropped", &json!({ "files": dropped }))?;

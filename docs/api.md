@@ -377,3 +377,58 @@ server once every listening phone of its person has it, or when it runs out.
   ping. Otherwise the app asks at its next sync.
 - **The test server:** `GET /__test/household-messages`: `{ waiting: [{ to, id, kind, from }], open }`, everything
   kept right now.
+
+## Invite links that end (0.36.2, K13, feature `invite-links`)
+
+A link an admin shares with someone (or makes for someone already on the server). It works once and ends after 48
+hours, or sooner if an admin ends it. The QR code on the web page (`POST /api/v1/web/invite`) still lasts 15 minutes.
+
+- **Make one:** `POST /api/v1/web/invite-links` (admins) `{ label?, role?, person? }`: `{ link, code, url }`. `url` is
+  the join link to share, and it's shown only now. `label` can be up to 60 characters. `role` is `adult` (the default),
+  `teen`, `child` or `carer`, and someone new who joins with it gets that role (an admin is made on their page, and a
+  guest with Add a guest). `person` makes it a link for someone already on the server. Refused: 400 `label`, `role`,
+  `person`; 409 `address` before the server has an address.
+- **The list:** `GET /api/v1/web/invite-links`: `{ links: [{ id, label, role, made, expires, person, personName, by,
+  status, usedAt?, usedBy?, usedByName?, endedAt? }], hours: 48 }`, newest first. `status` is `waiting`, `used` or
+  `ended`. A link's code and hash are never listed. Used and ended links stay on the list for 30 days.
+- **End one early:** `POST /api/v1/web/invite-links/<id>/end`: `{ ok, link }`, and its code stops working at once.
+  404 `not-found`; 409 `not-waiting` if it was already used or has ended.
+- Joining with it is the usual `POST /api/v1/join` with its `code`; a used, ended or run-out link gets 403 `code`.
+  Logged as `invite-link-made` and `invite-link-ended`.
+
+## The old devices tidy-up (0.36.2, K25, feature `device-tidy`)
+
+A device here is one phone: every Plenty app joined from it (one group), or a single app that joined on its own.
+Disconnecting signs it out of Plenty Connect (its calls get 401 `removed`). No data is deleted, and it can join again
+from any Plenty app on it.
+
+- **The choices:** `GET /api/v1/web/device-tidy` (admins): `{ quietOff, quietDays, askMany, many, devices, people,
+  quiet }`. Disconnect quiet devices (`quietOff`) is **off** by default; `quietDays` is 90 unless chosen (30 to 730).
+  Ask when someone has many (`askMany`) is on, from `many` (4) devices. `devices`, `people` and `quiet` are counts.
+  `PUT` the same path `{ quietOff?, quietDays?, askMany? }`; what isn't sent stays as it is (400 otherwise).
+- **One person's devices:** `GET /api/v1/web/people/<id>/devices`: `{ phones: [{ key, name, apps, seen,
+  mostRecent, quiet }], ask, quiet }`, the most recently seen first. `ask` says to offer "Disconnect old ones".
+- **Disconnect:** `POST /api/v1/web/people/<id>/devices/disconnect` `{ keep: "recent" }` (keep the most recent,
+  disconnect the others) or `{ phones: [key…] }` (pick each one): `{ ok, disconnected, undoUntil }`. 400 `phones`
+  (none picked, or not all theirs), 400 `keep`. Logged as `devices-disconnected`.
+- **Undo:** `POST /api/v1/web/devices/undo` within 10 minutes brings back what the last disconnect took off, parcel
+  keys included: `{ ok, back }`; 409 `no-undo` otherwise. Restock's own phone inside isn't brought back (a Restock
+  joins again by itself).
+- **In the night:** with `quietOff` on, every device not in touch for `quietDays` is disconnected (logged as
+  `devices-disconnected` by "quiet devices").
+
+## History on the server (0.36.2, K7, feature `server-history`)
+
+On by default. A change to an everyday thing keeps the version before it for 30 days, as notes always did. The
+everyday things are contacts, calendars, events, notes, lists, places, alarms, Wallet, recipes, meal plans,
+warranties, plants and their homes, Budget, saved shifts, Little Joey, bookmarks and codes. Texts, calls, tracks,
+settings and other things that change all the time don't keep versions, and nor do events from calendar links.
+
+- **Versions:** `GET /api/v1/history/<coll>/<id>` (as before): each with who and where.
+- **Put one back:** `POST /api/v1/history/<coll>/<id>/put-back` `{ rev }`, from someone who can change it: `{ ok,
+  rev }`. The thing as it was becomes a version too, so nothing is lost. 400 `rev`; 403 `view-only`; 404 `not-found`
+  (or not theirs to see), `no-version`; 409 `deleted` (put it back from Recently deleted instead). Logged as
+  `version-put-back`.
+- **On or off:** `GET /api/v1/web/history` (admins): `{ on, days, kinds, versions }`. `PUT` the same path `{ on }`.
+  With it off, only notes keep versions, and the ones already kept go after their 30 days. Logged as
+  `history-changed`.

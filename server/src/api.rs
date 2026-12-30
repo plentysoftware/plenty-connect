@@ -1527,6 +1527,63 @@ impl Routes {
             Kind::Phone,
             crate::messages::ack,
         );
+        // 0.36.2: invite links that end (K13), the old devices tidy-up (K25) and history on the server (K7)
+        r.on(
+            "GET",
+            "/api/v1/web/invite-links",
+            Kind::Web,
+            crate::invites::list,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/invite-links",
+            Kind::Web,
+            crate::invites::make,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/invite-links/(inv_[A-Za-z0-9_-]{8})/end",
+            Kind::Web,
+            crate::invites::end,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/device-tidy",
+            Kind::Web,
+            crate::devtidy::get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/web/device-tidy",
+            Kind::Web,
+            crate::devtidy::put,
+        );
+        r.on(
+            "GET",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/devices",
+            Kind::Web,
+            crate::devtidy::person,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/people/(per_[A-Za-z0-9_-]{8})/devices/disconnect",
+            Kind::Web,
+            crate::devtidy::disconnect_some,
+        );
+        r.on(
+            "POST",
+            "/api/v1/web/devices/undo",
+            Kind::Web,
+            crate::devtidy::undo,
+        );
+        r.on("GET", "/api/v1/web/history", Kind::Web, crate::history::get);
+        r.on("PUT", "/api/v1/web/history", Kind::Web, crate::history::put);
+        r.on(
+            "POST",
+            "/api/v1/history/([a-z]+)/([A-Za-z0-9_.:-]{1,128})/put-back",
+            Kind::Phone,
+            crate::history::put_back,
+        );
         r
     }
 
@@ -1826,7 +1883,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 256);
+        assert_eq!(Routes::new().0.len(), 267);
     }
 
     #[test]
