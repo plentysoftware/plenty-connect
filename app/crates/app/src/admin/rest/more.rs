@@ -22,10 +22,6 @@ use crate::App;
 pub const AWAY: &str = "away";
 /// The new family member pack.
 pub const PACK: &str = "memberpack";
-/// The switching guide.
-pub const SWITCHING: &str = "switching";
-/// One of its steps ("switching:contacts").
-pub const SWITCH_STEP: &str = "switching:";
 
 const TEST_PATH: &str = "/api/v1/web/test-restore";
 const OFFSITE_PATH: &str = "/api/v1/web/offsite";
@@ -60,6 +56,27 @@ const STEPS: [(&str, &str, &str, usize); 5] = [
     ("texts", "sw_texts", "sw_texts_from", 2),
     ("photos", "sw_photos", "sw_photos_from", 3),
     ("notes", "sw_notes", "sw_notes_from", 2),
+];
+/// Each step's buttons (0.36.6, Core's GuideStepScreen): the Plenty app it goes into (its key and name: Open, or Get
+/// when it isn't on the phone), and the web page its second button opens.
+const STEP_ACTIONS: [(&str, Option<(&str, &str)>, Option<&str>); 5] = [
+    (
+        "contacts",
+        Some(("talk", "Plenty Talk")),
+        Some("https://contacts.google.com"),
+    ),
+    (
+        "calendar",
+        Some(("calendar", "Plenty Calendar")),
+        Some("https://calendar.google.com"),
+    ),
+    ("texts", Some(("talk", "Plenty Talk")), None),
+    ("photos", None, Some("https://takeout.google.com")),
+    (
+        "notes",
+        Some(("notes", "Plenty Notes")),
+        Some("https://takeout.google.com"),
+    ),
 ];
 
 /// This part's own words.
@@ -213,30 +230,50 @@ const WORDS: &[(&str, &str)] = &[
     ("switching_intro", "About 20 minutes. Your old account keeps working until you're ready."),
     ("switching_steps", "Steps"),
     ("switching_web", "Also on plentysoftware.org and each app's GitHub page."),
-    ("switching_here", "On this phone"),
     ("sw_contacts", "Contacts"),
     ("sw_contacts_from", "Google Contacts or Outlook"),
-    ("sw_contacts_1", "1. Open contacts.google.com (or People in Outlook), on a computer or this phone's browser."),
-    ("sw_contacts_2", "2. Export › vCard: choose Contacts, then Export."),
-    ("sw_contacts_3", "3. Bring it into Plenty Talk: Settings › Your data › Bring in from other apps, and pick the file. Talk only adds people who aren't already there, and says how many came in."),
+    ("sw_contacts_1", "Export your contacts"),
+    ("sw_contacts_1_line", "Open contacts.google.com, or People in Outlook, on a computer or this phone's browser"),
+    ("sw_contacts_2", "Choose Export, then vCard"),
+    ("sw_contacts_2_line", "Pick Contacts, then Export"),
+    ("sw_contacts_3", "Bring the file into Plenty Talk"),
+    ("sw_contacts_3_line", "Settings › Your data › Bring in from other apps, then pick the file"),
+    ("sw_contacts_note", "Talk only adds people who aren't already there, and says how many came in."),
+    ("sw_contacts_web", "Open contacts.google.com"),
     ("sw_calendar", "Calendar"),
     ("sw_calendar_from", "Google or Outlook calendar"),
-    ("sw_calendar_1", "1. Open calendar.google.com › Settings › Import and export › Export (in Outlook: Save calendar)."),
-    ("sw_calendar_2", "2. Unzip what downloads: one .ics file for each calendar."),
-    ("sw_calendar_3", "3. Bring each into Plenty Calendar: Settings › Your data › Bring in from other apps."),
+    ("sw_calendar_1", "Export your calendars"),
+    ("sw_calendar_1_line", "calendar.google.com › Settings › Import and export › Export. In Outlook: Save calendar"),
+    ("sw_calendar_2", "Unzip what downloads"),
+    ("sw_calendar_2_line", "One .ics file for each calendar"),
+    ("sw_calendar_3", "Bring each into Plenty Calendar"),
+    ("sw_calendar_3_line", "Settings › Your data › Bring in from other apps"),
+    ("sw_calendar_web", "Open calendar.google.com"),
     ("sw_texts", "Texts and calls"),
     ("sw_texts_from", "From Google Messages"),
-    ("sw_texts_1", "1. Make Plenty Talk this phone's texting and phone app: the texts and calls on this phone are there straight away."),
-    ("sw_texts_2", "2. Talk keeps them with Plenty Connect from then on, so a new phone gets them back."),
+    ("sw_texts_1", "Make Plenty Talk your texting and phone app"),
+    ("sw_texts_1_line", "The texts and calls on this phone are there straight away"),
+    ("sw_texts_2", "Talk keeps them with Plenty Connect"),
+    ("sw_texts_2_line", "From then on, so a new phone gets them back"),
     ("sw_photos", "Photos"),
     ("sw_photos_from", "Google Photos or OneDrive"),
-    ("sw_photos_1", "1. Download them: takeout.google.com › Google Photos, or OneDrive › Download."),
-    ("sw_photos_2", "2. Copy them into this phone's Pictures folder."),
-    ("sw_photos_3", "3. They stay on your phone; only photos you send to family pass through Plenty Connect."),
+    ("sw_photos_1", "Download your photos"),
+    ("sw_photos_1_line", "takeout.google.com › Google Photos, or OneDrive › Download"),
+    ("sw_photos_2", "Copy them into this phone's Pictures folder"),
+    ("sw_photos_3", "They stay on your phone"),
+    ("sw_photos_3_line", "Only photos you send to family pass through Plenty Connect"),
+    ("sw_photos_web", "Open takeout.google.com"),
     ("sw_notes", "Notes and to-dos"),
     ("sw_notes_from", "Keep, OneNote, To Do"),
-    ("sw_notes_1", "1. Export them: takeout.google.com › Keep, or OneNote and To Do's own export."),
-    ("sw_notes_2", "2. Bring them into Plenty Notes and Plenty To Do: Settings › Your data › Bring in from other apps."),
+    ("sw_notes_1", "Export them"),
+    ("sw_notes_1_line", "takeout.google.com › Keep, or OneNote and To Do's own export"),
+    ("sw_notes_2", "Bring them into Plenty Notes and Plenty To Do"),
+    ("sw_notes_2_line", "Settings › Your data › Bring in from other apps"),
+    ("sw_notes_web", "Open takeout.google.com"),
+    ("sw_open", "Open %1$s"),
+    ("sw_get", "Get %1$s"),
+    ("sw_step_word", "Step"),
+    ("sw_done_word", "done"),
 ];
 
 fn rw(name: &str) -> String {
@@ -269,13 +306,7 @@ pub struct Pack {
 
 /// Whether a page is one of these.
 pub fn owns(page: &str) -> bool {
-    page == AWAY
-        || page == FRIENDS
-        || page.starts_with(FRIEND)
-        || page == PACK
-        || page == SWITCHING
-        || page == DAV
-        || page.starts_with(SWITCH_STEP)
+    page == AWAY || page == FRIENDS || page.starts_with(FRIEND) || page == PACK || page == DAV
 }
 
 /// Builds one of these pages.
@@ -286,14 +317,10 @@ pub fn page(app: &App, id: &str) -> Page {
         pack(app)
     } else if id == DAV {
         dav(app)
-    } else if id == FRIENDS {
-        friends(app)
     } else if let Some(f) = id.strip_prefix(FRIEND) {
         friend(app, f)
-    } else if let Some(step) = id.strip_prefix(SWITCH_STEP) {
-        switch_step(step)
     } else {
-        switching(app)
+        friends(app)
     }
 }
 
@@ -1295,61 +1322,131 @@ fn pack_make(app: &Rc<App>) {
 
 // ------------------------------------------------------------------ the switching guide (X14)
 
-fn switching(app: &App) -> Page {
-    let mut sections = vec![note(rw("switching_intro"))];
-    match get(app, SWITCH_PATH) {
-        None => sections.extend(waiting(app, SWITCH_PATH)),
-        Some(d) => {
-            let got = list(Some(&d), "steps");
-            let rows: Vec<Row> = STEPS
-                .iter()
-                .map(|(id, title, from, _)| {
-                    let step = got.iter().find(|x| s(x, "id") == Some(*id));
-                    let value = match step.and_then(|x| x.get("done")).and_then(Value::as_bool) {
-                        Some(true) => rw("step_done"),
-                        Some(false) => rw("step_todo"),
-                        None => rw("switching_here"),
-                    };
-                    action_with(
-                        rw(title),
-                        "rest_m_switch_step",
-                        Some(rw(from)),
-                        Some(value),
-                        false,
-                    )
-                })
-                .collect();
-            sections.push(Section {
-                label: Some(rw("switching_steps")),
-                rows,
+/// The guide (0.36.6: Plenty Core 0.35.3's GuideScreen, the redesign's page 29), with each step done or not as the
+/// server says.
+pub fn draw_guide(app: &App) {
+    let Some(win) = app.w.upgrade() else { return };
+    let got = get(app, SWITCH_PATH);
+    let steps: Vec<crate::GuideStep> = STEPS
+        .iter()
+        .map(|(id, title, from, _)| {
+            let done = got.as_ref().is_some_and(|d| {
+                list(Some(d), "steps")
+                    .iter()
+                    .any(|x| s(x, "id") == Some(*id) && flag(x, "done"))
             });
-        }
-    }
-    sections.push(note(rw("switching_web")));
-    Page {
-        id: SWITCHING.into(),
-        title: rw("switching"),
-        description: rw("switching_desc"),
-        sections,
+            crate::GuideStep {
+                title: rw(title).into(),
+                line: rw(from).into(),
+                done,
+            }
+        })
+        .collect();
+    win.set_gd_title(rw("switching").into());
+    win.set_gd_heading(rw("switching_desc").into());
+    win.set_gd_line(rw("switching_intro").into());
+    win.set_gd_steps_title(rw("switching_steps").into());
+    win.set_gd_steps(slint::ModelRc::new(slint::VecModel::from(steps)));
+    win.set_gd_footnote(rw("switching_web").into());
+    win.set_gd_step_word(rw("sw_step_word").into());
+    win.set_gd_done_word(rw("sw_done_word").into());
+}
+
+/// The server's answer for the guide came: drawn again, when it's showing.
+pub fn guide_arrived(app: &App, key: &str) {
+    if key == SWITCH_PATH {
+        draw_guide(app);
     }
 }
 
-fn switch_step(step: &str) -> Page {
-    let found = STEPS.iter().find(|(id, _, _, _)| *id == step);
-    let (title, from, lines) = found.map_or(("switching", "switching_desc", 0), |(_, t, f, n)| {
-        (*t, *f, *n)
-    });
-    let rows: Vec<Row> = (1..=lines)
-        .map(|i| Row::Note {
-            text: rw(&format!("sw_{step}_{i}")),
+/// Opens the guide, over whatever was showing (Settings); Back goes back there.
+pub fn open_guide(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    draw_guide(app);
+    {
+        let mut a = app.admin.borrow_mut();
+        let from = win.get_screen();
+        if from != 10 && from != 11 {
+            a.guide_from = Some(from);
+        }
+    }
+    win.set_screen(10);
+}
+
+/// Opens step `i`.
+pub fn open_step(app: &Rc<App>, i: usize) {
+    let Some(win) = app.w.upgrade() else { return };
+    let Some((id, title, _, lines)) = STEPS.get(i).copied() else {
+        return;
+    };
+    let instructions: Vec<crate::GuideInstruction> = (1..=lines)
+        .map(|n| crate::GuideInstruction {
+            title: rw(&format!("sw_{id}_{n}")).into(),
+            line: rw(&format!("sw_{id}_{n}_line")).into(),
         })
         .collect();
-    Page {
-        id: format!("{SWITCH_STEP}{step}"),
-        title: rw(title),
-        description: rw(from),
-        sections: vec![Section { label: None, rows }],
+    let (main, second) = step_labels(app, i);
+    win.set_gs_title(rw(title).into());
+    win.set_gs_instructions(slint::ModelRc::new(slint::VecModel::from(instructions)));
+    win.set_gs_note(rw(&format!("sw_{id}_note")).into());
+    win.set_gs_main(main.into());
+    win.set_gs_second(second.into());
+    app.admin.borrow_mut().guide_step = Some(i);
+    win.set_screen(11);
+}
+
+/// Step `i`'s buttons: Open (or Get) its app, and its web page.
+fn step_labels(app: &App, i: usize) -> (String, String) {
+    let Some((id, to, _)) = STEP_ACTIONS.get(i).copied() else {
+        return (String::new(), String::new());
+    };
+    let main = to.map_or_else(String::new, |(key, name)| {
+        let here = crate::apps::package_of(key)
+            .is_some_and(|pkg| app.sys.installed().iter().any(|(p, _)| p == pkg));
+        rfill(if here { "sw_open" } else { "sw_get" }, &[name])
+    });
+    (main, rw(&format!("sw_{id}_web")))
+}
+
+/// The step's main button: its app opened, or got from the Plenty store.
+pub fn step_main(app: &Rc<App>) {
+    let Some(i) = app.admin.borrow().guide_step else {
+        return;
+    };
+    let Some((_, Some((key, _)), _)) = STEP_ACTIONS.get(i).copied() else {
+        return;
+    };
+    let Some(pkg) = crate::apps::package_of(key) else {
+        return;
+    };
+    if app.sys.installed().iter().any(|(p, _)| p == pkg) {
+        app.sys.open_app(pkg);
+    } else {
+        app.sys.install(pkg);
     }
+}
+
+/// The step's second button: its web page, in the browser.
+pub fn step_second(app: &Rc<App>) {
+    let Some(i) = app.admin.borrow().guide_step else {
+        return;
+    };
+    if let Some((_, _, Some(url))) = STEP_ACTIONS.get(i).copied() {
+        app.sys.open_link(url);
+    }
+}
+
+/// Back from a step: the guide.
+pub fn step_back(app: &Rc<App>) {
+    app.admin.borrow_mut().guide_step = None;
+    open_guide(app);
+}
+
+/// Back from the guide: where it was opened from.
+pub fn guide_back(app: &Rc<App>) {
+    let Some(win) = app.w.upgrade() else { return };
+    let from = app.admin.borrow_mut().guide_from.take().unwrap_or(1);
+    win.set_screen(from);
 }
 
 // ------------------------------------------------------------------ calendars and contacts in other apps (K2)
@@ -1538,11 +1635,6 @@ pub fn act(app: &Rc<App>, page: &str, id: &str, r: usize) {
         "rest_m_dav_remove" => dav_remove(app, r),
         "rest_m_dav_copy_address" => dav_copy(app, "address"),
         "rest_m_dav_copy_user" => dav_copy(app, "user"),
-        "rest_m_switch_step" => {
-            if let Some((sid, _, _, _)) = STEPS.get(r) {
-                super::super::open(app, format!("{SWITCH_STEP}{sid}"));
-            }
-        }
         _ => {}
     }
 }
@@ -1694,5 +1786,32 @@ mod tests {
             ["contacts", "calendar", "texts", "photos", "notes"]
         );
         assert_eq!(PACK_KINDS, ["calendars", "todo"]);
+    }
+
+    #[test]
+    fn each_step_has_its_buttons() {
+        // 0.36.6, Core's GuideStepScreen: the same steps in the same order, an app that's Plenty's, and a web page
+        // with its own label; a web address only ever on an instruction's line, never in its bold title
+        assert_eq!(
+            STEP_ACTIONS.map(|(id, _, _)| id),
+            STEPS.map(|(id, _, _, _)| id)
+        );
+        for (id, to, web) in STEP_ACTIONS {
+            if let Some((key, _)) = to {
+                assert!(crate::apps::package_of(key).is_some(), "{id}: {key}");
+            }
+            assert_eq!(
+                web.is_some(),
+                !rw(&format!("sw_{id}_web")).is_empty(),
+                "{id}"
+            );
+            assert!(web.is_none_or(|u| u.starts_with("https://")), "{id}");
+        }
+        for (id, _, _, lines) in STEPS {
+            for i in 1..=lines {
+                let title = rw(&format!("sw_{id}_{i}"));
+                assert!(!title.contains(".com"), "{id} {i}: {title}");
+            }
+        }
     }
 }

@@ -277,7 +277,7 @@ const okTalk = (name, fn) => test(name, async (t) => {
   return fn(t);
 });
 
-okTalk('0.36.6: a phone whose Talk says it asks the I\'m OK check shows canOk, so Connect there doesn\'t ask as well', async () => {
+okTalk('0.36.6: a phone whose Talk says it asks the I\'m OK check shows canOk, so Connect there doesn\'t ask as well; both it and canRing last 2 days', async () => {
   const pip = await joinAs(T, 'Pip Asks', { app: 'connect', group: 'grp-pip-a' });
   const talkA = await joinAs(T, 'Pip Asks', { person: pip.person, app: 'talk', group: 'grp-pip-a' });
   const talkB = await joinAs(T, 'Pip Asks', { person: pip.person, app: 'talk', group: 'grp-pip-b' });
@@ -294,10 +294,23 @@ okTalk('0.36.6: a phone whose Talk says it asks the I\'m OK check shows canOk, s
   const a = list.find((p) => p.talk === talkA.id);
   assert.deepEqual([a.here, a.canOk, a.canRing], [true, true, true], 'this phone: its Talk asks and rings');
   assert.equal(list.find((p) => p.talk === talkB.id).canOk, false, 'the other phone still has Connect ask');
-  // said once, kept until that Talk next asks; saying nothing takes it back
+  // it lasts 2 days from when that Talk last said it: a Talk that's removed hands the check back to Connect
+  // and so does ring-self: a stale phone says "can't ring yet" rather than promising a ring that won't come
+  await T.advance(47 * 60 * MINUTE);
+  let row = (await phones()).find((p) => p.talk === talkA.id);
+  assert.deepEqual([row.canOk, row.canRing], [true, true], 'said 47 hours ago: still asks and rings');
+  await T.advance(2 * 60 * MINUTE);
+  row = (await phones()).find((p) => p.talk === talkA.id);
+  assert.deepEqual([row.canOk, row.canRing], [false, false], 'said 49 hours ago: Connect asks again, and it can\'t ring yet');
+  r = await talkA.call('GET', '/api/v1/household-messages?can=ok-check');
+  assert.equal((await phones()).find((p) => p.talk === talkA.id).canOk, true, 'said again: Talk asks');
+  // kept until that Talk next asks; saying nothing takes it back at once
   r = await talkA.call('GET', '/api/v1/household-messages');
   assert.equal(r.status, 200);
   assert.equal((await phones()).find((p) => p.talk === talkA.id).canOk, false, 'a Talk that stops saying it no longer counts');
+  // a send, an ack or the live channel never say what a phone understands: only asking for what's waiting does
+  await talkA.call('POST', '/api/v1/household-messages/ack', { ids: [] });
+  assert.equal((await phones()).find((p) => p.talk === talkA.id).canOk, false, 'an ack says nothing about ok-check');
 });
 
 let okProbes = 0;

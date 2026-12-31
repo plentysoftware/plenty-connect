@@ -385,6 +385,10 @@ pub fn run(
         let app = app.clone();
         move || admin::okask::ok(&app)
     });
+    win.on_gd_pressed({
+        let app = app.clone();
+        move |what, i| admin::guide_pressed(&app, what.as_str(), i)
+    });
     win.on_imok_back({
         let app = app.clone();
         move || admin::okask::back(&app)

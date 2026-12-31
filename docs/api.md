@@ -389,13 +389,15 @@ server once every listening phone of its person has it, or when it runs out.
 - **What a phone understands (0.36.4):** `GET /api/v1/household-messages?can=ring-self,ok-missed` says so, and it's
   kept until that phone next asks (a phone that says nothing understands neither). Plenty Talk 0.25.7 says both.
   From 0.36.6 (feature `ok-check-talk`) a Talk can also say `ok-check`: it asks its own person the I'm OK check on
-  that phone itself, so Plenty Connect there doesn't ask as well. The phone's row shows it as `canOk`.
+  that phone itself, so Plenty Connect there doesn't ask as well. The phone's row shows it as `canOk`, for 2
+  days from when that Talk last said it (a Talk that's removed hands the check back to Connect). Only this GET reads
+  `can`: sends, acks and the live channel never change it.
 - **A ring to one of your own phones (0.36.4, A5, feature `ring-own-phone`):** `POST /api/v1/household-messages`
   `{ kind: "ring", to: <you>, device: <that phone's Talk> }`. It reaches only that phone and waits only for it; the
   same 3-in-10-minutes limit counts it; 400 `device` for a phone that isn't yours. `GET
   /api/v1/mine/household-messages` adds `phones: [{ id, name, here, seen, talk, talkVersion, canRing, canOk }]`, one row a phone,
   with `canRing` only when its Talk listens and said `ring-self`, and `canOk` (0.36.6) only when it listens and said
-  `ok-check`.
+  `ok-check`. From 0.36.6 each counts for 2 days from that Talk's last GET that said it.
 - **The I'm OK check (0.36.4, A6, X13, feature `ok-check`; off by default):** `GET /api/v1/mine/ok-check` (signed):
   `{ on, checkBy, tell: [{ id, name }], usingAnswers, zone, answeredToday, people }`. `PUT` the same path `{ on?,
   checkBy? ("HH:MM"), tell? (up to 20 others, not guests), usingAnswers?, zone? }`; only the person sets their own.

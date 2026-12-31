@@ -2,6 +2,9 @@
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
 import { SheetGroupData, EmergencySheetPage, ImOkScreen } from "@plenty/plenty.slint";
+// Plenty Core 0.35.3's switching guide pages (X14, 0.36.6)
+import { GuideStep, GuideInstruction, GuideScreen, GuideStepScreen } from "@plenty/plenty.slint";
+export { GuideStep, GuideInstruction }
 import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, SelectBar, BarAction, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
@@ -153,7 +156,7 @@ export component ConnectWindow inherits PlentyWindow {
     // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
     // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0);
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0) + (root.screen == 10 ? 2 : 0) + (root.screen == 11 ? 3 : 0);
     go-back => {
         if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -169,6 +172,8 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 7) { root.screen = root.fb-from; }
         else if (root.screen == 8) { root.wn-back(); }
         else if (root.screen == 9) { root.imok-back(); }
+        else if (root.screen == 10) { root.gd-pressed("back", 0); }
+        else if (root.screen == 11) { root.gd-pressed("step-back", 0); }
         else { root.screen = 0; }
     }
     in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join,
@@ -183,6 +188,21 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> imok-answered;
     callback imok-ok();
     callback imok-back();
+    // 10 the switching guide and 11 one of its steps (Plenty Core 0.35.3's GuideScreen and GuideStepScreen; 0.36.6)
+    in property <string> gd-title;
+    in property <string> gd-heading;
+    in property <string> gd-line;
+    in property <string> gd-steps-title;
+    in property <[GuideStep]> gd-steps;
+    in property <string> gd-footnote;
+    in property <string> gd-step-word;
+    in property <string> gd-done-word;
+    in property <string> gs-title;
+    in property <[GuideInstruction]> gs-instructions;
+    in property <string> gs-note;
+    in property <string> gs-main;
+    in property <string> gs-second;
+    callback gd-pressed(string, int);
     in property <string> wn-title;
     in property <string> wn-version;
     in property <[WhatsNewRow]> wn-rows;
@@ -1004,6 +1024,29 @@ export component ConnectWindow inherits PlentyWindow {
             ok => { root.imok-ok(); }
             call-me => { root.imok-back(); }
             go-back => { root.imok-back(); }
+        }
+
+        if root.screen == 10: GuideScreen {
+            title: root.gd-title;
+            heading: root.gd-heading;
+            line: root.gd-line;
+            steps-title: root.gd-steps-title;
+            steps: root.gd-steps;
+            footnote: root.gd-footnote;
+            step-word: root.gd-step-word;
+            done-word: root.gd-done-word;
+            open(i) => { root.gd-pressed("open", i); }
+            go-back => { root.gd-pressed("back", 0); }
+        }
+        if root.screen == 11: GuideStepScreen {
+            title: root.gs-title;
+            instructions: root.gs-instructions;
+            note: root.gs-note;
+            main-label: root.gs-main;
+            second-label: root.gs-second;
+            main => { root.gd-pressed("main", 0); }
+            second => { root.gd-pressed("second", 0); }
+            go-back => { root.gd-pressed("step-back", 0); }
         }
 
         if root.screen == 7: FeedbackScreen {

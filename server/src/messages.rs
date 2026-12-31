@@ -64,6 +64,10 @@ pub const ASKS_OK: &str = "ok-check";
 /// What a phone may say it understands (`?can=`): rings to its own person, missed I'm OK checks, and that it asks
 /// the I'm OK check itself.
 const CAN: [&str; 3] = ["ring-self", MISSED, ASKS_OK];
+/// How long what a Talk said it does (`ring-self`, `ok-check`) counts after it last said so (0.36.6): a Talk that's
+/// removed, or stops asking for what's waiting, shows "can't ring yet" again and leaves the I'm OK check to Plenty
+/// Connect on that phone after 2 days.
+const CAN_LASTS: i64 = 48 * HOUR;
 const NOT_YOURS: &str = "Pick one of your own phones.";
 const PICK_TELL: &str = "Pick up to 20 other people in the household to tell.";
 const BAD_TIME: &str = "Say the check-by time as HH:MM, from 00:00 to 23:59.";
@@ -203,8 +207,14 @@ fn abilities(s: &Store) -> Result<Map<String, Value>, HttpError> {
     Ok(v.and_then(|v| v.as_object().cloned()).unwrap_or_default())
 }
 
-/// What this phone says it understands (`?can=`), kept until it next asks.
-fn says_it_can(s: &Store, dev: &str, can: Option<&str>) -> Result<(), HttpError> {
+/// When each phone last said what it understands, by id (ms).
+fn said_at(s: &Store) -> Result<Map<String, Value>, HttpError> {
+    let v = s.meta_get("hm-can-at")?;
+    Ok(v.and_then(|v| v.as_object().cloned()).unwrap_or_default())
+}
+
+/// What this phone says it understands (`?can=`), kept until it next asks, with when it said it.
+fn says_it_can(s: &Store, dev: &str, can: Option<&str>, now: i64) -> Result<(), HttpError> {
     let want: Vec<&str> = can
         .unwrap_or("")
         .split(',')
@@ -214,12 +224,17 @@ fn says_it_can(s: &Store, dev: &str, can: Option<&str>) -> Result<(), HttpError>
     let mut all = abilities(s)?;
     let on: Vec<String> = s.devices(false)?.into_iter().map(|d| d.id).collect();
     all.retain(|k, _| on.contains(k));
+    let mut at = said_at(s)?;
+    at.retain(|k, _| on.contains(k));
     if want.is_empty() {
         all.remove(dev);
+        at.remove(dev);
     } else {
         all.insert(dev.to_string(), json!(want));
+        at.insert(dev.to_string(), json!(now));
     }
     s.meta_set("hm-can", &Value::Object(all))?;
+    s.meta_set("hm-can-at", &Value::Object(at))?;
     Ok(())
 }
 
@@ -459,7 +474,7 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     let s = app.store()?;
     let now = app.clock.now();
     listens(&s, &dev.id, now)?;
-    says_it_can(&s, &dev.id, c.q("can"))?;
+    says_it_can(&s, &dev.id, c.q("can"), now)?;
     let messages = for_phone(&s, &dev.person, &dev.id, now, false)?;
     Ok(Answer::Json(json!({ "messages": messages })))
 }
@@ -540,6 +555,8 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
     // your own phones (A5): each one, its Talk if it has one, and whether that Talk said it rings for you
     let all = abilities(&s)?;
     let heard = listening(&s)?;
+    let at = said_at(&s)?;
+    let now = app.clock.now();
     let mut groups: Vec<(String, Value)> = Vec::new();
     let my_grp = s.device_full(&dev.id)?.and_then(|d| d.grp);
     for d in s
@@ -573,10 +590,15 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
             if let Some((_, row)) = groups.get_mut(pos) {
                 crate::json::set(row, "talk", json!(d.id));
                 crate::json::set(row, "talkVersion", json!(d.version));
-                let rings = heard.contains_key(&d.id) && can(&all, &d.id, "ring-self");
+                // each only while that Talk said so in the last 2 days (0.36.6)
+                let fresh = at
+                    .get(&d.id)
+                    .and_then(Value::as_i64)
+                    .is_some_and(|t| now - t < CAN_LASTS);
+                let rings = heard.contains_key(&d.id) && can(&all, &d.id, "ring-self") && fresh;
                 crate::json::set(row, "canRing", json!(rings));
                 // its Talk asks the I'm OK check there itself (0.36.6), so Connect on that phone doesn't
-                let asks = heard.contains_key(&d.id) && can(&all, &d.id, ASKS_OK);
+                let asks = heard.contains_key(&d.id) && can(&all, &d.id, ASKS_OK) && fresh;
                 crate::json::set(row, "canOk", json!(asks));
             }
         }

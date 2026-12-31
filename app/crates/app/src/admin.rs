@@ -129,6 +129,9 @@ pub struct Admin {
     ok_places: BTreeSet<String>,
     /// Where the full-screen I'm OK was opened from (the screen to go back to).
     ok_from: Option<i32>,
+    /// Where the switching guide was opened from, and the step open (0.36.6, Core's GuideScreen).
+    guide_from: Option<i32>,
+    guide_step: Option<usize>,
 }
 
 fn now() -> i64 {
@@ -275,6 +278,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
             let home_too = k == HEALTH_PATH || k == REQUESTS_PATH || k == care::OK_PATH;
             // the I'm OK check asked on this phone (0.36.6): planned again from the newest answers
             let ok_too = k == care::OK_PATH || k == care::MINE_PATH;
+            let key = k.clone();
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -296,6 +300,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
             if ok_too {
                 okask::arrived(app);
             }
+            rest::more::guide_arrived(app, &key);
         });
     });
     None
@@ -540,9 +545,21 @@ pub fn switching_row(app: &App) -> Option<Row> {
     rest::more::switching_row(app)
 }
 
-/// Opens the switching guide.
+/// Opens the switching guide (0.36.6: Plenty Core's GuideScreen, over Settings; Back comes back to it).
 pub fn open_switching(app: &Rc<App>) {
-    open_over_settings(app, rest::more::SWITCHING.to_string());
+    rest::more::open_guide(app);
+}
+
+/// The guide's and its steps' buttons (0.36.6).
+pub fn guide_pressed(app: &Rc<App>, what: &str, i: i32) {
+    match what {
+        "open" => rest::more::open_step(app, usize::try_from(i).unwrap_or(0)),
+        "back" => rest::more::guide_back(app),
+        "main" => rest::more::step_main(app),
+        "second" => rest::more::step_second(app),
+        "step-back" => rest::more::step_back(app),
+        _ => {}
+    }
 }
 
 /// Opens one of these pages from Settings: Settings steps aside (so taps reach these pages, not the Settings page
