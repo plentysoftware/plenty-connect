@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use std::sync::LazyLock;
 
 /// Every collection, in `store.mjs`'s `COLLECTIONS` order.
-pub const COLLECTIONS: [&str; 35] = [
+pub const COLLECTIONS: [&str; 36] = [
     "contacts",
     "calls",
     "messages",
@@ -64,6 +64,9 @@ pub const COLLECTIONS: [&str; 35] = [
     // 0.36.0 (X4): the household's shared scam list, the numbers someone marked as a scam with "Warn my household"
     // ticked (shared with the household; never shown on the web page)
     "scam-list",
+    // 0.36.3 (X7): each person's own card for the household (`mycard.rs`): its own collection, so a phone has one
+    // only once it asks for it (Talk 0.25.5 and older sync contacts, and never do)
+    "mycard",
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.

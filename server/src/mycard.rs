@@ -1,7 +1,11 @@
-//! Each person's own card for the household (0.36.3, X7, `my-card` in hello.features): a record in `contacts` of
-//! kind `mycard`, under the id `mycard-<their person id>` (Plenty Core's ids keep `<app>-per_xxxxxxxx` that person's
-//! own). Everyone at home reads it through the normal sync and the instant sync (it's shared `household:view`,
-//! whatever the phone asks); only its owner changes or deletes it; a guest never sees one, and never makes one.
+//! Each person's own card for the household (0.36.3, X7, `my-card` in hello.features): a record of kind `mycard` in
+//! its own collection, `mycard`, under the id `mycard-<their person id>` (Plenty Core's ids keep
+//! `<app>-per_xxxxxxxx` that person's own). Its own collection so only a phone that asks for `mycard` ever has one:
+//! Talk 0.25.5 and older sync `contacts` and would take a family member's card for an ordinary contact (Android's
+//! contacts, clean-ups), and neither `contacts`' changes, totals, history, downloads nor CardDAV ever carry one; a
+//! `contacts` record of kind `mycard` is refused. Everyone at home reads it through the normal sync and the instant
+//! sync (it's shared `household:view`, whatever the phone asks); only its owner changes or deletes it; a guest never
+//! sees one, and never makes one.
 //!
 //! Only what the owner turned on is ever on the server: the name always, the photo unless `show.photo` is `false`,
 //! and each other field (`phones`, `emails`, `addresses`, `org`, `birthday`) only with `show.<field>: true`. A card
@@ -11,6 +15,8 @@
 use crate::store::Store;
 use serde_json::Value;
 
+/// The collection, and the kind each card has.
+pub const COLL: &str = "mycard";
 /// The kind.
 pub const KIND: &str = "mycard";
 /// Its share, always: everyone at home may read it, nobody but its owner may change it.
@@ -25,9 +31,9 @@ pub fn id_for(person: &str) -> String {
     format!("mycard-{person}")
 }
 
-/// Whether a contacts id is a card's (`mycard-per_xxxxxxxx`).
-pub fn is_card_id(coll: &str, id: &str) -> bool {
-    coll == "contacts" && id.starts_with("mycard-per_")
+/// Whether a record is a card: anything in `mycard`.
+pub fn is_card_id(coll: &str, _id: &str) -> bool {
+    coll == COLL
 }
 
 fn empty(v: &Value) -> bool {
@@ -129,9 +135,9 @@ mod tests {
     #[test]
     fn a_card_s_id_is_its_owner_s() {
         assert_eq!(id_for("per_abcdefgh"), "mycard-per_abcdefgh");
-        assert!(is_card_id("contacts", "mycard-per_abcdefgh"));
-        assert!(!is_card_id("notes", "mycard-per_abcdefgh"));
-        assert!(!is_card_id("contacts", "dev_abcdefgh.c1"));
+        assert!(is_card_id("mycard", "mycard-per_abcdefgh"));
+        assert!(!is_card_id("contacts", "mycard-per_abcdefgh"));
+        assert!(crate::join::COLLECTIONS.contains(&COLL));
     }
 
     #[test]

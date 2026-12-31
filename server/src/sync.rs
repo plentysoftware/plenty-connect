@@ -682,9 +682,17 @@ fn one(
         }
     }
     let kind = data_in.get("kind").and_then(Value::as_str);
-    // 0.36.3 (X7): a person's own card, for everyone at home to read; only what its owner turned on
-    if c == "contacts" && (crate::mycard::is_card_id(&c, &id) || kind == Some(crate::mycard::KIND))
-    {
+    // 0.36.3 (X7): a person's own card, for everyone at home to read; only what its owner turned on. Only ever in
+    // its own collection, so Talk 0.25.5 and older (which sync contacts) never have one
+    if c == "contacts" && !deleted && kind == Some(crate::mycard::KIND) {
+        return Ok(err_words(
+            &c,
+            &id,
+            "mycard",
+            "A card goes in the mycard collection, never in contacts.",
+        ));
+    }
+    if crate::mycard::is_card_id(&c, &id) {
         if !deleted {
             if let Some((code, words)) =
                 crate::mycard::problem(s, &dev.person, &owner, &id, &data_in)?

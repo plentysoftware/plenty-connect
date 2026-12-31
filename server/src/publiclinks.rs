@@ -14,8 +14,15 @@ use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 
 const DAY: i64 = 86_400_000;
-// 0.36.3 (K16): one contact card, a copy taken when the link is made (`cardlinks`)
-const LINKABLE: [&str; 5] = ["calendars", "notes", "todo", "bookmarks", "contacts"];
+// 0.36.3 (K16): one contact card, or a person's own card (X7), a copy taken when the link is made (`cardlinks`)
+const LINKABLE: [&str; 6] = [
+    "calendars",
+    "notes",
+    "todo",
+    "bookmarks",
+    "contacts",
+    "mycard",
+];
 const FEED_DAYS: [f64; 5] = [1.0, 7.0, 30.0, 90.0, 365.0];
 
 /// A link as its owner sees it (`feedOf`).
@@ -157,10 +164,10 @@ impl Store {
 
     /// A card link's copy (0.36.3, K16) goes with its link.
     fn drop_card_copy(&self, coll: &str, id: &str) -> rusqlite::Result<()> {
-        if coll == "contacts" {
+        if crate::cardlinks::CARDS.contains(&coll) {
             self.db.execute(
                 "DELETE FROM meta WHERE k = ?",
-                params![crate::cardlinks::key(id)],
+                params![crate::cardlinks::key(coll, id)],
             )?;
         }
         Ok(())
@@ -517,7 +524,7 @@ pub fn feed_ics(c: &mut Ctx) -> Result<Answer, HttpError> {
 fn app_key(coll: &str) -> &str {
     match coll {
         "calendars" => "calendar",
-        "contacts" => "talk",
+        "contacts" | "mycard" => "talk",
         _ => coll,
     }
 }
@@ -701,7 +708,7 @@ fn read_thing(
     }
     let o = open_link(s, token)?;
     let d = &o.d;
-    if o.f.coll == "contacts" {
+    if crate::cardlinks::CARDS.contains(&o.f.coll.as_str()) {
         return crate::cardlinks::public_view(s, &o.r);
     }
     if o.f.coll == "bookmarks" {
@@ -1107,7 +1114,7 @@ fn put_link(
     body: &Value,
 ) -> Result<Value, HttpError> {
     let (r, d) = linkable(s, coll, id, person)?;
-    if coll == "contacts" {
+    if crate::cardlinks::CARDS.contains(&coll) {
         crate::cardlinks::put(s, &r, &d, person, body)?;
         return link_out(s, coll, id);
     }

@@ -1,10 +1,11 @@
 //! Card links (0.36.3, K16, `card-links` in hello.features): a public link to one contact card, made from a phone
-//! (`PUT /api/v1/public-links/contacts/:id`), so someone without Plenty can save it. The link holds a copy of the
+//! (`PUT /api/v1/public-links/contacts/:id`, or `mycard/:id` for the person's own card, X7), so someone without
+//! Plenty can save it. The link holds a copy of the
 //! card taken when it was made, so later changes never show through it; it's read only, lasts 7 days at most (1 to
 //! 7, 7 unless asked), and ends early with `DELETE`. A new link (`renew`) takes a new copy and stops the old one.
 //!
 //! The copy keeps the name, phones, emails, addresses, organisation and birthday, never notes, groups, the photo or
-//! the record's own id (the vCard's UID is new for each link). It's kept sealed in `meta` (`card-link:<id>`) beside
+//! the record's own id (the vCard's UID is new for each link). It's kept sealed in `meta` (`card-link:<coll>:<id>`) beside
 //! the link in `feeds`, and goes with it: ended, run out (dropped the next time it's looked at, and every night) or
 //! renewed. Opening the link is limited by address like every public link, and nothing about who opened it is kept:
 //! the link's last use is its date only.
@@ -23,9 +24,12 @@ pub const MOST_DAYS: i64 = 7;
 /// What the copy keeps.
 const KEPT: [&str; 6] = ["name", "phones", "emails", "addresses", "org", "birthday"];
 
+/// The collections a card link is for.
+pub const CARDS: [&str; 2] = ["contacts", "mycard"];
+
 /// The copy's meta key.
-pub fn key(id: &str) -> String {
-    format!("card-link:{id}")
+pub fn key(coll: &str, id: &str) -> String {
+    format!("card-link:{coll}:{id}")
 }
 
 /// The card as the link gives it: only what's kept, and a UID of its own.
@@ -89,30 +93,27 @@ pub fn put(
     let days = days_of(body)?;
     let now = s.clock.now();
     let renew = body.get("renew").is_some_and(crate::web::truthy);
-    let had = s.feed_of("contacts", &r.id)?;
+    let had = s.feed_of(&r.coll, &r.id)?;
     let fresh = had.is_none() || renew;
     if fresh {
         if had.is_some() {
-            s.drop_feed("contacts", &r.id)?;
+            s.drop_feed(&r.coll, &r.id)?;
         }
         let until = now + days * DAY;
-        s.feed_for("contacts", &r.id, &r.owner, Some(until))?;
-        s.set_feed(
-            "contacts",
-            &r.id,
-            Some(false),
-            Some(false),
-            Some(Some(until)),
+        s.feed_for(&r.coll, &r.id, &r.owner, Some(until))?;
+        s.set_feed(&r.coll, &r.id, Some(false), Some(false), Some(Some(until)))?;
+        s.meta_set(
+            &key(&r.coll, &r.id),
+            &json!({ "card": copy_of(d), "made": now }),
         )?;
-        s.meta_set(&key(&r.id), &json!({ "card": copy_of(d), "made": now }))?;
     } else if let Some(h) = had {
         if body.get("expiresDays").is_some() {
             // shorter or longer, never past 7 days from when it was made
             let until = (now + days * DAY).min(h.made + MOST_DAYS * DAY);
-            s.set_feed("contacts", &r.id, None, None, Some(Some(until)))?;
+            s.set_feed(&r.coll, &r.id, None, None, Some(Some(until)))?;
         }
         if let Some(on) = body.get("on") {
-            s.set_feed("contacts", &r.id, None, Some(!crate::web::truthy(on)), None)?;
+            s.set_feed(&r.coll, &r.id, None, Some(!crate::web::truthy(on)), None)?;
         }
     }
     s.note(
@@ -163,7 +164,7 @@ pub fn public_view(s: &Store, r: &RecordRow) -> Result<Value, HttpError> {
             "This link has been turned off, or has run out.",
         )
     };
-    let kept = s.meta_get(&key(&r.id))?.ok_or_else(gone)?;
+    let kept = s.meta_get(&key(&r.coll, &r.id))?.ok_or_else(gone)?;
     let card = kept.get("card").cloned().ok_or_else(gone)?;
     let mut lines: Vec<Value> = Vec::new();
     for p in list(&card, "phones") {
@@ -230,18 +231,25 @@ pub fn tidy(s: &Store, now: i64) -> rusqlite::Result<usize> {
     };
     let mut dropped = 0;
     for k in keys {
-        let id = k.trim_start_matches("card-link:");
+        let (coll, id) = k
+            .trim_start_matches("card-link:")
+            .split_once(':')
+            .unwrap_or(("", ""));
         let live: Option<Option<i64>> =
             s.db.query_row(
-                "SELECT expires FROM feeds WHERE coll = 'contacts' AND id = ?",
-                [id],
+                "SELECT expires FROM feeds WHERE coll = ? AND id = ?",
+                [coll, id],
                 |r| r.get(0),
             )
             .optional()?;
-        let card = s.get_record("contacts", id)?.filter(|r| !r.deleted);
+        let card = if CARDS.contains(&coll) {
+            s.get_record(coll, id)?.filter(|r| !r.deleted)
+        } else {
+            None
+        };
         let over = live.is_none_or(|e| e.is_some_and(|e| e <= now)) || card.is_none();
         if over {
-            s.db.execute("DELETE FROM feeds WHERE coll = 'contacts' AND id = ?", [id])?;
+            s.db.execute("DELETE FROM feeds WHERE coll = ? AND id = ?", [coll, id])?;
             s.db.execute("DELETE FROM meta WHERE k = ?", [&k])?;
             dropped += 1;
         }
@@ -264,9 +272,13 @@ mod tests {
             "uid": "dev_aaaaaaaa.c1",
         }));
         assert!(c.get("notes").is_none() && c.get("groups").is_none() && c.get("photo").is_none());
-        assert_eq!(c["phones"][0]["number"], "0491 570 006");
-        assert!(c["uid"]
-            .as_str()
+        assert_eq!(
+            c.pointer("/phones/0/number").and_then(Value::as_str),
+            Some("0491 570 006")
+        );
+        assert!(c
+            .get("uid")
+            .and_then(Value::as_str)
             .is_some_and(|u| u.starts_with("plenty-card-")));
         assert_eq!(name_of(&c), "Alex Sample");
     }
