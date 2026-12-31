@@ -2,6 +2,10 @@
 
 _STATUS.md says where Plenty Connect is now (at most 40 lines, Plenty Core 0.35.2's rule); everything before is here, newest first. This file was `docs/STATUS-history.md` until 0.36.3. The full STATUS as it stood on 26 December 2026, kept when STATUS.md was cut to its short form (under 40 lines). Each release's runs, decisions and Carry rows up to 0.35.5 are here._
 
+## 0.36.4
+
+0.36.4 was tagged but never built; its changes ship as 0.36.5. The tags `v0.36.4` and `android-v0.36.4` stay where they are (on 243c8f1, a docs-only commit with `[skip ci]`, which starts no tag workflows) and are never used. Never put `[skip ci]` on a commit meant for release.
+
 ## 0.36.3 (moved here from STATUS.md on 31 Dec 2026, for 0.36.4)
 
 ### Version, as it stood
