@@ -447,14 +447,13 @@ fn sync_page(app: &App) -> Page {
         plenty_ui::words::word("plenty_connect_never").to_string()
     };
     let apps = crate::words::plural("rd_apps_count", app.home.borrow().apps().len(), &[]);
-    let instant = match e {
-        None => None,
-        Some(e) => Some(w(if e.instant_on {
+    let instant = e.map(|e| {
+        w(if e.instant_on {
             "rd_sync_instant_on"
         } else {
             "rd_sync_instant_off"
-        })),
-    };
+        })
+    });
     let (checking, checked) = {
         let s = app.settings.borrow();
         (s.checking, s.checked)

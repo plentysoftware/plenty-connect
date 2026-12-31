@@ -11,7 +11,7 @@ use plenty_sync::family;
 use plenty_ui::settings::{Page, Row, Section};
 use serde_json::Value;
 
-use super::{action_with, open, s};
+use super::{action_with, open};
 use crate::App;
 
 /// The welcome page.
