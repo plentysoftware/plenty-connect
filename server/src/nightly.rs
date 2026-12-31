@@ -343,6 +343,8 @@ impl Store {
         crate::devtidy::nightly(self, now)?;
         // 0.36.2 (K22): merge snapshots after their 30 days
         crate::merge::prune_snapshots(self, now);
+        // 0.36.3 (K16): card links' copies once their link has gone
+        crate::cardlinks::tidy(self, now)?;
         let dropped = self.drop_unused_files(now - 30 * DAY)?;
         if dropped > 0 {
             self.note("files-dropped", &json!({ "files": dropped }))?;

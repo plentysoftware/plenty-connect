@@ -14,7 +14,8 @@ use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 
 const DAY: i64 = 86_400_000;
-const LINKABLE: [&str; 4] = ["calendars", "notes", "todo", "bookmarks"];
+// 0.36.3 (K16): one contact card, a copy taken when the link is made (`cardlinks`)
+const LINKABLE: [&str; 5] = ["calendars", "notes", "todo", "bookmarks", "contacts"];
 const FEED_DAYS: [f64; 5] = [1.0, 7.0, 30.0, 90.0, 365.0];
 
 /// A link as its owner sees it (`feedOf`).
@@ -72,6 +73,7 @@ impl Store {
                 "DELETE FROM feeds WHERE coll = ? AND id = ?",
                 params![coll, id],
             )?;
+            self.drop_card_copy(coll, id)?;
             return Ok(None);
         }
         let token = atrest::open_text(self.key(), sealed.as_deref().unwrap_or(""), "feed-token");
@@ -153,8 +155,20 @@ impl Store {
         Ok(())
     }
 
+    /// A card link's copy (0.36.3, K16) goes with its link.
+    fn drop_card_copy(&self, coll: &str, id: &str) -> rusqlite::Result<()> {
+        if coll == "contacts" {
+            self.db.execute(
+                "DELETE FROM meta WHERE k = ?",
+                params![crate::cardlinks::key(id)],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Takes a link away (`dropFeed`): whether there was one.
     pub fn drop_feed(&self, coll: &str, id: &str) -> rusqlite::Result<bool> {
+        self.drop_card_copy(coll, id)?;
         Ok(self.db.execute(
             "DELETE FROM feeds WHERE coll = ? AND id = ?",
             params![coll, id],
@@ -501,10 +515,10 @@ pub fn feed_ics(c: &mut Ctx) -> Result<Answer, HttpError> {
 // ---------------------------------------------------------------- 0.21.0: public links
 
 fn app_key(coll: &str) -> &str {
-    if coll == "calendars" {
-        "calendar"
-    } else {
-        coll
+    match coll {
+        "calendars" => "calendar",
+        "contacts" => "talk",
+        _ => coll,
     }
 }
 
@@ -516,6 +530,9 @@ fn problem_of(coll: &str, d: Option<&Value>) -> Option<&'static str> {
     let kind = d.get("kind").and_then(Value::as_str);
     if coll == "bookmarks" {
         return crate::bookmarks::public_problem("", d);
+    }
+    if coll == "contacts" && kind == Some("group") {
+        return Some("not-found");
     }
     if coll == "todo" && kind != Some("list") {
         return Some("not-found");
@@ -684,6 +701,9 @@ fn read_thing(
     }
     let o = open_link(s, token)?;
     let d = &o.d;
+    if o.f.coll == "contacts" {
+        return crate::cardlinks::public_view(s, &o.r);
+    }
     if o.f.coll == "bookmarks" {
         return crate::bookmarks::public_view(s, &o.r, d);
     }
@@ -1087,6 +1107,10 @@ fn put_link(
     body: &Value,
 ) -> Result<Value, HttpError> {
     let (r, d) = linkable(s, coll, id, person)?;
+    if coll == "contacts" {
+        crate::cardlinks::put(s, &r, &d, person, body)?;
+        return link_out(s, coll, id);
+    }
     let mode = match body.get("mode") {
         None => None,
         Some(Value::String(m)) if m == "write" => Some(true),

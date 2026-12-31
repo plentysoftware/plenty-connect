@@ -682,6 +682,18 @@ fn one(
         }
     }
     let kind = data_in.get("kind").and_then(Value::as_str);
+    // 0.36.3 (X7): a person's own card, for everyone at home to read; only what its owner turned on
+    if c == "contacts" && (crate::mycard::is_card_id(&c, &id) || kind == Some(crate::mycard::KIND))
+    {
+        if !deleted {
+            if let Some((code, words)) =
+                crate::mycard::problem(s, &dev.person, &owner, &id, &data_in)?
+            {
+                return Ok(err_words(&c, &id, code, &words));
+            }
+        }
+        share = crate::mycard::SHARE.into();
+    }
     if (c == "wallet" && kind == Some("id"))
         || PRIVATE_ONLY.contains(&c.as_str())
         || (c == "notes" && kind == Some("template"))

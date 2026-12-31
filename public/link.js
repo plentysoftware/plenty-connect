@@ -36,10 +36,10 @@ function gone() {
   main.replaceChildren(h('section', { class: 'card card-body gone' }, h('h1', {}, "This link doesn't work any more"), h('p', { class: 'muted' }, 'Ask whoever sent it for a new one.')), foot());
 }
 // 0.30: a navy top bar with what it is and whose; the same look and font as the web page
-const WHAT = { sheet: ['An emergency sheet', 'read only'], note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'], bookmarks: ['A folder of links', 'read only'] };
+const WHAT = { card: ['A contact card', 'read only, a copy'], sheet: ['An emergency sheet', 'read only'], note: ['A note', 'you can change it'], list: ['A list', 'you can tick and add'], calendar: ['A calendar', 'you can add and change events'], bookmarks: ['A folder of links', 'read only'] };
 const top = (d, ...more) => {
   const [what, can] = WHAT[d.kind] ?? ['Something', 'you can change it'];
-  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${({ note: 'notes', bookmarks: 'bookmarks', sheet: 'connect' })[d.kind] ?? 'todo'}.svg`, alt: '', width: 36, height: 36 });
+  const dot = d.kind === 'calendar' ? h('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : h('img', { class: 'app-icon', src: `/icons/${({ note: 'notes', bookmarks: 'bookmarks', sheet: 'connect', card: 'talk' })[d.kind] ?? 'todo'}.svg`, alt: '', width: 36, height: 36 });
   if (d.kind === 'calendar') dot.style.background = d.color;
   return [h('header', { class: 'link-bar' }, dot, h('div', { class: 'grow' }, h('h1', {}, d.name), h('p', {}, `${what} shared by ${d.house ?? 'a household'} · ${d.write ? can : 'read only'}`)), ...more), err];
 };
@@ -93,6 +93,21 @@ function sheet(d) {
     g.lines.length ? g.lines.map((l) => h('div', { class: 'todo' }, h('span', { class: 'grow' }, h('strong', {}, l.left)), l.right ? h('span', {}, l.right) : null)) : h('p', { class: 'muted' }, 'Nothing yet')));
   const printing = h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Print');
   main.replaceChildren(...top(d, printing), h('p', { class: 'muted' }, 'Keep it where everyone at home can find it.'), ...groups, foot());
+}
+
+// ---- one contact card (0.36.3, K16): a copy taken when the link was made, and Save contact (a .vcf file)
+function card(d) {
+  const save = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => {
+    const url = URL.createObjectURL(new Blob([d.vcf], { type: 'text/vcard' }));
+    const a = h('a', { href: url, download: `${(d.name || 'contact').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'contact'}.vcf` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } }, 'Save contact');
+  const lines = (d.lines ?? []).map((l) => h('div', { class: 'todo' }, h('span', { class: 'muted' }, l.label), h('span', { class: 'grow' }, l.value)));
+  main.replaceChildren(...top(d), h('section', { class: 'card card-body' }, lines.length ? lines : h('p', { class: 'muted' }, 'Just a name.'), h('p', {}, save)),
+    h('p', { class: 'muted' }, 'A copy of the card from when the link was made. The link lasts 7 days at most.'), foot());
 }
 
 // ---- a to-do list
@@ -267,7 +282,7 @@ async function load() {
     const d = await ask('GET', `?from=${month.getTime() - 2 * 86_400_000}&to=${next(1).getTime() + 2 * 86_400_000}`);
     if (mine !== turn) return;
     document.title = d.name;
-    ({ note, list, calendar, bookmarks, sheet })[d.kind]?.(d);
+    ({ note, list, calendar, bookmarks, sheet, card })[d.kind]?.(d);
   } catch (e) {
     if (e.status === 404) gone();
     else if (!main.childElementCount) main.replaceChildren(h('section', { class: 'card card-body' }, say('error', e.message), h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => load() }, 'Try again'))));

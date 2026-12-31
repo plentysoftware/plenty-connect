@@ -114,6 +114,10 @@ fn sees_of(g: &Value) -> Vec<(String, String, Right)> {
 /// What a guest may do with one thing: the right it was given, the right of the calendar, list or folder it's in
 /// if that was given, or `None` (also for anyone who isn't a guest, and for a guest whose time is over).
 pub fn right(s: &Store, person: &str, coll: &str, id: &str) -> rusqlite::Result<Option<Right>> {
+    // 0.36.3 (X7): a person's own card is never a guest's, whatever their list says
+    if crate::mycard::is_card_id(coll, id) {
+        return Ok(None);
+    }
     let Some(g) = kept(s, person)? else {
         return Ok(None);
     };
@@ -222,6 +226,14 @@ fn checked(s: &Store, me: &str, x: &Value) -> Result<(String, String, Right), Ht
     let r = right_of(&words).ok_or_else(|| HttpError::new(400, "right", BAD_RIGHT))?;
     if PRIVATE_ONLY.contains(&c.as_str()) {
         return Err(HttpError::new(400, "private-only", NOT_SHAREABLE));
+    }
+    // 0.36.3 (X7): a person's own card is for the household only
+    if crate::mycard::is_card_id(&c, &id) {
+        return Err(HttpError::new(
+            400,
+            "mycard",
+            "A card is only for the people at home, never a guest.",
+        ));
     }
     let row = s.get_record(&c, &id)?.filter(|r| !r.deleted);
     let Some(row) = row else {

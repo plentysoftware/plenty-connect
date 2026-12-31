@@ -1193,19 +1193,19 @@ impl Routes {
         );
         r.on(
             "GET",
-            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks|contacts)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_get,
         );
         r.on(
             "PUT",
-            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks|contacts)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_put,
         );
         r.on(
             "DELETE",
-            "/api/v1/public-links/(calendars|notes|todo|bookmarks)/([A-Za-z0-9_.:-]{1,128})",
+            "/api/v1/public-links/(calendars|notes|todo|bookmarks|contacts)/([A-Za-z0-9_.:-]{1,128})",
             Kind::Phone,
             crate::publiclinks::phone_link_drop,
         );

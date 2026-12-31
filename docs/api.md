@@ -160,7 +160,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/web/apps` | The web page (signed in) | 0.21.0: `{ apps: [{ key, name, syncs, on, colls, synced, devices, wanted }] }` (also in `/web/overview`). |
 | PUT | `/api/v1/web/apps/<key>` | The web page (signed in) | 0.21.0: `{ on }`. While off, that app's phones get 403 `app-off` for everything but hello, leaving and joining. 0.30.0: an app nobody has decided on (unticked at setup) is switched on by the first phone that syncs it; off stays off. |
 | GET/PUT/DELETE | `/api/v1/web/public/(calendars\|notes\|todo)/<id>` | The web page (signed in) | 0.21.0: a public link. PUT `{ on?, mode?: read\|write, expiresDays?: 1\|7\|30\|90\|365\|null, renew? }` → `{ link: { url, subscribe, mode, on, made, used, expires, outside } \| null }`. |
-| GET/PUT/DELETE | `/api/v1/public-links/(calendars\|notes\|todo\|bookmarks)/<id>` | Its owner's phone (signed) | 0.21.0: the same, for a person's own things. A Plenty Bookmarks folder (`public-folders`): read only, never a locked folder; `link.subscribe` is its RSS feed. |
+| GET/PUT/DELETE | `/api/v1/public-links/(calendars\|notes\|todo\|bookmarks\|contacts)/<id>` | Its owner's phone (signed) | 0.21.0: the same, for a person's own things. A Plenty Bookmarks folder (`public-folders`): read only, never a locked folder; `link.subscribe` is its RSS feed. A contact card (0.36.3, K16, `card-links`): a copy, read only, 1 to 7 days; see Card links. |
 | GET | `/api/v1/feed/<token>.rss` | Anyone with the link | `public-folders`: a public Bookmarks folder's newest 50 links as RSS 2.0 (titles, addresses, sites, tags, dates; never notes). |
 | GET, POST | `/api/v1/public` | Anyone with a link (`X-Plenty-Link: <token>`) | 0.21.0: what the link opens (`?from=&to=` for a calendar, up to 100 days), and changes to it when it's read and write: `{ op: save\|add\|set\|remove, … }`. 0.30.0: the answer also has `house`, the household's name (the link page shows it, and nothing else of theirs). |
 | GET | `/api/v1/web/calendar?from=&to=` | The web page (signed in) | 0.21.0: shared calendars' events, for the month view. |
@@ -681,3 +681,43 @@ once an admin gives it to them. Kept sealed in `meta` like every meta value.
 - **Guests:** `POST /api/v1/web/guests` takes `sheet: true` (off unless ticked), and `PUT
   /api/v1/web/guests/<id>/sheet` `{ on }` gives it or takes it back (`{ guest }`, with `sheet`; 409 `ended`). Logged as
   `guest-sheet`.
+
+## Each person's own card (0.36.3, X7, feature `my-card`)
+
+A person's own contact card, for everyone at home: a `contacts` record of kind `mycard` under the id
+`mycard-<their person id>` (Plenty Core's ids keep `<app>-per_xxxxxxxx` that person's). It travels like any record,
+through `POST` and `GET /api/v1/sync` and the instant sync (the push ping and the live channel), so phones hear a
+change at once.
+
+- **Who sees it:** everyone at home, read only. The server keeps it shared `household:view` whatever the phone asks
+  (the answer's `share` says so). Only its owner changes or deletes it. A guest never sees one, even listed by id
+  (`POST /api/v1/web/guests` refuses it, `400 mycard`), and a guest can't make one (`guest`).
+- **What's on it:** `{ kind: "mycard", name, photo?, show?, phones?, emails?, addresses?, org?, birthday? }`, the
+  fields in `download`'s vCard shapes (`phones: [{ number, type }]`, `emails: [{ address, type }]`, `addresses: [{
+  street, city, region, postcode, country, type }]`). The name is always on, and needed (`name`). The photo (a file
+  hash) is on unless `show.photo` is `false`. Every other field is off until `show.<field>` is `true`.
+- **Only what's on is kept:** a card carrying a field that's off is refused (`not-shown`), and so is any other field
+  (`mycard-field`), a `show` that isn't `{ field: true|false }` (`mycard-show`), someone else's id, an owner other
+  than the person, or a group (`mycard`). The phone keeps the rest of its own card to itself, so nothing the owner
+  didn't turn on is ever on the server, in a backup, a download or CardDAV.
+
+## Card links (0.36.3, K16, feature `card-links`)
+
+A public link to one contact card, for someone without Plenty: `PUT /api/v1/public-links/contacts/<id>` from the
+contact's owner's phone, `{ on, mode: "read", expiresDays: 1–7, renew }`; the answer is `{ link }`, as for other
+public links. A group (`kind: "group"`) has none (404).
+
+- **A copy:** the link keeps the card as it was when the link was made (the name, phones, emails, addresses,
+  organisation and birthday; never notes, groups, the photo or the record's id, and the vCard's UID is new). Later
+  changes never show through it; `renew: true` makes a new link with a new copy, and the old one stops.
+- **Read only, 7 days at most:** `mode: "write"` is refused (409); `expiresDays` is 1 to 7 (7 when left out). A
+  change to `expiresDays` never takes it past 7 days from when it was made.
+- **Ended early:** `DELETE /api/v1/public-links/contacts/<id>` stops it at once. Its copy (sealed in `meta`,
+  `card-link:<id>`) goes with the link: ended, renewed, run out (the next time it's looked at, and every night) or
+  its contact deleted.
+- **The page:** `GET /api/v1/public` (the `X-Plenty-Link` header, limited by address like every public link)
+  answers `{ kind: "card", name, lines: [{ label, value }], vcf, made, write: false }`; `/link#…` shows a small card
+  with Save contact (the `.vcf`).
+- **Nothing kept about who opened it:** only the link's last use, as a date. The log notes `card-link-made` and
+  `card-link-changed` with who and how many days, never the card.
+

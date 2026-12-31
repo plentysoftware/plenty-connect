@@ -1,0 +1,159 @@
+// 0.36.3 (X7, K16): each person's own card for the household, and card links. A card is a contacts record of kind
+// mycard under `mycard-<person id>`: everyone at home reads it through the sync, only its owner changes it, a guest
+// never sees one; only the name and photo are on by themselves, and a field that's off is never kept. A card link is
+// a copy of one card taken when it's made, read only, 7 days at most, ended early with DELETE. Made-up people only.
+// The Rust server only (the Node server stays 0.22.0, so these are skipped under `npm test`).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, joinAs, phoneOf, sync, recordAs } from './blackbox/lib.mjs';
+
+const DAY = 86_400_000;
+let T;
+let on = false;
+let alice;
+before(async () => {
+  T = await startServer();
+  alice = await joinAs(T, 'x', { person: T.adminId, app: 'talk' });
+  const f = (await alice.call('GET', '/api/v1/hello')).json.features ?? [];
+  on = f.includes('my-card') && f.includes('card-links');
+});
+after(async () => {
+  if (T) await T.close();
+});
+const only = (name, fn) => test(name, async (t) => {
+  if (!on) return t.skip('this server has no family cards or card links yet (older than 0.36.3)');
+  return fn(t);
+});
+const ok = (r) => {
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return r.json;
+};
+const publicGet = (token) => T.req('GET', '/api/v1/public', { headers: { 'X-Plenty-Link': token } });
+const card = (extra = {}) => ({ kind: 'mycard', name: { given: 'Sam', family: 'Sample' }, ...extra });
+
+only('a card: everyone at home reads it, only its owner changes it, and only what is turned on is kept', async () => {
+  const sam = await joinAs(T, 'Sam Sample', { app: 'talk' });
+  const kim = await joinAs(T, 'Kim Adult', { app: 'talk' });
+  const id = `mycard-${sam.person}`;
+  // a field that's off is refused, and nothing is kept
+  let r = await sync(sam, { c: 'contacts', id, base: 0, data: card({ phones: [{ number: '0491 570 006' }] }) });
+  assert.equal(r.error, 'not-shown', JSON.stringify(r));
+  assert.equal(await recordAs(kim, 'contacts', id), null);
+  // name and photo by themselves; asked private, it's still the household's to read
+  r = await sync(sam, { c: 'contacts', id, base: 0, share: 'private', data: card({ photo: 'a'.repeat(64), phones: [] }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.share, 'household:view');
+  let seen = await recordAs(kim, 'contacts', id);
+  assert.equal(seen.owner, sam.person);
+  assert.deepEqual(seen.data.name, { given: 'Sam', family: 'Sample' });
+  // the phone turned on, and the change heard by everyone at home
+  r = await sync(sam, { c: 'contacts', id, base: r.rev, data: card({ show: { phones: true }, phones: [{ number: '0491 570 006' }] }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  seen = await recordAs(kim, 'contacts', id);
+  assert.equal(seen.data.phones[0].number, '0491 570 006');
+  // the photo turned off can't be kept with it
+  const bad = await sync(sam, { c: 'contacts', id, base: r.rev, data: card({ show: { photo: false }, photo: 'a'.repeat(64) }) });
+  assert.equal(bad.error, 'not-shown');
+  // fields a card can't have, a card without a name, and someone else's card are refused
+  assert.equal((await sync(sam, { c: 'contacts', id, base: r.rev, data: card({ notes: 'x' }) })).error, 'mycard-field');
+  assert.equal((await sync(sam, { c: 'contacts', id, base: r.rev, data: { kind: 'mycard', name: '' } })).error, 'name');
+  const theirs = await sync(kim, { c: 'contacts', id: `mycard-${kim.person}x`, base: 0, data: card() });
+  assert.ok(theirs.error, JSON.stringify(theirs));
+  const notMine = await sync(kim, { c: 'contacts', id: `kim.card`, base: 0, data: card() });
+  assert.equal(notMine.error, 'mycard');
+  // Kim can't change or delete Sam's card
+  const change = await sync(kim, { c: 'contacts', id, base: r.rev, data: card({ name: 'Not Sam' }) });
+  assert.ok(!change.ok, JSON.stringify(change));
+  const del = await sync(kim, { c: 'contacts', id, base: r.rev, deleted: true });
+  assert.ok(!del.ok, JSON.stringify(del));
+  // Sam deletes it, and Kim's phone hears it went
+  const gone = await sync(sam, { c: 'contacts', id, base: r.rev, deleted: true });
+  assert.equal(gone.ok, true, JSON.stringify(gone));
+  assert.equal((await recordAs(kim, 'contacts', id)).deleted, true);
+});
+
+only('a guest never sees a card, not even given it by id, and never puts one out', async () => {
+  const lee = await joinAs(T, 'Lee Sample', { app: 'talk' });
+  const id = `mycard-${lee.person}`;
+  assert.equal((await sync(lee, { c: 'contacts', id, base: 0, data: card({ name: 'Lee Sample' }) })).ok, true);
+  const ends = (await T.now()) + 3 * DAY;
+  // an admin can't give a guest a card, not even their own
+  const mine = `mycard-${alice.person}`;
+  assert.equal((await sync(alice, { c: 'contacts', id: mine, base: 0, data: card({ name: 'Alice Admin' }) })).ok, true);
+  const refused = await T.web('POST', '/api/v1/web/guests', { name: 'Priya Sitter', ends, sees: [{ c: 'contacts', id: mine, right: 'view' }] });
+  assert.equal(refused.status, 400, JSON.stringify(refused.json));
+  assert.equal(refused.json.error, 'mycard');
+  const made = ok(await T.web('POST', '/api/v1/web/guests', { name: 'Priya Sitter', ends, sees: [] }));
+  const priya = phoneOf(T, () => T.now());
+  const j = await T.boxed('POST', '/api/v1/join', { code: made.code, name: 'ignored', device: { pub: priya.pub, name: 'Priya\'s phone', app: 'talk', version: '0.20.0' } });
+  assert.equal(j.status, 200, JSON.stringify(j.json));
+  priya.id = j.json.deviceId;
+  priya.person = j.json.person.id;
+  for (const x of [id, mine]) {
+    const seen = await recordAs(priya, 'contacts', x);
+    assert.ok(!seen || !seen.data, 'a guest never has a card');
+  }
+  const hers = await sync(priya, { c: 'contacts', id: `mycard-${priya.person}`, base: 0, data: card({ name: 'Priya' }) });
+  assert.equal(hers.error, 'guest');
+});
+
+only('a card link: a copy from when it was made, read only, 7 days at most, ended early', async () => {
+  const pip = await joinAs(T, 'Pip Sample', { app: 'talk' });
+  const id = `${pip.id.slice(0, 12)}.c1`;
+  let r = await sync(pip, { c: 'contacts', id, base: 0, data: { name: { given: 'Rowan', family: 'Example' }, phones: [{ number: '0491 570 157', type: 'cell' }], emails: [{ address: 'rowan@example.com' }], notes: 'met at the markets', groups: ['Friends'] } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // read only, and 1 to 7 days
+  assert.equal((await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true, mode: 'write' })).status, 409);
+  assert.equal((await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true, expiresDays: 30 })).status, 400);
+  const made = ok(await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true }));
+  assert.equal(made.link.mode, 'read');
+  const now = await T.now();
+  assert.ok(Math.abs(made.link.expires - (now + 7 * DAY)) < 60_000, 'it lasts 7 days');
+  const token = made.link.url.split('#')[1];
+  let page = await publicGet(token);
+  assert.equal(page.status, 200, JSON.stringify(page.json));
+  assert.equal(page.json.kind, 'card');
+  assert.equal(page.json.write, false);
+  assert.equal(page.json.name, 'Rowan Example');
+  assert.deepEqual(page.json.lines, [{ label: 'Phone', value: '0491 570 157' }, { label: 'Email', value: 'rowan@example.com' }]);
+  assert.match(page.json.vcf, /^BEGIN:VCARD\r\n/);
+  assert.match(page.json.vcf, /TEL;TYPE=cell:0491 570 157/);
+  assert.ok(!page.json.vcf.includes('markets') && !page.json.vcf.includes('Friends'), 'never its notes or groups');
+  assert.ok(!page.json.vcf.includes(id), 'never the record\'s own id');
+  // a change after the link was made doesn't show through it
+  r = await sync(pip, { c: 'contacts', id, base: r.rev, data: { name: { given: 'Rowan', family: 'Changed' }, phones: [{ number: '0491 570 110' }] } });
+  assert.equal(r.ok, true);
+  page = await publicGet(token);
+  assert.equal(page.json.name, 'Rowan Example');
+  // nothing can be changed through it
+  const write = await T.req('POST', '/api/v1/public', { body: { op: 'add', title: 'x' }, headers: { 'X-Plenty-Link': token, Origin: T.base } });
+  assert.notEqual(write.status, 200);
+  // it can't be stretched past 7 days from when it was made
+  await T.advance(2 * DAY);
+  const longer = ok(await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { expiresDays: 7 }));
+  assert.ok(longer.link.expires <= made.link.made + 7 * DAY);
+  // a new link takes a new copy and stops the old one
+  const again = ok(await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true, renew: true, expiresDays: 1 }));
+  const token2 = again.link.url.split('#')[1];
+  assert.equal((await publicGet(token)).status, 404);
+  page = ok(await publicGet(token2));
+  assert.equal(page.name, 'Rowan Changed');
+  // ended early: it stops at once, and its copy goes with it
+  ok(await pip.call('DELETE', `/api/v1/public-links/contacts/${id}`));
+  assert.equal((await publicGet(token2)).status, 404);
+  assert.equal((await T.query(`SELECT COUNT(*) AS n FROM meta WHERE k = 'card-link:${id}'`))[0].n, 0);
+  // run out: after its day it's gone
+  const third = ok(await pip.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true, expiresDays: 1 }));
+  await T.advance(DAY + 60_000);
+  assert.equal((await publicGet(third.link.url.split('#')[1])).status, 404);
+  // only its owner gives a contact a link, and never a group
+  const kim = await joinAs(T, 'Kim Other', { app: 'talk' });
+  assert.equal((await kim.call('PUT', `/api/v1/public-links/contacts/${id}`, { on: true })).status, 403);
+  const g = `${pip.id.slice(0, 12)}.g1`;
+  assert.equal((await sync(pip, { c: 'contacts', id: g, base: 0, data: { kind: 'group', name: 'Friends' } })).ok, true);
+  assert.equal((await pip.call('PUT', `/api/v1/public-links/contacts/${g}`, { on: true })).status, 404);
+  // the log has the date and who made it, never the card
+  const log = await T.query("SELECT detail FROM log WHERE kind = 'card-link-made'");
+  assert.ok(log.length >= 1);
+  assert.ok(log.every((l) => !String(l.detail).includes('Rowan') && !String(l.detail).includes(id)));
+});

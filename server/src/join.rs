@@ -67,7 +67,7 @@ pub const COLLECTIONS: [&str; 35] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 77] = [
+pub const FEATURES: [&str; 79] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -185,6 +185,9 @@ pub const FEATURES: [&str; 77] = [
     "dav",
     "friend-copy",
     "emergency-sheet",
+    // 0.36.3 (X7, K16): each person's own card for the household, and card links
+    "my-card",
+    "card-links",
 ];
 
 /// Checked against when the name isn't known, so a wrong name takes as long as a wrong passphrase (`DUMMY_HASH`).
