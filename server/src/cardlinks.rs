@@ -172,7 +172,7 @@ fn std_b64(bytes: &[u8]) -> String {
             x => x,
         })
         .collect();
-    while out.len() % 4 != 0 {
+    while !out.len().is_multiple_of(4) {
         out.push('=');
     }
     out
