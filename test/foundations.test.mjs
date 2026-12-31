@@ -80,6 +80,8 @@ only('server health says the version, the disk, backups and what needs fixing, i
   assert.equal(typeof h.testRestore.on, 'boolean', JSON.stringify(h.testRestore));
   assert.equal(typeof h.away.set, 'boolean', JSON.stringify(h.away));
   assert.ok(h.diskCheck === null || typeof h.diskCheck.ok === 'boolean', JSON.stringify(h.diskCheck));
+  // the away address's certificate: null until the daily check has looked at the address set now
+  assert.ok(h.awayCert === null || typeof h.awayCert.ok === 'boolean', JSON.stringify(h.awayCert));
 });
 
 only('a backup counts its things and checks the disk, for Server health', async () => {

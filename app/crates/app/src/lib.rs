@@ -537,6 +537,11 @@ pub fn run(
         let app = app.clone();
         move || apps::close(&app)
     });
+    // a message's Undo (0.36.4, A10)
+    win.on_message_undone({
+        let app = app.clone();
+        move |what| admin::message_undo(&app, &what)
+    });
     // Home's health card opens Server health; its buttons are the fixes (0.36.4, K5)
     win.on_health_open({
         let app = app.clone();

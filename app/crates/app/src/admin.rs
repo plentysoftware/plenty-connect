@@ -743,6 +743,8 @@ fn build(app: &App, id: &str) -> Page {
         health::page(app)
     } else if id == health::STORAGE_ALL {
         health::storage_all(app)
+    } else if id == health::ACTIVITY {
+        health::activity(app)
     } else if rest::owns(id) {
         rest::page(app, id)
     } else if id == refuel::PAGE {
@@ -1749,8 +1751,22 @@ fn percent(v: &str) -> String {
 
 fn say(app: &App, words: &str) {
     if let Some(win) = app.w.upgrade() {
+        win.set_message_undo(SharedString::new());
         win.set_message(words.into());
     }
+}
+
+/// A message with Undo on it (0.36.4, A10: after a merge); `what` says what Undo undoes.
+fn say_undo(app: &App, words: &str, what: &str) {
+    if let Some(win) = app.w.upgrade() {
+        win.set_message_undo(what.into());
+        win.set_message(words.into());
+    }
+}
+
+/// The message's Undo was tapped.
+pub fn message_undo(app: &Rc<App>, what: &str) {
+    rest::message_undo(app, what);
 }
 
 /// Taking someone off: keep their data, or have it deleted in 30 days (with a last warning). Either way, to the
@@ -6988,11 +7004,6 @@ pub fn draw_tabs(app: &App) {
     let query = app.admin.borrow().people_query.trim().to_lowercase();
     let people = list(hello.as_ref(), "people");
     let users = list(ov.as_ref(), "users");
-    win.set_people_label(
-        plural("cn_status_people", people.len(), &[])
-            .to_uppercase()
-            .into(),
-    );
     let rows: Vec<MainRow> = people
         .iter()
         .filter(|p| query.is_empty() || s(p, "name").unwrap_or("").to_lowercase().contains(&query))
@@ -7026,34 +7037,34 @@ pub fn draw_tabs(app: &App) {
         .collect();
     win.set_people_rows(rows_model(rows));
     win.set_people_admin(true);
-    // the overview's "phones" are the apps' connections (one per app on each phone); a phone is one of a
-    // person's devices, with its apps on it: "1 phone · 20 connections"
-    let connections = list(ov.as_ref(), "phones").len();
+    // "6 people · 14 devices" over the list (0.36.4, A8): a device is one of a person's, with its apps on it
     let phones_n: usize = list(ov.as_ref(), "users")
         .into_iter()
         .map(|u| list(Some(u), "devices").len())
         .sum();
-    win.set_people_more(rows_model(vec![
-        main_row(
-            "device",
-            w("rd_every_device").into(),
-            format!(
-                "{} · {}",
-                plural("rd_phones_n", phones_n, &[]),
-                plural("rd_connections_n", connections, &[])
-            ),
-            true,
-            PHONES,
-        ),
-        main_row(
-            "qr",
-            w("cn_add_phone").into(),
-            String::new(),
-            true,
-            "add_device",
-        ),
-    ]));
-    win.set_people_devices_label(w("cn_phones").to_uppercase().into());
+    win.set_people_label(
+        format!(
+            "{} · {}",
+            plural("cn_status_people", people.len(), &[]),
+            plural("cn_devices_count", phones_n, &[])
+        )
+        .to_uppercase()
+        .into(),
+    );
+    // Devices left the People tab (0.36.4, A11): each person's page has theirs, and Server › Devices has everyone's.
+    // What's left under the people is invite links still waiting (A9)
+    let invites = if app.home.borrow().admin() {
+        rest::invites_waiting(app)
+    } else {
+        None
+    };
+    win.set_people_more(rows_model(
+        invites
+            .map(|(title, line)| main_row("link", title, line, true, rest::INVITES))
+            .into_iter()
+            .collect(),
+    ));
+    win.set_people_devices_label(rest::rw("invites").to_uppercase().into());
     win.set_w_add_person(w("rd_add_person").into());
     // Server: the household's things, then the server
     // the server's own Home Assistant page says whether it's linked (hello's "homeAssistant" only says whether
@@ -7076,18 +7087,83 @@ pub fn draw_tabs(app: &App) {
         .filter(|t| *t > 0);
     // what teens and children asked for (0.36.0, F6): "2 requests waiting for you", or nothing
     let asks = ov.as_ref().and_then(|_| requests_line(app));
-    win.set_server_label(w("rd_household").to_uppercase().into());
-    // Server health first (0.36.4, K5): "Running · 0.36.4", or what's wrong
-    let health = if app.home.borrow().admin() {
-        health::row(app)
-    } else {
-        None
-    };
+    // the Server tab as drawn (0.36.4, A18, A19): the server's own card, then the household's
+    win.set_server_label(w("rd_server").to_uppercase().into());
+    let is_admin = app.home.borrow().admin();
+    let health = if is_admin { health::row(app) } else { None };
     let mut server_rows: Vec<MainRow> = health
         .map(|(title, line)| main_row("server", title, line, true, health::PAGE))
         .into_iter()
         .collect();
-    server_rows.extend(vec![
+    let backups_line = if is_admin {
+        health::backups_line(app)
+    } else {
+        None
+    };
+    server_rows.push(main_row(
+        "archive",
+        w("cn_backups").into(),
+        backups_line
+            .or_else(|| last_backup.map(|t| fill("rd_last_backup_line", &[&ago(Some(t))])))
+            .unwrap_or_default(),
+        true,
+        BACKUPS,
+    ));
+    server_rows.push(main_row(
+        "device",
+        w("cn_phones").into(),
+        health::devices_line(ov.as_ref()),
+        true,
+        PHONES,
+    ));
+    if rest::has(app, "away-guide") {
+        server_rows.push(main_row(
+            "globe",
+            health::away_title(),
+            if is_admin {
+                health::away_line(app).unwrap_or_default()
+            } else {
+                String::new()
+            },
+            true,
+            rest::more::AWAY,
+        ));
+    }
+    server_rows.push(main_row(
+        "data",
+        health::storage_title(),
+        String::new(),
+        true,
+        health::STORAGE_ALL,
+    ));
+    win.set_server_rows(rows_model(server_rows));
+    win.set_web_label(w("rd_household").to_uppercase().into());
+    let mut house_rows = vec![
+        main_row(
+            "eye-log",
+            health::activity_title(),
+            String::new(),
+            true,
+            health::ACTIVITY,
+        ),
+        main_row(
+            "download",
+            w("cn_download").into(),
+            String::new(),
+            true,
+            DOWNLOAD,
+        ),
+    ];
+    if rest::has(app, "emergency-sheet") {
+        house_rows.push(main_row(
+            "sos",
+            rest::sheet::title(),
+            String::new(),
+            true,
+            rest::sheet::SHEET,
+        ));
+    }
+    house_rows.extend(vec![
         main_row(
             "bell",
             w("rd_requests").into(),
@@ -7095,6 +7171,7 @@ pub fn draw_tabs(app: &App) {
             true,
             REQUESTS,
         ),
+        main_row("bin", w("cn_deleted").into(), String::new(), true, DELETED),
         main_row(
             "home",
             w("cn_ha").into(),
@@ -7107,27 +7184,6 @@ pub fn draw_tabs(app: &App) {
             true,
             HA,
         ),
-        main_row("bin", w("cn_deleted").into(), String::new(), true, DELETED),
-        main_row(
-            "archive",
-            w("cn_backups").into(),
-            last_backup
-                .map(|t| fill("rd_last_backup_line", &[&ago(Some(t))]))
-                .unwrap_or_default(),
-            true,
-            BACKUPS,
-        ),
-        main_row(
-            "download",
-            w("cn_download").into(),
-            String::new(),
-            true,
-            DOWNLOAD,
-        ),
-    ]);
-    win.set_server_rows(rows_model(server_rows));
-    win.set_web_label(w("rd_server").to_uppercase().into());
-    win.set_web_rows(rows_model(vec![
         main_row(
             "server",
             w("rd_server_settings").into(),
@@ -7142,7 +7198,8 @@ pub fn draw_tabs(app: &App) {
             true,
             "scan_signin",
         ),
-    ]));
+    ]);
+    win.set_web_rows(rows_model(house_rows));
     win.set_server_note(SharedString::new());
     // the server's storage, for admins (Plenty Core 0.35.0's StorageMeter): its parts in the family's colours
     let meter = if app.home.borrow().admin() {

@@ -89,6 +89,8 @@ enum Need {
     Asking(String),
     /// Deletes the server holds for your answer (0.36.0): opens Recently deleted's Waiting for you.
     Held,
+    /// One of the admin's pages (0.36.4): the away address's certificate opens Server health.
+    Page(String),
     /// A friend's Plenty Connect (0.36.3, K3): silent for 14 days with their copy kept here, or ours 3 nights behind:
     /// opens that friend's page.
     Friend(String),
@@ -962,6 +964,7 @@ pub fn draw_glance(app: &App) {
     } else {
         None
     };
+    let cert_warning = glance.as_ref().and_then(|g| g.cert_warning.clone());
     let mut h = app.home.borrow_mut();
     let admin = h.admin();
     win.set_is_admin(admin);
@@ -1157,6 +1160,15 @@ pub fn draw_glance(app: &App) {
             }
         }
     }
+    // the away address's certificate, from 14 days before it runs out (0.36.4): opens Server health
+    if let Some(words) = cert_warning {
+        rows.push(crate::NeedRow {
+            icon: crate::icon("globe"),
+            text: words.into(),
+            button: SharedString::new(),
+        });
+        needs.push(Need::Page(crate::admin::health::PAGE.into()));
+    }
     // big deletes held for this person's answer (0.36.0): the only rows a person who isn't an admin sees
     if !admin {
         rows.clear();
@@ -1242,6 +1254,7 @@ pub fn need_acted(app: &Rc<App>, i: usize) {
         Some(Need::Asking(key)) => crate::apps::open(app, key, None),
         Some(Need::Held) => crate::admin::open(app, crate::admin::MINE_DELETED.to_string()),
         Some(Need::Friend(id)) => crate::admin::open_friend(app, &id),
+        Some(Need::Page(id)) => crate::admin::open(app, id),
         None => {}
     }
 }

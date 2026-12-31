@@ -166,6 +166,7 @@ pub fn web(c: &mut Ctx) -> Result<Answer, HttpError> {
         "diskCheck": disk_check,
         "testRestore": crate::testrestore::summary(&s)?,
         "away": crate::away::summary(&s)?,
+        "awayCert": crate::awaycert::summary(&s, now),
         "problems": found,
     })))
 }

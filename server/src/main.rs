@@ -21,6 +21,7 @@ mod app;
 mod apps;
 mod auth;
 mod away;
+mod awaycert;
 mod backups;
 mod bookmarks;
 mod brake;

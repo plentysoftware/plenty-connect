@@ -313,9 +313,6 @@ pub fn people_rows(app: &App) -> Vec<Row> {
 /// Server settings' extra rows: Away from home, and the switch for calendars and contacts in other apps.
 pub fn server_rows(app: &App) -> Vec<Row> {
     let mut rows = Vec::new();
-    if has(app, "away-guide") {
-        rows.push(page_row(rw("away"), "globe", AWAY.into(), None));
-    }
     if has(app, "dav") {
         if let Some(d) = get(app, DAV_WEB) {
             rows.push(Row::Toggle {

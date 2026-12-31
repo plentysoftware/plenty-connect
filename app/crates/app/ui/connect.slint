@@ -255,6 +255,10 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> w-see-all;
     in property <string> w-see-fewer;
     in-out property <bool> needs-all;
+    // a message's Undo (0.36.4): what it undoes ("" for none), its words, and the tap
+    in-out property <string> message-undo;
+    in property <string> w-undo: "Undo";
+    callback message-undone(string);
     in property <string> needs-title;
     in property <[NeedRow]> needs;
     in property <string> this-phone-title;
@@ -722,7 +726,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 }
                             }
                         }
-                        if root.joined && root.tab == 2 && root.people-admin: VerticalLayout {
+                        if root.joined && root.tab == 2 && root.people-admin && root.people-more.length > 0: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.people-devices-label; letter-spacing: 1.5px; }
                             Card {
@@ -791,7 +795,11 @@ export component ConnectWindow inherits PlentyWindow {
             if root.message != "": Message {
                 text: root.message;
                 stays: root.long-messages ? 10s : 4s;
-                gone => { root.message = ""; }
+                // Undo on it when there's something to undo (0.36.4: after a merge)
+                can-undo: root.message-undo != "";
+                action-label: root.w-undo;
+                undo => { root.message-undone(root.message-undo); root.message-undo = ""; root.message = ""; }
+                gone => { root.message = ""; root.message-undo = ""; }
             }
         }
 

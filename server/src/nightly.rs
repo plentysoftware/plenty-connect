@@ -491,6 +491,8 @@ impl App {
         // 0.36.3 (K3): a bit of each copy going to a friend's server, and a restore being fetched onto a server not
         // set up yet (first, so nothing before it stops it; the store isn't held while the network is used)
         crate::friend::tick(self);
+        // 0.36.4 (K5): the away address's certificate, once a day (the store isn't held while it's checked)
+        crate::awaycert::tick(self);
         // Home Assistant, then calendar links when due (fetched without holding the store)
         crate::ha::cycle(self)?;
         crate::links::tick(self)?;

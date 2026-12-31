@@ -248,7 +248,11 @@ folder's shape doesn't change.
   as it was made; null for a backup made before 0.36.4), `diskCheck: { at, ok } | null` (SQLite's quick check of the
   database on the disk, made before each backup; meta `disk-check`), `testRestore: { on, at, ok, from }` (the weekly
   test's last result, `at` null before the first) and `away: { method, name, set }` (the way chosen in Away from home,
-  and whether the away address is set).
+  and whether the away address is set). `awayCert: { ok, notAfter, days, warn, problem, checked } | null`: once a day
+  (an hour after a check that couldn't finish, at once for a new address) the server opens TLS to its own away address,
+  checks the certificate against the public authorities and reads its notAfter; nothing is sent and no body read
+  (`awaycert.rs`, meta `away-cert`). `warn` from 14 days left; `problem` is "Couldn't check the certificate"; null with
+  no away address or none checked yet for the address there now.
 - **Roles (F1, Adult by default):** `GET /api/v1/web/roles`: `{ people: { <id>: role }, roles: [{ id, name, line }],
   default: "adult" }`, roles `admin`, `adult`, `teen`, `child`, `carer`. `PUT /api/v1/web/people/<id>/role {role}`:
   Admin makes them an admin; any other role takes admin away (409 `last-admin` for the last one). Each phone hears

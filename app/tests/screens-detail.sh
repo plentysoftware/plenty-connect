@@ -62,6 +62,23 @@ sleep 1
 shot detail-person-page
 say "a person's page: pictured (detail-person-page.png)"
 adb shell input keyevent BACK
+# Server health (0.36.4, K5): Home's health card opens it, with its rows in words
+$UI tap "Home" 30 >> "$OUT/log.txt" || fail "no Home tab"
+$UI tap-start "Everything's in step" 30 >> "$OUT/log.txt" || fail "no health card on Home"
+$UI wait "Running" 20 >> "$OUT/log.txt" || fail "Server health didn't open from Home's card"
+$UI wait "Disk health" 10 >> "$OUT/log.txt" || fail "Server health has no Disk health row"
+sleep 1
+shot detail-server-health
+say "Server health: pictured (detail-server-health.png)"
+adb shell input keyevent BACK
+# the activity log (0.36.4, A19), from the Server tab
+$UI tap "Server" 30 >> "$OUT/log.txt" || fail "no Server tab"
+$UI tap-start "Activity log" 20 >> "$OUT/log.txt" || fail "no Activity log on the Server tab"
+$UI gone "Loading" >> "$OUT/log.txt" || sleep 3
+sleep 1
+shot detail-activity
+say "the activity log: pictured (detail-activity.png)"
+adb shell input keyevent BACK
 sleep 1
 adb shell pidof "$PKG" > /dev/null || fail "the app stopped"
 say "detail pages done"

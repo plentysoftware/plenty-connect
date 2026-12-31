@@ -19,6 +19,11 @@ use crate::App;
 pub const PAGE: &str = "serverhealth";
 /// The household's Storage clean-up: each person's, from one page.
 pub const STORAGE_ALL: &str = "storageall";
+/// The activity log (0.36.4, A19), as the web page has it.
+pub const ACTIVITY: &str = "activity";
+const ACTIVITY_PATH: &str = "/api/v1/web/activity?limit=50";
+/// A device that hasn't been in touch for this long is quiet (the redesign's Server › Devices).
+const QUIET: i64 = 90 * DAY;
 
 const DAY: i64 = 86_400_000;
 const DAYS: [&str; 7] = [
@@ -67,9 +72,23 @@ const WORDS: &[(&str, &str)] = &[
     ("test_not_yet", "Not run yet"),
     ("test_off", "Off"),
     ("away", "Away address"),
+    ("away_title", "Away from home"),
     ("away_set", "%1$s · set"),
     ("away_on", "Set"),
     ("away_not", "Not set up yet"),
+    ("cert_days", "Certificate renews in %1$s days"),
+    ("cert_one", "Certificate renews in 1 day"),
+    ("cert_today", "Certificate runs out today"),
+    ("cert_gone", "Certificate ran out %1$s days ago"),
+    ("cert_couldnt", "Couldn't check the certificate"),
+    (
+        "cert_need",
+        "The away address's certificate runs out in %1$s days",
+    ),
+    (
+        "cert_need_gone",
+        "The away address's certificate has run out",
+    ),
     ("instant", "Instant sync"),
     ("instant_line", "%1$s of %2$s listening"),
     ("instant_off", "Off"),
@@ -87,6 +106,20 @@ const WORDS: &[(&str, &str)] = &[
         "What each person keeps on the server, and what can go",
     ),
     ("storage_none", "Nobody's here yet."),
+    ("backups_line", "Last %1$s · test OK"),
+    ("backups_line_bad", "Last %1$s · test failed"),
+    ("backups_last", "Last %1$s"),
+    ("devices_line", "%1$s · %2$s quiet"),
+    ("activity", "Activity log"),
+    (
+        "activity_desc",
+        "What happened on the server, in words, for 90 days",
+    ),
+    ("activity_none", "Nothing has happened yet."),
+    (
+        "activity_more",
+        "The newest 50. Search and filter every line on the web page.",
+    ),
 ];
 
 fn hw(name: &str) -> String {
@@ -188,6 +221,8 @@ pub struct Tile {
 /// when there is one, and the tiles. None until the server has answered.
 pub struct Glance {
     pub problem: Option<(String, String)>,
+    /// From 14 days before the away address's certificate runs out, Waiting for you's words (0.36.4).
+    pub cert_warning: Option<String>,
     pub fixes: Vec<(String, String)>,
     pub tiles: Vec<Tile>,
 }
@@ -280,8 +315,20 @@ pub fn glance(app: &App) -> Option<Glance> {
             danger: false,
         });
     }
+    let cert_warning = h
+        .get("awayCert")
+        .filter(|c| flag(c, "ok") && flag(c, "warn"))
+        .and_then(|c| int(c, "/days"))
+        .map(|d| {
+            if d < 0 {
+                hw("cert_need_gone")
+            } else {
+                hfill("cert_need", &[&d.to_string()])
+            }
+        });
     Some(Glance {
         problem,
+        cert_warning,
         fixes,
         tiles,
     })
@@ -420,7 +467,9 @@ fn sections(app: &App, h: &Value) -> Vec<Section> {
         ));
     }
     if let Some(a) = h.get("away").filter(|v| !v.is_null()) {
+        let cert = h.get("awayCert").filter(|v| !v.is_null()).map(cert_line);
         let line = match (s(a, "name"), flag(a, "set")) {
+            _ if cert.is_some() => cert.unwrap_or_default(),
             (Some(n), true) => hfill("away_set", &[n]),
             (Some(n), false) => n.to_string(),
             (None, true) => hw("away_on"),
@@ -458,6 +507,20 @@ fn sections(app: &App, h: &Value) -> Vec<Section> {
     out
 }
 
+/// The away address's certificate in words: "Certificate renews in 41 days", or that it couldn't be checked.
+fn cert_line(c: &Value) -> String {
+    if !flag(c, "ok") {
+        return hw("cert_couldnt");
+    }
+    match int(c, "/days") {
+        None => hw("cert_couldnt"),
+        Some(d) if d < 0 => hfill("cert_gone", &[&(-d).to_string()]),
+        Some(0) => hw("cert_today"),
+        Some(1) => hw("cert_one"),
+        Some(d) => hfill("cert_days", &[&d.to_string()]),
+    }
+}
+
 /// The Server tab's Server health row: "Running · 0.36.0", or what's wrong.
 pub fn row(app: &App) -> Option<(String, String)> {
     let h = get(app, HEALTH_PATH)?;
@@ -466,6 +529,105 @@ pub fn row(app: &App) -> Option<(String, String)> {
         |p| s(p, "title").unwrap_or("").to_string(),
     );
     Some((hw("row"), line))
+}
+
+/// The Server tab's Backups line: "Last 3:00 am · test OK".
+pub fn backups_line(app: &App) -> Option<String> {
+    let h = get(app, HEALTH_PATH)?;
+    let made = int(&h, "/lastBackup/made").filter(|t| *t > 0)?;
+    let at = when(app, made);
+    let test = h
+        .get("testRestore")
+        .and_then(|t| t.get("ok"))
+        .and_then(Value::as_bool);
+    Some(match test {
+        Some(true) => hfill("backups_line", &[&at]),
+        Some(false) => hfill("backups_line_bad", &[&at]),
+        None => hfill("backups_last", &[&at]),
+    })
+}
+
+/// The Server tab's Devices line: "14 · 1 quiet" (quiet: not in touch for over 3 months).
+pub fn devices_line(overview: Option<&Value>) -> String {
+    let quiet_before = now() - QUIET;
+    let mut all = 0;
+    let mut quiet = 0;
+    for u in list(overview, "users") {
+        for d in list(Some(u), "devices") {
+            all += 1;
+            let synced = int(d, "/synced").unwrap_or(0);
+            if synced > 0 && synced < quiet_before {
+                quiet += 1;
+            }
+        }
+    }
+    if quiet > 0 {
+        hfill("devices_line", &[&all.to_string(), &quiet.to_string()])
+    } else {
+        all.to_string()
+    }
+}
+
+/// Away from home's row name.
+pub fn away_title() -> String {
+    hw("away_title")
+}
+
+/// The Server tab's Away from home line: the way chosen ("Tailscale"), or not set up yet.
+pub fn away_line(app: &App) -> Option<String> {
+    let h = get(app, HEALTH_PATH)?;
+    let a = h.get("away").filter(|v| !v.is_null())?;
+    Some(match (s(a, "name"), flag(a, "set")) {
+        (Some(n), _) => n.to_string(),
+        (None, true) => hw("away_on"),
+        (None, false) => hw("away_not"),
+    })
+}
+
+/// Storage clean-up's row name.
+pub fn storage_title() -> String {
+    hw("storage")
+}
+
+/// The activity log's row name.
+pub fn activity_title() -> String {
+    hw("activity")
+}
+
+/// The activity log (A19): the newest 50 lines in the server's words, each with when; the rest on the web page.
+pub fn activity(app: &App) -> Page {
+    let sections = match get(app, ACTIVITY_PATH) {
+        None => waiting(app, ACTIVITY_PATH),
+        Some(a) => {
+            let rows: Vec<Row> = list(Some(&a), "items")
+                .into_iter()
+                .map(|l| {
+                    let at = int(l, "/at").unwrap_or(0);
+                    Row::Fixed {
+                        title: s(l, "text").unwrap_or("").to_string(),
+                        info: None,
+                        value: String::new(),
+                    }
+                    .lined(&when(app, at))
+                })
+                .collect();
+            if rows.is_empty() {
+                vec![super::note(hw("activity_none"))]
+            } else {
+                let mut out = vec![Section { label: None, rows }];
+                if flag(&a, "more") {
+                    out.push(super::note(hw("activity_more")));
+                }
+                out
+            }
+        }
+    };
+    Page {
+        id: ACTIVITY.into(),
+        title: hw("activity"),
+        description: hw("activity_desc"),
+        sections,
+    }
 }
 
 /// The household's Storage clean-up: each person, opening their own.
@@ -520,7 +682,7 @@ mod tests {
         let at = 1_798_686_000_000;
         assert_eq!(when_at(at, at + 3_600_000, 0), "3:00 am");
         assert_eq!(when_at(at, at + DAY, 0), "Yesterday");
-        assert_eq!(when_at(at, at + 3 * DAY, 0), "Sunday");
+        assert_eq!(when_at(at, at + 3 * DAY, 0), "Thursday");
         assert_eq!(when_at(at, at + 30 * DAY, 0), "31 Dec 2026");
         assert_eq!(clock(13 * 3_600_000 + 5 * 60_000), "1:05 pm");
         assert_eq!(clock(0), "12:00 am");

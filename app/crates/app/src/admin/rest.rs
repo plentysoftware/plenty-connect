@@ -75,6 +75,10 @@ const WORDS: &[(&str, &str)] = &[
     ("invites_desc", "Links that let someone new join, once"),
     ("invites_info", "Each link works once and ends after %1$s hours. Only the link you make is shown, and only once."),
     ("invites_none", "No invite links yet."),
+    ("invites_waiting_one", "1 invite link waiting"),
+    ("invites_waiting_many", "%1$s invite links waiting"),
+    ("invites_ends_hour", "Ends within the hour"),
+    ("invites_ends_hours", "Ends in %1$s hours"),
     ("invite_new", "New invite link"),
     ("invite_new_info", "Someone new joins with it from any Plenty app"),
     ("invite_for", "New links are for"),
@@ -158,6 +162,7 @@ const WORDS: &[(&str, &str)] = &[
     ("history_count", "%1$s versions kept"),
     ("history_label", "History"),
     ("storage", "Storage clean-up"),
+    ("room", "Room on the server"),
     ("storage_desc", "What takes the room, and what can go"),
     ("storage_used", "%1$s of %2$s used"),
     ("storage_used_free", "%1$s used"),
@@ -358,7 +363,7 @@ pub fn server_rows(app: &App) -> Vec<Row> {
     if has(app, "admin-letter") {
         rows.push(page_row(rw("letter"), "mail", LETTER.into(), None));
     }
-    rows.extend(sheet::row(app));
+    // the emergency sheet and Away from home are on the Server tab itself (0.36.4, A18)
     rows.extend(more::server_rows(app));
     rows
 }
@@ -377,6 +382,34 @@ fn invite_line(app: &App, l: &Value) -> String {
         }
         _ => rw("invite_ended"),
     }
+}
+
+/// The People tab's line on invite links still waiting (the redesign's page 34, A9): "1 invite link waiting" and
+/// "ends in 31 hours" (the soonest), or None when none is waiting (or the server has no invite links).
+pub fn invites_waiting(app: &App) -> Option<(String, String)> {
+    if !has(app, "invite-links") {
+        return None;
+    }
+    let d = get(app, INVITES_PATH)?;
+    let now = super::now();
+    let waiting: Vec<i64> = list(Some(&d), "links")
+        .into_iter()
+        .filter(|l| s(l, "status") == Some("waiting"))
+        .map(|l| int(l, "expires"))
+        .collect();
+    let soonest = *waiting.iter().min()?;
+    let title = if waiting.len() == 1 {
+        rw("invites_waiting_one")
+    } else {
+        rfill("invites_waiting_many", &[&waiting.len().to_string()])
+    };
+    let hours = ((soonest - now).max(0) + 3_599_999) / 3_600_000;
+    let line = if hours <= 1 {
+        rw("invites_ends_hour")
+    } else {
+        rfill("invites_ends_hours", &[&hours.to_string()])
+    };
+    Some((title, line))
 }
 
 fn invites(app: &App) -> Page {
@@ -1029,11 +1062,20 @@ fn devices_path(person: &str) -> String {
 pub fn person_section(app: &App, person: &str) -> Option<Section> {
     let mut rows = Vec::new();
     if has(app, "storage-tidy") {
+        // Room on the server, "3.2 GB of 20 GB used" (the redesign's person page, A13): opens their Storage clean-up
+        let room = get(app, &storage_path(person)).map(|d| {
+            let (used, limit) = (int(&d, "used"), int(&d, "limit"));
+            if limit > 0 {
+                rfill("storage_used", &[&super::size(used), &super::size(limit)])
+            } else {
+                rfill("storage_used_free", &[&super::size(used)])
+            }
+        });
         rows.push(page_row(
-            rw("storage"),
+            rw("room"),
             "data",
             format!("{STORAGE}{person}"),
-            None,
+            room,
         ));
     }
     if has(app, "merge-people") {
@@ -1507,7 +1549,7 @@ fn merge_go(app: &Rc<App>, from: String) {
             },
             move |app, out| {
                 done(app, out);
-                say(app, &say_done);
+                super::say_undo(app, &say_done, "merge");
             },
         );
         return;
@@ -1528,12 +1570,19 @@ fn merge_go(app: &Rc<App>, from: String) {
                 &[OVERVIEW],
                 move |app, out| {
                     done(app, out);
-                    say(app, &words);
+                    super::say_undo(app, &words, "merge");
                 },
             )
         },
         |_| {},
     );
+}
+
+/// The message's Undo (0.36.4, A10): "Merged into Leo. Undo".
+pub fn message_undo(app: &Rc<App>, what: &str) {
+    if what == "merge" {
+        merge_undo(app);
+    }
 }
 
 fn merge_undo(app: &Rc<App>) {

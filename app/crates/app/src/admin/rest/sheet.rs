@@ -131,10 +131,9 @@ pub fn owns(page: &str) -> bool {
     page == SHEET || page.starts_with(GROUP)
 }
 
-/// The row that opens the sheet (Settings › Plenty Connect, Home and the Server tab), when the server has it.
-pub fn row(app: &App) -> Option<Row> {
-    has(app, "emergency-sheet")
-        .then(|| page_row(rw("sheet"), "sos", SHEET.into(), Some(rw("sheet_row_info"))))
+/// The sheet's name, for the Server tab's row (0.36.4).
+pub fn title() -> String {
+    rw("sheet")
 }
 
 /// Settings › Plenty Connect's row for the sheet, for everyone, when the server has it.
