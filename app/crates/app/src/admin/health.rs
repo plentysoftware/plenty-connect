@@ -1,0 +1,540 @@
+//! Server health (0.36.4, K5), for admins: Home's card at a glance (Last backup, Test restore, Disk, Version, and
+//! what's wrong with its fix as the main button) and the Server health page it opens (Running, Version, Disk, Disk
+//! health, Last backup, Test restore, Away address, Instant sync, and Update at the foot only when something newer
+//! is out). Also the household's Storage clean-up, each person's from one page. Everything comes from the server's
+//! `GET /api/v1/web/health`, which the web page reads too.
+
+use std::rc::Rc;
+
+use plenty_ui::settings::{Page, Row, Section};
+use serde_json::Value;
+
+use super::{
+    action_with, flag, get, list, medium_date, now, open, page_row, s, size, waiting, BACKUPS,
+    HEALTH_PATH, OVERVIEW, UPDATE_PATH,
+};
+use crate::App;
+
+/// The Server health page.
+pub const PAGE: &str = "serverhealth";
+/// The household's Storage clean-up: each person's, from one page.
+pub const STORAGE_ALL: &str = "storageall";
+
+const DAY: i64 = 86_400_000;
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+const WORDS: &[(&str, &str)] = &[
+    ("title", "Server health"),
+    ("desc", "How the server is: running, version, disk, backups"),
+    ("row", "Server health"),
+    ("running", "Running"),
+    ("running_today", "Started today"),
+    ("running_one", "1 day without a restart"),
+    ("running_days", "%1$s days without a restart"),
+    ("version", "Version %1$s"),
+    ("version_ready", "%1$s is ready · what's new"),
+    ("version_ok", "Up to date"),
+    ("version_tile_ready", "%1$s ready"),
+    ("new", "New"),
+    ("disk", "Disk"),
+    ("disk_line", "%1$s used · %2$s free of %3$s"),
+    ("disk_backups", "Backups %1$s"),
+    ("disk_unknown", "The server can't see its disk"),
+    ("disk_health", "Disk health"),
+    ("disk_good", "Good · checked %1$s"),
+    (
+        "disk_bad",
+        "A problem was found · checked %1$s. Back up now, and check the disk.",
+    ),
+    ("disk_not_yet", "Checked at the next backup"),
+    ("last_backup", "Last backup"),
+    ("last_good_backup", "Last good backup"),
+    ("backup_things", "%1$s · %2$s things"),
+    ("backup_none", "None yet"),
+    ("test_restore", "Test restore"),
+    ("test_ok", "Test restore OK"),
+    ("test_bad", "Test restore failed"),
+    ("test_ok_line", "OK · %1$s"),
+    ("test_bad_line", "Didn't open · %1$s"),
+    ("test_not_yet", "Not run yet"),
+    ("test_off", "Off"),
+    ("away", "Away address"),
+    ("away_set", "%1$s · set"),
+    ("away_on", "Set"),
+    ("away_not", "Not set up yet"),
+    ("instant", "Instant sync"),
+    ("instant_line", "%1$s of %2$s listening"),
+    ("instant_off", "Off"),
+    ("update_to", "Update to %1$s"),
+    ("free", "%1$s free"),
+    ("of", "of %1$s"),
+    ("yesterday", "Yesterday"),
+    ("today", "today"),
+    ("fix_backup", "Back up now"),
+    ("fix_storage", "Storage clean-up"),
+    ("fix_update", "Update"),
+    ("storage", "Storage clean-up"),
+    (
+        "storage_desc",
+        "What each person keeps on the server, and what can go",
+    ),
+    ("storage_none", "Nobody's here yet."),
+];
+
+fn hw(name: &str) -> String {
+    WORDS
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| (*v).to_string())
+        .unwrap_or_default()
+}
+
+fn hfill(name: &str, values: &[&str]) -> String {
+    let mut out = hw(name);
+    for (i, v) in values.iter().enumerate() {
+        out = out.replace(&format!("%{}$s", i + 1), v);
+    }
+    out
+}
+
+/// A number with commas, "14,205".
+fn grouped(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 {
+        format!("-{out}")
+    } else {
+        out
+    }
+}
+
+/// "3:00 am", from a time already in the phone's time zone.
+fn clock(local: i64) -> String {
+    let mins = local.div_euclid(60_000).rem_euclid(1440);
+    let (hour, min) = (mins / 60, mins % 60);
+    let h12 = if hour % 12 == 0 { 12 } else { hour % 12 };
+    format!("{h12}:{min:02} {}", if hour < 12 { "am" } else { "pm" })
+}
+
+/// When, as short as it can be said: "3:00 am" today, "Yesterday", the day's name this week, else the date.
+fn when_at(ms: i64, today: i64, offset: i64) -> String {
+    let day = |t: i64| (t + offset).div_euclid(DAY);
+    match day(today) - day(ms) {
+        0 => clock(ms + offset),
+        1 => hw("yesterday"),
+        2..=6 => DAYS
+            .get(usize::try_from((day(ms) + 4).rem_euclid(7)).unwrap_or(0))
+            .copied()
+            .unwrap_or("")
+            .to_string(),
+        _ => medium_date(ms, offset),
+    }
+}
+
+fn when(app: &App, ms: i64) -> String {
+    when_at(ms, now(), app.sys.offset(ms))
+}
+
+/// "today", "Yesterday" or a day, for "checked …".
+fn checked(app: &App, ms: i64) -> String {
+    let offset = app.sys.offset(ms);
+    if (now() + offset).div_euclid(DAY) == (ms + offset).div_euclid(DAY) {
+        hw("today")
+    } else {
+        when(app, ms)
+    }
+}
+
+fn int(v: &Value, k: &str) -> Option<i64> {
+    v.pointer(k).and_then(Value::as_i64)
+}
+
+fn bytes(v: &Value, k: &str) -> Option<i64> {
+    v.pointer(k)
+        .and_then(Value::as_u64)
+        .and_then(|n| i64::try_from(n).ok())
+}
+
+/// The problems that need fixing now (the update isn't one: it waits on Server health).
+fn urgent(h: &Value) -> Vec<&Value> {
+    list(Some(h), "problems")
+        .into_iter()
+        .filter(|p| s(p, "fix") != Some("update"))
+        .collect()
+}
+
+/// One of Home's tiles: its big words, the small words under them, and whether they're bad news.
+pub struct Tile {
+    pub value: String,
+    pub label: String,
+    pub danger: bool,
+}
+
+/// What Home's card shows for an admin: the problem first (its title, its words and its fixes as `(id, words)`)
+/// when there is one, and the tiles. None until the server has answered.
+pub struct Glance {
+    pub problem: Option<(String, String)>,
+    pub fixes: Vec<(String, String)>,
+    pub tiles: Vec<Tile>,
+}
+
+fn backup_tile(app: &App, h: &Value) -> Tile {
+    let failed = flag(h, "backupFailed");
+    let made = int(h, "/lastBackup/made").filter(|t| *t > 0);
+    Tile {
+        value: made.map_or_else(|| hw("backup_none"), |t| when(app, t)),
+        label: hw(if failed {
+            "last_good_backup"
+        } else {
+            "last_backup"
+        }),
+        danger: failed || made.is_none(),
+    }
+}
+
+fn disk_tile(h: &Value) -> Option<Tile> {
+    let total = bytes(h, "/disk/total")?;
+    let free = bytes(h, "/disk/free")?;
+    let low = list(Some(h), "problems")
+        .iter()
+        .any(|p| s(p, "code") == Some("disk-low"));
+    Some(Tile {
+        value: hfill("free", &[&size(free)]),
+        label: hfill("of", &[&size(total)]),
+        danger: low,
+    })
+}
+
+/// Home's card (K5), for an admin: what's wrong first, then the four tiles. Reads only the server's health, never
+/// Home's own state (Home is borrowed while it draws).
+pub fn glance(app: &App) -> Option<Glance> {
+    let h = get(app, HEALTH_PATH)?;
+    let found = urgent(&h);
+    let problem = found.first().map(|p| {
+        (
+            s(p, "title").unwrap_or("").to_string(),
+            s(p, "message").unwrap_or("").to_string(),
+        )
+    });
+    let mut fixes: Vec<(String, String)> = Vec::new();
+    for p in &found {
+        let id = s(p, "fix").unwrap_or("");
+        let words = match id {
+            "backup" => hw("fix_backup"),
+            "storage" => hw("fix_storage"),
+            _ => continue,
+        };
+        if !fixes.iter().any(|(k, _)| k == id) {
+            fixes.push((id.to_string(), words));
+        }
+    }
+    let mut tiles = vec![backup_tile(app, &h)];
+    if problem.is_none() {
+        let tr = h.get("testRestore").filter(|v| !v.is_null());
+        if let Some(tr) = tr {
+            let at = int(tr, "/at").filter(|t| *t > 0);
+            tiles.push(match (tr.get("ok").and_then(Value::as_bool), at) {
+                (Some(true), Some(at)) => Tile {
+                    value: hw("test_ok"),
+                    label: when(app, at),
+                    danger: false,
+                },
+                (Some(false), Some(at)) => Tile {
+                    value: hw("test_bad"),
+                    label: when(app, at),
+                    danger: true,
+                },
+                _ => Tile {
+                    value: hw("test_restore"),
+                    label: hw(if flag(tr, "on") {
+                        "test_not_yet"
+                    } else {
+                        "test_off"
+                    }),
+                    danger: false,
+                },
+            });
+        }
+    }
+    tiles.extend(disk_tile(&h));
+    if problem.is_none() {
+        let version = s(&h, "version").unwrap_or("").to_string();
+        let latest = s(&h, "latest").filter(|_| flag(&h, "available"));
+        tiles.push(Tile {
+            value: version,
+            label: latest.map_or_else(|| hw("version_ok"), |l| hfill("version_tile_ready", &[l])),
+            danger: false,
+        });
+    }
+    Some(Glance {
+        problem,
+        fixes,
+        tiles,
+    })
+}
+
+/// A fix button on Home's card.
+pub fn fix(app: &Rc<App>, id: &str) {
+    match id {
+        "backup" => super::act(app, BACKUPS, "backup_now", 0, 0),
+        "storage" => open(app, STORAGE_ALL.to_string()),
+        "update" => super::update(app),
+        _ => open(app, PAGE.to_string()),
+    }
+}
+
+fn line_row(title: String, id: &'static str, line: String, value: Option<String>) -> Row {
+    // a row that only says something is words, never a button that does nothing
+    let row = if id.is_empty() {
+        Row::Fixed {
+            title,
+            info: None,
+            value: value.unwrap_or_default(),
+        }
+    } else {
+        action_with(title, id, None, value, false)
+    };
+    row.lined(&line)
+}
+
+/// The Server health page (K5): each row in words, Update at the foot only when something newer is out.
+pub fn page(app: &App) -> Page {
+    // the update's own answer, so Update and the Version row can act on it
+    let _ = get(app, UPDATE_PATH);
+    let sections = match get(app, HEALTH_PATH) {
+        None => waiting(app, HEALTH_PATH),
+        Some(h) => sections(app, &h),
+    };
+    Page {
+        id: PAGE.into(),
+        title: hw("title"),
+        description: hw("desc"),
+        sections,
+    }
+}
+
+fn sections(app: &App, h: &Value) -> Vec<Section> {
+    let mut out = Vec::new();
+    let found = urgent(h);
+    if !found.is_empty() {
+        out.push(Section {
+            label: None,
+            rows: found
+                .iter()
+                .map(|p| Row::Status {
+                    headline: s(p, "title").unwrap_or("").to_string(),
+                    lines: vec![s(p, "message").unwrap_or("").to_string()],
+                    problem: None,
+                    ok: false,
+                })
+                .collect(),
+        });
+    }
+    let mut rows = Vec::new();
+    let days = int(h, "/runningDays").unwrap_or(0);
+    let running = match days {
+        0 => hw("running_today"),
+        1 => hw("running_one"),
+        n => hfill("running_days", &[&grouped(n)]),
+    };
+    rows.push(line_row(hw("running"), "", running, None));
+    let version = s(h, "version").unwrap_or("");
+    let latest = s(h, "latest").filter(|_| flag(h, "available"));
+    rows.push(line_row(
+        hfill("version", &[version]),
+        "hl_update",
+        latest.map_or_else(|| hw("version_ok"), |l| hfill("version_ready", &[l])),
+        latest.map(|_| hw("new")),
+    ));
+    out.push(Section { label: None, rows });
+    // the disk: what's used and free, what backups take, and the nightly check
+    let mut rows = Vec::new();
+    let disk = match (bytes(h, "/disk/total"), bytes(h, "/disk/free")) {
+        (Some(total), Some(free)) => {
+            let used = bytes(h, "/disk/used").unwrap_or(total - free);
+            let mut line = hfill("disk_line", &[&size(used), &size(free), &size(total)]);
+            if let Some(b) = bytes(h, "/disk/backups").filter(|b| *b > 0) {
+                line = format!("{line} · {}", hfill("disk_backups", &[&size(b)]));
+            }
+            line
+        }
+        _ => hw("disk_unknown"),
+    };
+    rows.push(line_row(hw("disk"), "hl_storage", disk, None));
+    let check = h.get("diskCheck").filter(|v| !v.is_null());
+    let health = match check {
+        Some(c) if flag(c, "ok") => {
+            hfill("disk_good", &[&checked(app, int(c, "/at").unwrap_or(0))])
+        }
+        Some(c) => hfill("disk_bad", &[&checked(app, int(c, "/at").unwrap_or(0))]),
+        None => hw("disk_not_yet"),
+    };
+    rows.push(line_row(hw("disk_health"), "", health, None));
+    out.push(Section { label: None, rows });
+    // backups, the weekly test, away from home and instant sync: each opens its own page
+    let mut rows = Vec::new();
+    let backup = match int(h, "/lastBackup/made").filter(|t| *t > 0) {
+        None => hw("backup_none"),
+        Some(t) => match int(h, "/lastBackup/things") {
+            Some(n) => hfill("backup_things", &[&when(app, t), &grouped(n)]),
+            None => when(app, t),
+        },
+    };
+    rows.push(page_row(
+        hw(if flag(h, "backupFailed") {
+            "last_good_backup"
+        } else {
+            "last_backup"
+        }),
+        "archive",
+        BACKUPS.into(),
+        Some(backup),
+    ));
+    if let Some(tr) = h.get("testRestore").filter(|v| !v.is_null()) {
+        let at = int(tr, "/at").filter(|t| *t > 0);
+        let line = match (tr.get("ok").and_then(Value::as_bool), at) {
+            (Some(true), Some(at)) => hfill("test_ok_line", &[&when(app, at)]),
+            (Some(false), Some(at)) => hfill("test_bad_line", &[&when(app, at)]),
+            _ if flag(tr, "on") => hw("test_not_yet"),
+            _ => hw("test_off"),
+        };
+        rows.push(page_row(
+            hw("test_restore"),
+            "check",
+            BACKUPS.into(),
+            Some(line),
+        ));
+    }
+    if let Some(a) = h.get("away").filter(|v| !v.is_null()) {
+        let line = match (s(a, "name"), flag(a, "set")) {
+            (Some(n), true) => hfill("away_set", &[n]),
+            (Some(n), false) => n.to_string(),
+            (None, true) => hw("away_on"),
+            (None, false) => hw("away_not"),
+        };
+        rows.push(page_row(
+            hw("away"),
+            "globe",
+            super::rest::more::AWAY.into(),
+            Some(line),
+        ));
+    }
+    let push_on = h.pointer("/push/on").and_then(Value::as_bool) == Some(true);
+    let instant = if push_on {
+        let n = int(h, "/push/listening").unwrap_or(0);
+        let of = int(h, "/devices").unwrap_or(0).max(n);
+        hfill("instant_line", &[&n.to_string(), &of.to_string()])
+    } else {
+        hw("instant_off")
+    };
+    rows.push(line_row(hw("instant"), "", instant, None));
+    out.push(Section { label: None, rows });
+    if let Some(l) = latest {
+        out.push(Section {
+            label: None,
+            rows: vec![action_with(
+                hfill("update_to", &[l]),
+                "hl_update",
+                None,
+                None,
+                false,
+            )],
+        });
+    }
+    out
+}
+
+/// The Server tab's Server health row: "Running · 0.36.0", or what's wrong.
+pub fn row(app: &App) -> Option<(String, String)> {
+    let h = get(app, HEALTH_PATH)?;
+    let line = urgent(&h).first().map_or_else(
+        || format!("{} · {}", hw("running"), s(&h, "version").unwrap_or("")),
+        |p| s(p, "title").unwrap_or("").to_string(),
+    );
+    Some((hw("row"), line))
+}
+
+/// The household's Storage clean-up: each person, opening their own.
+pub fn storage_all(app: &App) -> Page {
+    let sections = match get(app, OVERVIEW) {
+        None => waiting(app, OVERVIEW),
+        Some(o) => {
+            let rows: Vec<Row> = list(Some(&o), "users")
+                .into_iter()
+                .filter_map(|u| {
+                    let id = s(u, "id")?;
+                    let name = s(u, "name").unwrap_or("?").to_string();
+                    Some(page_row(
+                        name,
+                        "data",
+                        format!("{}{id}", super::rest::STORAGE),
+                        None,
+                    ))
+                })
+                .collect();
+            if rows.is_empty() {
+                vec![super::note(hw("storage_none"))]
+            } else {
+                vec![Section { label: None, rows }]
+            }
+        }
+    };
+    Page {
+        id: STORAGE_ALL.into(),
+        title: hw("storage"),
+        description: hw("storage_desc"),
+        sections,
+    }
+}
+
+/// What a row on these pages does.
+pub fn act(app: &Rc<App>, id: &str) {
+    match id {
+        "hl_update" => super::update(app),
+        "hl_storage" => open(app, STORAGE_ALL.to_string()),
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_read_short() {
+        // 31 Dec 2026, 3:00 am UTC, a Thursday
+        let at = 1_798_686_000_000;
+        assert_eq!(when_at(at, at + 3_600_000, 0), "3:00 am");
+        assert_eq!(when_at(at, at + DAY, 0), "Yesterday");
+        assert_eq!(when_at(at, at + 3 * DAY, 0), "Sunday");
+        assert_eq!(when_at(at, at + 30 * DAY, 0), "31 Dec 2026");
+        assert_eq!(clock(13 * 3_600_000 + 5 * 60_000), "1:05 pm");
+        assert_eq!(clock(0), "12:00 am");
+        assert_eq!(grouped(14_205), "14,205");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(1_000_000), "1,000,000");
+    }
+
+    #[test]
+    fn every_word_is_there() {
+        for (k, v) in WORDS {
+            assert!(!v.is_empty(), "{k}");
+            assert!(!v.contains('_'), "{k}");
+        }
+        assert!(hw("nothing").is_empty());
+    }
+}

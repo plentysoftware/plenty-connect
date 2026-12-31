@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use plenty_sync::link::JoinLink;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod admin;
 mod apps;
@@ -537,23 +537,20 @@ pub fn run(
         let app = app.clone();
         move || apps::close(&app)
     });
-    win.on_number_chosen({
+    // Home's health card opens Server health; its buttons are the fixes (0.36.4, K5)
+    win.on_health_open({
         let app = app.clone();
-        move |i| match i {
-            // People and Apps on open their tabs; Devices opens the list of every device
-            0 => {
-                if let Some(win) = app.w.upgrade() {
-                    win.set_tab(2);
-                }
-                admin::draw_tabs(&app);
-            }
-            1 => admin::open(&app, admin::PHONES.to_string()),
-            _ => {
-                if let Some(win) = app.w.upgrade() {
-                    win.set_tab(1);
-                }
-                apps::draw(&app);
-                apps::load_server(&app);
+        move || admin::open(&app, admin::health::PAGE.to_string())
+    });
+    win.on_health_fix({
+        let app = app.clone();
+        move |i| {
+            let id = app.w.upgrade().and_then(|win| {
+                win.get_health_fix_ids()
+                    .row_data(usize::try_from(i).unwrap_or(usize::MAX))
+            });
+            if let Some(id) = id {
+                admin::health::fix(&app, &id);
             }
         }
     });

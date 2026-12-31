@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 const DAY: i64 = 86_400_000;
+/// Where the nightly check of the database on the disk is kept (0.36.4, K5).
+pub const DISK_CHECK: &str = "disk-check";
 /// A recovery code lasts an hour.
 pub const RECOVERY_MS: i64 = 60 * 60 * 1000;
 
@@ -217,8 +219,17 @@ impl Store {
             .display()
             .to_string()
             .replace('\'', "''");
+        // 0.36.4 (K5): the database on the disk is checked first, for Server health's Disk health row
+        self.disk_check(now);
         self.db.execute_batch(&format!("VACUUM INTO '{into}'"))?;
         chmod(&tmp.join("plenty.db"), 0o600);
+        // 0.36.4 (K5): how many things the backup holds, for Server health's Last backup row
+        let things: i64 = self
+            .db
+            .query_row("SELECT COUNT(*) FROM records WHERE deleted = 0", [], |r| {
+                r.get(0)
+            })
+            .unwrap_or(0);
         if let Ok(it) = std::fs::read_dir(self.dir.join("files")) {
             for e in it.flatten() {
                 let to = tmp.join("files").join(e.file_name());
@@ -236,6 +247,7 @@ impl Store {
                 .cloned()
                 .unwrap_or_default();
             b.insert("last".into(), json!(now));
+            b.insert("things".into(), json!({ "date": date, "n": things }));
             crate::json::set(&mut h, "backups", Value::Object(b));
             self.meta_set("house", &h)?;
         }
@@ -243,6 +255,16 @@ impl Store {
         self.prune()?;
         self.copy_backup(&date);
         Ok(date)
+    }
+
+    /// 0.36.4 (K5): SQLite's own quick check of the database on the disk, kept in meta `disk-check` as
+    /// `{ at, ok }` for Server health. Never stops the backup.
+    fn disk_check(&self, now: i64) {
+        let ok = self
+            .db
+            .query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))
+            .is_ok_and(|x| x == "ok");
+        let _ = self.meta_set(DISK_CHECK, &json!({ "at": now, "ok": ok }));
     }
 
     /// 0.35.0 (SYNC-12): with PLENTY_BACKUP_COPY_DIR set, the night's backup is really copied there (another disk):

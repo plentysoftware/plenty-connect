@@ -956,6 +956,12 @@ pub fn draw_glance(app: &App) {
     }
     // the emergency sheet's row (0.36.3, K15), read before Home is borrowed: it reads the server's features from it
     let sheet = crate::admin::sheet_home(app).unwrap_or_default();
+    // Server health at a glance (0.36.4, K5), for admins, read before Home is borrowed too
+    let glance = if app.home.borrow().admin() {
+        crate::admin::health::glance(app)
+    } else {
+        None
+    };
     let mut h = app.home.borrow_mut();
     let admin = h.admin();
     win.set_is_admin(admin);
@@ -981,6 +987,16 @@ pub fn draw_glance(app: &App) {
             win.set_step_ok(true);
             win.set_step_title(w("cn_status_checking").into());
             win.set_step_line(SharedString::new());
+        }
+        (None, Some(_)) if glance.as_ref().is_some_and(|g| g.problem.is_some()) => {
+            // what's wrong on the server, in its words, with its fix as the main button (K5)
+            let (title, words) = glance
+                .as_ref()
+                .and_then(|g| g.problem.clone())
+                .unwrap_or_default();
+            win.set_step_ok(false);
+            win.set_step_title(title.into());
+            win.set_step_line(words.into());
         }
         (None, Some(_)) => {
             win.set_step_ok(true);
@@ -1011,39 +1027,24 @@ pub fn draw_glance(app: &App) {
     win.set_health_live(live.is_some());
     let live_words = live.map(plenty_ui::foundations::live_words);
     win.set_health_live_words(live_words.unwrap_or_default().into());
-    // the three numbers: People · Devices · Apps on
-    let people_n = ov
-        .as_ref()
-        .and_then(|o| o.get("people"))
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    let devices_n = ov
-        .as_ref()
-        .and_then(|o| o.get("phones"))
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    let apps_on = h
-        .hello
-        .as_ref()
-        .and_then(|x| x.get("apps"))
-        .and_then(Value::as_object)
-        .map_or(0, |m| {
-            m.values().filter(|v| v.as_bool() == Some(true)).count()
-        });
-    win.set_numbers(ModelRc::new(VecModel::from(vec![
-        crate::NumberItem {
-            number: people_n.to_string().into(),
-            label: w("cn_tab_people").into(),
-        },
-        crate::NumberItem {
-            number: devices_n.to_string().into(),
-            label: w("cn_phones").into(),
-        },
-        crate::NumberItem {
-            number: apps_on.to_string().into(),
-            label: w("rd_apps_on").into(),
-        },
-    ])));
+    // the tiles under it: Last backup · Test restore · Disk · Version (the redesign's page 31), and the fixes
+    let (tiles, fixes, fix_ids) = glance.map_or_else(Default::default, |g| {
+        let tiles: Vec<crate::GlanceTile> = g
+            .tiles
+            .into_iter()
+            .map(|t| crate::GlanceTile {
+                value: t.value.into(),
+                label: t.label.into(),
+                danger: t.danger,
+            })
+            .collect();
+        let words: Vec<SharedString> = g.fixes.iter().map(|(_, x)| x.as_str().into()).collect();
+        let ids: Vec<SharedString> = g.fixes.iter().map(|(k, _)| k.as_str().into()).collect();
+        (tiles, words, ids)
+    });
+    win.set_glance_tiles(ModelRc::new(VecModel::from(tiles)));
+    win.set_health_fixes(ModelRc::new(VecModel::from(fixes)));
+    win.set_health_fix_ids(ModelRc::new(VecModel::from(fix_ids)));
     // Needs you: apps here not joined yet, devices quiet for 3 days, apps a phone is asking for
     let here = h.joined_here();
     let mut needs = Vec::new();
@@ -1172,6 +1173,8 @@ pub fn draw_glance(app: &App) {
         needs.insert(0, Need::Held);
     }
     win.set_needs_title(w("rd_needs_you").into());
+    win.set_w_see_all(w("rd_see_all").into());
+    win.set_w_see_fewer(w("rd_see_fewer").into());
     win.set_needs(ModelRc::new(VecModel::from(rows)));
     h.needs = needs;
     // This phone: how many of its Plenty apps are joined, and its last sync
@@ -1182,14 +1185,15 @@ pub fn draw_glance(app: &App) {
         .map(|(p, _)| h.last_sync(p))
         .max()
         .unwrap_or(0);
-    let mut line = crate::words::plural("rd_apps_joined", joined_here_n, &[]);
-    if last > 0 {
-        line = format!(
-            "{line} · {}",
-            fill("cn_app_synced_when", &[&ago_short(last)])
-        );
-    }
+    // "6 apps joined", and "Synced just now" under it (the redesign's page 31)
+    let joined_words = crate::words::plural("rd_apps_joined", joined_here_n, &[]);
+    let line = if last > 0 {
+        fill("cn_app_synced_when", &[&ago_short(last)])
+    } else {
+        String::new()
+    };
     win.set_this_phone_title(w("rd_this_phone").into());
+    win.set_this_phone_apps(joined_words.into());
     win.set_this_phone_line(line.into());
     // the joined screen (not an admin): who you are, who looks after the server
     win.set_joined_title(w("rd_joined_title").into());

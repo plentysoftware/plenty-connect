@@ -76,6 +76,23 @@ only('server health says the version, the disk, backups and what needs fixing, i
     assert.ok(p.title && p.message && p.fix, JSON.stringify(p));
     assert.doesNotMatch(p.message, /[_{}]/, 'words, never a code');
   }
+  // 0.36.4 (K5): Server health's rows on the phone: the weekly test, the away address, the disk check
+  assert.equal(typeof h.testRestore.on, 'boolean', JSON.stringify(h.testRestore));
+  assert.equal(typeof h.away.set, 'boolean', JSON.stringify(h.away));
+  assert.ok(h.diskCheck === null || typeof h.diskCheck.ok === 'boolean', JSON.stringify(h.diskCheck));
+});
+
+only('a backup counts its things and checks the disk, for Server health', async () => {
+  const p = await joinAs(T, 'Tilly');
+  const s = await sync(p, { c: 'notes', id: `${p.person}.h1`, base: 0, data: { title: 'Milk' } });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  const b = await T.web('POST', '/api/v1/web/backups', {});
+  assert.equal(b.status, 200, JSON.stringify(b.json));
+  const h = (await T.web('GET', '/api/v1/web/health')).json;
+  assert.equal(h.lastBackup.date, b.json.date);
+  assert.ok(Number.isInteger(h.lastBackup.things) && h.lastBackup.things >= 1, JSON.stringify(h.lastBackup));
+  assert.equal(h.diskCheck.ok, true, JSON.stringify(h.diskCheck));
+  assert.ok(h.diskCheck.at > 0);
 });
 
 only('roles: Adult by default; Admin makes an admin, another role takes it away, never from the last admin', async () => {

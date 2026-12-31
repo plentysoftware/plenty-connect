@@ -113,9 +113,23 @@ pub fn web(c: &mut Ctx) -> Result<Answer, HttpError> {
     let kept: u64 = backups.iter().map(|b| b.size).sum();
     let mut last = Value::Null;
     let whole = backups.iter().filter(|b| b.ok);
+    // 0.36.4 (K5): how many things the newest backup holds, when the server counted them as it made it
+    let counted = s
+        .house()?
+        .and_then(|h| h.pointer("/backups/things").cloned())
+        .unwrap_or(Value::Null);
     if let Some(b) = whole.max_by(|a, b| a.date.cmp(&b.date)) {
-        last = json!({ "date": b.date, "made": b.made, "size": b.size });
+        let same = counted.get("date").and_then(Value::as_str) == Some(b.date.as_str());
+        let things = if same {
+            counted.get("n").cloned()
+        } else {
+            None
+        };
+        last = json!({ "date": b.date, "made": b.made, "size": b.size, "things": things });
     }
+    let disk_check = s
+        .meta_get(crate::nightly::DISK_CHECK)?
+        .unwrap_or(Value::Null);
     let failed = last_backup_failed(&s)?;
     let newer = crate::update::cached_newer(&app);
     let devices = s.devices(false)?;
@@ -148,6 +162,10 @@ pub fn web(c: &mut Ctx) -> Result<Answer, HttpError> {
         "devices": devices.len(),
         "push": push,
         "dataKey": { "file": key_file, "apart": key_file.is_some() },
+        // 0.36.4 (K5): Server health's rows on the phone
+        "diskCheck": disk_check,
+        "testRestore": crate::testrestore::summary(&s)?,
+        "away": crate::away::summary(&s)?,
         "problems": found,
     })))
 }

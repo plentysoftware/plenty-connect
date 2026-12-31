@@ -15,9 +15,10 @@ use crate::dialog::{self, Field};
 use crate::words::{fill, plural, w};
 use crate::{later, App, MainRow};
 
+/// The rest of Plenty Connect (0.36.2): invite links, guests, the old devices tidy-up, history on the server.
+pub mod health;
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
-/// The rest of Plenty Connect (0.36.2): invite links, guests, the old devices tidy-up, history on the server.
 mod rest;
 
 /// The server's overview (people, devices, who you are).
@@ -738,6 +739,10 @@ fn build(app: &App, id: &str) -> Page {
         parcels(app)
     } else if id == PLANTS {
         plants(app)
+    } else if id == health::PAGE {
+        health::page(app)
+    } else if id == health::STORAGE_ALL {
+        health::storage_all(app)
     } else if rest::owns(id) {
         rest::page(app, id)
     } else if id == refuel::PAGE {
@@ -1178,6 +1183,10 @@ fn pass_field() -> Field {
 fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     if id.starts_with("rest_") {
         rest::act(app, page, id, r);
+        return;
+    }
+    if id.starts_with("hl_") {
+        health::act(app, id);
         return;
     }
     if page == PEOPLE {
@@ -7068,7 +7077,17 @@ pub fn draw_tabs(app: &App) {
     // what teens and children asked for (0.36.0, F6): "2 requests waiting for you", or nothing
     let asks = ov.as_ref().and_then(|_| requests_line(app));
     win.set_server_label(w("rd_household").to_uppercase().into());
-    win.set_server_rows(rows_model(vec![
+    // Server health first (0.36.4, K5): "Running · 0.36.4", or what's wrong
+    let health = if app.home.borrow().admin() {
+        health::row(app)
+    } else {
+        None
+    };
+    let mut server_rows: Vec<MainRow> = health
+        .map(|(title, line)| main_row("server", title, line, true, health::PAGE))
+        .into_iter()
+        .collect();
+    server_rows.extend(vec![
         main_row(
             "bell",
             w("rd_requests").into(),
@@ -7105,7 +7124,8 @@ pub fn draw_tabs(app: &App) {
             true,
             DOWNLOAD,
         ),
-    ]));
+    ]);
+    win.set_server_rows(rows_model(server_rows));
     win.set_web_label(w("rd_server").to_uppercase().into());
     win.set_web_rows(rows_model(vec![
         main_row(

@@ -88,8 +88,12 @@ only('admins pick the limits from the choices given', async () => {
   assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 7, share: 50 })).status, 400);
   assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 20, share: 50 })).status, 200);
   const p = await joinAs(T, 'Rae');
+  // 0.36.4: hello sends the admin's limits, so the phone's own brake stops where the server's does
+  const told = (await p.call('GET', '/api/v1/hello')).json.limits.brake;
+  assert.deepEqual(told, { min: 20, share: 50, windowMinutes: 60 }, JSON.stringify(told));
   const list = ids(p, 'l', 25);
   await make(p, list);
   assert.equal((await drop(p, list))[0].error, 'held', '25 of 25 stops at the lower limit');
   assert.equal((await T.web('PUT', '/api/v1/web/delete-brake', { min: 50, share: 50 })).status, 200);
+  assert.deepEqual((await p.call('GET', '/api/v1/hello')).json.limits.brake, { min: 50, share: 50, windowMinutes: 60 });
 });

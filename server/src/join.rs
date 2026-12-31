@@ -768,7 +768,7 @@ pub fn hello(c: &mut Ctx) -> Result<Answer, HttpError> {
         "signing": signing,
         "features": FEATURES.as_slice(),
         "apps": Value::Object(apps),
-        "limits": { "parcels": limits },
+        "limits": { "parcels": limits, "brake": crate::brake::hello(&s)? },
     }))
 }
 

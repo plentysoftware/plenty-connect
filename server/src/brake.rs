@@ -82,6 +82,13 @@ fn limits(s: &Store) -> Result<(i64, i64), HttpError> {
     Ok((pick("min", &MINS, MIN), pick("share", &SHARES, SHARE)))
 }
 
+/// The limits for hello (0.36.4): `{ min, share, windowMinutes }`, so a phone's own brake stops where the server's
+/// does.
+pub fn hello(s: &Store) -> Result<Value, HttpError> {
+    let (min, share) = limits(s)?;
+    Ok(json!({ "min": min, "share": share, "windowMinutes": WINDOW / 60_000 }))
+}
+
 /// Whether `n` deletes out of `base` things pull the brake, at `min` and `share` per cent.
 pub fn too_many(n: i64, base: i64, (min, share): (i64, i64)) -> bool {
     n >= min && n * 100 > base * share

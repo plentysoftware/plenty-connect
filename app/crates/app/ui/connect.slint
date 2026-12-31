@@ -2,7 +2,7 @@
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
 import { SheetGroupData, EmergencySheetPage } from "@plenty/plenty.slint";
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumbersRow, NumberItem, NeedsYou, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -13,6 +13,136 @@ export struct FormField { label: string, help: string, text: string, secret: boo
 export struct ChoiceRow { title: string, info: string, danger: bool }
 // one of the Plenty apps on this phone, on Home
 export struct AppRow { icon: image, has-icon: bool, name: string, line: string, problem: bool }
+// one of the tiles on Home's health card (0.36.4, K5): big words, small words under, red when it's bad news
+export struct GlanceTile { value: string, label: string, danger: bool }
+
+// a tile on Home's health card: Last backup "3:00 am", Disk "412 GB free · of 1 TB" (the redesign's page 31)
+component GlanceTileBox inherits Rectangle {
+    in property <GlanceTile> tile;
+    horizontal-stretch: 1;
+    background: PlentyTheme.raised;
+    border-radius: 14px * PlentyTheme.corner;
+    min-height: tile-lay.min-height;
+    accessible-role: text;
+    accessible-label: root.tile.value + ", " + root.tile.label;
+    tile-lay := VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        Text { text: root.tile.value; color: root.tile.danger ? PlentyTheme.danger : PlentyTheme.text; font-size: 1.071rem; font-weight: 700; wrap: word-wrap; accessible-role: none; }
+        Text { text: root.tile.label; color: PlentyTheme.quiet; font-size: 0.857rem; wrap: word-wrap; accessible-role: none; }
+    }
+}
+
+// Home's health card for an admin (0.36.4, K5): Plenty Core's HealthCard, the problem's fixes as buttons (the first
+// the main one), and the tiles two by two. Tapping the card opens Server health.
+component GlanceCard inherits Rectangle {
+    in property <string> headline;
+    in property <bool> ok: true;
+    in property <[string]> lines;
+    in property <bool> live;
+    in property <string> live-words;
+    in property <[GlanceTile]> tiles;
+    in property <[string]> fixes;
+    callback open();
+    callback fix(int);
+    background: PlentyTheme.card;
+    border-radius: PlentyTheme.card-corner;
+    min-height: glance-lay.min-height;
+    accessible-role: button;
+    accessible-label: root.headline;
+    accessible-action-default => { root.open(); }
+    TouchArea { clicked => { root.open(); } }
+    glance-lay := VerticalLayout {
+        padding-bottom: 16px;
+        spacing: 10px;
+        HealthCard {
+            background: transparent;
+            headline: root.headline;
+            ok: root.ok;
+            lines: root.lines;
+            live: root.live;
+            live-words: root.live-words;
+        }
+        if root.fixes.length > 0: HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 8px;
+            alignment: start;
+            for f[i] in root.fixes: Button { label: f; main: i == 0; clicked => { root.fix(i); } }
+        }
+        if root.tiles.length > 0: HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            GlanceTileBox { tile: root.tiles[0]; }
+            if root.tiles.length > 1: GlanceTileBox { tile: root.tiles[1]; }
+        }
+        if root.tiles.length > 2: HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            GlanceTileBox { tile: root.tiles[2]; }
+            if root.tiles.length > 3: GlanceTileBox { tile: root.tiles[3]; }
+        }
+    }
+}
+
+// Waiting for you on Home (0.36.4): the first thing, and See all for the rest (Plenty Core's NeedsYou row look)
+component WaitingBlock inherits VerticalLayout {
+    in property <string> title;
+    in property <string> see-all;
+    in property <string> see-fewer;
+    in property <[NeedRow]> rows;
+    in-out property <bool> all;
+    callback acted(int);
+    spacing: 6px;
+    if root.rows.length > 0: HorizontalLayout {
+        SectionTitle { text: root.title; horizontal-stretch: 1; vertical-alignment: center; }
+        if root.rows.length > 1: Rectangle {
+            min-width: more-text.preferred-width + 16px;
+            min-height: PlentyTheme.touch;
+            accessible-role: button;
+            accessible-label: root.all ? root.see-fewer : root.see-all;
+            accessible-action-default => { root.all = !root.all; }
+            TouchArea { clicked => { root.all = !root.all; } }
+            more-text := Text { text: root.all ? root.see-fewer : root.see-all; color: PlentyTheme.text-accent; font-size: 0.929rem; font-weight: 600; vertical-alignment: center; accessible-role: none; }
+        }
+    }
+    if root.rows.length > 0: Card {
+        VerticalLayout {
+            for r[i] in root.rows: VerticalLayout {
+                if (i == 0 || root.all) && i > 0: RowLine { }
+                if (i == 0 || root.all) && r.button == "": Rectangle {
+                    min-height: max(56px, PlentyTheme.touch, need-lay.min-height);
+                    accessible-role: button;
+                    accessible-label: r.text;
+                    accessible-action-default => { root.acted(i); }
+                    TouchArea { clicked => { root.acted(i); } }
+                    need-lay := HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 12px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 12px;
+                        Image { source: r.icon; colorize: #F5C451; width: 22px; height: 22px; y: (parent.height - self.height) / 2; accessible-role: none; }
+                        Text { text: r.text; color: PlentyTheme.text; font-size: 1.071rem; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+                    }
+                }
+                if (i == 0 || root.all) && r.button != "": HorizontalLayout {
+                    min-height: max(56px, PlentyTheme.touch);
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 12px;
+                    Image { source: r.icon; colorize: #F5C451; width: 22px; height: 22px; y: (parent.height - self.height) / 2; accessible-role: none; }
+                    Text { text: r.text; color: PlentyTheme.text; font-size: 1.071rem; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; accessible-role: text; }
+                    Button { label: r.button; main: true; clicked => { root.acted(i); } }
+                }
+            }
+        }
+    }
+}
 
 export component ConnectWindow inherits PlentyWindow {
     title: "Plenty Connect";
@@ -116,16 +246,24 @@ export component ConnectWindow inherits PlentyWindow {
     // the Server tab's storage meter (Plenty Core 0.35.0's StorageMeter), for admins
     in property <string> meter-summary;
     in property <[MeterPart]> meter-parts;
-    in property <[NumberItem]> numbers;
+    // Home's health card (0.36.4, K5): its tiles and the problem's fixes (their words, and what each does)
+    in property <[GlanceTile]> glance-tiles;
+    in property <[string]> health-fixes;
+    in property <[string]> health-fix-ids;
+    callback health-open();
+    callback health-fix(int);
+    in property <string> w-see-all;
+    in property <string> w-see-fewer;
+    in-out property <bool> needs-all;
     in property <string> needs-title;
     in property <[NeedRow]> needs;
     in property <string> this-phone-title;
     in property <string> this-phone-line;
+    in property <string> this-phone-apps;
     in property <string> joined-title;
     in property <string> joined-line;
     in property <string> your-apps-label;
     in property <string> admins-line;
-    callback number-chosen(int);
     callback need-acted(int);
     // an app's page (screen 4)
     in property <string> ap-title;
@@ -437,20 +575,30 @@ export component ConnectWindow inherits PlentyWindow {
                             }
                         }
                         // admins: Home at a glance, on Plenty Core 0.35.0's health card (K5): in step, or what's wrong
-                        if root.joined && root.is-admin && root.tab == 0: HealthCard {
+                        if root.joined && root.is-admin && root.tab == 0: GlanceCard {
                             headline: root.step-title;
                             ok: root.step-ok;
                             lines: root.health-lines;
                             live: root.health-live;
                             live-words: root.health-live-words;
+                            tiles: root.glance-tiles;
+                            fixes: root.health-fixes;
+                            open => { root.health-open(); }
+                            fix(i) => { root.health-fix(i); }
                         }
-                        if root.joined && root.is-admin && root.tab == 0: NumbersRow { items: root.numbers; chosen(i) => { root.number-chosen(i); } }
-                        if root.joined && (root.is-admin || root.needs.length > 0) && root.tab == 0: NeedsYou { title: root.needs-title; rows: root.needs; acted(i) => { root.need-acted(i); } }
+                        if root.joined && (root.is-admin || root.needs.length > 0) && root.tab == 0: WaitingBlock {
+                            title: root.needs-title;
+                            see-all: root.w-see-all;
+                            see-fewer: root.w-see-fewer;
+                            rows: root.needs;
+                            all <=> root.needs-all;
+                            acted(i) => { root.need-acted(i); }
+                        }
                         if root.joined && root.is-admin && root.tab == 0: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.this-phone-title; }
                             Card {
-                                Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/device.svg"); has-icon: true; tile: true; label: root.this-phone-title; line: root.this-phone-line; opens: true; clicked => { root.screen = 3; } }
+                                Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/device.svg"); has-icon: true; tile: true; label: root.this-phone-apps; line: root.this-phone-line; opens: true; clicked => { root.screen = 3; } }
                             }
                         }
                         // everyone else: the joined screen

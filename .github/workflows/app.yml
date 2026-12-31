@@ -264,7 +264,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          # the first line: a bounded shutdown, so a finished walk never waits on a stuck emulator (app/tests/emulator-stop.sh)
           script: |
+            setsid nohup bash app/tests/emulator-stop.sh > emulator-stop.log 2>&1 < /dev/null &
             adb install -r apk/app-x86_64-debug.apk
             bash app/tests/screens-join.sh "$JOIN_LINK" 18990
             bash -c 'set -o pipefail; PLENTY_SCREENS_INERT=app/tests/screens-inert.txt PLENTY_SCREEN_VARIANTS="${{ matrix.variant }}" python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out 2>&1 | tee walk.log || { echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80; exit 1; }'
@@ -273,7 +275,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p screens-out
-          cp test-server.log walk.log screens-out/ 2>/dev/null || true
+          cp test-server.log walk.log emulator-stop.log screens-out/ 2>/dev/null || true
           echo "variant=$(echo '${{ matrix.variant }}' | tr '+' '-')" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
@@ -401,7 +403,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          # the first line: a bounded shutdown, so finished checks never wait on a stuck emulator (app/tests/emulator-stop.sh)
           script: |
+            mkdir -p phone-out && { setsid nohup bash app/tests/emulator-stop.sh > phone-out/emulator-stop.log 2>&1 < /dev/null & }
             OUT=phone-out/takeover bash app/tests/takeover.sh older/connect-0.34.0.apk apk/app-x86_64-debug.apk bin/plenty-connect || touch takeover-failed
             OUT=phone-out/door bash app/tests/door.sh apk/app-x86_64-debug.apk older/sample-0.33.0.apk bin/plenty-connect || touch door-failed
             mkdir -p phone-out && adb logcat -d -v brief 'StrictMode:D' '*:S' > phone-out/strictmode.txt

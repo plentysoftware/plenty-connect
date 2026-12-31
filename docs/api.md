@@ -23,7 +23,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | PUT | `/api/v1/web/signin-away` | The web page (signed in) | Allow signing in with a phone from away from home (`{ on }`). |
 | POST | `/api/v1/join` | Anyone | Join with a code from a QR code. 0.22.0: Restock (`device.app` `org.plentysoftware.restock`) gets `restock: { code }` too, a one-time code for the Restock inside, tied to its device (403 `app-off` while Restock is off; 0.30.0: an undecided Restock is switched on by joining). |
 | POST | `/api/v1/join/preview` | Anyone | Before joining: the household and who the code is for (the name is filled in and locked), without using the code. |
-| GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). 0.20.3: `limits.parcels`. |
+| GET | `/api/v1/hello` | A joined phone (signed) | Who am I, the household, addresses, settings, and what this app can take back from an old install or phone. 0.20.0: `features` (see protocol.md). 0.20.3: `limits.parcels`. 0.36.4: `limits.brake: { min, share, windowMinutes }`, the admin's delete-brake limits, so a phone's own brake stops where the server's does. |
 | GET | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
 | POST | `/api/v1/sync` | A joined phone (signed) | GET: changes since a revision. POST: send changes. |
 | POST | `/api/v1/live` | A joined phone (signed) | 0.32.0, `live` in hello.features: `{since, c: [collections]}`; answers as soon as something the person can see changes there (or after about 25 seconds with nothing) with `{changed: [collections], nudges: [{id, data}], cursor}`. One waiting poll per device. |
@@ -244,6 +244,11 @@ folder's shape doesn't change.
   `latest` comes from the update check's last answer (no new request). Problems, most urgent first:
   `backup-failed` (fix `backup`), `disk-low` (under 10 GB free, or a twentieth of a smaller disk; fix `storage`),
   `update` (fix `update`). Every `title` and `message` is plain words.
+  0.36.4 (the phone app's Server health page): `lastBackup.things` (how many things the newest backup holds, counted
+  as it was made; null for a backup made before 0.36.4), `diskCheck: { at, ok } | null` (SQLite's quick check of the
+  database on the disk, made before each backup; meta `disk-check`), `testRestore: { on, at, ok, from }` (the weekly
+  test's last result, `at` null before the first) and `away: { method, name, set }` (the way chosen in Away from home,
+  and whether the away address is set).
 - **Roles (F1, Adult by default):** `GET /api/v1/web/roles`: `{ people: { <id>: role }, roles: [{ id, name, line }],
   default: "adult" }`, roles `admin`, `adult`, `teen`, `child`, `carer`. `PUT /api/v1/web/people/<id>/role {role}`:
   Admin makes them an admin; any other role takes admin away (409 `last-admin` for the last one). Each phone hears

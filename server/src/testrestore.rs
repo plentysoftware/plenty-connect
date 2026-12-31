@@ -32,6 +32,17 @@ fn last(s: &Store) -> Result<Value, HttpError> {
     Ok(s.meta_get(LAST)?.unwrap_or(Value::Null))
 }
 
+/// Server health's line on the weekly test (0.36.4, K5): `{ on, at, ok, from }`, `at` null before the first.
+pub(crate) fn summary(s: &Store) -> Result<Value, HttpError> {
+    let l = last(s)?;
+    Ok(json!({
+        "on": on(s)?,
+        "at": l.get("at").cloned().unwrap_or(Value::Null),
+        "ok": l.get("ok").and_then(Value::as_bool),
+        "from": l.get("from").cloned().unwrap_or(Value::Null),
+    }))
+}
+
 /// What a kind is called on the pages.
 fn kind_name(coll: &str) -> String {
     crate::webpeople::COLLECTION_NAMES

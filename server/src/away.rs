@@ -162,6 +162,19 @@ fn out(s: &Store) -> Result<Value, HttpError> {
     Ok(json!({ "method": c.get("method"), "methods": methods, "away": away }))
 }
 
+/// Server health's Away address row (0.36.4, K5): `{ method, name, set }`, the way chosen (null before one is)
+/// and whether the away address is set.
+pub(crate) fn summary(s: &Store) -> Result<Value, HttpError> {
+    let c = chosen(s)?;
+    let method = c.get("method").and_then(Value::as_str);
+    let name = METHODS.iter().find(|m| Some(m.0) == method).map(|m| m.1);
+    let house = s.house()?;
+    let set = crate::web::addresses(house.as_ref())
+        .get("away")
+        .is_some_and(|v| !v.is_null());
+    Ok(json!({ "method": method, "name": name, "set": set }))
+}
+
 /// `GET /api/v1/web/away`: `{ method, methods: [{ id, name, what, steps: [{ id, words, done, byItself, line }] }],
 /// away }`; `method` is null until one is picked.
 pub fn get(c: &mut Ctx) -> Result<Answer, HttpError> {
