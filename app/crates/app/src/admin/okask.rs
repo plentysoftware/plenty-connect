@@ -21,6 +21,7 @@ use crate::App;
 /// The reminders' id prefix (Core's `remind::plan_kind` kind).
 pub const KIND: &str = "imok:";
 /// The notices' channel.
+#[cfg(target_os = "android")]
 pub const CHANNEL: &str = "imok";
 /// The file the plan is kept in, in the app's files.
 pub const STATE_FILE: &str = "imok-check.json";
@@ -106,6 +107,7 @@ impl State {
         json!({ "asks": self.asks, "by": self.by, "answeredDay": self.answered_day, "told": self.told }).to_string()
     }
 
+    #[cfg(any(target_os = "android", test))]
     pub fn from_json(text: &str) -> State {
         let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
         State {
@@ -389,6 +391,7 @@ pub fn back(app: &Rc<App>) {
 }
 
 /// The shell's reminder hook, with the app closed: plan the next days from the kept state.
+#[cfg(target_os = "android")]
 pub fn plan_again(
     dir: Option<std::path::PathBuf>,
     now: i64,
@@ -401,6 +404,7 @@ pub fn plan_again(
 }
 
 /// The channel's name, for the hook.
+#[cfg(target_os = "android")]
 pub fn channel_name() -> String {
     ow("ok_channel")
 }
