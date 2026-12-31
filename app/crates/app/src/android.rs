@@ -73,6 +73,10 @@ impl crate::System for Android {
         use plenty_sync::calendar_bridge::Zone;
         plenty_shell::zone::PhoneZone::new(self.0).offset(at)
     }
+    fn zone_id(&self) -> String {
+        use plenty_sync::calendar_bridge::Zone;
+        plenty_shell::zone::PhoneZone::new(self.0).id()
+    }
     fn copy(&self, text: &str) -> bool {
         plenty_shell::files::copy_text(self.0, "Plenty Connect", text).is_ok()
     }

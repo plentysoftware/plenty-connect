@@ -326,3 +326,45 @@ okCheck('0.36.4 (A6, X13): the I\'m OK check is off, then tells the people picke
   await T.req('POST', '/__test/work');
   assert.equal((await missed(alexTalk)).length, 0);
 });
+
+okCheck('0.36.4 (A6): the check-by time and "today" are the person\'s own zone, as their phone last sent it', async () => {
+  const pip = await joinAs(T, 'Pip Zone', { app: 'connect' });
+  const ash = await joinAs(T, 'Ash Zone');
+  const ashTalk = await joinAs(T, 'Ash Zone', { person: ash.person, app: 'talk' });
+  await inbox(ashTalk);
+  const work = () => T.req('POST', '/__test/work');
+  const missed = async () => (await inbox(ashTalk)).filter((m) => m.kind === 'ok-missed' && m.from === pip.person);
+  // 12:00 UTC on 10 January 2030: 2 am on the 11th in Kiritimati (UTC+14)
+  await T.setNow(Date.UTC(2030, 0, 10, 12, 0));
+  assert.equal((await pip.call('PUT', '/api/v1/mine/ok-check', { zone: 'Not/AZone' })).json.error, 'zone');
+  let r = await pip.call('PUT', '/api/v1/mine/ok-check', { on: true, checkBy: '03:00', tell: [ash.person], zone: 'Pacific/Kiritimati' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.zone, 'Pacific/Kiritimati');
+  await work();
+  assert.equal((await missed()).length, 0, '2 am there: not yet');
+  await T.advance(60 * MINUTE);
+  await work();
+  let m = await missed();
+  assert.equal(m.length, 1, '3 am there: told');
+  assert.equal(m[0].by, '03:00');
+  await ack(ashTalk, m.map((x) => x.id));
+  // Pip flies to Pago Pago (UTC-11): it's 2 am on the 10th there, a day of its own, and 3 am there is what counts
+  r = await pip.call('PUT', '/api/v1/mine/ok-check', { zone: 'Pacific/Pago_Pago' });
+  assert.equal(r.json.zone, 'Pacific/Pago_Pago');
+  assert.equal(r.json.answeredToday, false);
+  await work();
+  assert.equal((await missed()).length, 0, '2 am in Pago Pago: not yet');
+  await T.advance(60 * MINUTE);
+  await work();
+  m = await missed();
+  assert.equal(m.length, 1, '3 am in Pago Pago: told');
+  await ack(ashTalk, m.map((x) => x.id));
+  // answered with the phone's zone: that day there
+  await T.advance(24 * 60 * MINUTE - 2 * 60 * MINUTE);
+  r = await pip.call('POST', '/api/v1/mine/ok-check/ok', { zone: 'Pacific/Pago_Pago' });
+  assert.equal(r.json.answeredToday, true);
+  await T.advance(2 * 60 * MINUTE);
+  await work();
+  assert.equal((await missed()).length, 0, 'answered that day: nobody told');
+  assert.equal((await pip.call('PUT', '/api/v1/mine/ok-check', { on: false })).json.on, false);
+});

@@ -394,9 +394,13 @@ server once every listening phone of its person has it, or when it runs out.
   /api/v1/mine/household-messages` adds `phones: [{ id, name, here, seen, talk, talkVersion, canRing }]`, one row a phone,
   with `canRing` only when its Talk listens and said `ring-self`.
 - **The I'm OK check (0.36.4, A6, X13, feature `ok-check`; off by default):** `GET /api/v1/mine/ok-check` (signed):
-  `{ on, checkBy, tell: [{ id, name }], usingAnswers, answeredToday, people }`. `PUT` the same path `{ on?, checkBy?
-  ("HH:MM", the server's time), tell? (up to 20 others, not guests), usingAnswers? }`; only the person sets their
-  own. `POST /api/v1/mine/ok-check/ok`: today's check is answered (`{ ok, answeredToday }`). Each minute, a check
+  `{ on, checkBy, tell: [{ id, name }], usingAnswers, zone, answeredToday, people }`. `PUT` the same path `{ on?,
+  checkBy? ("HH:MM"), tell? (up to 20 others, not guests), usingAnswers?, zone? }`; only the person sets their own.
+  `zone` is the phone's time zone by name ("Australia/Melbourne"; 400 `zone` otherwise): the check-by time and
+  "today" are the person's own there, summer time included, and the zone the phone last sent is the one used (the
+  app sends it with every change and again when the phone's zone changes, so travel follows the person; the
+  server's own zone until a phone has sent one). `POST /api/v1/mine/ok-check/ok` `{ zone? }`: today's check is
+  answered (`{ ok, answeredToday }`). Each minute, a check
   that's on, past its time and not answered today sends each person in `tell` one message `{ id, kind: "ok-missed",
   from, fromName, at, until, by }` (a day to collect): who, and the check-by time. Only the day it was last answered
   is kept, never a time, an unlock or anything else the phone did; `usingAnswers` is the phone's own choice, kept so

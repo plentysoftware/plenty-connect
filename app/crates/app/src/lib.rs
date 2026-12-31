@@ -121,6 +121,10 @@ pub trait System: Send + Sync {
     fn offset(&self, _at: i64) -> i64 {
         0
     }
+    /// The phone's time zone by name ("Australia/Melbourne"), for the I'm OK check (0.36.4).
+    fn zone_id(&self) -> String {
+        "UTC".into()
+    }
     /// Copies words; whether it worked.
     fn copy(&self, _text: &str) -> bool {
         false

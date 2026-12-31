@@ -65,6 +65,7 @@ const PICK_TELL: &str = "Pick up to 20 other people in the household to tell.";
 const BAD_TIME: &str = "Say the check-by time as HH:MM, from 00:00 to 23:59.";
 const WORDS_ON: &str = "Say on: true or on: false.";
 const WORDS_USING: &str = "Say usingAnswers: true or usingAnswers: false.";
+const BAD_ZONE: &str = "Say the phone's time zone by its name, such as Australia/Melbourne.";
 
 const BAD_KIND: &str = "Say which kind: ring, ok-ask or ok-answer.";
 const BAD_BODY: &str = "The body is text, up to 2048 characters.";
@@ -535,6 +536,7 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
     let all = abilities(&s)?;
     let heard = listening(&s)?;
     let mut groups: Vec<(String, Value)> = Vec::new();
+    let my_grp = s.device_full(&dev.id)?.and_then(|d| d.grp);
     for d in s
         .devices(false)?
         .into_iter()
@@ -544,7 +546,7 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
         let pos = match groups.iter().position(|(k, _)| *k == key) {
             Some(i) => i,
             None => {
-                let here = d.id == dev.id || (d.grp.is_some() && d.grp == dev.grp);
+                let here = d.id == dev.id || (d.grp.is_some() && d.grp == my_grp);
                 let row = json!({ "id": d.id, "name": d.name, "here": here, "seen": d.seen, "talk": null, "talkVersion": null, "canRing": false });
                 groups.push((key, row));
                 groups.len() - 1
@@ -637,7 +639,8 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
 
 // ------------------------------------------------------------------ the I'm OK check (0.36.4, A6; X13)
 
-/// A person's I'm OK check: off by default. `checkBy` is "HH:MM" in the server's time; `tell`, the people told when
+/// A person's I'm OK check: off by default. `checkBy` is "HH:MM" in the person's own zone (`zone`, the IANA name
+/// their phone last sent; the server's until it does), and "today" is their day there; `tell`, the people told when
 /// it isn't answered by then; `usingAnswers`, whether using the phone answers it (the phone decides that and only
 /// ever sends that it was answered). `answered` and `done` are days ("2026-12-31"), never times.
 fn ok_check(s: &Store, person: &str) -> Result<Value, HttpError> {
@@ -651,11 +654,19 @@ fn ok_check(s: &Store, person: &str) -> Result<Value, HttpError> {
     Ok(out)
 }
 
-/// The server's day and minute of the day for `ms`, in `TZ` or the system's zone.
-fn local_day(ms: i64) -> (String, i64) {
+/// The person's own zone, as their phone last sent it ("Australia/Melbourne"), or the server's when it never has.
+fn zone_of(v: &Value) -> jiff::tz::TimeZone {
+    v.get("zone")
+        .and_then(Value::as_str)
+        .and_then(|z| jiff::tz::TimeZone::get(z).ok())
+        .unwrap_or_else(jiff::tz::TimeZone::system)
+}
+
+/// The day and minute of the day for `ms` in `zone` (summer time included).
+fn local_day(ms: i64, zone: &jiff::tz::TimeZone) -> (String, i64) {
     jiff::Timestamp::from_millisecond(ms)
         .map(|t| {
-            let z = t.to_zoned(jiff::tz::TimeZone::system());
+            let z = t.to_zoned(zone.clone());
             (
                 z.strftime("%Y-%m-%d").to_string(),
                 i64::from(z.hour()) * 60 + i64::from(z.minute()),
@@ -679,8 +690,8 @@ pub fn ok_get(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let app = c.app.clone();
     let s = app.store()?;
-    let (today, _) = local_day(app.clock.now());
     let v = ok_check(&s, &dev.person)?;
+    let (today, _) = local_day(app.clock.now(), &zone_of(&v));
     let tell = ids(v.get("tell"));
     let people: Vec<Value> = others(&s, &dev.person)?
         .into_iter()
@@ -698,6 +709,7 @@ pub fn ok_get(c: &mut Ctx) -> Result<Answer, HttpError> {
         "checkBy": v.get("checkBy"),
         "tell": told,
         "usingAnswers": v.get("usingAnswers"),
+        "zone": v.get("zone"),
         "answeredToday": v.get("answered").and_then(Value::as_str) == Some(today.as_str()),
         "people": people,
     })))
@@ -747,8 +759,9 @@ pub fn ok_put(c: &mut Ctx) -> Result<Answer, HttpError> {
         Some(Value::Bool(b)) => crate::json::set(&mut v, "usingAnswers", json!(b)),
         Some(_) => return Err(HttpError::new(400, "usingAnswers", WORDS_USING)),
     }
+    set_zone(&mut v, c.body.get("zone"))?;
     // turned on (or moved) after today's time: today's check is over, so the first one is tomorrow
-    let (today, minute) = local_day(now);
+    let (today, minute) = local_day(now, &zone_of(&v));
     let by = minutes_of(text(&v, "checkBy")).unwrap_or(600);
     if minute >= by {
         crate::json::set(&mut v, "done", json!(today));
@@ -769,19 +782,34 @@ pub fn ok_answered(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let app = c.app.clone();
     let s = app.store()?;
-    let (today, _) = local_day(app.clock.now());
     let mut v = ok_check(&s, &dev.person)?;
+    set_zone(&mut v, c.body.get("zone"))?;
+    let (today, _) = local_day(app.clock.now(), &zone_of(&v));
     crate::json::set(&mut v, "answered", json!(today));
     s.meta_set(&format!("okc:{}", dev.person), &v)?;
     Ok(Answer::Json(json!({ "ok": true, "answeredToday": true })))
 }
 
-/// Every minute: each check that's on and past its time today, and not answered today, tells its people once.
+/// The zone a phone sent (`zone`, an IANA name such as "Australia/Melbourne"), kept with the check; 400 `zone` for
+/// a name that isn't one.
+fn set_zone(v: &mut Value, given: Option<&Value>) -> Result<(), HttpError> {
+    match given {
+        None | Some(Value::Null) => Ok(()),
+        Some(Value::String(z)) if z.len() <= 64 && jiff::tz::TimeZone::get(z).is_ok() => {
+            crate::json::set(v, "zone", json!(z));
+            Ok(())
+        }
+        Some(_) => Err(HttpError::new(400, "zone", BAD_ZONE)),
+    }
+}
+
+/// Every minute: each check that's on and past its time on the person's own day, and not answered that day, tells
+/// its people once.
 pub fn ok_tick(s: &Store, now: i64) -> Result<usize, HttpError> {
-    let (today, minute) = local_day(now);
     let mut told = 0;
     for p in s.people()?.into_iter().filter(|p| p.gone.is_none()) {
         let mut v = ok_check(s, &p.id)?;
+        let (today, minute) = local_day(now, &zone_of(&v));
         if v.get("on") != Some(&Value::Bool(true))
             || v.get("done").and_then(Value::as_str) == Some(today.as_str())
         {
@@ -865,6 +893,27 @@ mod tests {
         assert_eq!(minutes_of("10:00"), Some(600));
         assert_eq!(minutes_of("00:00"), Some(0));
         assert_eq!(minutes_of("23:59"), Some(1439));
+        // the person's own zone: 12:00 UTC on 10 January 2030 is 2 am on the 11th in Kiritimati, 1 am on the 10th
+        // in Pago Pago, and 11 pm on the 10th in Melbourne (summer time)
+        let at = 1_894_276_800_000;
+        let zone = |z: &str| zone_of(&json!({ "zone": z }));
+        assert_eq!(
+            local_day(at, &zone("Pacific/Kiritimati")),
+            ("2030-01-11".into(), 120)
+        );
+        assert_eq!(
+            local_day(at, &zone("Pacific/Pago_Pago")),
+            ("2030-01-10".into(), 60)
+        );
+        assert_eq!(
+            local_day(at, &zone("Australia/Melbourne")),
+            ("2030-01-10".into(), 23 * 60)
+        );
+        let mut v = json!({});
+        assert!(set_zone(&mut v, Some(&json!("Not/AZone"))).is_err());
+        assert!(set_zone(&mut v, Some(&json!(5))).is_err());
+        assert!(set_zone(&mut v, Some(&json!("Australia/Melbourne"))).is_ok());
+        assert_eq!(v.get("zone"), Some(&json!("Australia/Melbourne")));
         for bad in ["24:00", "9:00", "10:60", "1000", "", "ab:cd"] {
             assert_eq!(minutes_of(bad), None, "{bad}");
         }

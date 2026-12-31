@@ -107,6 +107,9 @@ pub fn home_rows(app: &App) -> (String, String, String) {
     };
     let (ok, value) = if super::rest::has(app, "ok-check") {
         let v = get(app, OK_PATH);
+        if let Some(v) = &v {
+            keep_zone(app, v);
+        }
         let value = match v {
             Some(v) if flag(&v, "on") => cfill(
                 "home_on",
@@ -328,7 +331,7 @@ pub fn act(app: &Rc<App>, id: &str, r: usize) {
             app,
             "POST",
             OK_ANSWER_PATH.into(),
-            Some(json!({})),
+            Some(json!({ "zone": app.sys.zone_id() })),
             &[OK_PATH],
             |app, _| say(app, &cw("ok_thanks")),
         ),
@@ -432,7 +435,11 @@ pub fn chose(app: &Rc<App>, key: &str, v: &V) -> bool {
     }
 }
 
-fn put(app: &Rc<App>, body: Value) {
+/// Every change says the phone's zone too, so the check-by time and "today" are the person's own.
+fn put(app: &App, mut body: Value) {
+    if let Some(o) = body.as_object_mut() {
+        o.insert("zone".into(), json!(app.sys.zone_id()));
+    }
     change(
         app,
         "PUT",
@@ -441,6 +448,27 @@ fn put(app: &Rc<App>, body: Value) {
         &[OK_PATH],
         |_, _| {},
     );
+}
+
+/// The zone this phone last sent by itself (so a refused one isn't sent again and again).
+static SENT_ZONE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// A check that's on and kept in another zone than the phone's now (summer time is the same zone; travel isn't):
+/// the phone's zone is sent once, so the time follows the person.
+fn keep_zone(app: &App, v: &Value) {
+    let here = app.sys.zone_id();
+    if !flag(v, "on") || s(v, "zone") == Some(here.as_str()) {
+        return;
+    }
+    let Ok(mut sent) = SENT_ZONE.lock() else {
+        return;
+    };
+    if *sent == here {
+        return;
+    }
+    sent.clone_from(&here);
+    drop(sent);
+    put(app, json!({}));
 }
 
 /// Opens one of the pages (from Home).
