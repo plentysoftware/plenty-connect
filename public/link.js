@@ -106,7 +106,8 @@ function card(d) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } }, 'Save contact');
   const lines = (d.lines ?? []).map((l) => h('div', { class: 'todo' }, h('span', { class: 'muted' }, l.label), h('span', { class: 'grow' }, l.value)));
-  main.replaceChildren(...top(d), h('section', { class: 'card card-body' }, lines.length ? lines : h('p', { class: 'muted' }, 'Just a name.'), h('p', {}, save)),
+  const photo = /^data:image\/(jpeg|png|webp);base64,/.test(d.photo ?? '') ? h('img', { src: d.photo, alt: `Photo of ${d.name}`, width: 96, height: 96, class: 'card-photo' }) : null;
+  main.replaceChildren(...top(d), h('section', { class: 'card card-body' }, photo, lines.length ? lines : h('p', { class: 'muted' }, 'Just a name.'), h('p', {}, save)),
     h('p', { class: 'muted' }, 'A copy of the card from when the link was made. The link lasts 7 days at most.'), foot());
 }
 

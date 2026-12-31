@@ -692,6 +692,9 @@ fn one(
             "A card goes in the mycard collection, never in contacts.",
         ));
     }
+    let card_photo = crate::mycard::is_card_id(&c, &id)
+        .then(|| crate::mycard::photo_of(live.and_then(|l| s.read_data(l)).as_ref()))
+        .flatten();
     if crate::mycard::is_card_id(&c, &id) {
         if !deleted {
             if let Some((code, words)) =
@@ -821,6 +824,15 @@ fn one(
         won,
         Some(&dev.person),
     )?;
+    // 0.36.3 (X7): a card's old photo goes with it
+    if crate::mycard::is_card_id(&c, &id) {
+        let now = if deleted {
+            None
+        } else {
+            crate::mycard::photo_of(data.as_ref())
+        };
+        crate::mycard::photo_gone(s, &owner, card_photo.as_deref(), now.as_deref())?;
+    }
     if let Some(wk) = was_kind {
         if let Some(want) = cascade(&c) {
             if want.is_none() || wk.as_deref() == want {

@@ -4,8 +4,9 @@
 //! card taken when it was made, so later changes never show through it; it's read only, lasts 7 days at most (1 to
 //! 7, 7 unless asked), and ends early with `DELETE`. A new link (`renew`) takes a new copy and stops the old one.
 //!
-//! The copy keeps the name, phones, emails, addresses, organisation and birthday, never notes, groups, the photo or
-//! the record's own id (the vCard's UID is new for each link). It's kept sealed in `meta` (`card-link:<coll>:<id>`) beside
+//! The copy keeps the name, phones, emails, addresses, organisation and birthday, never notes, groups or the
+//! record's own id, and the photo only when the link's maker asks for it (`photo: true`; a JPEG, PNG or WebP of up to
+//! 1 MB, copied too, so it stays the photo it was) (the vCard's UID is new for each link). It's kept sealed in `meta` (`card-link:<coll>:<id>`) beside
 //! the link in `feeds`, and goes with it: ended, run out (dropped the next time it's looked at, and every night) or
 //! renewed. Opening the link is limited by address like every public link, and nothing about who opened it is kept:
 //! the link's last use is its date only.
@@ -91,6 +92,12 @@ pub fn put(
         }
     }
     let days = days_of(body)?;
+    if !matches!(body.get("photo"), None | Some(Value::Bool(_))) {
+        return Err(HttpError::new(400, "photo", "photo is true or false."));
+    }
+    if body.get("photo") == Some(&Value::Bool(true)) && crate::mycard::photo_of(Some(d)).is_none() {
+        return Err(HttpError::new(404, "no-photo", "That card has no photo."));
+    }
     let now = s.clock.now();
     let renew = body.get("renew").is_some_and(crate::web::truthy);
     let had = s.feed_of(&r.coll, &r.id)?;
@@ -102,10 +109,11 @@ pub fn put(
         let until = now + days * DAY;
         s.feed_for(&r.coll, &r.id, &r.owner, Some(until))?;
         s.set_feed(&r.coll, &r.id, Some(false), Some(false), Some(Some(until)))?;
-        s.meta_set(
-            &key(&r.coll, &r.id),
-            &json!({ "card": copy_of(d), "made": now }),
-        )?;
+        let mut kept = json!({ "card": copy_of(d), "made": now });
+        if body.get("photo") == Some(&Value::Bool(true)) {
+            crate::json::set(&mut kept, "photo", photo_copy(s, &r.owner, d)?);
+        }
+        s.meta_set(&key(&r.coll, &r.id), &kept)?;
     } else if let Some(h) = had {
         if body.get("expiresDays").is_some() {
             // shorter or longer, never past 7 days from when it was made
@@ -125,6 +133,70 @@ pub fn put(
         &json!({ "by": person, "days": days }),
     )?;
     Ok(())
+}
+
+/// The card's photo, copied for the link: `{ type, data }` (standard base64).
+fn photo_copy(s: &Store, owner: &str, d: &Value) -> Result<Value, HttpError> {
+    let none = || HttpError::new(404, "no-photo", "That card has no photo.");
+    let hash = crate::mycard::photo_of(Some(d)).ok_or_else(none)?;
+    let info = s.file_info(&hash)?.ok_or_else(none)?;
+    if !s.can_read_file(owner, &hash)? {
+        return Err(none());
+    }
+    let kind = info.kind.unwrap_or_default();
+    if !crate::mycard::PHOTO_TYPES.contains(&kind.as_str()) {
+        return Err(HttpError::new(
+            409,
+            "photo-type",
+            "Only a JPEG, PNG or WebP photo goes on a card's link.",
+        ));
+    }
+    if info.size > crate::mycard::PHOTO_MAX {
+        return Err(HttpError::new(
+            413,
+            "photo-too-big",
+            "A card link's photo can be up to 1 MB.",
+        ));
+    }
+    let bytes = s.read_file_part(&hash, 0, info.size)?;
+    Ok(json!({ "type": kind, "data": std_b64(&bytes) }))
+}
+
+/// Standard base64 with padding, for a data address and the vCard's PHOTO.
+fn std_b64(bytes: &[u8]) -> String {
+    let mut out: String = b64u(bytes)
+        .chars()
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            x => x,
+        })
+        .collect();
+    while out.len() % 4 != 0 {
+        out.push('=');
+    }
+    out
+}
+
+/// The vCard's PHOTO line, folded at 75 octets (base64 is all ASCII).
+fn photo_line(kind: &str, data: &str) -> String {
+    let t = kind.trim_start_matches("image/").to_ascii_uppercase();
+    let line = format!("PHOTO;ENCODING=b;TYPE={t}:{data}");
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = line.as_str();
+    let mut first = true;
+    while !rest.is_empty() {
+        let n = (if first { 75 } else { 74 }).min(rest.len());
+        let (a, b) = rest.split_at(n);
+        out.push(if first {
+            a.to_string()
+        } else {
+            format!(" {a}")
+        });
+        rest = b;
+        first = false;
+    }
+    out.join("\r\n")
 }
 
 fn text(v: Option<&Value>) -> String {
@@ -211,11 +283,25 @@ pub fn public_view(s: &Store, r: &RecordRow) -> Result<Value, HttpError> {
         data: card.clone(),
     }]);
     let name = name_of(&card);
+    let mut vcf = String::from_utf8_lossy(&made.bytes).into_owned();
+    let photo = kept.get("photo").and_then(|p| {
+        let t = p.get("type").and_then(Value::as_str)?;
+        let d = p.get("data").and_then(Value::as_str)?;
+        crate::mycard::PHOTO_TYPES
+            .contains(&t)
+            .then(|| (t.to_string(), d.to_string()))
+    });
+    if let Some((t, d)) = &photo {
+        if let Some(at) = vcf.rfind("END:VCARD") {
+            vcf.insert_str(at, &format!("{}\r\n", photo_line(t, d)));
+        }
+    }
     Ok(json!({
         "kind": "card",
         "name": crate::jsstr::js_slice(if name.is_empty() { "Contact" } else { &name }, 200),
         "lines": lines,
-        "vcf": String::from_utf8_lossy(&made.bytes),
+        "photo": photo.map(|(t, d)| format!("data:{t};base64,{d}")),
+        "vcf": vcf,
         "made": kept.get("made").cloned().unwrap_or(Value::Null),
         "write": false,
     }))
@@ -286,6 +372,11 @@ mod tests {
     #[test]
     fn a_link_lasts_one_to_seven_days() {
         assert_eq!(days_of(&json!({})).ok(), Some(7));
+        assert_eq!(std_b64(b"ab"), "YWI=");
+        assert_eq!(std_b64(&[0xfb, 0xff]), "+/8=");
+        let l = photo_line("image/png", &"A".repeat(200));
+        assert!(l.starts_with("PHOTO;ENCODING=b;TYPE=PNG:"));
+        assert!(l.split("\r\n").all(|x| x.len() <= 75));
         assert_eq!(days_of(&json!({ "expiresDays": 1 })).ok(), Some(1));
         assert!(days_of(&json!({ "expiresDays": 8 })).is_err());
         assert!(days_of(&json!({ "expiresDays": 0 })).is_err());

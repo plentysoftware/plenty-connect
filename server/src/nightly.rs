@@ -172,25 +172,31 @@ impl Store {
             let it = st.query_map(params![older_than, older_than], |r| r.get(0))?;
             it.collect::<rusqlite::Result<_>>()?
         };
-        let files = self.dir.join("files");
         for hash in &unused {
-            let _ = std::fs::remove_file(files.join(hash));
-            if let Ok(it) = std::fs::read_dir(&files) {
-                for e in it.flatten() {
-                    if e.file_name()
-                        .to_string_lossy()
-                        .starts_with(&format!("{hash}.p"))
-                    {
-                        let _ = std::fs::remove_file(e.path());
-                    }
-                }
-            }
-            self.db
-                .execute("DELETE FROM files WHERE hash = ?", params![hash])?;
-            self.db
-                .execute("DELETE FROM file_people WHERE hash = ?", params![hash])?;
+            self.drop_file(hash)?;
         }
         Ok(unused.len())
+    }
+
+    /// One file goes: its bytes (whole or in pieces) and its rows.
+    pub fn drop_file(&self, hash: &str) -> rusqlite::Result<()> {
+        let files = self.dir.join("files");
+        let _ = std::fs::remove_file(files.join(hash));
+        if let Ok(it) = std::fs::read_dir(&files) {
+            for e in it.flatten() {
+                if e.file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{hash}.p"))
+                {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        self.db
+            .execute("DELETE FROM files WHERE hash = ?", params![hash])?;
+        self.db
+            .execute("DELETE FROM file_people WHERE hash = ?", params![hash])?;
+        Ok(())
     }
 
     /// Backs the whole server up now (`backUp`), replacing today's if there is one. Gives the day.

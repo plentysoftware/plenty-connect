@@ -29,6 +29,12 @@ const ok = (r) => {
   return r.json;
 };
 const publicGet = (token) => T.req('GET', '/api/v1/public', { headers: { 'X-Plenty-Link': token } });
+const png = (words) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(words.repeat(40))]);
+const send = async (p, bytes, type = 'image/png') => {
+  const up = await p.call('PUT', '/api/v1/files', null, { raw: bytes, headers: { 'X-Plenty-Type': type } });
+  assert.equal(up.status, 200, JSON.stringify(up.json));
+  return up.json.hash;
+};
 const card = (extra = {}) => ({ kind: 'mycard', name: { given: 'Sam', family: 'Sample' }, ...extra });
 
 only('a card: everyone at home reads it, only its owner changes it, and only what is turned on is kept', async () => {
@@ -40,7 +46,8 @@ only('a card: everyone at home reads it, only its owner changes it, and only wha
   assert.equal(r.error, 'not-shown', JSON.stringify(r));
   assert.equal(await recordAs(kim, 'mycard', id), null);
   // name and photo by themselves; asked private, it's still the household's to read
-  r = await sync(sam, { c: 'mycard', id, base: 0, share: 'private', data: card({ photo: 'a'.repeat(64), phones: [] }) });
+  const photo = await send(sam, png('Sam at the beach '));
+  r = await sync(sam, { c: 'mycard', id, base: 0, share: 'private', data: card({ photo, phones: [] }) });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.share, 'household:view');
   let seen = await recordAs(kim, 'mycard', id);
@@ -52,7 +59,7 @@ only('a card: everyone at home reads it, only its owner changes it, and only wha
   seen = await recordAs(kim, 'mycard', id);
   assert.equal(seen.data.phones[0].number, '0491 570 006');
   // the photo turned off can't be kept with it
-  const bad = await sync(sam, { c: 'mycard', id, base: r.rev, data: card({ show: { photo: false }, photo: 'a'.repeat(64) }) });
+  const bad = await sync(sam, { c: 'mycard', id, base: r.rev, data: card({ show: { photo: false }, photo }) });
   assert.equal(bad.error, 'not-shown');
   // fields a card can't have, a card without a name, and someone else's card are refused
   assert.equal((await sync(sam, { c: 'mycard', id, base: r.rev, data: card({ notes: 'x' }) })).error, 'mycard-field');
@@ -204,3 +211,62 @@ only('a person\'s own card can have a card link too', async () => {
   const other = await joinAs(T, 'Other Sample', { app: 'talk' });
   assert.equal((await other.call('PUT', `/api/v1/public-links/mycard/${id}`, { on: true })).status, 403);
 });
+
+only('a card\'s photo: a small picture the owner sent, read by everyone at home, never a guest, gone with the card', async () => {
+  const mia = await joinAs(T, 'Mia Sample', { app: 'talk' });
+  const zed = await joinAs(T, 'Zed Sample', { app: 'talk' });
+  const id = `mycard-${mia.person}`;
+  // a hash nobody sent, someone else's file, a file that isn't a picture, and a picture over 1 MB are refused
+  assert.equal((await sync(mia, { c: 'mycard', id, base: 0, data: card({ name: 'Mia', photo: 'b'.repeat(64) }) })).error, 'photo-missing');
+  const zeds = await send(zed, png('Zed only '));
+  assert.equal((await sync(mia, { c: 'mycard', id, base: 0, data: card({ name: 'Mia', photo: zeds }) })).error, 'photo-missing');
+  const doc = await send(mia, Buffer.from('not a picture '.repeat(20)), 'application/pdf');
+  assert.equal((await sync(mia, { c: 'mycard', id, base: 0, data: card({ name: 'Mia', photo: doc }) })).error, 'photo-type');
+  const huge = await send(mia, Buffer.concat([png('x'), Buffer.alloc(1024 * 1024 + 10, 7)]));
+  assert.equal((await sync(mia, { c: 'mycard', id, base: 0, data: card({ name: 'Mia', photo: huge }) })).error, 'photo-too-big');
+  // one that fits: everyone at home reads it through the files path
+  const first = await send(mia, png('Mia in the garden '));
+  let r = await sync(mia, { c: 'mycard', id, base: 0, data: card({ name: 'Mia', photo: first }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal((await zed.call('GET', `/api/v1/files/${first}`)).status, 200);
+  // never a guest
+  const ends = (await T.now()) + 3 * DAY;
+  const made = ok(await T.web('POST', '/api/v1/web/guests', { name: 'Gus Guest', ends, sees: [] }));
+  const gus = phoneOf(T, () => T.now());
+  const j = await T.boxed('POST', '/api/v1/join', { code: made.code, name: 'ignored', device: { pub: gus.pub, name: 'Gus\'s phone', app: 'talk', version: '0.20.0' } });
+  assert.equal(j.status, 200, JSON.stringify(j.json));
+  gus.id = j.json.deviceId;
+  gus.person = j.json.person.id;
+  assert.equal((await gus.call('GET', `/api/v1/files/${first}`)).status, 404);
+  // a new photo: the old one goes at once
+  const second = await send(mia, png('Mia on the bike '));
+  r = await sync(mia, { c: 'mycard', id, base: r.rev, data: card({ name: 'Mia', photo: second }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal((await mia.call('GET', `/api/v1/files/${first}`)).status, 404, 'the old photo went');
+  assert.equal((await zed.call('GET', `/api/v1/files/${second}`)).status, 200);
+  // a card link has the photo only when asked for
+  let link = ok(await mia.call('PUT', `/api/v1/public-links/mycard/${id}`, { on: true }));
+  let page = ok(await publicGet(link.link.url.split('#')[1]));
+  assert.equal(page.photo, null);
+  assert.ok(!page.vcf.includes('PHOTO'));
+  link = ok(await mia.call('PUT', `/api/v1/public-links/mycard/${id}`, { on: true, renew: true, photo: true }));
+  page = ok(await publicGet(link.link.url.split('#')[1]));
+  assert.match(page.photo, /^data:image\/png;base64,/);
+  assert.match(page.vcf, /\r\nPHOTO;ENCODING=b;TYPE=PNG:/);
+  assert.ok(page.vcf.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), 'folded');
+  ok(await mia.call('DELETE', `/api/v1/public-links/mycard/${id}`));
+  // deleted: the card's photo goes with it
+  assert.equal((await sync(mia, { c: 'mycard', id, base: r.rev, deleted: true })).ok, true);
+  assert.equal((await mia.call('GET', `/api/v1/files/${second}`)).status, 404, 'the photo went with the card');
+});
+
+only('a card link for a contact the phone hasn\'t sent yet says not-synced', async () => {
+  const ivy = await joinAs(T, 'Ivy Sample', { app: 'talk' });
+  const r = await ivy.call('PUT', `/api/v1/public-links/contacts/${ivy.id.slice(0, 12)}.later`, { on: true });
+  assert.equal(r.status, 404);
+  assert.equal(r.json.error, 'not-synced');
+  const m = await ivy.call('PUT', `/api/v1/public-links/mycard/mycard-${ivy.person}`, { on: true });
+  assert.equal(m.status, 404);
+  assert.equal(m.json.error, 'not-synced');
+});
+

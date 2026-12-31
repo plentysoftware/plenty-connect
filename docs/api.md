@@ -701,6 +701,12 @@ phones hear a change at once.
   fields in `download`'s vCard shapes (`phones: [{ number, type }]`, `emails: [{ address, type }]`, `addresses: [{
   street, city, region, postcode, country, type }]`). The name is always on, and needed (`name`). The photo (a file
   hash) is on unless `show.photo` is `false`. Every other field is off until `show.<field>` is `true`.
+- **The photo:** send it first with `PUT /api/v1/files` (`X-Plenty-Type: image/jpeg`, `image/png` or
+  `image/webp`, at most 1 MB), then put its hash in `photo`. It's read like any record's file (`GET
+  /api/v1/files/<hash>`) by everyone who may read the card: everyone at home, never a guest, and only a phone that
+  syncs `mycard` ever learns its hash. Refused: a hash nobody sent or that isn't the person's (`photo-missing`),
+  another type (`photo-type`), over 1 MB (`photo-too-big`). A card that changes or drops its photo, or is deleted,
+  takes the old photo's file with it at once (unless something else still uses that file).
 - **Only what's on is kept:** a card carrying a field that's off is refused (`not-shown`), and so is any other field
   (`mycard-field`), a `show` that isn't `{ field: true|false }` (`mycard-show`), someone else's id, an owner other
   than the person, or a group (`mycard`). The phone keeps the rest of its own card to itself, so nothing the owner
@@ -711,18 +717,22 @@ phones hear a change at once.
 A public link to one contact card, for someone without Plenty: `PUT /api/v1/public-links/contacts/<id>` from the
 contact's owner's phone (or `/api/v1/public-links/mycard/<id>` for the person's own card), `{ on, mode: "read",
 expiresDays: 1–7, renew }`; the answer is `{ link }`, as for other
-public links. A group (`kind: "group"`) has none (404).
+public links. A group (`kind: "group"`) has none (404 `not-found`). A card the phone hasn't sent yet answers 404
+`not-synced`, so the app can say to wait for the sync.
 
 - **A copy:** the link keeps the card as it was when the link was made (the name, phones, emails, addresses,
-  organisation and birthday; never notes, groups, the photo or the record's id, and the vCard's UID is new). Later
-  changes never show through it; `renew: true` makes a new link with a new copy, and the old one stops.
+  organisation and birthday; never notes, groups or the record's id, and the vCard's UID is new). Later changes
+  never show through it; `renew: true` makes a new link with a new copy, and the old one stops.
+- **The photo only when chosen:** `photo: true` copies the card's photo into the link too (a JPEG, PNG or WebP of
+  up to 1 MB; `no-photo` 404 without one, `photo-type` 409, `photo-too-big` 413). The page then has `photo` (a
+  `data:` address) and the vCard a `PHOTO` line; without it, neither.
 - **Read only, 7 days at most:** `mode: "write"` is refused (409); `expiresDays` is 1 to 7 (7 when left out). A
   change to `expiresDays` never takes it past 7 days from when it was made.
 - **Ended early:** `DELETE /api/v1/public-links/contacts/<id>` stops it at once. Its copy (sealed in `meta`,
   `card-link:<coll>:<id>`) goes with the link: ended, renewed, run out (the next time it's looked at, and every night) or
   its contact deleted.
 - **The page:** `GET /api/v1/public` (the `X-Plenty-Link` header, limited by address like every public link)
-  answers `{ kind: "card", name, lines: [{ label, value }], vcf, made, write: false }`; `/link#…` shows a small card
+  answers `{ kind: "card", name, lines: [{ label, value }], photo, vcf, made, write: false }`; `/link#…` shows a small card
   with Save contact (the `.vcf`).
 - **Nothing kept about who opened it:** only the link's last use, as a date. The log notes `card-link-made` and
   `card-link-changed` with who and how many days, never the card.

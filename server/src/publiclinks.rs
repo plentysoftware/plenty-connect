@@ -1057,6 +1057,14 @@ fn linkable(
     } else {
         None
     };
+    // 0.36.3 (K16): a card the phone hasn't sent yet says so, so the app can say exactly that
+    if crate::cardlinks::CARDS.contains(&coll) && r.is_none() {
+        return Err(HttpError::new(
+            404,
+            "not-synced",
+            "That card isn't on the server yet. Let it sync, then try again.",
+        ));
+    }
     let d = r
         .as_ref()
         .filter(|r| !r.deleted)
