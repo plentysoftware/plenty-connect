@@ -423,6 +423,10 @@ pub fn run(
             }
         }
     });
+    win.on_sel_pressed({
+        let app = app.clone();
+        move |what| admin::select_pressed(&app, what.as_str())
+    });
     win.on_settings_back({
         let app = app.clone();
         move || {

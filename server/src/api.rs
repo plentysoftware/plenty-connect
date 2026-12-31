@@ -2129,7 +2129,7 @@ mod tests {
 
     #[test]
     fn every_route_compiles() {
-        assert_eq!(Routes::new().0.len(), 316);
+        assert_eq!(Routes::new().0.len(), 319);
     }
 
     #[test]

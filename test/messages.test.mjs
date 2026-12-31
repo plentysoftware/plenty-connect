@@ -271,8 +271,11 @@ ownRing('0.36.4 (A5): a ring to one of your own phones reaches only that phone, 
   assert.equal(r.json.error, 'too-many');
 });
 
+let okProbes = 0;
 const okCheck = (name, fn) => test(name, async (t) => {
-  const hi = (await (await joinAs(T, 'Probe Ok')).call('GET', '/api/v1/hello')).json.features ?? [];
+  // a name of its own each time: people's names are one per server
+  const probe = `Probe Ok ${String.fromCharCode(65 + okProbes++)}`;
+  const hi = (await (await joinAs(T, probe)).call('GET', '/api/v1/hello')).json.features ?? [];
   if (!hi.includes('ok-check')) return t.skip('this server has no I\'m OK check yet (older than 0.36.4)');
   return fn(t);
 });

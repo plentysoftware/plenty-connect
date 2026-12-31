@@ -120,6 +120,9 @@ pub struct Admin {
     /// These pages were opened from Settings (the switching guide, other apps): Back from the last one goes back to
     /// Settings where it was (0.36.2).
     back_to_settings: bool,
+    /// Recently deleted with several chosen (0.36.4, A25): each chosen thing as "collection\u{1f}id"; None when not
+    /// selecting.
+    deleted_sel: Option<BTreeSet<String>>,
 }
 
 fn now() -> i64 {
@@ -584,6 +587,11 @@ pub fn showing(app: &App) -> bool {
 
 /// Back: the page under it, fetched again (as the Kotlin activity's `onResume`).
 pub fn back(app: &Rc<App>) {
+    // Back ends choosing several first (Plenty Core's Selection::end rule)
+    if app.admin.borrow_mut().deleted_sel.take().is_some() {
+        draw(app);
+        return;
+    }
     {
         let mut a = app.admin.borrow_mut();
         let _ = a.stack.back();
@@ -695,6 +703,7 @@ pub fn draw(app: &App) {
     win.set_settings_line(page.description.clone().into());
     win.set_settings_sections(crate::settings_sections(&page));
     app.admin.borrow_mut().shown = Some(page);
+    select_bar(app);
     let items = menu_items(app);
     win.set_settings_has_menu(!items.is_empty());
     win.set_settings_own_rename(own_page(app));
@@ -972,6 +981,21 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
         return;
     };
     let page = top(app);
+    if page == DELETED && key == "del_sel" {
+        let l = app.admin.borrow().data.get(DELETED_PATH).cloned();
+        if let Some(x) = list(l.as_ref(), "items").get(r) {
+            let k = deleted_key(x);
+            if let Some(chosen) = app.admin.borrow_mut().deleted_sel.as_mut() {
+                if on {
+                    chosen.insert(k);
+                } else {
+                    chosen.remove(&k);
+                }
+            }
+        }
+        draw(app);
+        return;
+    }
     if key.starts_with("rest_") {
         rest::toggled(app, key, on);
         return;
@@ -1670,6 +1694,11 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
             }
             _ => {}
         }
+        return;
+    }
+    if page == DELETED && id == "del_select" {
+        app.admin.borrow_mut().deleted_sel = Some(BTreeSet::new());
+        draw(app);
         return;
     }
     if page == DELETED && id == "put_back" {
@@ -6663,9 +6692,114 @@ fn deleted_name(x: &Value) -> String {
     }
 }
 
+/// One deleted thing's key for choosing several: its collection and id.
+fn deleted_key(x: &Value) -> String {
+    format!(
+        "{}\u{1f}{}",
+        s(x, "c").unwrap_or(""),
+        s(x, "id").unwrap_or("")
+    )
+}
+
+/// Recently deleted's things, chosen ones first undone: what the select bar says and does (0.36.4, A25).
+pub fn select_bar(app: &App) {
+    let Some(win) = app.w.upgrade() else { return };
+    let on_deleted = showing(app) && top(app) == DELETED;
+    if !on_deleted {
+        app.admin.borrow_mut().deleted_sel = None;
+    }
+    let sel = app.admin.borrow().deleted_sel.clone();
+    let l = app.admin.borrow().data.get(DELETED_PATH).cloned();
+    let total = list(l.as_ref(), "items").len();
+    let n = sel.as_ref().map_or(0, BTreeSet::len);
+    win.set_sel_show(sel.is_some());
+    win.set_sel_count(plural("rd_n_selected", n, &[]).into());
+    win.set_sel_all_chosen(total > 0 && n >= total);
+    win.set_sel_action(if n > 0 {
+        plural("rd_del_back_n", n, &[]).into()
+    } else {
+        SharedString::new()
+    });
+    win.set_w_sel_close(w("rd_sel_close").into());
+    win.set_w_sel_all(w("rd_sel_all").into());
+    win.set_w_sel_none(w("rd_sel_none").into());
+}
+
+/// The select bar's buttons: "close", "all", "none", "back".
+pub fn select_pressed(app: &Rc<App>, what: &str) {
+    let l = app.admin.borrow().data.get(DELETED_PATH).cloned();
+    let items: Vec<Value> = list(l.as_ref(), "items").into_iter().cloned().collect();
+    match what {
+        "close" => app.admin.borrow_mut().deleted_sel = None,
+        "all" => app.admin.borrow_mut().deleted_sel = Some(items.iter().map(deleted_key).collect()),
+        "none" => app.admin.borrow_mut().deleted_sel = Some(BTreeSet::new()),
+        "back" => {
+            let chosen = app.admin.borrow().deleted_sel.clone().unwrap_or_default();
+            let picked: Vec<(String, Value)> = items
+                .iter()
+                .filter(|x| chosen.contains(&deleted_key(x)))
+                .map(|x| {
+                    let body =
+                        json!({ "c": s(x, "c").unwrap_or(""), "id": s(x, "id").unwrap_or("") });
+                    (deleted_name(x), body)
+                })
+                .collect();
+            if !picked.is_empty() {
+                bring_back(app, picked);
+            }
+            return;
+        }
+        _ => return,
+    }
+    draw(app);
+}
+
+/// Puts several deleted things back, one call each, then says how many came back.
+fn bring_back(app: &Rc<App>, picked: Vec<(String, Value)>) {
+    let n = picked.len();
+    dialog::ask(
+        app,
+        w("rd_del_back_title").into(),
+        plural("rd_del_back_sure", n, &[]),
+        plural("rd_del_back_n", n, &[]),
+        false,
+        move |app| {
+            let Some(p) = app.phone.clone() else { return };
+            let busy = plenty_ui::busy::start();
+            std::thread::spawn(move || {
+                let _busy = busy;
+                let mut missed: Vec<String> = Vec::new();
+                for (name, body) in &picked {
+                    let path = format!("{DELETED_PATH}/restore");
+                    if p.client.call("POST", &path, Some(body)).is_err() {
+                        missed.push(name.clone());
+                    }
+                }
+                later(move |app| {
+                    let back = n - missed.len();
+                    app.admin.borrow_mut().deleted_sel = None;
+                    if missed.is_empty() {
+                        say(app, &plural("rd_del_back_done", n, &[]));
+                    } else {
+                        let words = fill(
+                            "rd_del_some_back",
+                            &[&back.to_string(), &n.to_string(), &missed.join(", ")],
+                        );
+                        dialog::problem(app, w("cn_admin"), &words);
+                    }
+                    forget_all(app, &[DELETED_PATH.to_string()]);
+                    draw(app);
+                });
+            });
+        },
+        |_| {},
+    );
+}
+
 /// Recently deleted: everything deleted in the last 30 days, each with Put back.
 fn deleted(app: &App) -> Page {
     let l = get(app, DELETED_PATH);
+    let sel = app.admin.borrow().deleted_sel.clone();
     let sections = match &l {
         None => waiting(app, DELETED_PATH),
         Some(l) => {
@@ -6689,9 +6823,19 @@ fn deleted(app: &App) -> Page {
                             &[&ago(x.get("deleted").and_then(Value::as_i64))]
                         )
                     );
-                    action_with(deleted_name(x), "put_back", Some(line), None, false)
+                    match &sel {
+                        Some(chosen) => Row::Toggle {
+                            title: deleted_name(x),
+                            info: Some(line),
+                            key: "del_sel",
+                            on: chosen.contains(&deleted_key(x)),
+                            summary: None,
+                        },
+                        None => action_with(deleted_name(x), "put_back", Some(line), None, false),
+                    }
                 })
                 .collect();
+            let several = sel.is_none() && rows.len() >= 2;
             // your own deleted things, and the deletes held for your answer (0.36.0): never a dead end
             let asks = if held(app).is_empty() {
                 None
@@ -6708,7 +6852,20 @@ fn deleted(app: &App) -> Page {
                 note(w("cn_deleted_info").into()),
                 Section {
                     label: None,
-                    rows: vec![mine],
+                    rows: if several {
+                        vec![
+                            mine,
+                            action_with(
+                                w("rd_del_select").into(),
+                                "del_select",
+                                Some(w("rd_del_select_info").into()),
+                                None,
+                                false,
+                            ),
+                        ]
+                    } else {
+                        vec![mine]
+                    },
                 },
                 Section {
                     label: None,

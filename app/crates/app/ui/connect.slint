@@ -2,7 +2,7 @@
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
 import { SheetGroupData, EmergencySheetPage } from "@plenty/plenty.slint";
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, SelectBar, BarAction, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -506,6 +506,15 @@ export component ConnectWindow inherits PlentyWindow {
     callback settings-tapped(int, int);
     callback settings-toggled(int, int, bool);
     callback settings-back();
+    // Recently deleted, several at once (0.36.4, A25): the select bar over the page's top bar
+    in property <bool> sel-show;
+    in property <string> sel-count;
+    in property <bool> sel-all-chosen;
+    in property <string> sel-action;
+    in property <string> w-sel-close: "Stop selecting";
+    in property <string> w-sel-all: "Select all";
+    in property <string> w-sel-none: "Select none";
+    callback sel-pressed(string);
     // Help and Send feedback (0.35.3): Plenty Core's HelpScreen (this app's questions, then the family's) and
     // FeedbackScreen; Send feedback goes back to the page it was opened from
     in property <[HelpItem]> help-items;
@@ -927,6 +936,26 @@ export component ConnectWindow inherits PlentyWindow {
                 sections: root.settings-sections;
                 tapped(s, r) => { root.settings-tapped(s, r); }
                 toggled(s, r, on) => { root.settings-toggled(s, r, on); }
+            }
+        }
+        if root.screen == 1 && root.sel-show: SelectBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            count: root.sel-count;
+            close-label: root.w-sel-close;
+            all-label: root.w-sel-all;
+            none-label: root.w-sel-none;
+            can-select-all: true;
+            all-chosen: root.sel-all-chosen;
+            close => { root.sel-pressed("close"); }
+            select-all => { root.sel-pressed("all"); }
+            select-none => { root.sel-pressed("none"); }
+            if root.sel-action != "": BarAction {
+                label: root.sel-action;
+                has-icon: false;
+                clicked => { root.sel-pressed("back"); }
             }
         }
         if root.screen == 6: HelpScreen {

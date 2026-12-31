@@ -230,6 +230,14 @@ const NEW: &[(&str, &str)] = &[
     ("cn_meter_backups", "Backups"),
     ("cn_meter_else", "Everything else"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
+    // Recently deleted, several at once (0.36.4, A25: the SelectBar)
+    ("rd_del_select", "Select several"),
+    ("rd_del_select_info", "Tick the ones to bring back, then Bring back them all at once"),
+    ("rd_sel_close", "Stop selecting"),
+    ("rd_sel_all", "Select all"),
+    ("rd_sel_none", "Select none"),
+    ("rd_del_back_title", "Bring back"),
+    ("rd_del_some_back", "%1$s of %2$s are back. The rest couldn't be: %3$s"),
 ];
 
 /// The redesign's new plurals ("one" and "other", with `%d`).
@@ -253,6 +261,18 @@ const NEW_PLURALS: &[(&str, &str, &str)] = &[
     // the Apps tab's lines (0.36.4, A21): "On · 6 people"
     ("rd_app_on_people", "On · %d person", "On · %d people"),
     ("rd_devices_n", "%d device", "%d devices"),
+    ("rd_n_selected", "%d selected", "%d selected"),
+    ("rd_del_back_n", "Bring back %d", "Bring back %d"),
+    (
+        "rd_del_back_sure",
+        "Put %d thing back on every phone it was on?",
+        "Put these %d things back on every phone they were on?",
+    ),
+    (
+        "rd_del_back_done",
+        "%d thing is back.",
+        "%d things are back.",
+    ),
 ];
 
 /// `w(name)` with `%1$s`, `%2$s`... (and `%1$d`...) filled in.

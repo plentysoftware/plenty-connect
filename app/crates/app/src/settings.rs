@@ -627,6 +627,7 @@ pub fn draw(app: &App) {
     win.set_settings_header_is_app(is_app);
     win.set_settings_sections(crate::settings_sections(&p));
     win.set_settings_has_menu(false);
+    win.set_sel_show(false);
     // Settings' pages keep their own header; only a person's or a device's page has the header card
     win.set_hc_show(false);
     win.set_sheet_show(false);
