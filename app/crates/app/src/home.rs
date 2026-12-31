@@ -505,6 +505,8 @@ pub fn check_now(app: &Rc<App>) {
             ask_doors(app);
             // the member pack's welcome, the first time this phone sees it (0.36.4, A15)
             crate::admin::welcome::arrived(app);
+            // the I'm OK check asked on this phone (0.36.6): the newest answers, then its notices planned again
+            crate::admin::okask::ask_server(app);
         });
         if admin {
             let overview = p.client.call("GET", "/api/v1/web/overview", None).ok();

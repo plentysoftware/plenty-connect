@@ -19,6 +19,7 @@ use crate::{later, App, MainRow};
 pub mod appdata;
 pub mod care;
 pub mod health;
+pub mod okask;
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
 mod rest;
@@ -124,6 +125,10 @@ pub struct Admin {
     /// Recently deleted with several chosen (0.36.4, A25): each chosen thing as "collection\u{1f}id"; None when not
     /// selecting.
     deleted_sel: Option<BTreeSet<String>>,
+    /// The I'm OK notices already opened (`imok:<when>`), so coming back to the app doesn't open one again (0.36.6).
+    ok_places: BTreeSet<String>,
+    /// Where the full-screen I'm OK was opened from (the screen to go back to).
+    ok_from: Option<i32>,
 }
 
 fn now() -> i64 {
@@ -268,6 +273,8 @@ fn get(app: &App, key: &str) -> Option<Value> {
         later(move |app| {
             // Home shows the server's health and what's waiting, for admins (0.36.0)
             let home_too = k == HEALTH_PATH || k == REQUESTS_PATH || k == care::OK_PATH;
+            // the I'm OK check asked on this phone (0.36.6): planned again from the newest answers
+            let ok_too = k == care::OK_PATH || k == care::MINE_PATH;
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -286,6 +293,9 @@ fn get(app: &App, key: &str) -> Option<Value> {
             if home_too {
                 crate::home::draw(app);
             }
+            if ok_too {
+                okask::arrived(app);
+            }
         });
     });
     None
@@ -293,7 +303,18 @@ fn get(app: &App, key: &str) -> Option<Value> {
 
 /// Home's check (Sync now, or the screen coming back): the Server tab asks Home Assistant's page again.
 pub fn tabs_stale(app: &App) {
-    forget(app, &[HA_PATH, HEALTH_PATH, REQUESTS_PATH, MINE_HELD_PATH]);
+    // and the I'm OK check with your phones (0.36.6): a Talk that started asking it is noticed, and a new day's check
+    forget(
+        app,
+        &[
+            HA_PATH,
+            HEALTH_PATH,
+            REQUESTS_PATH,
+            MINE_HELD_PATH,
+            care::OK_PATH,
+            care::MINE_PATH,
+        ],
+    );
 }
 
 /// Home's line on the server's health, for admins (0.36.0, K5): what needs fixing first, in the server's words,

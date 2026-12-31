@@ -388,11 +388,14 @@ server once every listening phone of its person has it, or when it runs out.
   kept right now.
 - **What a phone understands (0.36.4):** `GET /api/v1/household-messages?can=ring-self,ok-missed` says so, and it's
   kept until that phone next asks (a phone that says nothing understands neither). Plenty Talk 0.25.7 says both.
+  From 0.36.6 (feature `ok-check-talk`) a Talk can also say `ok-check`: it asks its own person the I'm OK check on
+  that phone itself, so Plenty Connect there doesn't ask as well. The phone's row shows it as `canOk`.
 - **A ring to one of your own phones (0.36.4, A5, feature `ring-own-phone`):** `POST /api/v1/household-messages`
   `{ kind: "ring", to: <you>, device: <that phone's Talk> }`. It reaches only that phone and waits only for it; the
   same 3-in-10-minutes limit counts it; 400 `device` for a phone that isn't yours. `GET
-  /api/v1/mine/household-messages` adds `phones: [{ id, name, here, seen, talk, talkVersion, canRing }]`, one row a phone,
-  with `canRing` only when its Talk listens and said `ring-self`.
+  /api/v1/mine/household-messages` adds `phones: [{ id, name, here, seen, talk, talkVersion, canRing, canOk }]`, one row a phone,
+  with `canRing` only when its Talk listens and said `ring-self`, and `canOk` (0.36.6) only when it listens and said
+  `ok-check`.
 - **The I'm OK check (0.36.4, A6, X13, feature `ok-check`; off by default):** `GET /api/v1/mine/ok-check` (signed):
   `{ on, checkBy, tell: [{ id, name }], usingAnswers, zone, answeredToday, people }`. `PUT` the same path `{ on?,
   checkBy? ("HH:MM"), tell? (up to 20 others, not guests), usingAnswers?, zone? }`; only the person sets their own.
@@ -405,7 +408,9 @@ server once every listening phone of its person has it, or when it runs out.
   from, fromName, at, until, by }` (a day to collect): who, and the check-by time. Only the day it was last answered
   is kept, never a time, an unlock or anything else the phone did; `usingAnswers` is the phone's own choice, kept so
   every phone of the person agrees. Turned on after today's time, the first check is tomorrow. Logged as
-  `ok-check-changed` (on or off only).
+  `ok-check-changed` (on or off only). The check-by time is 11:00 until the person picks another (0.36.6; it was
+  10:00). The person's own phone asks them first: 2 hours before the check-by time, then a reminder 1 hour before
+  (9:00 and 10:00 for 11:00), from Plenty Talk when its row says `canOk`, else from Plenty Connect.
 
 ## Invite links that end (0.36.2, K13, feature `invite-links`)
 

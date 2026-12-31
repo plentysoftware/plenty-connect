@@ -271,6 +271,35 @@ ownRing('0.36.4 (A5): a ring to one of your own phones reaches only that phone, 
   assert.equal(r.json.error, 'too-many');
 });
 
+const okTalk = (name, fn) => test(name, async (t) => {
+  const hi = (await (await joinAs(T, 'Probe Ok Talk')).call('GET', '/api/v1/hello')).json.features ?? [];
+  if (!hi.includes('ok-check-talk')) return t.skip('this server has no Talk that asks the I\'m OK check yet (older than 0.36.6)');
+  return fn(t);
+});
+
+okTalk('0.36.6: a phone whose Talk says it asks the I\'m OK check shows canOk, so Connect there doesn\'t ask as well', async () => {
+  const pip = await joinAs(T, 'Pip Asks', { app: 'connect', group: 'grp-pip-a' });
+  const talkA = await joinAs(T, 'Pip Asks', { person: pip.person, app: 'talk', group: 'grp-pip-a' });
+  const talkB = await joinAs(T, 'Pip Asks', { person: pip.person, app: 'talk', group: 'grp-pip-b' });
+  const phones = async () => (await pip.call('GET', '/api/v1/mine/household-messages')).json.phones;
+  let list = await phones();
+  assert.equal(list.length, 2, 'one row a phone');
+  assert.ok(list.every((p) => p.canOk === false), 'no Talk has said it asks yet');
+  // a Talk that says only what 0.25.7 says: still no
+  await talkB.call('GET', '/api/v1/household-messages?can=ring-self,ok-missed');
+  assert.equal((await phones()).find((p) => p.talk === talkB.id).canOk, false, 'ring-self and ok-missed are not ok-check');
+  let r = await talkA.call('GET', '/api/v1/household-messages?can=ring-self,ok-missed,ok-check');
+  assert.equal(r.status, 200);
+  list = await phones();
+  const a = list.find((p) => p.talk === talkA.id);
+  assert.deepEqual([a.here, a.canOk, a.canRing], [true, true, true], 'this phone: its Talk asks and rings');
+  assert.equal(list.find((p) => p.talk === talkB.id).canOk, false, 'the other phone still has Connect ask');
+  // said once, kept until that Talk next asks; saying nothing takes it back
+  r = await talkA.call('GET', '/api/v1/household-messages');
+  assert.equal(r.status, 200);
+  assert.equal((await phones()).find((p) => p.talk === talkA.id).canOk, false, 'a Talk that stops saying it no longer counts');
+});
+
 let okProbes = 0;
 const okCheck = (name, fn) => test(name, async (t) => {
   // a name of its own each time: people's names are one per server
@@ -291,7 +320,7 @@ okCheck('0.36.4 (A6, X13): the I\'m OK check is off, then tells the people picke
   const put = (b) => nan.call('PUT', '/api/v1/mine/ok-check', b);
   const missed = async (p) => (await inbox(p)).filter((m) => m.kind === 'ok-missed' && m.from === nan.person);
   let c = await get();
-  assert.deepEqual([c.on, c.checkBy, c.tell, c.usingAnswers, c.answeredToday], [false, '10:00', [], true, false], 'off by default');
+  assert.deepEqual([c.on, c.checkBy, c.tell, c.usingAnswers, c.answeredToday], [false, '11:00', [], true, false], 'off by default, checked by 11 am');
   assert.ok(c.people.some((p) => p.id === alex.person) && !c.people.some((p) => p.id === nan.person));
   for (const [b, error] of [[{ checkBy: '25:00' }, 'checkBy'], [{ checkBy: '9:00' }, 'checkBy'], [{ tell: [nan.person] }, 'tell'], [{ tell: ['per_nobody00'] }, 'tell'], [{ on: 'yes' }, 'on'], [{ usingAnswers: 1 }, 'usingAnswers']]) {
     const r = await put(b);

@@ -17,10 +17,10 @@ use crate::App;
 pub const RING: &str = "ring";
 /// The "I'm OK" check.
 pub const OK: &str = "okcheck";
-const MINE_PATH: &str = "/api/v1/mine/household-messages";
+pub const MINE_PATH: &str = "/api/v1/mine/household-messages";
 const SEND_PATH: &str = "/api/v1/household-messages";
 pub const OK_PATH: &str = "/api/v1/mine/ok-check";
-const OK_ANSWER_PATH: &str = "/api/v1/mine/ok-check/ok";
+pub const OK_ANSWER_PATH: &str = "/api/v1/mine/ok-check/ok";
 /// The check-by times offered: every half hour from 6 am to 10 pm.
 const FIRST: i64 = 6 * 60;
 const LAST: i64 = 22 * 60;
@@ -82,7 +82,7 @@ fn cfill(name: &str, values: &[&str]) -> String {
 }
 
 /// "10:00" to "10:00 am".
-fn time_words(hhmm: &str) -> String {
+pub fn time_words(hhmm: &str) -> String {
     let Some((h, m)) = hhmm.split_once(':') else {
         return hhmm.to_string();
     };
@@ -113,7 +113,7 @@ pub fn home_rows(app: &App) -> (String, String, String) {
         let value = match v {
             Some(v) if flag(&v, "on") => cfill(
                 "home_on",
-                &[&time_words(s(&v, "checkBy").unwrap_or("10:00"))],
+                &[&time_words(s(&v, "checkBy").unwrap_or("11:00"))],
             ),
             _ => cw("home_off"),
         };
@@ -227,7 +227,7 @@ fn ok_page(app: &App) -> Page {
         None => waiting(app, OK_PATH),
         Some(v) => {
             let on = flag(&v, "on");
-            let by = s(&v, "checkBy").unwrap_or("10:00").to_string();
+            let by = s(&v, "checkBy").unwrap_or("11:00").to_string();
             let told: Vec<String> = list(Some(&v), "tell")
                 .into_iter()
                 .filter_map(|p| s(p, "id").map(str::to_string))

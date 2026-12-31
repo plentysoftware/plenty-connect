@@ -1,7 +1,7 @@
 // The Plenty Connect phone app: the shell of today's app (outline Part B, step 3, milestone M1). Not joined: the one
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
-import { SheetGroupData, EmergencySheetPage } from "@plenty/plenty.slint";
+import { SheetGroupData, EmergencySheetPage, ImOkScreen } from "@plenty/plenty.slint";
 import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, SelectBar, BarAction, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
@@ -153,7 +153,7 @@ export component ConnectWindow inherits PlentyWindow {
     // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
     // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 ? 1 : 0);
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0);
     go-back => {
         if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -168,11 +168,21 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 6) { root.screen = 1; }
         else if (root.screen == 7) { root.screen = root.fb-from; }
         else if (root.screen == 8) { root.wn-back(); }
+        else if (root.screen == 9) { root.imok-back(); }
         else { root.screen = 0; }
     }
     in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join,
     // 6 Help, 7 Send feedback (Plenty Core 0.33.0's own pages; they opened the web page and the email app before 0.35.3),
-    // 8 What's new (Plenty Core 0.35.0's WhatsNewScreen: after an update, or every version from About)
+    // 8 What's new (Plenty Core 0.35.0's WhatsNewScreen: after an update, or every version from About),
+    // 9 the full-screen I'm OK (Plenty Core 0.35.2's ImOkScreen, opened from the check's notice; 0.36.6)
+    in property <string> imok-initials;
+    in property <string> imok-greeting;
+    in property <string> imok-line;
+    in property <string> imok-next;
+    in property <string> imok-not-now: "Not now";
+    in property <string> imok-answered;
+    callback imok-ok();
+    callback imok-back();
     in property <string> wn-title;
     in property <string> wn-version;
     in property <[WhatsNewRow]> wn-rows;
@@ -979,6 +989,21 @@ export component ConnectWindow inherits PlentyWindow {
             done => { root.wn-done-pressed(); }
             open-skipped => { root.wn-open-skipped(); }
             go-back => { root.wn-back(); }
+        }
+
+        // the I'm OK check, opened from its notice (0.36.6): the second button is Not now (Connect makes no calls)
+        if root.screen == 9: ImOkScreen {
+            initials: root.imok-initials;
+            colour: PlentyTheme.accent;
+            ink: PlentyTheme.on-accent;
+            greeting: root.imok-greeting;
+            line: root.imok-line;
+            call-label: root.imok-not-now;
+            next: root.imok-next;
+            answered: root.imok-answered;
+            ok => { root.imok-ok(); }
+            call-me => { root.imok-back(); }
+            go-back => { root.imok-back(); }
         }
 
         if root.screen == 7: FeedbackScreen {

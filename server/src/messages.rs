@@ -58,8 +58,12 @@ const MOST_BODY: usize = 2048;
 pub const KINDS: [&str; 3] = ["ring", "ok-ask", "ok-answer"];
 /// The kind the server sends when an I'm OK check isn't answered by its time.
 pub const MISSED: &str = "ok-missed";
-/// What a phone may say it understands (`?can=`): rings to its own person, and missed I'm OK checks.
-const CAN: [&str; 2] = ["ring-self", MISSED];
+/// What a Talk saying `ok-check` (`?can=`) means: it asks its own person the I'm OK check on that phone, so Plenty
+/// Connect there doesn't ask as well (0.36.6).
+pub const ASKS_OK: &str = "ok-check";
+/// What a phone may say it understands (`?can=`): rings to its own person, missed I'm OK checks, and that it asks
+/// the I'm OK check itself.
+const CAN: [&str; 3] = ["ring-self", MISSED, ASKS_OK];
 const NOT_YOURS: &str = "Pick one of your own phones.";
 const PICK_TELL: &str = "Pick up to 20 other people in the household to tell.";
 const BAD_TIME: &str = "Say the check-by time as HH:MM, from 00:00 to 23:59.";
@@ -506,9 +510,10 @@ pub fn any(out: &Value) -> bool {
         .is_some_and(|a| !a.is_empty())
 }
 
-/// `GET /api/v1/mine/household-messages`: `{ ring, okAsks, people, limits }`: who may ring your phones (nobody by
-/// default), whether I'm OK questions are on (on by default), and everyone else in the household with their role,
-/// whether you may ring them (`canRing`) and ask them (`canAsk`).
+/// `GET /api/v1/mine/household-messages`: `{ ring, okAsks, people, phones, limits }`: who may ring your phones (nobody
+/// by default), whether I'm OK questions are on (on by default), everyone else in the household with their role,
+/// whether you may ring them (`canRing`) and ask them (`canAsk`), and your own phones, each with whether its Talk rings
+/// for you (`canRing`) and asks you the I'm OK check itself (`canOk`, 0.36.6).
 pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
     let dev = c.device()?.clone();
     let app = c.app.clone();
@@ -547,7 +552,7 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
             Some(i) => i,
             None => {
                 let here = d.id == dev.id || (d.grp.is_some() && d.grp == my_grp);
-                let row = json!({ "id": d.id, "name": d.name, "here": here, "seen": d.seen, "talk": null, "talkVersion": null, "canRing": false });
+                let row = json!({ "id": d.id, "name": d.name, "here": here, "seen": d.seen, "talk": null, "talkVersion": null, "canRing": false, "canOk": false });
                 groups.push((key, row));
                 groups.len() - 1
             }
@@ -570,6 +575,9 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
                 crate::json::set(row, "talkVersion", json!(d.version));
                 let rings = heard.contains_key(&d.id) && can(&all, &d.id, "ring-self");
                 crate::json::set(row, "canRing", json!(rings));
+                // its Talk asks the I'm OK check there itself (0.36.6), so Connect on that phone doesn't
+                let asks = heard.contains_key(&d.id) && can(&all, &d.id, ASKS_OK);
+                crate::json::set(row, "canOk", json!(asks));
             }
         }
     }
@@ -645,7 +653,7 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
 /// ever sends that it was answered). `answered` and `done` are days ("2026-12-31"), never times.
 fn ok_check(s: &Store, person: &str) -> Result<Value, HttpError> {
     let v = s.meta_get(&format!("okc:{person}"))?.unwrap_or(Value::Null);
-    let mut out = json!({ "on": false, "checkBy": "10:00", "tell": [], "usingAnswers": true, "answered": null, "done": null });
+    let mut out = json!({ "on": false, "checkBy": "11:00", "tell": [], "usingAnswers": true, "answered": null, "done": null });
     if let Some(o) = v.as_object() {
         for (k, x) in o {
             crate::json::set(&mut out, k, x.clone());

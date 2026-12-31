@@ -8,6 +8,11 @@
     <!-- Plenty Core's shell (PlentyBeeps) says when a sync or transfer needs the person; Android 13 and later show it
          only with this, once the person allows it (android/permissions.txt; Lint's NotificationPermission) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- the I'm OK check's notices on time, 2 hours and 1 hour before the person's check-by time (0.36.6, Plenty Core's
+         reminders); without it Android shows them as close as it allows -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- the I'm OK check's notices set again after a restart (Plenty Core's PlentyReminder) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android's backup and device transfer off, as the shell's own manifest says (the app's lines repeat it, so Lint
          reads it here too) -->
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:extractNativeLibs="false"
@@ -55,6 +60,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+        <!-- the I'm OK check's notices (0.36.6): Plenty Core's reminders, set again after a restart, an update or a time
+             change -->
+        <receiver android:name="org.plentysoftware.shell.PlentyReminder" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Plenty Core 0.34.9's Plenty account is for apps that keep contacts; Plenty Connect never touches them -->
         <service android:name="org.plentysoftware.shell.PlentyAuthService" tools:node="remove" />
     </application>

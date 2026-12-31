@@ -257,6 +257,13 @@ pub trait System: Send + Sync {
     fn files_dir(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// Plans the I'm OK check's notices on this phone in place of any planned before (0.36.6; Core's reminders, in
+    /// their channel named `channel`). An empty list takes them all away.
+    fn plan_ok_asks(&self, _channel: &str, _asks: &[admin::okask::Ask]) {}
+    /// Where the app was asked to open (a notice's tap: `imok:<when>`), or None.
+    fn opened_place(&self) -> Option<String> {
+        None
+    }
 }
 
 thread_local! {
@@ -268,6 +275,10 @@ pub fn link_arrived() {
     if let Some(app) = APP.with(|a| a.borrow().clone()) {
         if let Some(text) = app.sys.arrived_link() {
             open_join_link(&app, &text, false);
+        }
+        // an I'm OK notice tapped while the app was open (0.36.6)
+        if let Some(place) = app.sys.opened_place() {
+            admin::okask::opened(&app, &place);
         }
     }
 }
@@ -358,6 +369,10 @@ pub fn run(
     if welcome_done {
         whats_new::at_start(&app);
     }
+    // opened from an I'm OK notice (0.36.6): the full-screen I'm OK first
+    if let Some(place) = app.sys.opened_place() {
+        admin::okask::opened(&app, &place);
+    }
     win.on_wn_done_pressed({
         let app = app.clone();
         move || whats_new::done(&app)
@@ -365,6 +380,14 @@ pub fn run(
     win.on_wn_back({
         let app = app.clone();
         move || whats_new::done(&app)
+    });
+    win.on_imok_ok({
+        let app = app.clone();
+        move || admin::okask::ok(&app)
+    });
+    win.on_imok_back({
+        let app = app.clone();
+        move || admin::okask::back(&app)
     });
     win.on_wn_open_skipped({
         let app = app.clone();

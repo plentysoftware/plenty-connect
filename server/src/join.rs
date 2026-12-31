@@ -168,6 +168,8 @@ pub const FEATURES: [&str; 81] = [
     // 0.36.4 (A5, A6): a ring to one of your own phones, and the I'm OK check
     "ring-own-phone",
     "ok-check",
+    // 0.36.6: a Talk can say it asks the I'm OK check itself (`?can=ok-check`); your phones show it as `canOk`
+    "ok-check-talk",
     // 0.36.2 (K13): invite links that end after 48 hours (`/api/v1/web/invite-links`)
     "invite-links",
     // 0.36.2 (K25): the old devices tidy-up (`/api/v1/web/device-tidy`, `/api/v1/web/people/<id>/devices`)

@@ -250,6 +250,12 @@ impl crate::System for Android {
     fn files_dir(&self) -> Option<std::path::PathBuf> {
         self.0.files()
     }
+    fn plan_ok_asks(&self, channel: &str, asks: &[crate::admin::okask::Ask]) {
+        plan_ok(self.0, channel, asks);
+    }
+    fn opened_place(&self) -> Option<String> {
+        plenty_shell::widget::opened_at(self.0, &[])
+    }
     fn join_door(&self, pkg: &str, link: &str, device: &str, interval: i32) -> Option<String> {
         let group = plenty_shell::phone::group(self.0);
         let extras = plenty_sync::family::join_extras(link, device, interval, group.as_deref());
@@ -314,8 +320,60 @@ fn door(phone: &ShellPhone) -> Option<Box<dyn plenty_sync::family::Door + '_>> {
     )))
 }
 
+/// The I'm OK check's notices as Core's reminders (0.36.6): a loud channel of their own, no buttons (a tap opens the
+/// app, which Android does only once the phone is unlocked).
+fn plan_ok(phone: &ShellPhone, channel: &str, asks: &[crate::admin::okask::Ask]) {
+    use plenty_shell::remind::{self, Reminder};
+    if !asks.is_empty() {
+        if let Err(e) =
+            plenty_shell::notify::channel(phone, crate::admin::okask::CHANNEL, channel, true)
+        {
+            phone.log(&format!("I'm OK: the channel couldn't be made ({e})"));
+        }
+    }
+    let list: Vec<Reminder> = asks
+        .iter()
+        .map(|a| {
+            let mut r = Reminder::new(&a.id, a.at, a.note);
+            r.title.clone_from(&a.title);
+            r.text.clone_from(&a.text);
+            r.channel = crate::admin::okask::CHANNEL.into();
+            r.open.clone_from(&a.open);
+            r
+        })
+        .collect();
+    if let Err(e) = remind::plan_kind(phone, crate::admin::okask::KIND, &list) {
+        phone.log(&format!("I'm OK: the notices couldn't be planned ({e})"));
+    }
+}
+
+/// The shell's reminder hook, with the app open or closed: after each I'm OK notice, a restart, an update or a time
+/// change, the next days are planned again from the kept state.
+fn reminder(event: &plenty_shell::remind::Event, phone: &ShellPhone) {
+    use plenty_shell::remind::Event;
+    use plenty_sync::calendar_bridge::Zone;
+    let ours = match event {
+        Event::Shown { id } | Event::Late { id, .. } | Event::Missed { id, .. } => {
+            id.starts_with(crate::admin::okask::KIND)
+        }
+        Event::Reset { .. } => true,
+        Event::Older { .. } => false,
+    };
+    if !ours {
+        return;
+    }
+    let zone = plenty_shell::zone::PhoneZone::new(phone);
+    let off = |t: i64| zone.offset(t);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
+    let asks = crate::admin::okask::plan_again(phone.files(), now, &off);
+    plan_ok(phone, &crate::admin::okask::channel_name(), &asks);
+}
+
 plenty_shell::app_hooks! {
     background: plenty_shell::defaults::background,
     door: door,
     notification: plenty_shell::defaults::notification,
+    reminder: reminder,
 }
