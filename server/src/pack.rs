@@ -43,11 +43,17 @@ struct Give {
     household: bool,
 }
 
-/// A person's pack (`{ simple, apps }`), or null.
+/// A person's pack (`{ simple, apps, byName, shared }`), or null. `byName` is the admin who made it, `shared` the
+/// names of what it gave them (0.36.4, A15: the welcome their phone shows; null and [] for a pack made before).
 pub fn of(s: &Store, person: &str) -> Result<Value, HttpError> {
     let kept = s.meta_get(&format!("pack:{person}"))?;
     Ok(kept.map_or(Value::Null, |p| {
-        json!({ "simple": p.get("simple").cloned().unwrap_or(Value::Bool(false)), "apps": p.get("apps").cloned().unwrap_or(json!([])) })
+        json!({
+            "simple": p.get("simple").cloned().unwrap_or(Value::Bool(false)),
+            "apps": p.get("apps").cloned().unwrap_or(json!([])),
+            "byName": p.get("byName").cloned().unwrap_or(Value::Null),
+            "shared": p.get("shared").cloned().unwrap_or(json!([])),
+        })
     }))
 }
 
@@ -169,6 +175,16 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     let mut shared = Vec::new();
     let mut already = Vec::new();
+    // what the welcome on their phone names: everything they'll see from this pack
+    let mut names: Vec<String> = Vec::new();
+    for g in &gives {
+        if let Some(d) = s.record_data(&g.c, &g.id)? {
+            let label = crate::weblists::record_label(&g.c, &d);
+            if !label.is_empty() {
+                names.push(label);
+            }
+        }
+    }
     for g in gives {
         if g.household {
             already.push(json!({ "c": g.c, "id": g.id }));
@@ -193,7 +209,7 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     s.meta_set(
         &format!("pack:{}", p.id),
-        &json!({ "simple": simple, "apps": offer, "made": now, "by": me.id }),
+        &json!({ "simple": simple, "apps": offer, "made": now, "by": me.id, "byName": me.name, "shared": names }),
     )?;
     s.note(
         "member-pack-made",

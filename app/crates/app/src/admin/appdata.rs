@@ -31,8 +31,10 @@ const WORDS: &[(&str, &str)] = &[
     ("where", "Delete %1$s things?"),
     (
         "where_body",
-        "They wait in Recently deleted for 30 days, then they're gone.",
+        "%1$s things go. Download a copy first. They wait in Recently deleted for 30 days, then they're gone.",
     ),
+    ("copy", "Download a copy first"),
+    ("copy_info", "Keeps a copy on this phone before anything goes"),
     ("connect", "From Plenty Connect only"),
     (
         "connect_info",
@@ -120,11 +122,21 @@ fn preview(app: &Rc<App>, name: String, colls: Vec<String>, whose: &'static str)
             let go = |reach: &'static str, body: Value, n: String| -> dialog::Then {
                 Box::new(move |app: &Rc<App>| confirm(app, body, reach, n))
             };
+            // the approved warning (design handover 2.1.0, pattern 5): "Download a copy first" comes first, as its
+            // own choice: the household's through Download data, your own through My data's Download everything
+            let copy: dialog::Then = Box::new(move |app: &Rc<App>| {
+                if whose == "household" {
+                    super::open(app, super::DOWNLOAD.to_string());
+                } else {
+                    crate::settings::open_page(app, crate::settings::MY_DATA);
+                }
+            });
             dialog::choose(
                 app,
                 dfill("where", &[&n]),
-                dw("where_body"),
+                dfill("where_body", &[&n]),
                 vec![
+                    (dw("copy"), dw("copy_info"), false, copy),
                     (
                         dw("connect"),
                         dw("connect_info"),

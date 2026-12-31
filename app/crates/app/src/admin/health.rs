@@ -362,10 +362,19 @@ pub fn fix(app: &Rc<App>, id: &str) {
 fn line_row(title: String, id: &'static str, line: String, value: Option<String>) -> Row {
     // a row that only says something is words, never a button that does nothing
     let row = if id.is_empty() {
+        // words with nothing on the right: Core's Address row (spoken "Running: Started today"). A Fixed row with an
+        // empty value was spoken "Running, . Started today" (0.36.4's phone check; Plenty Core's settings.slint
+        // joins the value in even when it's empty)
+        let Some(value) = value.filter(|v| !v.is_empty()) else {
+            return Row::Address {
+                label: title,
+                value: line,
+            };
+        };
         Row::Fixed {
             title,
             info: None,
-            value: value.unwrap_or_default(),
+            value,
         }
     } else {
         action_with(title, id, None, value, false)
@@ -618,12 +627,11 @@ pub fn activity(app: &App) -> Page {
                 .into_iter()
                 .map(|l| {
                     let at = int(l, "/at").unwrap_or(0);
-                    Row::Fixed {
-                        title: s(l, "text").unwrap_or("").to_string(),
-                        info: None,
-                        value: String::new(),
+                    // spoken "<what happened>: <when>", never with an empty value in between
+                    Row::Address {
+                        label: s(l, "text").unwrap_or("").to_string(),
+                        value: when(app, at),
                     }
-                    .lined(&when(app, at))
                 })
                 .collect();
             if rows.is_empty() {

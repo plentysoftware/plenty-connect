@@ -22,6 +22,7 @@ pub mod health;
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
 mod rest;
+pub mod welcome;
 
 /// The server's overview (people, devices, who you are).
 pub const OVERVIEW: &str = "/api/v1/web/overview";
@@ -636,7 +637,9 @@ pub fn draw(app: &App) {
     // a person's or a device's page is a detail page: it starts with the header card (Plenty Core 0.34.1; the
     // Standard 4.7.0 §0b point 3), the person's initial or the device's icon at 72px, the name and the main detail;
     // the other pages keep Settings' own header
-    let person = id.starts_with(PERSON);
+    // the member pack's welcome (0.36.4, A15) starts with the person's initial too, as a person's page does
+    let welcome = id == welcome::PAGE;
+    let person = id.starts_with(PERSON) || welcome;
     let detail = person || id.starts_with(PHONE);
     win.set_hc_show(detail);
     // the emergency sheet's own page starts with the sheet as it prints (Plenty Core 0.35.2's EmergencySheetPage)
@@ -668,7 +671,14 @@ pub fn draw(app: &App) {
     }
     win.set_hc_name(page.title.clone().into());
     win.set_hc_detail(page.description.clone().into());
-    win.set_hc_initial(initial_of(&page.title).into());
+    win.set_hc_initial(
+        if welcome {
+            welcome::initial(app)
+        } else {
+            initial_of(&page.title)
+        }
+        .into(),
+    );
     win.set_hc_has_icon(detail && !person);
     win.set_hc_icon(if detail && !person {
         crate::icon("device")
@@ -762,6 +772,8 @@ fn build(app: &App, id: &str) -> Page {
         health::activity(app)
     } else if id == health::INSTANT {
         health::instant(app)
+    } else if id == welcome::PAGE {
+        welcome::page(app)
     } else if care::owns(id) {
         care::page(app, id)
     } else if rest::owns(id) {
@@ -825,9 +837,12 @@ fn build(app: &App, id: &str) -> Page {
     }
 }
 
+/// The row at `s`, `r` as it acts: a row with a line under it (`Row::lined`) is the row inside, so a lined Ring or
+/// I'm OK row still answers a tap (it didn't, before 0.36.4's phone check).
 fn row_at(app: &App, s: usize, r: usize) -> Option<Row> {
     let a = app.admin.borrow();
-    a.shown.as_ref()?.sections.get(s)?.rows.get(r).cloned()
+    let row = a.shown.as_ref()?.sections.get(s)?.rows.get(r)?;
+    Some(row.base().clone())
 }
 
 fn top(app: &App) -> String {
@@ -1235,6 +1250,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
     }
     if id.starts_with("care_") {
         care::act(app, id, r);
+        return;
+    }
+    if id.starts_with("wl_") {
+        welcome::act(app, id, r);
         return;
     }
     if page == PEOPLE {
@@ -6823,15 +6842,19 @@ fn deleted(app: &App) -> Page {
                             &[&ago(x.get("deleted").and_then(Value::as_i64))]
                         )
                     );
+                    // the line under each one (what, whose, when): Action's info is only spoken, never shown
                     match &sel {
                         Some(chosen) => Row::Toggle {
                             title: deleted_name(x),
-                            info: Some(line),
+                            info: None,
                             key: "del_sel",
                             on: chosen.contains(&deleted_key(x)),
                             summary: None,
-                        },
-                        None => action_with(deleted_name(x), "put_back", Some(line), None, false),
+                        }
+                        .lined(&line),
+                        None => {
+                            action_with(deleted_name(x), "put_back", None, None, false).lined(&line)
+                        }
                     }
                 })
                 .collect();
@@ -6855,13 +6878,8 @@ fn deleted(app: &App) -> Page {
                     rows: if several {
                         vec![
                             mine,
-                            action_with(
-                                w("rd_del_select").into(),
-                                "del_select",
-                                Some(w("rd_del_select_info").into()),
-                                None,
-                                false,
-                            ),
+                            action_with(w("rd_del_select").into(), "del_select", None, None, false)
+                                .lined(w("rd_del_select_info")),
                         ]
                     } else {
                         vec![mine]

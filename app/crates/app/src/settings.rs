@@ -417,7 +417,12 @@ fn main_page(app: &App) -> Page {
 
 /// The Sync row's line: "Instant · Wi-Fi and mobile data", "Every 15 minutes · Only on Wi-Fi".
 fn sync_summary(app: &App) -> String {
-    let e = plenty_ui::sync_needs::get().unwrap_or_default();
+    // Plenty Connect keeps nothing of its own in sync, so Core never hands it the switches: then only how often
+    // (each app's own Instant sync and Only on Wi-Fi are in that app; 0.36.4's phone check: it said "Instant ·
+    // Wi-Fi and mobile data" for switches that weren't there)
+    let Some(e) = plenty_ui::sync_needs::get() else {
+        return settings::interval_name(i64::from(crate::home::sync_minutes(app)));
+    };
     let how = if e.instant_on {
         w("rd_sync_instant").to_string()
     } else {
@@ -442,17 +447,25 @@ fn sync_page(app: &App) -> Page {
         plenty_ui::words::word("plenty_connect_never").to_string()
     };
     let apps = crate::words::plural("rd_apps_count", app.home.borrow().apps().len(), &[]);
-    let instant = w(if e.is_none_or(|e| e.instant_on) {
-        "rd_sync_instant_on"
-    } else {
-        "rd_sync_instant_off"
-    });
+    let instant = match e {
+        None => None,
+        Some(e) => Some(w(if e.instant_on {
+            "rd_sync_instant_on"
+        } else {
+            "rd_sync_instant_off"
+        })),
+    };
     let (checking, checked) = {
         let s = app.settings.borrow();
         (s.checking, s.checked)
     };
     let every = i64::from(crate::home::sync_minutes(app));
     let mut rows: Vec<Row> = e.iter().flat_map(plenty_ui::sync_needs::rows).collect();
+    if e.is_none() {
+        rows.push(Row::Note {
+            text: w("rd_sync_each_app").into(),
+        });
+    }
     rows.push(Row::Choice {
         title: plenty_ui::words::word("plenty_connect_every").into(),
         info: Some(w("rd_sync_every_info").into()),
@@ -476,7 +489,10 @@ fn sync_page(app: &App) -> Page {
                 label: None,
                 rows: vec![Row::Status {
                     headline,
-                    lines: vec![format!("{apps} · {instant}")],
+                    lines: vec![match instant {
+                        Some(i) => format!("{apps} · {i}"),
+                        None => apps,
+                    }],
                     problem: None,
                     ok: true,
                 }],
@@ -628,6 +644,8 @@ pub fn draw(app: &App) {
     win.set_settings_sections(crate::settings_sections(&p));
     win.set_settings_has_menu(false);
     win.set_sel_show(false);
+    // your own person page's Rename pencil belongs to that page only (0.36.4's phone check: it stayed on Sync)
+    win.set_settings_own_rename(false);
     // Settings' pages keep their own header; only a person's or a device's page has the header card
     win.set_hc_show(false);
     win.set_sheet_show(false);

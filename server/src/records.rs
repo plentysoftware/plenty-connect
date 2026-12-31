@@ -843,6 +843,12 @@ pub struct Deleted {
 }
 
 impl Store {
+    /// A thing's data, opened (None: no such thing, or nothing kept).
+    pub fn record_data(&self, coll: &str, id: &str) -> rusqlite::Result<Option<Value>> {
+        let blob = self.get_record(coll, id)?.and_then(|r| r.data);
+        Ok(blob.and_then(|b| self.open_blob(coll, id, &b)))
+    }
+
     fn open_blob(&self, coll: &str, id: &str, blob: &[u8]) -> Option<Value> {
         atrest::open(self.key(), blob, &format!("{coll}/{id}"))
             .ok()

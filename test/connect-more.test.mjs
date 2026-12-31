@@ -180,7 +180,8 @@ only('member-pack', 'the new member pack makes the person, shares what was ticke
   const mia = await joinWith(made.code, 'Mia Pack');
   assert.equal(mia.person, made.person.id, 'the phone joins as her');
   const hello = ok(await mia.call('GET', '/api/v1/hello'));
-  assert.deepEqual(hello.you.pack, { simple: true, apps });
+  // 0.36.4 (A15): who made it and the names of what it gave her, for the welcome on her phone
+  assert.deepEqual(hello.you.pack, { simple: true, apps, byName: 'Alice', shared: ['Family calendar (made up)', 'Shopping (made up)'] });
   assert.equal(hello.you.role, 'teen');
   const seen = await recordAs(mia, 'calendars', 'mp-family');
   assert.equal(seen?.data?.name, 'Family calendar (made up)', 'she sees the shared calendar');

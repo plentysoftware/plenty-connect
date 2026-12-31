@@ -19,7 +19,7 @@ const NOTES: &str = r#"[
     {"icon":"bell","title":"Ring one of my phones","line":"Find a phone you've put down: it rings through Plenty Talk"},
     {"icon":"check","title":"\u201cI'm OK\u201d check","line":"Off until you turn it on; only ever says answered or not"},
     {"icon":"apps","title":"Apps, redrawn","line":"All, On and Off, who uses each, and delete an app's data"},
-    {"icon":"sync","title":"Settings › Sync and My data","line":"Instant sync, Wi-Fi only and Sync now in one place"}]},
+    {"icon":"sync","title":"Settings › Sync and My data","line":"How often, Sync now, and everything about your own data"}]},
   {"version":"0.36.3","date":"31 December 2026","items":[
     {"icon":"sos","title":"Family emergency sheet","line":"Who to call, allergies and the water main, printed or offline"},
     {"icon":"history","title":"A copy with a friend","line":"Keep each other's nightly backup, sealed so neither can read it"}]},

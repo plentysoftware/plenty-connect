@@ -597,7 +597,7 @@ something the household already sees needs nothing and is listed in `already`), 
 code: an invite link for them that works once and ends in 48 hours. `{ person, role, shared, already, link, code, url }`.
 Everything is checked first and nothing changes when any is refused: 400 `name`, `role`, `simple`, `share` or `apps`;
 403 `not-yours`; 409 `name-taken` or `address`. Logged as `member-pack-made`. Their phone hears the pack in hello's
-`you.pack` (`{ simple, apps }`; null for someone added another way): the Plenty Connect app turns Simple mode on when
+`you.pack` (`{ simple, apps, byName, shared }`; null for someone added another way; 0.36.4 adds `byName`, the admin who made it, and `shared`, the names of what it gave them, for the welcome their phone opens on): the Plenty Connect app turns Simple mode on when
 it's asked, and offers those apps.
 
 ## The switching guide (0.36.2, X14, feature `switching-guide`)

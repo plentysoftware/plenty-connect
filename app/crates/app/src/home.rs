@@ -503,6 +503,8 @@ pub fn check_now(app: &Rc<App>) {
             crate::admin::tabs_stale(app);
             crate::admin::draw_tabs(app);
             ask_doors(app);
+            // the member pack's welcome, the first time this phone sees it (0.36.4, A15)
+            crate::admin::welcome::arrived(app);
         });
         if admin {
             let overview = p.client.call("GET", "/api/v1/web/overview", None).ok();
@@ -1222,7 +1224,8 @@ pub fn draw_glance(app: &App) {
         about.push(fill("rd_synced_ago", &[&ago_short(last).to_lowercase()]));
     }
     let mut joined_line = about.join(" · ");
-    if plenty_ui::sync_needs::get().is_none_or(|e| e.instant_on) {
+    // only when this phone knows it's on (Core hands Connect no sync switches of its own)
+    if plenty_ui::sync_needs::get().is_some_and(|e| e.instant_on) {
         joined_line.push('\n');
         joined_line.push_str(w("rd_changes_seconds"));
     }

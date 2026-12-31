@@ -231,6 +231,7 @@ const NEW: &[(&str, &str)] = &[
     ("cn_meter_else", "Everything else"),
     ("rd_admins_look_after_many", "%1$s look after the server. Ask an admin to add people, turn apps on or change the server."),
     // Recently deleted, several at once (0.36.4, A25: the SelectBar)
+    ("rd_sync_each_app", "Instant sync, Only on Wi-Fi and Only while charging are each app's own: open the app, then Settings › Plenty Connect."),
     ("rd_del_select", "Select several"),
     ("rd_del_select_info", "Tick the ones to bring back, then Bring back them all at once"),
     ("rd_sel_close", "Stop selecting"),
