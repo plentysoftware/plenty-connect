@@ -958,6 +958,12 @@ pub fn draw_glance(app: &App) {
     }
     // the emergency sheet's row (0.36.3, K15), read before Home is borrowed: it reads the server's features from it
     let sheet = crate::admin::sheet_home(app).unwrap_or_default();
+    // 0.36.4 (A5, A6): Ring one of my phones and the I'm OK check, for everyone but admins
+    let care = if app.home.borrow().admin() {
+        (String::new(), String::new(), String::new())
+    } else {
+        crate::admin::care::home_rows(app)
+    };
     // Server health at a glance (0.36.4, K5), for admins, read before Home is borrowed too
     let glance = if app.home.borrow().admin() {
         crate::admin::health::glance(app)
@@ -1205,12 +1211,42 @@ pub fn draw_glance(app: &App) {
         String::new()
     };
     win.set_this_phone_title(w("rd_this_phone").into());
-    win.set_this_phone_apps(joined_words.into());
+    win.set_this_phone_apps(joined_words.as_str().into());
     win.set_this_phone_line(line.into());
     // the joined screen (not an admin): who you are, who looks after the server
-    win.set_joined_title(w("rd_joined_title").into());
-    win.set_joined_line(fill("rd_joined_line", &[&person, &house]).into());
-    win.set_your_apps_label(w("rd_your_apps").to_uppercase().into());
+    // 0.36.4 (A7; the redesign's page 31): "Connected to The Rivers", "Mia · synced just now", and "Changes arrive
+    // in seconds" while instant sync is on
+    win.set_joined_title(fill("rd_connected_to", &[&house]).into());
+    let mut about = vec![person.clone()];
+    if last > 0 {
+        about.push(fill("rd_synced_ago", &[&ago_short(last).to_lowercase()]));
+    }
+    let mut joined_line = about.join(" · ");
+    if plenty_ui::sync_needs::get().is_none_or(|e| e.instant_on) {
+        joined_line.push('\n');
+        joined_line.push_str(w("rd_changes_seconds"));
+    }
+    win.set_joined_line(joined_line.into());
+    win.set_your_apps_label(w("rd_my_apps").to_uppercase().into());
+    let joined_names: Vec<String> = h
+        .apps
+        .iter()
+        .filter(|(p, _)| h.is_joined(p, &here))
+        .map(|(_, n)| n.trim_start_matches("Plenty ").to_string())
+        .collect();
+    win.set_my_apps_line(
+        if joined_names.is_empty() {
+            String::new()
+        } else {
+            format!("{joined_words} · {}", joined_names.join(", "))
+        }
+        .into(),
+    );
+    win.set_ring_label(care.0.into());
+    win.set_ok_label(care.1.into());
+    win.set_ok_value(care.2.into());
+    win.set_my_data_label(w("rd_my_data").into());
+    win.set_my_data_line(w("rd_my_data_line").into());
     let admins: Vec<String> = h
         .hello
         .as_ref()
@@ -1235,9 +1271,9 @@ pub fn draw_glance(app: &App) {
     win.set_admins_line(
         fill(
             if admins.len() > 1 {
-                "rd_admins_look_after_many"
+                "rd_admins_are"
             } else {
-                "rd_admins_look_after"
+                "rd_admin_is"
             },
             &[&who],
         )

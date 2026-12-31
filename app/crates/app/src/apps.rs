@@ -186,22 +186,9 @@ pub struct AppPage {
     busy: Option<&'static str>,
     /// The page as drawn, for taps.
     page: Option<Page>,
-    /// How many of the household's things it has (Calendar, Notes, To Do, Talk's family contacts).
-    shared: Option<usize>,
     /// The server couldn't be reached when the page asked (0.36.2): it says so, with Try again, and nothing on it
     /// stays on "Loading…".
     unreached: bool,
-}
-
-/// The household collection an app makes things in, its "New" words and the admin page for them.
-fn household(key: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    match key {
-        "calendar" => Some(("calendars", "rd_new_calendar", "rd_house_calendars")),
-        "notes" => Some(("notes", "rd_new_note", "rd_house_notes")),
-        "todo" => Some(("todo", "rd_new_list", "rd_house_lists")),
-        "talk" => Some(("contacts", "rd_new_contact", "rd_house_contacts")),
-        _ => None,
-    }
 }
 
 /// The package on this phone for the server's app `key`, if it's here.
@@ -225,16 +212,18 @@ pub fn draw(app: &App) {
         )
     };
     let tab = app.apps.borrow();
+    // each app: its key, its name, its state line (admins, from the server's list) and whether it's on
     let rows: Vec<(String, String, Option<String>, bool)> = match (&tab.server, admin) {
         (Some(list), true) => list
             .iter()
             .map(|a| {
                 let s = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+                let on = a.get("on").and_then(Value::as_bool).unwrap_or(true);
                 (
                     s("key").unwrap_or_default(),
                     s("name").unwrap_or_default(),
-                    s("syncs"),
-                    a.get("on").and_then(Value::as_bool).unwrap_or(true),
+                    Some(state_line(a, on)),
+                    on,
                 )
             })
             .collect(),
@@ -262,7 +251,6 @@ pub fn draw(app: &App) {
         let pkg = here(app, &key);
         let icon = icon_for(app, &key, pkg.as_ref());
         let line = syncs
-            .map(|s| cap(&s))
             .unwrap_or_else(|| w(if on { "cn_app_on" } else { "cn_app_off_short" }).to_string());
         let row = AppRow {
             has_icon: icon.is_some(),
@@ -280,6 +268,17 @@ pub fn draw(app: &App) {
         }
     }
     win.set_apps_info(w("cn_apps_tab_info").into());
+    // "9 of 24 apps on" over the chips All · On · Off (the redesign's page 42)
+    win.set_apps_count_line(
+        fill(
+            "rd_apps_of",
+            &[&on_rows.len().to_string(), &total.to_string()],
+        )
+        .into(),
+    );
+    win.set_w_chip_all(w("rd_chip_all").into());
+    win.set_w_chip_on(w("rd_chip_on").into());
+    win.set_w_chip_off(w("rd_chip_off").into());
     win.set_apps_on_label(
         fill("cn_apps_on_count", &[])
             .replacen("%1$d", &on_rows.len().to_string(), 1)
@@ -291,6 +290,30 @@ pub fn draw(app: &App) {
     win.set_apps_on(ModelRc::new(VecModel::from(on_rows)));
     win.set_apps_off(ModelRc::new(VecModel::from(off_rows)));
     app.apps.borrow_mut().shown = shown;
+}
+
+/// An app's state on the Apps tab (0.36.4, A21): "On · 6 people", "On · nobody uses it yet", "Off · nobody has used
+/// it", or who used it while it was off.
+fn state_line(a: &Value, on: bool) -> String {
+    let mut people: Vec<&str> = a
+        .get("devices")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d.get("person").and_then(Value::as_str))
+        .collect();
+    people.sort_unstable();
+    people.dedup();
+    let wanted = a
+        .pointer("/wanted/name")
+        .and_then(Value::as_str)
+        .filter(|x| !x.is_empty());
+    match (on, people.len(), wanted) {
+        (true, 0, _) => w("rd_app_on_nobody").to_string(),
+        (true, n, _) => crate::words::plural("rd_app_on_people", n, &[]),
+        (false, _, Some(who)) => fill("rd_app_off_wanted", &[who]),
+        (false, _, None) => w("rd_app_off_nobody").to_string(),
+    }
 }
 
 /// Admins: the server's list of apps (names, what each keeps, on or off).
@@ -364,7 +387,6 @@ pub fn open(app: &Rc<App>, key: String, pkg: Option<String>) {
         server,
         busy: None,
         page: None,
-        shared: None,
         unreached: false,
     });
     draw_page(app);
@@ -379,40 +401,14 @@ fn load_page(app: &Rc<App>) {
     let Some(p) = app.phone.clone() else { return };
     let pkg = app.page.borrow().as_ref().and_then(|pg| pg.pkg.clone());
     let sys = app.sys.clone();
-    let coll = app
-        .page
-        .borrow()
-        .as_ref()
-        .and_then(|pg| household(&pg.key))
-        .map(|(c, _, _)| c);
     std::thread::spawn(move || {
         let st = pkg.as_deref().and_then(|pk| sys.status(pk));
         let h = p.client.hello().ok();
-        // the household's own things, counted (never anyone's private ones)
-        let listed = coll.map(|c| {
-            p.client
-                .call("GET", &format!("/api/v1/web/list/{c}"), None)
-                .map(|l| {
-                    l.get("items").and_then(Value::as_array).map_or(0, |items| {
-                        items
-                            .iter()
-                            .filter(|x| {
-                                x.get("household").and_then(Value::as_bool) == Some(true)
-                                    && (c != "todo"
-                                        || x.get("kind").and_then(Value::as_str) == Some("list"))
-                                    && x.get("kind").and_then(Value::as_str) != Some("link")
-                            })
-                            .count()
-                    })
-                })
-        });
-        let unreached = h.is_none() || matches!(listed, Some(Err(_)));
-        let shared = listed.and_then(Result::ok);
+        let unreached = h.is_none();
         later(move |app| {
             if let Some(pg) = app.page.borrow_mut().as_mut() {
                 pg.status = st;
                 pg.asked = true;
-                pg.shared = shared;
                 pg.unreached = unreached;
             }
             if h.is_some() {
@@ -422,16 +418,6 @@ fn load_page(app: &Rc<App>) {
             load_server(app);
         });
     });
-}
-
-/// The household row's value: the count, "Loading…" only while the page is still asking, and nothing once the
-/// server couldn't be reached (the page says so above, with Try again).
-fn shared_value(shared: Option<usize>, unreached: bool) -> String {
-    match shared {
-        Some(n) => n.to_string(),
-        None if unreached => String::new(),
-        None => w("cn_loading").to_string(),
-    }
 }
 
 fn page_server_loaded(app: &Rc<App>) {
@@ -519,15 +505,33 @@ pub fn draw_page(app: &App) {
     win.set_ap_title(name.as_str().into());
     win.set_ap_has_icon(icon.is_some());
     win.set_ap_icon(icon.unwrap_or_default());
+    win.set_ap_keeps_label(w("rd_keeps_label").into());
     win.set_ap_keeps(
         keeps
-            .map_or_else(
-                || w("cn_page_desc").to_string(),
-                |k| fill("rd_keeps", &[&k]),
-            )
+            .map_or_else(|| w("cn_page_desc").to_string(), |k| cap(&k))
             .into(),
     );
     win.set_ap_on(on);
+    win.set_ap_on_label(w("rd_on_household").into());
+    win.set_ap_on_line(w("rd_on_first_use").into());
+    // the header card's line (the redesign's page 42): "On · 6 people · synced just now"
+    let mut header = match &pg.server {
+        Some(s) => vec![state_line(s, on)],
+        None => vec![w(if on { "cn_app_on" } else { "cn_app_off_short" }).to_string()],
+    };
+    if let Some(at) = pg
+        .server
+        .as_ref()
+        .and_then(|s| s.get("synced"))
+        .and_then(Value::as_i64)
+        .filter(|at| *at > 0)
+    {
+        header.push(fill(
+            "rd_synced_ago",
+            &[&plenty_ui::settings::ago(at, now()).to_lowercase()],
+        ));
+    }
+    win.set_ap_header(header.join(" · ").into());
     let can = |m: &str| st.as_ref().is_some_and(|s| s.can.iter().any(|c| c == m));
     let busy = |m: &str| pg.busy == Some(m);
     let button = main_button(on, installed, joined);
@@ -557,29 +561,36 @@ pub fn draw_page(app: &App) {
     };
     win.set_ap_main(main.into());
     win.set_ap_main_id(main_id.into());
-    // the header card's shortcuts (Plenty Core 0.34.1, the Standard 4.7.0 §0b point 3): the main button first, in
-    // the accent, then Sync now and Resync for a joined app; short words, as the card already names the app
-    let (word, icon) = match button {
-        Main::TurnOn => (w("rd_sc_turn_on"), "check"),
-        Main::Join => (w("rd_join"), "link"),
-        Main::Open => (w("rd_sc_open"), "open-elsewhere"),
-        Main::Install => (w("rd_sc_install"), "download"),
-    };
-    let mut shortcuts = vec![(word.to_string(), icon, main_id)];
+    // the header card's shortcuts (the redesign's page 42): Sync now first for an app joined here, otherwise the one
+    // main button (Turn on, Join, Open or Install), then Download and Who uses it; Open and Resync sit on This
+    // phone's card; short words, as the card already names the app
+    let mut shortcuts = Vec::new();
     if both {
         let sync = if busy(family::SYNC) {
             w("cn_page_syncing")
         } else {
             w("cn_page_sync")
         };
-        let resync = if busy(family::RESYNC) {
-            w("cn_page_syncing")
-        } else {
-            w("cn_page_resync")
-        };
         shortcuts.push((sync.to_string(), "sync", "sync"));
-        shortcuts.push((resync.to_string(), "again", "resync"));
+    } else {
+        let (word, icon) = match button {
+            Main::TurnOn => (w("rd_sc_turn_on"), "check"),
+            Main::Join => (w("rd_join"), "link"),
+            Main::Open => (w("rd_sc_open"), "open-elsewhere"),
+            Main::Install => (w("rd_sc_install"), "download"),
+        };
+        shortcuts.push((word.to_string(), icon, main_id));
     }
+    // the server's pages: admins only
+    if app.home.borrow().admin() {
+        shortcuts.push((w("rd_sc_download").to_string(), "download", "download"));
+        shortcuts.push((w("rd_sc_who").to_string(), "people", "phones"));
+    }
+    win.set_ap_open(if both {
+        fill("rd_open", &[&name]).into()
+    } else {
+        SharedString::new()
+    });
     win.set_ap_shortcut_ids(ModelRc::new(VecModel::from(
         shortcuts
             .iter()
@@ -627,19 +638,17 @@ pub fn draw_page(app: &App) {
     win.set_ap_unreached_line(w("cn_page_unreached_line").into());
     win.set_ap_try_again(w("cn_page_try_again").into());
     win.set_ap_phones(phones.to_string().into());
-    // Shared with the household
-    match (household(&pg.key), pg.shared) {
-        (Some((_, new, what)), shared) => {
-            win.set_ap_shared_label(w("rd_shared_household").into());
-            win.set_ap_shared_what(w(what).into());
-            win.set_ap_shared(shared_value(shared, pg.unreached).into());
-            win.set_ap_new(w(new).into());
-        }
-        (None, _) => {
-            win.set_ap_shared_label(SharedString::new());
-            win.set_ap_new(SharedString::new());
-        }
-    }
+    // turning it on and off: a switch, once the server says whether it's on (it asks before turning it off)
+    win.set_ap_can_switch(pg.server.is_some());
+    // delete its data (A22): only once the server has said which kinds of things are the app's
+    let colls = app_colls(pg);
+    let (del, del_line) = crate::admin::appdata::row_words(&name);
+    win.set_ap_delete(if colls.is_empty() {
+        SharedString::new()
+    } else {
+        del.into()
+    });
+    win.set_ap_delete_line(del_line.into());
     // its own server pages
     let pages: Vec<crate::MainRow> = admin_pages(&pg.key)
         .into_iter()
@@ -655,20 +664,18 @@ pub fn draw_page(app: &App) {
         .collect();
     win.set_ap_pages(ModelRc::new(VecModel::from(pages)));
     win.set_ap_pages_label(w("cn_page_admin").into());
-    // Your data
-    win.set_ap_data_label(w("rd_your_data").into());
-    win.set_ap_download(fill("rd_download_app", &[&name]).into());
-    win.set_ap_put_back(w("rd_put_back_things").into());
-    win.set_ap_menu(ModelRc::new(VecModel::from(if on {
-        vec![crate::MenuItem {
-            title: fill("rd_turn_off", &[&name]).into(),
-            line: SharedString::new(),
-            ticked: false,
-            danger: true,
-        }]
-    } else {
-        Vec::new()
-    })));
+}
+
+/// The kinds of things the app keeps on the server (its collections, from the server's list).
+fn app_colls(pg: &AppPage) -> Vec<String> {
+    pg.server
+        .as_ref()
+        .and_then(|s| s.get("colls"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.as_str().map(str::to_string))
+        .collect()
 }
 
 /// The app page's buttons and rows.
@@ -707,6 +714,7 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
             }
         }
         "turn_on" => set_on(app, true),
+        // the switch: asks first, and a No puts the switch back as it was
         "turn_off" => crate::dialog::ask(
             app,
             fill("cn_app_off_title", &[&name]),
@@ -714,14 +722,18 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
             w("cn_app_off").into(),
             true,
             |app| set_on(app, false),
-            |_| {},
+            |app| draw_page(app),
         ),
-        "phones" => crate::admin::open(app, format!("{}{key}", crate::admin::APP_PHONES)),
-        "new" => {
-            if let Some((coll, _, _)) = household(&key) {
-                crate::admin::house_new_from(app, coll.to_string());
-            }
+        "delete" => {
+            let colls = app
+                .page
+                .borrow()
+                .as_ref()
+                .map(app_colls)
+                .unwrap_or_default();
+            crate::admin::appdata::start(app, name, colls);
         }
+        "phones" => crate::admin::open(app, format!("{}{key}", crate::admin::APP_PHONES)),
         // the server couldn't be reached: ask again
         "retry" => {
             if let Some(pg) = app.page.borrow_mut().as_mut() {
@@ -732,7 +744,6 @@ pub fn ap_act(app: &Rc<App>, id: &str) {
             load_page(app);
         }
         "download" => crate::admin::open(app, crate::admin::DOWNLOAD.to_string()),
-        "put_back" => crate::admin::open(app, crate::admin::DELETED.to_string()),
         page => crate::admin::open(app, page.to_string()),
     }
 }
@@ -981,11 +992,28 @@ mod tests {
 
     #[test]
     fn a_page_never_stays_loading_once_the_server_couldnt_be_reached() {
-        assert_eq!(shared_value(None, false), w("cn_loading"));
-        assert_eq!(shared_value(None, true), "");
-        assert_eq!(shared_value(Some(3), true), "3");
-        assert_eq!(shared_value(Some(0), false), "0");
         assert!(!w("cn_page_unreached").is_empty() && !w("cn_page_try_again").is_empty());
+    }
+
+    #[test]
+    fn an_apps_line_says_who_uses_it() {
+        let six = serde_json::json!({ "devices": [
+            { "person": "Alex" }, { "person": "Alex" }, { "person": "Sam" }
+        ] });
+        assert_eq!(state_line(&six, true), "On · 2 people");
+        assert_eq!(
+            state_line(&serde_json::json!({}), true),
+            "On · nobody uses it yet"
+        );
+        assert_eq!(
+            state_line(&serde_json::json!({}), false),
+            "Off · nobody has used it"
+        );
+        let wanted = serde_json::json!({ "wanted": { "name": "Mia", "at": 1 } });
+        assert_eq!(
+            state_line(&wanted, false),
+            "Off · Mia used it on their phone"
+        );
     }
 
     #[test]

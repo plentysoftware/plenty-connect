@@ -7,3 +7,9 @@
 - **Away from home's certificate:** your server checks the certificate on its away address once a day and says how long until it renews. From 14 days before it runs out, Home tells you.
 - **The Server tab, redrawn:** Server health, Backups, Devices, Away from home and Storage clean-up first, then the Activity log, downloads, the emergency sheet and the rest.
 - **People:** "6 people · 14 devices" at the top, each person's devices on their own page, invite links still waiting, and Undo straight after a merge.
+- **Ring one of my phones:** pick one of your phones and it rings through Plenty Talk on it, even on silent (Plenty Talk 0.25.7 or later; Connect says so plainly if it can't).
+- **"I'm OK" check:** off until you turn it on. Pick a time and who's told; if you haven't tapped I'm OK by then, they get a gentle notice that says only "not answered by" that time.
+- **Apps:** All, On and Off, "On · 6 people" on each, and an app's page with Sync now, Download, Who uses it, On for the household and Delete its data (yours or the household's; it asks first).
+- **Settings:** Notifications, Sync (instant sync, Wi-Fi only, while charging, how often) and My data have their own rows; Help and feedback is one row.
+- **Home for everyone else:** "Connected to" your household, My apps, My data, Ring one of my phones, the emergency sheet and the I'm OK check.
+- **A person's page:** their role and when they joined, with Devices on a page of its own. **Server › Instant sync:** how many devices listen, and which don't.

@@ -61,6 +61,8 @@ test('set up the household', async () => {
   assert.equal(again.status, 409);
   const ov = await web('GET', '/api/v1/web/overview');
   assert.equal(ov.json.house, 'Home');
+  // 0.36.4 (A12): when each person joined, for their page's header ("Teen · joined 26 December")
+  assert.ok(ov.json.people.every((p) => Number.isInteger(p.added) && p.added > 0), 'each person says when they joined');
   assert.ok(ov.json.addresses.home, 'learnt the home address from the page');
   const hh = await web('GET', '/api/v1/web/household');
   assert.deepEqual(hh.json.region, ['AU-QLD', 'NZ'], 'set-up kept the region');

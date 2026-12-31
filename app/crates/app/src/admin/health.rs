@@ -17,6 +17,9 @@ use crate::App;
 
 /// The Server health page.
 pub const PAGE: &str = "serverhealth";
+/// Server › Instant sync (0.36.4, A16; the redesign's page 38).
+pub const INSTANT: &str = "instantsync";
+const PUSH_PATH: &str = "/api/v1/web/push";
 /// The household's Storage clean-up: each person's, from one page.
 pub const STORAGE_ALL: &str = "storageall";
 /// The activity log (0.36.4, A19), as the web page has it.
@@ -38,6 +41,18 @@ const DAYS: [&str; 7] = [
 
 const WORDS: &[(&str, &str)] = &[
     ("title", "Server health"),
+    ("is_title", "Instant sync"),
+    ("is_desc", "When anything changes, the server sends a tiny ping with nothing in it, and phones sync within seconds. No Google push."),
+    ("is_on_line", "On · %1$s of %2$s devices listening"),
+    ("is_off_line", "Off · phones check every 15 minutes"),
+    ("is_switch", "Instant sync for the household"),
+    ("is_default", "Default: on"),
+    ("is_service", "Push service"),
+    ("is_built_in", "Built in (UnifiedPush)"),
+    ("is_quiet", "Not listening"),
+    ("is_quiet_line", "%1$s: every 15 minutes instead"),
+    ("is_all_listening", "Every device is listening"),
+    ("is_notice", "On each phone the Plenty Connect app keeps one quiet notice so every Plenty app gets changes; the phone's battery settings can hide it."),
     ("desc", "How the server is: running, version, disk, backups"),
     ("row", "Server health"),
     ("running", "Running"),
@@ -490,7 +505,7 @@ fn sections(app: &App, h: &Value) -> Vec<Section> {
     } else {
         hw("instant_off")
     };
-    rows.push(line_row(hw("instant"), "", instant, None));
+    rows.push(line_row(hw("instant"), "hl_instant", instant, None));
     out.push(Section { label: None, rows });
     if let Some(l) = latest {
         out.push(Section {
@@ -664,8 +679,90 @@ pub fn storage_all(app: &App) -> Page {
 }
 
 /// What a row on these pages does.
+/// Server › Instant sync (A16): how many devices listen, the household's switch, the push service, and which
+/// devices don't listen (they check every 15 minutes instead).
+pub fn instant(app: &App) -> Page {
+    let sections = match get(app, PUSH_PATH) {
+        None => waiting(app, PUSH_PATH),
+        Some(p) => {
+            let on = flag(&p, "on");
+            let listening = int(&p, "/listening").unwrap_or(0);
+            let devices = int(&p, "/devices").unwrap_or(0).max(listening);
+            let quiet: Vec<String> = list(Some(&p), "quiet")
+                .into_iter()
+                .filter_map(|d| s(d, "name").map(str::to_string))
+                .collect();
+            let headline = if on {
+                hfill(
+                    "is_on_line",
+                    &[&listening.to_string(), &devices.to_string()],
+                )
+            } else {
+                hw("is_off_line")
+            };
+            let quiet_row = if quiet.is_empty() {
+                line_row(hw("is_quiet"), "", hw("is_all_listening"), Some("0".into()))
+            } else {
+                line_row(
+                    hw("is_quiet"),
+                    "",
+                    hfill("is_quiet_line", &[&quiet.join(", ")]),
+                    Some(quiet.len().to_string()),
+                )
+            };
+            vec![
+                Section {
+                    label: None,
+                    rows: vec![Row::Status {
+                        headline,
+                        lines: Vec::new(),
+                        problem: None,
+                        ok: on,
+                    }],
+                },
+                Section {
+                    label: None,
+                    rows: vec![
+                        Row::Toggle {
+                            title: hw("is_switch"),
+                            info: None,
+                            key: "hl_push_on",
+                            on,
+                            summary: Some(hw("is_default")),
+                        },
+                        line_row(hw("is_service"), "", String::new(), Some(hw("is_built_in"))),
+                        quiet_row,
+                    ],
+                },
+                super::note(hw("is_notice")),
+            ]
+        }
+    };
+    Page {
+        id: INSTANT.into(),
+        title: hw("is_title"),
+        description: hw("is_desc"),
+        sections,
+    }
+}
+
+/// The household's Instant sync switch.
+pub fn toggled(app: &Rc<App>, key: &str, on: bool) {
+    if key == "hl_push_on" {
+        super::change(
+            app,
+            "PUT",
+            PUSH_PATH.into(),
+            Some(serde_json::json!({ "on": on })),
+            &[PUSH_PATH, HEALTH_PATH],
+            |_, _| {},
+        );
+    }
+}
+
 pub fn act(app: &Rc<App>, id: &str) {
     match id {
+        "hl_instant" => open(app, INSTANT.to_string()),
         "hl_update" => super::update(app),
         "hl_storage" => open(app, STORAGE_ALL.to_string()),
         _ => {}

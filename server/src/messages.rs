@@ -7,6 +7,13 @@
 //!   default). At most 1 an hour from one person to another; each waits a day.
 //! - `ok-answer` ("I'm OK"): only to a question still waiting (`re`, its id), back to whoever asked. Nothing in it
 //!   but that it was answered, and when.
+//! - A ring to one of your own phones (0.36.4, A5; Plenty Connect's Ring one of my phones): `to` is you and `device`
+//!   is that phone; it reaches only that phone, and the same limit counts it. Each phone says what it understands
+//!   when it asks for what's waiting (`?can=ring-self,ok-missed`), and `GET /api/v1/mine/household-messages` lists
+//!   your phones with `canRing` only where the phone said `ring-self`.
+//! - `ok-missed` (0.36.4, A6, X13; only ever made by the server): the I'm OK check of someone who picked a check-by
+//!   time wasn't answered by then. It goes to each person they chose and says nothing but who and the check-by time
+//!   (`by`). The check keeps only the day it was last answered, never a time or anything the phone did.
 //!
 //! Each message goes to every one of its person's phones that listens (asked `GET /api/v1/household-messages` at
 //! least once), and goes from the server once each of them has it (`ack`), or when it runs out. What runs out is
@@ -47,8 +54,17 @@ const MOST_RING: usize = 20;
 /// The longest `body` passed on, in characters.
 const MOST_BODY: usize = 2048;
 
-/// The kinds of message.
+/// The kinds of message a phone sends.
 pub const KINDS: [&str; 3] = ["ring", "ok-ask", "ok-answer"];
+/// The kind the server sends when an I'm OK check isn't answered by its time.
+pub const MISSED: &str = "ok-missed";
+/// What a phone may say it understands (`?can=`): rings to its own person, and missed I'm OK checks.
+const CAN: [&str; 2] = ["ring-self", MISSED];
+const NOT_YOURS: &str = "Pick one of your own phones.";
+const PICK_TELL: &str = "Pick up to 20 other people in the household to tell.";
+const BAD_TIME: &str = "Say the check-by time as HH:MM, from 00:00 to 23:59.";
+const WORDS_ON: &str = "Say on: true or on: false.";
+const WORDS_USING: &str = "Say usingAnswers: true or usingAnswers: false.";
 
 const BAD_KIND: &str = "Say which kind: ring, ok-ask or ok-answer.";
 const BAD_BODY: &str = "The body is text, up to 2048 characters.";
@@ -166,10 +182,45 @@ fn phones_of(s: &Store, person: &str) -> Result<Vec<String>, HttpError> {
     Ok(out)
 }
 
-/// Whether every one of `phones` has `m` (and there's at least one).
+/// Whether every one of `phones` has `m` (and there's at least one). A message for one phone (a ring to your own
+/// phone) waits only for that one.
 fn everyone_has(m: &Value, phones: &[String]) -> bool {
     let got = ids(m.get("got"));
-    !phones.is_empty() && phones.iter().all(|p| got.contains(p))
+    match m.get("device").and_then(Value::as_str) {
+        Some(d) => got.iter().any(|g| g == d),
+        None => !phones.is_empty() && phones.iter().all(|p| got.contains(p)),
+    }
+}
+
+/// What each phone said it understands, by id.
+fn abilities(s: &Store) -> Result<Map<String, Value>, HttpError> {
+    let v = s.meta_get("hm-can")?;
+    Ok(v.and_then(|v| v.as_object().cloned()).unwrap_or_default())
+}
+
+/// What this phone says it understands (`?can=`), kept until it next asks.
+fn says_it_can(s: &Store, dev: &str, can: Option<&str>) -> Result<(), HttpError> {
+    let want: Vec<&str> = can
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|x| CAN.contains(x))
+        .collect();
+    let mut all = abilities(s)?;
+    let on: Vec<String> = s.devices(false)?.into_iter().map(|d| d.id).collect();
+    all.retain(|k, _| on.contains(k));
+    if want.is_empty() {
+        all.remove(dev);
+    } else {
+        all.insert(dev.to_string(), json!(want));
+    }
+    s.meta_set("hm-can", &Value::Object(all))?;
+    Ok(())
+}
+
+/// Whether phone `dev` said it understands `what`.
+fn can(all: &Map<String, Value>, dev: &str, what: &str) -> bool {
+    ids(all.get(dev)).iter().any(|x| x == what)
 }
 
 /// What's waiting for `person`, without what ran out or what every one of their listening phones has.
@@ -232,6 +283,18 @@ fn target(
             return Err(HttpError::new(404, "re", NO_QUESTION));
         };
         return Ok((p, Some(re.to_string())));
+    }
+    // a ring to one of your own phones (A5): that phone, which must be yours and still joined
+    if kind == "ring" && text(b, "to") == me {
+        let dev = text(b, "device");
+        let mine = s
+            .devices(false)?
+            .into_iter()
+            .any(|d| d.id == dev && d.person == me);
+        let Some(p) = s.person(me)?.filter(|_| mine && !dev.is_empty()) else {
+            return Err(HttpError::new(400, "device", NOT_YOURS));
+        };
+        return Ok((p, None));
     }
     let p = s.person(text(b, "to"))?;
     let Some(p) = p.filter(|p| p.gone.is_none() && p.id != me) else {
@@ -297,6 +360,10 @@ pub fn send(c: &mut Ctx) -> Result<Answer, HttpError> {
     if let Some(body) = body {
         crate::json::set(&mut m, "body", json!(body));
     }
+    let own_phone = (to.id == dev.person).then(|| text(&c.body, "device").to_string());
+    if let Some(d) = &own_phone {
+        crate::json::set(&mut m, "device", json!(d));
+    }
     let mut list = waiting(&s, &to.id, now)?;
     list.push(m.clone());
     if list.len() > MOST_WAITING {
@@ -320,7 +387,11 @@ pub fn send(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     sent.push(json!({ "id": id, "kind": kind, "to": to.id, "at": now }));
     keep(&s, &sent_key, sent)?;
-    let phones = phones_of(&s, &to.id)?.len();
+    let listening_phones = phones_of(&s, &to.id)?;
+    let phones = match &own_phone {
+        Some(d) => usize::from(listening_phones.contains(d)),
+        None => listening_phones.len(),
+    };
     crate::live::heard();
     crate::push::to_person(&app, &s, &to.id);
     let message = shown(&s, &m)?;
@@ -354,6 +425,13 @@ fn for_phone(
         if ids(m.get("got")).iter().any(|d| d == dev) {
             continue;
         }
+        // a ring to one of your own phones is for that phone only
+        if m.get("device")
+            .and_then(Value::as_str)
+            .is_some_and(|d| d != dev)
+        {
+            continue;
+        }
         if live {
             let mut offered = ids(m.get("live"));
             if offered.iter().any(|d| d == dev) {
@@ -376,6 +454,7 @@ pub fn list(c: &mut Ctx) -> Result<Answer, HttpError> {
     let s = app.store()?;
     let now = app.clock.now();
     listens(&s, &dev.id, now)?;
+    says_it_can(&s, &dev.id, c.q("can"))?;
     let messages = for_phone(&s, &dev.person, &dev.id, now, false)?;
     Ok(Answer::Json(json!({ "messages": messages })))
 }
@@ -452,10 +531,52 @@ pub fn mine(c: &mut Ctx) -> Result<Answer, HttpError> {
         });
         people.push(row);
     }
+    // your own phones (A5): each one, its Talk if it has one, and whether that Talk said it rings for you
+    let all = abilities(&s)?;
+    let heard = listening(&s)?;
+    let mut groups: Vec<(String, Value)> = Vec::new();
+    for d in s
+        .devices(false)?
+        .into_iter()
+        .filter(|d| d.person == dev.person)
+    {
+        let key = d.grp.clone().unwrap_or_else(|| d.id.clone());
+        let pos = match groups.iter().position(|(k, _)| *k == key) {
+            Some(i) => i,
+            None => {
+                let here = d.id == dev.id || (d.grp.is_some() && d.grp == dev.grp);
+                let row = json!({ "id": d.id, "name": d.name, "here": here, "seen": d.seen, "talk": null, "talkVersion": null, "canRing": false });
+                groups.push((key, row));
+                groups.len() - 1
+            }
+        };
+        if let Some((_, row)) = groups.get_mut(pos) {
+            let seen = row
+                .get("seen")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(d.seen.unwrap_or(0));
+            crate::json::set(
+                row,
+                "seen",
+                if seen == 0 { Value::Null } else { json!(seen) },
+            );
+        }
+        if d.app.as_deref() == Some("talk") {
+            if let Some((_, row)) = groups.get_mut(pos) {
+                crate::json::set(row, "talk", json!(d.id));
+                crate::json::set(row, "talkVersion", json!(d.version));
+                let rings = heard.contains_key(&d.id) && can(&all, &d.id, "ring-self");
+                crate::json::set(row, "canRing", json!(rings));
+            }
+        }
+    }
+    let phones: Vec<Value> = groups.into_iter().map(|(_, v)| v).collect();
     Ok(Answer::Json(json!({
         "ring": allowed,
         "okAsks": asks,
         "people": people,
+        "phones": phones,
         "limits": {
             "rings": RINGS,
             "ringMinutes": RING_WINDOW / MINUTE,
@@ -503,7 +624,7 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
     s.meta_set(&key, &v)?;
     let mut list = waiting(&s, &dev.person, now)?;
     list.retain(|m| match text(m, "kind") {
-        "ring" => ring.iter().any(|x| x == text(m, "from")),
+        "ring" => text(m, "from") == dev.person || ring.iter().any(|x| x == text(m, "from")),
         "ok-ask" => asks,
         _ => true,
     });
@@ -512,6 +633,190 @@ pub fn put(c: &mut Ctx) -> Result<Answer, HttpError> {
     s.note("household-messages-changed", &detail)?;
     let out = json!({ "ok": true, "ring": ring, "okAsks": asks });
     Ok(Answer::Json(out))
+}
+
+// ------------------------------------------------------------------ the I'm OK check (0.36.4, A6; X13)
+
+/// A person's I'm OK check: off by default. `checkBy` is "HH:MM" in the server's time; `tell`, the people told when
+/// it isn't answered by then; `usingAnswers`, whether using the phone answers it (the phone decides that and only
+/// ever sends that it was answered). `answered` and `done` are days ("2026-12-31"), never times.
+fn ok_check(s: &Store, person: &str) -> Result<Value, HttpError> {
+    let v = s.meta_get(&format!("okc:{person}"))?.unwrap_or(Value::Null);
+    let mut out = json!({ "on": false, "checkBy": "10:00", "tell": [], "usingAnswers": true, "answered": null, "done": null });
+    if let Some(o) = v.as_object() {
+        for (k, x) in o {
+            crate::json::set(&mut out, k, x.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// The server's day and minute of the day for `ms`, in `TZ` or the system's zone.
+fn local_day(ms: i64) -> (String, i64) {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|t| {
+            let z = t.to_zoned(jiff::tz::TimeZone::system());
+            (
+                z.strftime("%Y-%m-%d").to_string(),
+                i64::from(z.hour()) * 60 + i64::from(z.minute()),
+            )
+        })
+        .unwrap_or_default()
+}
+
+/// "10:00" as minutes of the day.
+fn minutes_of(hhmm: &str) -> Option<i64> {
+    let (h, m) = hhmm.split_once(':')?;
+    if h.len() != 2 || m.len() != 2 {
+        return None;
+    }
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+}
+
+/// `GET /api/v1/mine/ok-check`: `{ on, checkBy, tell: [{ id, name }], usingAnswers, answeredToday, people }`.
+pub fn ok_get(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
+    let app = c.app.clone();
+    let s = app.store()?;
+    let (today, _) = local_day(app.clock.now());
+    let v = ok_check(&s, &dev.person)?;
+    let tell = ids(v.get("tell"));
+    let people: Vec<Value> = others(&s, &dev.person)?
+        .into_iter()
+        .map(|p| json!({ "id": p.id, "name": p.name }))
+        .collect();
+    let told: Vec<&Value> = people
+        .iter()
+        .filter(|p| {
+            tell.iter()
+                .any(|x| Some(x.as_str()) == p.get("id").and_then(Value::as_str))
+        })
+        .collect();
+    Ok(Answer::Json(json!({
+        "on": v.get("on"),
+        "checkBy": v.get("checkBy"),
+        "tell": told,
+        "usingAnswers": v.get("usingAnswers"),
+        "answeredToday": v.get("answered").and_then(Value::as_str) == Some(today.as_str()),
+        "people": people,
+    })))
+}
+
+/// `PUT /api/v1/mine/ok-check`: `{ on?, checkBy?, tell?, usingAnswers? }`. Only the person themselves sets it.
+pub fn ok_put(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
+    let app = c.app.clone();
+    let mut s = app.store()?;
+    if crate::guests::is_guest(&s, &dev.person)? {
+        return Err(HttpError::new(403, "guest", NO_GUESTS));
+    }
+    let now = app.clock.now();
+    let mut v = ok_check(&s, &dev.person)?;
+    match c.body.get("on") {
+        None => {}
+        Some(Value::Bool(b)) => crate::json::set(&mut v, "on", json!(b)),
+        Some(_) => return Err(HttpError::new(400, "on", WORDS_ON)),
+    }
+    if let Some(x) = c.body.get("checkBy") {
+        let ok = x.as_str().and_then(minutes_of).is_some();
+        if !ok {
+            return Err(HttpError::new(400, "checkBy", BAD_TIME));
+        }
+        crate::json::set(&mut v, "checkBy", x.clone());
+    }
+    if let Some(x) = c.body.get("tell") {
+        let Some(given) = x.as_array().filter(|l| l.len() <= MOST_RING) else {
+            return Err(HttpError::new(400, "tell", PICK_TELL));
+        };
+        let can_tell: Vec<String> = others(&s, &dev.person)?.into_iter().map(|p| p.id).collect();
+        let mut want: Vec<String> = Vec::new();
+        for g in given {
+            let id = g.as_str().unwrap_or("");
+            if !can_tell.iter().any(|x| x == id) {
+                return Err(HttpError::new(400, "tell", PICK_TELL));
+            }
+            if !want.iter().any(|w| w == id) {
+                want.push(id.to_string());
+            }
+        }
+        crate::json::set(&mut v, "tell", json!(want));
+    }
+    match c.body.get("usingAnswers") {
+        None => {}
+        Some(Value::Bool(b)) => crate::json::set(&mut v, "usingAnswers", json!(b)),
+        Some(_) => return Err(HttpError::new(400, "usingAnswers", WORDS_USING)),
+    }
+    // turned on (or moved) after today's time: today's check is over, so the first one is tomorrow
+    let (today, minute) = local_day(now);
+    let by = minutes_of(text(&v, "checkBy")).unwrap_or(600);
+    if minute >= by {
+        crate::json::set(&mut v, "done", json!(today));
+    }
+    s.meta_set(&format!("okc:{}", dev.person), &v)?;
+    let on = v.get("on") == Some(&Value::Bool(true));
+    s.note(
+        "ok-check-changed",
+        &json!({ "person": dev.person, "on": on }),
+    )?;
+    drop(s);
+    ok_get(c)
+}
+
+/// `POST /api/v1/mine/ok-check/ok`: today's check is answered (the big I'm OK, or using the phone when that
+/// answers it). Only the day is kept.
+pub fn ok_answered(c: &mut Ctx) -> Result<Answer, HttpError> {
+    let dev = c.device()?.clone();
+    let app = c.app.clone();
+    let s = app.store()?;
+    let (today, _) = local_day(app.clock.now());
+    let mut v = ok_check(&s, &dev.person)?;
+    crate::json::set(&mut v, "answered", json!(today));
+    s.meta_set(&format!("okc:{}", dev.person), &v)?;
+    Ok(Answer::Json(json!({ "ok": true, "answeredToday": true })))
+}
+
+/// Every minute: each check that's on and past its time today, and not answered today, tells its people once.
+pub fn ok_tick(s: &Store, now: i64) -> Result<usize, HttpError> {
+    let (today, minute) = local_day(now);
+    let mut told = 0;
+    for p in s.people()?.into_iter().filter(|p| p.gone.is_none()) {
+        let mut v = ok_check(s, &p.id)?;
+        if v.get("on") != Some(&Value::Bool(true))
+            || v.get("done").and_then(Value::as_str) == Some(today.as_str())
+        {
+            continue;
+        }
+        let by = text(&v, "checkBy").to_string();
+        if minute < minutes_of(&by).unwrap_or(600) {
+            continue;
+        }
+        crate::json::set(&mut v, "done", json!(today));
+        s.meta_set(&format!("okc:{}", p.id), &v)?;
+        if v.get("answered").and_then(Value::as_str) == Some(today.as_str()) {
+            continue;
+        }
+        let present: Vec<String> = others(s, &p.id)?.into_iter().map(|x| x.id).collect();
+        for to in ids(v.get("tell"))
+            .into_iter()
+            .filter(|x| present.contains(x))
+        {
+            let id = crate::people::new_id("hm", 9);
+            let m = json!({ "id": id, "kind": MISSED, "from": p.id, "at": now, "until": now + ASK_LASTS, "by": by });
+            let mut list = waiting(s, &to, now)?;
+            list.push(m);
+            if list.len() > MOST_WAITING {
+                let extra = list.len() - MOST_WAITING;
+                list = list.split_off(extra);
+            }
+            keep(s, &format!("hm-to:{to}"), list)?;
+            told += 1;
+        }
+    }
+    if told > 0 {
+        crate::live::heard();
+    }
+    Ok(told)
 }
 
 /// Every night (with the rest of the clean-up): what ran out goes, for everyone.
@@ -554,6 +859,16 @@ pub fn everything_kept(s: &Store) -> Result<Value, HttpError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_by_times_read_as_hh_mm() {
+        assert_eq!(minutes_of("10:00"), Some(600));
+        assert_eq!(minutes_of("00:00"), Some(0));
+        assert_eq!(minutes_of("23:59"), Some(1439));
+        for bad in ["24:00", "9:00", "10:60", "1000", "", "ab:cd"] {
+            assert_eq!(minutes_of(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn three_rings_in_ten_minutes_and_one_question_an_hour() {

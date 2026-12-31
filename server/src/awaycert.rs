@@ -240,7 +240,8 @@ mod tests {
         // a made-up self-signed certificate for connect.example.org, notAfter 30 Jan 2027 02:34:50 UTC
         let cert = unhex(CERT);
         assert_eq!(not_after(&cert), Some(1_801_276_490_000));
-        assert_eq!(not_after(&cert[..40]), None, "cut short");
+        let short: Vec<u8> = cert.iter().copied().take(40).collect();
+        assert_eq!(not_after(&short), None, "cut short");
         assert_eq!(not_after(b""), None);
         assert_eq!(der_time(0x18, b"20270130023450Z"), Some(1_801_276_490_000));
         assert_eq!(der_time(0x17, b"270130023450Z"), Some(1_801_276_490_000));

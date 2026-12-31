@@ -2,7 +2,7 @@
 // "Join your household server" card. Joined: the four tabs (Home, Apps, People, Server). First open, and the join
 // screen for a scanned code or a plentyconnect://join link. Made only of plenty-ui pieces; the words come from Rust.
 import { SheetGroupData, EmergencySheetPage } from "@plenty/plenty.slint";
-import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
+import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
 // a row on the People or Server tab: `id` is what it opens ("" for nothing)
@@ -211,10 +211,6 @@ export component ConnectWindow inherits PlentyWindow {
         { kind: BarKind.refresh, id: "refresh", label: root.w-refresh, busy: root.checking },
         { kind: BarKind.settings, id: "settings", label: root.w-settings },
     ];
-    property <[TopAction]> apps-actions: [
-        { kind: BarKind.own, id: "about", icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/info.svg"), label: root.w-about-apps },
-        { kind: BarKind.settings, id: "settings", label: root.w-settings },
-    ];
     property <[TopAction]> other-actions: [
         { kind: BarKind.settings, id: "settings", label: root.w-settings },
     ];
@@ -274,7 +270,7 @@ export component ConnectWindow inherits PlentyWindow {
     in property <image> ap-icon;
     in property <bool> ap-has-icon;
     in property <string> ap-keeps;
-    in property <bool> ap-on;
+    in-out property <bool> ap-on;
     in property <bool> ap-two;
     in property <string> ap-sync;
     in property <string> ap-resync;
@@ -287,16 +283,19 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> ap-unreached;
     in property <string> ap-unreached-line;
     in property <string> ap-try-again;
-    in property <string> ap-shared-label;
-    in property <string> ap-shared;
-    in property <string> ap-shared-what;
-    in property <string> ap-new;
     in property <string> ap-pages-label;
     in property <[MainRow]> ap-pages;
-    in property <string> ap-data-label;
-    in property <string> ap-download;
-    in property <string> ap-put-back;
-    in property <[MenuItem]> ap-menu;
+    // the app's rows (0.36.4, A22; the redesign's page 42): what it keeps here, on for the household, delete its data;
+    // Open and Resync on This phone's card when the app is joined here
+    in property <string> ap-keeps-label;
+    // the header card's line: "On · 6 people · synced just now"
+    in property <string> ap-header;
+    in property <string> ap-on-label;
+    in property <string> ap-on-line;
+    in property <bool> ap-can-switch;
+    in property <string> ap-delete;
+    in property <string> ap-delete-line;
+    in property <string> ap-open;
     // the header card's shortcuts (its main button, then Sync now and Resync) and what each does (ap-action's id)
     in property <[HeaderShortcut]> ap-shortcuts;
     in property <[string]> ap-shortcut-ids;
@@ -304,6 +303,12 @@ export component ConnectWindow inherits PlentyWindow {
     callback ap-back();
     // the Apps tab
     in property <string> apps-info;
+    // the Apps tab's line and chips (0.36.4, A21): "9 of 24 apps on", All · On · Off
+    in property <string> apps-count-line;
+    in property <string> w-chip-all: "All";
+    in property <string> w-chip-on: "On";
+    in property <string> w-chip-off: "Off";
+    in-out property <int> apps-filter;
     in property <string> apps-on-label;
     in property <string> apps-more-label;
     in property <[AppRow]> apps-on;
@@ -474,6 +479,17 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> sheet-label;
     in property <string> sheet-line;
     callback sheet-open();
+    // Home for everyone but admins (0.36.4, A7; the redesign's page 31): My apps' line ("5 apps joined · Talk,
+    // Calendar"), and My data on the same card as the emergency sheet
+    in property <string> my-apps-line;
+    in property <string> my-data-label;
+    in property <string> my-data-line;
+    callback my-data-open();
+    // Ring one of my phones and the I'm OK check (0.36.4, A5, A6): "" when the server hasn't got them
+    in property <string> ring-label;
+    in property <string> ok-label;
+    in property <string> ok-value;
+    callback care-open(string);
     in property <string> hc-name;
     in property <string> hc-detail;
     in property <string> hc-initial;
@@ -537,7 +553,7 @@ export component ConnectWindow inherits PlentyWindow {
             VerticalLayout {
                 TopBar {
                     // each tab's own title, as 0.22.0 (Home keeps the app's name)
-                    title: !root.joined || !root.is-admin ? root.bar-title : root.tab == 0 ? root.w-home : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
+                    title: !root.joined ? root.bar-title : !root.is-admin || root.tab == 0 ? root.w-home : root.tab == 1 ? root.w-apps : root.tab == 2 ? root.w-people : root.w-server;
                     // Apps and People: a search bar (and Apps' words behind its ⓘ)
                     searchable: root.joined && root.is-admin && (root.tab == 1 || root.tab == 2);
                     search-hint: root.tab == 2 ? root.w-search-people : root.w-search-apps;
@@ -550,7 +566,7 @@ export component ConnectWindow inherits PlentyWindow {
                     scrolled: main-list.at-top ? 0px : 48px;
                     busy: root.checking;
                     // Home: refresh, then the cog; Apps: About Apps, then the cog; the rest: the cog
-                    actions: root.joined && root.tab == 0 ? root.home-actions : root.joined && root.is-admin && root.tab == 1 ? root.apps-actions : root.other-actions;
+                    actions: root.joined && root.tab == 0 ? root.home-actions : root.other-actions;
                     action(id) => {
                         if (id == "refresh") { root.refresh(); }
                         else if (id == "about") { root.apps-info-pressed(); }
@@ -625,6 +641,7 @@ export component ConnectWindow inherits PlentyWindow {
                         if root.joined && !root.is-admin: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.your-apps-label; letter-spacing: 1.5px; }
+                            if root.my-apps-line != "": Text { text: root.my-apps-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
                             Card {
                                 VerticalLayout {
                                     if root.apps-here.length == 0: HorizontalLayout {
@@ -651,8 +668,16 @@ export component ConnectWindow inherits PlentyWindow {
                                 }
                             }
                         }
-                        if root.joined && !root.is-admin && root.sheet-label != "": Card {
-                            Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sos.svg"); has-icon: true; tile: true; label: root.sheet-label; line: root.sheet-line; opens: true; clicked => { root.sheet-open(); } }
+                        if root.joined && !root.is-admin: Card {
+                            VerticalLayout {
+                                Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/data.svg"); has-icon: true; tile: true; label: root.my-data-label; line: root.my-data-line; opens: true; clicked => { root.my-data-open(); } }
+                                if root.ring-label != "": RowLine { }
+                                if root.ring-label != "": Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bell.svg"); has-icon: true; tile: true; label: root.ring-label; opens: true; clicked => { root.care-open("ring"); } }
+                                if root.sheet-label != "": RowLine { }
+                                if root.sheet-label != "": Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/sos.svg"); has-icon: true; tile: true; label: root.sheet-label; line: root.sheet-line; opens: true; clicked => { root.sheet-open(); } }
+                                if root.ok-label != "": RowLine { }
+                                if root.ok-label != "": Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/check.svg"); has-icon: true; tile: true; label: root.ok-label; value: root.ok-value; opens: true; clicked => { root.care-open("okcheck"); } }
+                            }
                         }
                         if root.joined && !root.is-admin: Card {
                             HorizontalLayout {
@@ -660,7 +685,18 @@ export component ConnectWindow inherits PlentyWindow {
                                 Text { text: root.admins-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
                             }
                         }
-                        if root.joined && root.tab == 1 && root.apps-on.length > 0: VerticalLayout {
+                        if root.joined && root.tab == 1 && root.is-admin && root.apps-count-line != "": VerticalLayout {
+                            spacing: 4px;
+                            Text { text: root.apps-count-line; color: PlentyTheme.quiet; font-size: 0.929rem; wrap: word-wrap; accessible-role: text; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Chip { label: root.w-chip-all; chosen: root.apps-filter == 0; clicked => { root.apps-filter = 0; } }
+                                Chip { label: root.w-chip-on; chosen: root.apps-filter == 1; clicked => { root.apps-filter = 1; } }
+                                Chip { label: root.w-chip-off; chosen: root.apps-filter == 2; clicked => { root.apps-filter = 2; } }
+                            }
+                        }
+                        if root.joined && root.tab == 1 && root.apps-on.length > 0 && root.apps-filter != 2: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.apps-on-label; letter-spacing: 1.5px; }
                             Card {
@@ -680,7 +716,7 @@ export component ConnectWindow inherits PlentyWindow {
                                 }
                             }
                         }
-                        if root.joined && root.tab == 1 && root.apps-off.length > 0: VerticalLayout {
+                        if root.joined && root.tab == 1 && root.apps-off.length > 0 && root.apps-filter != 1: VerticalLayout {
                             spacing: PlentyTheme.gap-small;
                             SectionTitle { text: root.apps-more-label; letter-spacing: 1.5px; }
                             Card {
@@ -991,7 +1027,7 @@ export component ConnectWindow inherits PlentyWindow {
                             colour: PlentyTheme.accent;
                             ink: PlentyTheme.on-accent;
                             name: root.ap-title;
-                            detail: root.ap-keeps;
+                            detail: root.ap-header;
                             shortcuts: root.ap-shortcuts;
                             shortcut(i) => { root.ap-action(root.ap-shortcut-ids[i]); }
                         }
@@ -1006,19 +1042,24 @@ export component ConnectWindow inherits PlentyWindow {
                         Card {
                             VerticalLayout {
                                 Row { label: root.ap-this-phone-label; line: root.ap-this-phone; }
-                                RowLine { }
-                                Row { label: root.ap-phones-label; value: root.ap-phones; opens: true; clicked => { root.ap-action("phones"); } }
+                                if root.ap-open != "": RowLine { }
+                                if root.ap-open != "": Row { label: root.ap-open; opens: true; clicked => { root.ap-action("open"); } }
+                                if root.ap-two: RowLine { }
+                                if root.ap-two: Row { label: root.ap-resync; opens: true; clicked => { root.ap-action("resync"); } }
                             }
                         }
-                        if root.ap-shared-label != "": VerticalLayout {
-                            spacing: PlentyTheme.gap-small;
-                            SectionTitle { text: root.ap-shared-label; }
-                            Card {
-                                VerticalLayout {
-                                    Row { label: root.ap-shared-what; value: root.ap-shared; }
-                                    RowLine { }
-                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/plus.svg"); has-icon: true; tile: true; label: root.ap-new; opens: true; clicked => { root.ap-action("new"); } }
+                        Card {
+                            VerticalLayout {
+                                Row { label: root.ap-keeps-label; line: root.ap-keeps; }
+                                if root.ap-can-switch: RowLine { }
+                                if root.ap-can-switch: SwitchRow {
+                                    label: root.ap-on-label;
+                                    line: root.ap-on-line;
+                                    on <=> root.ap-on;
+                                    toggled(v) => { root.ap-action(v ? "turn_on" : "turn_off"); }
                                 }
+                                if root.ap-delete != "": RowLine { }
+                                if root.ap-delete != "": Row { label: root.ap-delete; line: root.ap-delete-line; danger: true; opens: true; clicked => { root.ap-action("delete"); } }
                             }
                         }
                         if root.ap-pages.length > 0: VerticalLayout {
@@ -1032,22 +1073,6 @@ export component ConnectWindow inherits PlentyWindow {
                                     }
                                 }
                             }
-                        }
-                        VerticalLayout {
-                            spacing: PlentyTheme.gap-small;
-                            SectionTitle { text: root.ap-data-label; }
-                            Card {
-                                VerticalLayout {
-                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/download.svg"); has-icon: true; tile: true; label: root.ap-download; opens: true; clicked => { root.ap-action("download"); } }
-                                    RowLine { }
-                                    Row { icon: @image-url("../../../plenty-core/crates/plenty-ui/ui/icons/bin.svg"); has-icon: true; tile: true; label: root.ap-put-back; opens: true; clicked => { root.ap-action("put_back"); } }
-                                }
-                            }
-                        }
-                        // Turn off, the page's one action besides these: a menu of one isn't a menu (Plenty Core 0.34.0,
-                        // CORE-20), so it's a row of its own, in red, at the end (it asks first)
-                        if root.ap-menu.length > 0: Card {
-                            Row { label: root.ap-menu[0].title; line: root.ap-menu[0].line; danger: true; opens: true; clicked => { root.ap-action("turn_off"); } }
                         }
                     }
                 }

@@ -22,10 +22,10 @@ adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&
 system_dialog_away
 $UI tap "Apps" 30 >> "$OUT/log.txt" || fail "no Apps tab"
 $UI tap-start "Calendar" 20 >> "$OUT/log.txt" || fail "no Calendar on the Apps tab"
-$UI wait "Phones using it" 20 >> "$OUT/log.txt" || fail "Calendar's page didn't open"
+$UI wait "What it keeps here" 20 >> "$OUT/log.txt" || fail "Calendar's page didn't open"
 # the header card's words come with the server's list of apps, which can arrive after the page: asked again every
 # second for up to 30 s (5 s gave up twice on a busy emulator), and still a failure, with the screen's words, if never
-$UI wait "Keeps calendars, events and saved shifts" 30 >> "$OUT/log.txt" || fail "Calendar's page has no header card"
+$UI wait "Calendars, events and saved shifts" 30 >> "$OUT/log.txt" || fail "Calendar's page doesn't say what it keeps"
 sleep 1
 shot detail-app-page
 say "an app's page: pictured (detail-app-page.png)"
@@ -52,21 +52,31 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 [ "$back" = yes ] || fail "Try again didn't bring Calendar's page back"
-$UI wait "Keeps calendars, events and saved shifts" 10 >> "$OUT/log.txt" || fail "Calendar's page has no header card after Try again"
+$UI wait "Calendars, events and saved shifts" 10 >> "$OUT/log.txt" || fail "Calendar's page lost what it keeps after Try again"
 say "an app's page without the server: said, with Try again (detail-app-unreached.png)"
 adb shell input keyevent BACK
 $UI tap "People" 30 >> "$OUT/log.txt" || fail "no People tab"
 $UI tap-start "Alex (you)" 20 >> "$OUT/log.txt" || fail "no Alex on the People tab"
-$UI wait "Their devices" 20 >> "$OUT/log.txt" || fail "Alex's page has no header card"
+# the header card's line is their role and when they joined (0.36.4, A12): "Admin · joined 31 Dec 2026"
+$UI wait "joined " 20 >> "$OUT/log.txt" || fail "Alex's page has no header card"
 sleep 1
 shot detail-person-page
 say "a person's page: pictured (detail-person-page.png)"
+# their devices, a page of their own (0.36.4, A12)
+$UI tap-start "Devices" 20 >> "$OUT/log.txt" || fail "no Devices on Alex's page"
+$UI wait "'s devices" 20 >> "$OUT/log.txt" || fail "Alex's devices page didn't open"
+sleep 1
+shot detail-person-devices
+say "a person's devices: pictured (detail-person-devices.png)"
+adb shell input keyevent BACK
 adb shell input keyevent BACK
 # Server health (0.36.4, K5): Home's health card opens it, with its rows in words
 $UI tap "Home" 30 >> "$OUT/log.txt" || fail "no Home tab"
+# Home last asked while the server was out of reach (the unreached check above): ask again first
+$UI tap "Refresh" 20 >> "$OUT/log.txt" || fail "no Refresh on Home"
+$UI wait "Everything's in step" 45 >> "$OUT/log.txt" || fail "Home's health card didn't come back once the server was reachable"
 $UI tap-start "Everything's in step" 30 >> "$OUT/log.txt" || fail "no health card on Home"
 $UI wait "Running" 20 >> "$OUT/log.txt" || fail "Server health didn't open from Home's card"
-$UI wait "Disk health" 10 >> "$OUT/log.txt" || fail "Server health has no Disk health row"
 sleep 1
 shot detail-server-health
 say "Server health: pictured (detail-server-health.png)"

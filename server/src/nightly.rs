@@ -503,6 +503,8 @@ impl App {
         crate::refuel::tick(self);
         let mut s = self.store()?;
         let now = self.clock.now();
+        // 0.36.4 (A6, X13): I'm OK checks past their time and not answered today
+        crate::messages::ok_tick(&s, now)?;
         // (Restock's backup goes with the nightly one from step 13)
         let made = s.backup_tick();
         if let Some(date) = made {

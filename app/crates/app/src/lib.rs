@@ -571,6 +571,14 @@ pub fn run(
         let app = app.clone();
         move || admin::open_sheet_from_home(&app)
     });
+    win.on_care_open({
+        let app = app.clone();
+        move |id| admin::care::open_page(&app, &id)
+    });
+    win.on_my_data_open({
+        let app = app.clone();
+        move || settings::open_page(&app, settings::MY_DATA)
+    });
     win.on_j_pressed({
         let app = app.clone();
         move || join_pressed(&app)

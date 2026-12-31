@@ -225,3 +225,104 @@ only('a child rings a parent who allowed it; mistakes are refused in plain words
   assert.equal(body.status, 200);
   assert.equal((await inbox(mum)).find((x) => x.kind === 'ok-ask').body, 'sealed-by-the-phone', 'passed on as it came');
 });
+
+const ownRing = (name, fn) => test(name, async (t) => {
+  const hi = (await (await joinAs(T, 'Probe Own')).call('GET', '/api/v1/hello')).json.features ?? [];
+  if (!hi.includes('ring-own-phone')) return t.skip('this server has no ring to your own phone yet (older than 0.36.4)');
+  return fn(t);
+});
+
+ownRing('0.36.4 (A5): a ring to one of your own phones reaches only that phone, once its Talk says it rings for you', async () => {
+  const sam = await joinAs(T, 'Sam Own', { app: 'connect', group: 'grp-sam-a' });
+  const talkA = await joinAs(T, 'Sam Own', { person: sam.person, app: 'talk', group: 'grp-sam-a' });
+  const talkB = await joinAs(T, 'Sam Own', { person: sam.person, app: 'talk', group: 'grp-sam-b' });
+  const alex = await joinAs(T, 'Alex Own');
+  const phones = async () => (await sam.call('GET', '/api/v1/mine/household-messages')).json.phones;
+  let list = await phones();
+  assert.equal(list.length, 2, 'one row a phone');
+  assert.ok(list.every((p) => p.canRing === false), 'no Talk has said it rings for you yet');
+  const a = list.find((p) => p.talk === talkA.id);
+  assert.equal(a.here, true, 'the phone asking is marked');
+  // an older Talk listens but says nothing: still no
+  await inbox(talkB);
+  assert.equal((await phones()).find((p) => p.talk === talkB.id).canRing, false);
+  let r = await talkA.call('GET', '/api/v1/household-messages?can=ring-self,ok-missed,shout');
+  assert.equal(r.status, 200);
+  list = await phones();
+  assert.equal(list.find((p) => p.talk === talkA.id).canRing, true, 'Talk said ring-self');
+  assert.equal(list.find((p) => p.talk === talkB.id).canRing, false);
+  r = await send(sam, { kind: 'ring', to: sam.person, device: talkA.id });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.phones, 1, 'that phone listens');
+  assert.equal((await inbox(talkB)).length, 0, 'not the other phone');
+  const got = await inbox(talkA);
+  assert.equal(got.length, 1);
+  assert.deepEqual([got[0].kind, got[0].from], ['ring', sam.person]);
+  await ack(talkA, [got[0].id]);
+  assert.ok(!(await keptOn()).waiting.some((m) => m.id === got[0].id), 'gone once that phone has it');
+  // only your own phones, and one named
+  assert.equal((await send(sam, { kind: 'ring', to: sam.person, device: alex.id })).json.error, 'device');
+  assert.equal((await send(sam, { kind: 'ring', to: sam.person })).json.error, 'device');
+  assert.equal((await send(alex, { kind: 'ring', to: sam.person, device: talkA.id })).json.error, 'ring-not-allowed', 'nobody else rings it by naming the phone');
+  // the same limit: 3 in 10 minutes
+  for (let i = 0; i < 2; i += 1) assert.equal((await send(sam, { kind: 'ring', to: sam.person, device: talkA.id })).status, 200);
+  r = await send(sam, { kind: 'ring', to: sam.person, device: talkA.id });
+  assert.equal(r.status, 429);
+  assert.equal(r.json.error, 'too-many');
+});
+
+const okCheck = (name, fn) => test(name, async (t) => {
+  const hi = (await (await joinAs(T, 'Probe Ok')).call('GET', '/api/v1/hello')).json.features ?? [];
+  if (!hi.includes('ok-check')) return t.skip('this server has no I\'m OK check yet (older than 0.36.4)');
+  return fn(t);
+});
+
+okCheck('0.36.4 (A6, X13): the I\'m OK check is off, then tells the people picked only "not answered by" its time', async () => {
+  const nan = await joinAs(T, 'Nan Check', { app: 'connect' });
+  const alex = await joinAs(T, 'Alex Check');
+  const alexTalk = await joinAs(T, 'Alex Check', { person: alex.person, app: 'talk' });
+  const kim = await joinAs(T, 'Kim Check');
+  await inbox(alexTalk);
+  await inbox(kim);
+  const get = async () => (await nan.call('GET', '/api/v1/mine/ok-check')).json;
+  const put = (b) => nan.call('PUT', '/api/v1/mine/ok-check', b);
+  const missed = async (p) => (await inbox(p)).filter((m) => m.kind === 'ok-missed' && m.from === nan.person);
+  let c = await get();
+  assert.deepEqual([c.on, c.checkBy, c.tell, c.usingAnswers, c.answeredToday], [false, '10:00', [], true, false], 'off by default');
+  assert.ok(c.people.some((p) => p.id === alex.person) && !c.people.some((p) => p.id === nan.person));
+  for (const [b, error] of [[{ checkBy: '25:00' }, 'checkBy'], [{ checkBy: '9:00' }, 'checkBy'], [{ tell: [nan.person] }, 'tell'], [{ tell: ['per_nobody00'] }, 'tell'], [{ on: 'yes' }, 'on'], [{ usingAnswers: 1 }, 'usingAnswers']]) {
+    const r = await put(b);
+    assert.equal(r.status, 400, JSON.stringify(b));
+    assert.equal(r.json.error, error);
+  }
+  // turned on with 00:00: today's time has passed, so the first check is tomorrow
+  let r = await put({ on: true, checkBy: '00:00', tell: [alex.person] });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.tell.map((p) => p.id), [alex.person]);
+  await T.req('POST', '/__test/work');
+  assert.equal((await missed(alexTalk)).length, 0, 'nothing on the day it was turned on');
+  // the next day, not answered: Alex is told once, and Kim (not picked) isn't
+  await T.advance(24 * 60 * MINUTE);
+  await T.req('POST', '/__test/work');
+  await T.req('POST', '/__test/work');
+  const m = await missed(alexTalk);
+  assert.equal(m.length, 1, 'once a day');
+  assert.deepEqual(Object.keys(m[0]).sort(), ['at', 'by', 'from', 'fromName', 'id', 'kind', 'until'], 'who and the check-by time, nothing about the phone');
+  assert.equal(m[0].by, '00:00');
+  assert.equal(m[0].fromName, 'Nan Check');
+  assert.equal((await missed(kim)).length, 0);
+  await ack(alexTalk, [m[0].id]);
+  // the day after, answered: nobody is told
+  await T.advance(24 * 60 * MINUTE);
+  r = await nan.call('POST', '/api/v1/mine/ok-check/ok', {});
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.json).sort(), ['answeredToday', 'ok']);
+  assert.equal((await get()).answeredToday, true);
+  await T.req('POST', '/__test/work');
+  assert.equal((await missed(alexTalk)).length, 0, 'answered: nothing sent');
+  // turned off: nothing more
+  assert.equal((await put({ on: false })).json.on, false);
+  await T.advance(24 * 60 * MINUTE);
+  await T.req('POST', '/__test/work');
+  assert.equal((await missed(alexTalk)).length, 0);
+});

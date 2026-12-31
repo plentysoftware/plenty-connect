@@ -1534,6 +1534,25 @@ impl Routes {
             Kind::Phone,
             crate::messages::ack,
         );
+        // 0.36.4 (A6, X13): the I'm OK check
+        r.on(
+            "GET",
+            "/api/v1/mine/ok-check",
+            Kind::Phone,
+            crate::messages::ok_get,
+        );
+        r.on(
+            "PUT",
+            "/api/v1/mine/ok-check",
+            Kind::Phone,
+            crate::messages::ok_put,
+        );
+        r.on(
+            "POST",
+            "/api/v1/mine/ok-check/ok",
+            Kind::Phone,
+            crate::messages::ok_answered,
+        );
         // 0.36.2: invite links that end (K13), the old devices tidy-up (K25) and history on the server (K7)
         r.on(
             "GET",

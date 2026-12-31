@@ -47,7 +47,7 @@ pub struct Person {
 impl Person {
     /// `personOut`: what phones and the web page are told about someone.
     pub fn out(&self) -> Value {
-        json!({ "id": self.id, "name": self.name, "admin": self.admin, "hasPassphrase": self.has_pass, "gone": self.gone, "deleteAt": self.leave_at })
+        json!({ "id": self.id, "name": self.name, "admin": self.admin, "added": self.added, "hasPassphrase": self.has_pass, "gone": self.gone, "deleteAt": self.leave_at })
     }
 }
 

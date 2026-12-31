@@ -1,8 +1,9 @@
 //! Plenty Connect's Settings (the Kotlin `ConnectSettingsActivity`): every Plenty app's shared pages from plenty-ui,
 //! in the same order, with the Plenty Connect page first (its "Sync now" checks the server, as this app keeps
-//! nothing to sync), Permissions (the camera, for QR codes), the look, Privacy and security (App lock), and Help,
-//! Send feedback and About. No Your data, Backups, Recycle bin or Notifications. The person's choices and App lock
-//! are kept under the Kotlin app's own `Prefs` names, brought across once at the takeover.
+//! nothing to sync), Notifications and Sync (0.36.4), Permissions (the camera, for QR codes), the look (no Format
+//! page), Privacy and security (App lock), My data (0.36.4), and Help and feedback and About. No Your data, Backups
+//! or Recycle bin. The person's choices and App lock are kept under the Kotlin app's own `Prefs` names, brought
+//! across once at the takeover.
 
 use std::rc::Rc;
 
@@ -255,6 +256,9 @@ fn connect_page(app: &App) -> settings::Page {
                     ..
                 }
             ) && !matches!(r, settings::Row::Action { id: "leave", .. })
+                // Sync now and the sync switches are on Settings › Sync (0.36.4, A17)
+                && !matches!(r, settings::Row::Action { id: "sync_now", .. })
+                && !matches!(r, settings::Row::Toggle { key, .. } if plenty_ui::sync_needs::is_sync_switch(key))
         });
         for r in &mut sec.rows {
             if let settings::Row::Action {
@@ -343,9 +347,225 @@ pub fn household(app: &App, hello: &Json) {
     }
 }
 
+/// This phone's Sync page (0.36.4, A17; the redesign's page 38): its own row on the main page.
+pub const SYNC: &str = "cn_sync";
+/// My data (0.36.4, A24; the redesign's page 41): Privacy and security's Plenty Connect pages, from one row.
+pub const MY_DATA: &str = "cn_my_data";
+
+/// The main page as drawn (0.36.4, A24; the redesign's page 41): Plenty Core's, with no Format page (Connect shows
+/// no dates or amounts of its own), Notifications and Sync under Plenty Connect, My data after Privacy and
+/// security, and Help and feedback as one row (Help's page ends with Send feedback).
+fn main_page(app: &App) -> Page {
+    let mut page = settings::hide_unused(settings::main(&app_info()), &settings::app_package());
+    let opens = |r: &Row, id: &str| matches!(r, Row::Page { page, .. } if page == id);
+    let help = plenty_ui::words::word("plenty_help");
+    for sec in &mut page.sections {
+        sec.rows.retain(|r| {
+            !opens(r, settings::ids::FORMAT)
+                && !matches!(r, Row::Action { title, .. } if *title == plenty_ui::words::word("plenty_send_feedback"))
+        });
+        for r in &mut sec.rows {
+            if let Row::Page { title, .. } | Row::Action { title, .. } = r {
+                if *title == help {
+                    *title = w("rd_help_feedback").into();
+                }
+            }
+        }
+    }
+    let after = |page: &Page, id: &str| {
+        page.sections
+            .iter()
+            .position(|s| s.rows.iter().any(|r| opens(r, id)))
+            .map_or(page.sections.len(), |i| i + 1)
+    };
+    let at = after(&page, settings::ids::CONNECT).min(page.sections.len());
+    page.sections.insert(
+        at,
+        settings::Section {
+            label: None,
+            rows: vec![
+                Row::Page {
+                    title: plenty_ui::words::word("plenty_section_notifications").into(),
+                    icon: "bell",
+                    page: settings::ids::NOTIFICATIONS.into(),
+                    summary: None,
+                },
+                Row::Page {
+                    title: w("rd_sync").into(),
+                    icon: "sync",
+                    page: SYNC.into(),
+                    summary: Some(sync_summary(app)),
+                },
+            ],
+        },
+    );
+    let at = after(&page, settings::ids::PRIVACY).min(page.sections.len());
+    page.sections.insert(
+        at,
+        settings::Section {
+            label: None,
+            rows: vec![Row::Page {
+                title: w("rd_my_data").into(),
+                icon: "data",
+                page: MY_DATA.into(),
+                summary: None,
+            }],
+        },
+    );
+    page
+}
+
+/// The Sync row's line: "Instant · Wi-Fi and mobile data", "Every 15 minutes · Only on Wi-Fi".
+fn sync_summary(app: &App) -> String {
+    let e = plenty_ui::sync_needs::get().unwrap_or_default();
+    let how = if e.instant_on {
+        w("rd_sync_instant").to_string()
+    } else {
+        settings::interval_name(i64::from(crate::home::sync_minutes(app)))
+    };
+    let net = w(if e.needs.wifi_only {
+        "rd_sync_wifi_only"
+    } else {
+        "rd_sync_any_network"
+    });
+    format!("{how} · {net}")
+}
+
+/// Settings › Sync (this phone): "Synced just now · 6 apps · instant sync on", Instant sync and when the background
+/// may sync (Plenty Core's rows), Also check every, and Sync now.
+fn sync_page(app: &App) -> Page {
+    let e = plenty_ui::sync_needs::get();
+    let last = crate::home::last_sync_of_phone(app);
+    let headline = if last > 0 {
+        fill("cn_app_synced_when", &[&settings::ago(last, now())])
+    } else {
+        plenty_ui::words::word("plenty_connect_never").to_string()
+    };
+    let apps = crate::words::plural("rd_apps_count", app.home.borrow().apps().len(), &[]);
+    let instant = w(if e.is_none_or(|e| e.instant_on) {
+        "rd_sync_instant_on"
+    } else {
+        "rd_sync_instant_off"
+    });
+    let (checking, checked) = {
+        let s = app.settings.borrow();
+        (s.checking, s.checked)
+    };
+    let every = i64::from(crate::home::sync_minutes(app));
+    let mut rows: Vec<Row> = e.iter().flat_map(plenty_ui::sync_needs::rows).collect();
+    rows.push(Row::Choice {
+        title: plenty_ui::words::word("plenty_connect_every").into(),
+        info: Some(w("rd_sync_every_info").into()),
+        key: "sync_minutes",
+        options: settings::INTERVALS
+            .iter()
+            .map(|m| (Value::Int(*m), settings::interval_name(*m)))
+            .collect(),
+        chosen: Value::Int(if settings::INTERVALS.contains(&every) {
+            every
+        } else {
+            15
+        }),
+    });
+    Page {
+        id: SYNC.into(),
+        title: w("rd_sync").into(),
+        description: w("rd_sync_desc").into(),
+        sections: vec![
+            settings::Section {
+                label: None,
+                rows: vec![Row::Status {
+                    headline,
+                    lines: vec![format!("{apps} · {instant}")],
+                    problem: None,
+                    ok: true,
+                }],
+            },
+            settings::Section { label: None, rows },
+            settings::Section {
+                label: None,
+                rows: vec![Row::Action {
+                    title: plenty_ui::words::word("plenty_connect_sync_now").into(),
+                    info: None,
+                    id: "sync_now",
+                    value: if checking {
+                        Some(plenty_ui::words::word("plenty_connect_syncing").into())
+                    } else if checked {
+                        Some(plenty_ui::words::word("plenty_connect_sync_done").into())
+                    } else {
+                        None
+                    },
+                    danger: false,
+                    icon: Some("sync"),
+                }],
+            },
+        ],
+    }
+}
+
+/// My data: Download everything first, then who sees and who saw, Keep for…, Emergency access and what Plenty keeps
+/// (Plenty Core's pages, answered in `privacy.rs`), and Safety reset on a card of its own.
+fn my_data_page(app: &App) -> Page {
+    let joined = app.phone.as_ref().is_some_and(|p| p.client.is_joined());
+    let all = plenty_ui::privacy_pages::connect_section(joined).rows;
+    let is = |r: &Row, id: &str| matches!(r, Row::Page { page, .. } if page == id);
+    let safety: Vec<Row> = all
+        .iter()
+        .filter(|r| is(r, plenty_ui::privacy_pages::ids::SAFETY))
+        .cloned()
+        .collect();
+    let download: Vec<Row> = all
+        .iter()
+        .filter(|r| matches!(r, Row::Action { id, .. } if *id == plenty_ui::privacy_pages::actions::DOWNLOAD_ALL))
+        .cloned()
+        .collect();
+    let rest: Vec<Row> = all
+        .into_iter()
+        .filter(|r| {
+            !is(r, plenty_ui::privacy_pages::ids::SAFETY)
+                && !matches!(r, Row::Action { id, .. } if *id == plenty_ui::privacy_pages::actions::DOWNLOAD_ALL)
+        })
+        .collect();
+    let mut sections = vec![settings::Section {
+        label: None,
+        rows: download.into_iter().chain(rest).collect(),
+    }];
+    if !safety.is_empty() {
+        sections.push(settings::Section {
+            label: None,
+            rows: safety,
+        });
+    }
+    sections.push(settings::Section {
+        label: None,
+        rows: vec![Row::Note {
+            text: w("rd_my_data_note").into(),
+        }],
+    });
+    Page {
+        id: MY_DATA.into(),
+        title: w("rd_my_data").into(),
+        description: w("rd_my_data_desc").into(),
+        sections,
+    }
+}
+
 /// The app's own pages: Plenty Connect, and Permissions (the camera, with this app's reason).
 fn own(app: &App, id: &str) -> Option<Page> {
     match id {
+        settings::ids::MAIN => Some(main_page(app)),
+        SYNC => Some(sync_page(app)),
+        MY_DATA => Some(my_data_page(app)),
+        // what Plenty Connect tells you, then the phone's own notification settings
+        settings::ids::NOTIFICATIONS => Some(settings::notifications(
+            vec![settings::Section {
+                label: None,
+                rows: vec![Row::Note {
+                    text: w("rd_notifications_note").into(),
+                }],
+            }],
+            true,
+        )),
         settings::ids::CONNECT => Some(connect_page(app)),
         // Privacy and security's Plenty Connect card (Plenty Core 0.35.0, F1 to F10)
         id if crate::privacy::owns(id) => crate::privacy::page(app, id),
@@ -561,7 +781,8 @@ fn set(app: &Rc<App>, key: &str, v: Value) {
         }
         return;
     }
-    if key == "plenty_connect_every" {
+    // Settings › Sync's Also check every (0.36.4)
+    if key == "plenty_connect_every" || key == "sync_minutes" {
         if let Value::Int(m) = v {
             if let Some(p) = app.phone.as_ref() {
                 let _ = Ledger::put(p.store.as_ref(), crate::home::SYNC_MINUTES, &m.to_string());

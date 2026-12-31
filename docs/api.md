@@ -386,6 +386,22 @@ server once every listening phone of its person has it, or when it runs out.
   ping. Otherwise the app asks at its next sync.
 - **The test server:** `GET /__test/household-messages`: `{ waiting: [{ to, id, kind, from }], open }`, everything
   kept right now.
+- **What a phone understands (0.36.4):** `GET /api/v1/household-messages?can=ring-self,ok-missed` says so, and it's
+  kept until that phone next asks (a phone that says nothing understands neither). Plenty Talk 0.25.7 says both.
+- **A ring to one of your own phones (0.36.4, A5, feature `ring-own-phone`):** `POST /api/v1/household-messages`
+  `{ kind: "ring", to: <you>, device: <that phone's Talk> }`. It reaches only that phone and waits only for it; the
+  same 3-in-10-minutes limit counts it; 400 `device` for a phone that isn't yours. `GET
+  /api/v1/mine/household-messages` adds `phones: [{ id, name, here, seen, talk, talkVersion, canRing }]`, one row a phone,
+  with `canRing` only when its Talk listens and said `ring-self`.
+- **The I'm OK check (0.36.4, A6, X13, feature `ok-check`; off by default):** `GET /api/v1/mine/ok-check` (signed):
+  `{ on, checkBy, tell: [{ id, name }], usingAnswers, answeredToday, people }`. `PUT` the same path `{ on?, checkBy?
+  ("HH:MM", the server's time), tell? (up to 20 others, not guests), usingAnswers? }`; only the person sets their
+  own. `POST /api/v1/mine/ok-check/ok`: today's check is answered (`{ ok, answeredToday }`). Each minute, a check
+  that's on, past its time and not answered today sends each person in `tell` one message `{ id, kind: "ok-missed",
+  from, fromName, at, until, by }` (a day to collect): who, and the check-by time. Only the day it was last answered
+  is kept, never a time, an unlock or anything else the phone did; `usingAnswers` is the phone's own choice, kept so
+  every phone of the person agrees. Turned on after today's time, the first check is tomorrow. Logged as
+  `ok-check-changed` (on or off only).
 
 ## Invite links that end (0.36.2, K13, feature `invite-links`)
 

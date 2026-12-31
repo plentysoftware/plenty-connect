@@ -16,6 +16,8 @@ use crate::words::{fill, plural, w};
 use crate::{later, App, MainRow};
 
 /// The rest of Plenty Connect (0.36.2): invite links, guests, the old devices tidy-up, history on the server.
+pub mod appdata;
+pub mod care;
 pub mod health;
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
@@ -29,6 +31,8 @@ pub const USERS: &str = "/api/v1/web/users";
 // page ids (the Kotlin ones)
 pub const PEOPLE: &str = "people";
 pub const PERSON: &str = "person:";
+/// A person's devices (0.36.4, A12; the redesign's page 36): each one, then Add a device.
+pub const PERSON_DEVICES: &str = "pdevices:";
 pub const BIN: &str = "bin";
 pub const BIN_PERSON: &str = "bin_person:";
 pub const PHONES: &str = "phones";
@@ -259,7 +263,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
         let r = r.map_err(|e| connect_api::problem(&e).text);
         later(move |app| {
             // Home shows the server's health and what's waiting, for admins (0.36.0)
-            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH;
+            let home_too = k == HEALTH_PATH || k == REQUESTS_PATH || k == care::OK_PATH;
             {
                 let mut a = app.admin.borrow_mut();
                 a.loading.remove(&k);
@@ -713,6 +717,8 @@ fn build(app: &App, id: &str) -> Page {
         people(app)
     } else if let Some(p) = id.strip_prefix(PERSON) {
         person(app, p)
+    } else if let Some(p) = id.strip_prefix(PERSON_DEVICES) {
+        person_devices(app, p)
     } else if id == BIN {
         bin(app)
     } else if let Some(p) = id.strip_prefix(BIN_PERSON) {
@@ -745,6 +751,10 @@ fn build(app: &App, id: &str) -> Page {
         health::storage_all(app)
     } else if id == health::ACTIVITY {
         health::activity(app)
+    } else if id == health::INSTANT {
+        health::instant(app)
+    } else if care::owns(id) {
+        care::page(app, id)
     } else if rest::owns(id) {
         rest::page(app, id)
     } else if id == refuel::PAGE {
@@ -868,7 +878,7 @@ pub fn tapped(app: &Rc<App>, s: usize, r: usize) {
 /// A choice row's new value.
 fn chose(app: &Rc<App>, key: &str, v: plenty_ui::settings::Value) {
     use plenty_ui::settings::Value as V;
-    if refuel::chose(app, key, &v) || rest::chose(app, key, &v) {
+    if refuel::chose(app, key, &v) || rest::chose(app, key, &v) || care::chose(app, key, &v) {
         return;
     }
     match (key, v) {
@@ -964,6 +974,14 @@ pub fn toggled(app: &Rc<App>, s: usize, r: usize, on: bool) {
     let page = top(app);
     if key.starts_with("rest_") {
         rest::toggled(app, key, on);
+        return;
+    }
+    if key.starts_with("hl_") {
+        health::toggled(app, key, on);
+        return;
+    }
+    if key.starts_with("care_") {
+        care::toggled(app, key, r, on);
         return;
     }
     if page == HA {
@@ -1191,6 +1209,10 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
         health::act(app, id);
         return;
     }
+    if id.starts_with("care_") {
+        care::act(app, id, r);
+        return;
+    }
     if page == PEOPLE {
         if id == "add_person" {
             form(
@@ -1211,6 +1233,13 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
                     }
                 },
             );
+        }
+        return;
+    }
+    // a person's devices page: Add a device
+    if let Some(pid) = page.strip_prefix(PERSON_DEVICES) {
+        if id == "add_phone" {
+            add_phone(app, Some(pid.to_string()));
         }
         return;
     }
@@ -1919,46 +1948,14 @@ fn person(app: &App, id: &str) -> Page {
         (None, _) => waiting(app, OVERVIEW),
         (Some(_), None) => vec![note(w("cn_gone").into())],
         (Some(o), Some(p)) => {
-            // Devices: each one, then Add a device
-            let mut devices: Vec<Row> = list(Some(o), "users")
-                .into_iter()
-                .find(|u| s(u, "id") == Some(id))
-                .map(|u| list(Some(u), "devices"))
-                .unwrap_or_default()
-                .into_iter()
-                .map(|d| {
-                    let apps = list(Some(d), "apps").len();
-                    page_row(
-                        s(d, "name").unwrap_or("?").into(),
-                        "device",
-                        format!("{PHONE}{}", s(d, "id").unwrap_or("")),
-                        Some(format!(
-                            "{} · {}",
-                            plural("rd_apps_count", apps, &[]),
-                            d.get("synced")
-                                .and_then(Value::as_i64)
-                                .filter(|t| *t > 0)
-                                .map_or_else(
-                                    || w("rd_not_synced_yet").to_string(),
-                                    |t| fill("rd_synced", &[&ago(Some(t))])
-                                )
-                        )),
-                    )
-                })
-                .collect();
-            if devices.is_empty() {
-                devices.push(Row::Note {
-                    text: w("cn_no_devices").into(),
-                });
-            }
-            devices.push(Row::Action {
-                title: w("cn_add_phone").into(),
-                info: Some(w("cn_add_phone_info").into()),
-                id: "add_phone",
-                value: None,
-                danger: false,
-                icon: Some("qr"),
-            });
+            // Devices: one row with how many, opening their own page (0.36.4, A12)
+            let n = person_device_rows(o, id).len();
+            let devices = vec![page_row(
+                w("rd_devices").into(),
+                "device",
+                format!("{PERSON_DEVICES}{id}"),
+                Some(plural("rd_devices_n", n, &[])),
+            )];
             // Access: their role, admin, the web page's passphrase, sharing calendar links
             let mut access = Vec::new();
             if !is_me {
@@ -2000,9 +1997,14 @@ fn person(app: &App, id: &str) -> Page {
             }) {
                 access.push(extra.rows.remove(pos));
             }
+            // your own page: Ring one of my phones and the I'm OK check (0.36.4, A5, A6)
+            let mut devices = devices;
+            if is_me {
+                devices.extend(care::own_rows(app));
+            }
             let mut out = vec![
                 Section {
-                    label: Some(w("cn_their_phones").into()),
+                    label: None,
                     rows: devices,
                 },
                 Section {
@@ -2024,12 +2026,108 @@ fn person(app: &App, id: &str) -> Page {
             out
         }
     };
+    // the header card's line (0.36.4, A12; the redesign's page 34): "Teen · joined 26 Dec 2026"
+    let description = match &p {
+        Some(p) => {
+            let mut parts = vec![plenty_ui::privacy_pages::role_name(person_role(
+                app,
+                id,
+                flag(p, "admin"),
+            ))];
+            if let Some(at) = p.get("added").and_then(Value::as_i64).filter(|t| *t > 0) {
+                parts.push(fill(
+                    "rd_joined_on",
+                    &[&medium_date(at, app.sys.offset(at))],
+                ));
+            }
+            parts.join(" · ")
+        }
+        None => w("rd_person_desc").into(),
+    };
     Page {
         id: format!("{PERSON}{id}"),
         title: name,
-        description: w("rd_person_desc").into(),
+        description,
         sections,
     }
+}
+
+/// Each of a person's devices, with how many apps and when it last synced.
+fn person_device_rows(o: &Value, id: &str) -> Vec<Row> {
+    list(Some(o), "users")
+        .into_iter()
+        .find(|u| s(u, "id") == Some(id))
+        .map(|u| list(Some(u), "devices"))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| {
+            let apps = list(Some(d), "apps").len();
+            page_row(
+                s(d, "name").unwrap_or("?").into(),
+                "device",
+                format!("{PHONE}{}", s(d, "id").unwrap_or("")),
+                Some(format!(
+                    "{} · {}",
+                    plural("rd_apps_count", apps, &[]),
+                    d.get("synced")
+                        .and_then(Value::as_i64)
+                        .filter(|t| *t > 0)
+                        .map_or_else(
+                            || w("rd_not_synced_yet").to_string(),
+                            |t| fill("rd_synced", &[&ago(Some(t))])
+                        )
+                )),
+            )
+        })
+        .collect()
+}
+
+/// A person's devices (0.36.4, A12): each one, then Add a device.
+fn person_devices(app: &App, id: &str) -> Page {
+    let o = get(app, OVERVIEW);
+    let name = person_name(app, id);
+    let sections = match &o {
+        None => waiting(app, OVERVIEW),
+        Some(o) => {
+            let mut rows = person_device_rows(o, id);
+            if rows.is_empty() {
+                rows.push(Row::Note {
+                    text: w("cn_no_devices").into(),
+                });
+            }
+            rows.push(Row::Action {
+                title: w("cn_add_phone").into(),
+                info: Some(w("cn_add_phone_info").into()),
+                id: "add_phone",
+                value: None,
+                danger: false,
+                icon: Some("qr"),
+            });
+            vec![Section {
+                label: Some(w("cn_their_phones").into()),
+                rows,
+            }]
+        }
+    };
+    Page {
+        id: format!("{PERSON_DEVICES}{id}"),
+        title: fill("rd_persons_devices", &[&name]),
+        description: w("rd_persons_devices_desc").into(),
+        sections,
+    }
+}
+
+/// A person's role, as the server keeps it (Admin or Adult on a server without roles).
+fn person_role(app: &App, id: &str, admin: bool) -> Role {
+    let kept = get(app, ROLES_PATH);
+    let path = format!("/people/{id}");
+    let fallback = if admin { "admin" } else { "adult" };
+    Role::of(
+        kept.as_ref()
+            .and_then(|r| r.pointer(&path))
+            .and_then(Value::as_str)
+            .unwrap_or(fallback),
+    )
 }
 
 /// A person's role (0.36.0, F1; Adult by default): Admin, Adult, Teen, Child or Carer, picked from one list. A server
@@ -2172,22 +2270,29 @@ fn action_at(page: &Page, want: &str) -> Option<(usize, usize)> {
 }
 
 /// A person's or a device's header card shortcuts (Plenty Core 0.34.8's HeaderCard; the Carry list's row 54), the
-/// likely job first, each one a row already on the page (or, for a person, the ⋮'s Rename): a person's Add a device,
-/// Download and Rename; a device's Rename and Disconnect (Disconnect only for a device that isn't this one).
+/// likely job first, each one a row already on the page: a person's Ring (when it's there), Devices and Shares (when
+/// it's there; 0.36.4, A12); a device's Rename and Disconnect (Disconnect only for a device that isn't this one).
 fn header_shortcuts(page: &Page, person: bool) -> Vec<(String, &'static str, &'static str)> {
     let has = |want: &str| action_at(page, want).is_some();
     let mut out = Vec::new();
     if person {
         // nothing until the person's page has loaded (its rows are there)
-        if !has("add_phone") {
+        if !has("download") {
             return out;
         }
-        out.push((w("rd_sc_add_device").to_string(), "qr-code", "add_phone"));
-        if has("download") {
-            out.push((w("rd_sc_download").to_string(), "download", "download"));
+        // 0.36.4 (A12; the redesign's page 34): Ring first when it's there, then Devices and Shares
+        let opens_ring = page
+            .sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .any(|r| matches!(r, Row::Page { page, .. } if page == care::RING));
+        if opens_ring {
+            out.push((w("rd_sc_ring").to_string(), "bell", "ring"));
         }
-        // a person's Rename is the ⋮'s (on your own page, the top bar's pencil)
-        out.push((w("cn_rename").to_string(), "edit", "rename"));
+        out.push((w("rd_sc_devices").to_string(), "device", "devices"));
+        if has("shares") {
+            out.push((w("rd_sc_shares").to_string(), "share", "shares"));
+        }
     } else {
         if has("rename") {
             out.push((w("cn_rename").to_string(), "edit", "rename"));
@@ -2207,6 +2312,14 @@ pub fn header_shortcut(app: &Rc<App>, want: &str) {
     }
     match found {
         Some((s_, r)) => tapped(app, s_, r),
+        // your own Ring one of my phones
+        None if want == "ring" => open(app, care::RING.to_string()),
+        // a person's Devices: their own page
+        None if want == "devices" => {
+            if let Some(id) = top(app).strip_prefix(PERSON) {
+                open(app, format!("{PERSON_DEVICES}{id}"));
+            }
+        }
         None if want == "rename" => {
             let page = top(app);
             act(app, &page, "rename", 0, 0);
@@ -3769,11 +3882,6 @@ fn house(app: &App, coll: &str) -> Page {
         description: w("cn_house_desc").into(),
         sections,
     }
-}
-
-/// "New calendar" and the rest, from an app's page (the same form as the household's page).
-pub fn house_new_from(app: &Rc<App>, coll: String) {
-    house_new(app, coll);
 }
 
 /// The phones using one app (from the server's list of apps).

@@ -70,7 +70,7 @@ pub const COLLECTIONS: [&str; 36] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 79] = [
+pub const FEATURES: [&str; 81] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -165,6 +165,9 @@ pub const FEATURES: [&str; 79] = [
     // 0.36.1 (TALK-03): Ring a phone and I'm OK, household messages between people on the server
     // (`/api/v1/household-messages`, `/api/v1/mine/household-messages`)
     "household-messages",
+    // 0.36.4 (A5, A6): a ring to one of your own phones, and the I'm OK check
+    "ring-own-phone",
+    "ok-check",
     // 0.36.2 (K13): invite links that end after 48 hours (`/api/v1/web/invite-links`)
     "invite-links",
     // 0.36.2 (K25): the old devices tidy-up (`/api/v1/web/device-tidy`, `/api/v1/web/people/<id>/devices`)
