@@ -4361,7 +4361,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plenty-audio"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "md-5 0.10.6",
  "symphonia",
@@ -4370,7 +4370,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-backup"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "plenty-crypto",
  "serde_json",
@@ -4397,7 +4397,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-crypto"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -4416,7 +4416,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-model"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -4424,18 +4424,18 @@ dependencies = [
 
 [[package]]
 name = "plenty-pdf"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "pdf-writer",
 ]
 
 [[package]]
 name = "plenty-photo"
-version = "0.35.2"
+version = "0.35.3"
 
 [[package]]
 name = "plenty-privacy"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "age",
  "lopdf",
@@ -4448,14 +4448,14 @@ dependencies = [
 
 [[package]]
 name = "plenty-protocol"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "plenty-shell"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "android-activity 0.6.1",
  "jni 0.21.1",
@@ -4475,7 +4475,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-store"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "base64 0.22.1",
  "plenty-crypto",
@@ -4488,7 +4488,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-sync"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "base64 0.22.1",
  "p256",
@@ -4505,7 +4505,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-ui"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "image",
  "plenty-crypto",

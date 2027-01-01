@@ -647,7 +647,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plenty-crypto"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-model"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -674,14 +674,14 @@ dependencies = [
 
 [[package]]
 name = "plenty-protocol"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "plenty-store"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "base64 0.22.1",
  "plenty-crypto",
@@ -694,7 +694,7 @@ dependencies = [
 
 [[package]]
 name = "plenty-sync"
-version = "0.35.2"
+version = "0.35.3"
 dependencies = [
  "base64 0.22.1",
  "p256",
