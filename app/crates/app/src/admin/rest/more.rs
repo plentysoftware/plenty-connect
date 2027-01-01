@@ -59,7 +59,11 @@ const STEPS: [(&str, &str, &str, usize); 5] = [
 ];
 /// Each step's buttons (0.36.6, Core's GuideStepScreen): the Plenty app it goes into (its key and name: Open, or Get
 /// when it isn't on the phone), and the web page its second button opens.
-const STEP_ACTIONS: [(&str, Option<(&str, &str)>, Option<&str>); 5] = [
+/// A step's Plenty app: its key and its name.
+type StepApp = (&'static str, &'static str);
+/// A step: its id, its Plenty app (if any) and its web page (if any).
+type StepAction = (&'static str, Option<StepApp>, Option<&'static str>);
+const STEP_ACTIONS: [StepAction; 5] = [
     (
         "contacts",
         Some(("talk", "Plenty Talk")),
