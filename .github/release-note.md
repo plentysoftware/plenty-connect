@@ -1,8 +1,7 @@
-**Plenty Connect 0.36.6 (beta)**
+**Plenty Connect 0.36.7 (beta)**
 
-- **"I'm OK" asks you first:** with the check on, your phone asks "Are you OK today?" 2 hours before your check-by time, and reminds you an hour before. Only if it's still not answered by the check-by time are the people you picked told. With the new 11:00 am check-by time, that's 9:00, 10:00 and 11:00. Tap the notice, unlock your phone, and answer on the full-screen I'm OK. The notice never answers from the lock screen and never gets in the way of unlocking.
-- **One notice on a phone with both apps:** when Plenty Talk on the same phone asks the check itself, Plenty Connect leaves it to Talk, so you're asked once. The setting is still in both apps.
-- **Check by 11:00 am:** a new check starts at 11:00 am. Checks already set keep their time.
-- **Only what Talk can still do:** Ring one of my phones, and leaving the I'm OK check to Talk, count only while that phone's Plenty Talk has been heard from in the last 2 days. A phone whose Talk has stopped shows "can't ring yet", and Plenty Connect asks the I'm OK check again.
-- **Switching to Plenty, step by step:** the guide to bringing your contacts, calendar, texts, photos and notes across is now its own pages. Each step opens or gets its Plenty app and opens the web page to export from.
-- **Quicker to start:** Plenty Core 0.35.3 reads less from storage as the app opens.
+- **A welcome pack from People:** on a server with the member pack, People's Add a person opens it: their name, their role, Simple mode on their phone, what of yours to share with them, and the apps to offer, all in one QR code. Their phone opens on "Welcome" with what you set up.
+- **A welcome pack for someone already here:** each person's ⋮ has Make a welcome pack, so another phone of theirs gets the same QR code and welcome. Their name and role stay as they are. This needs the server from 0.36.7.
+- **Everything on People again:** invite links (even when none is waiting), guests, the recycle bin of removed people, and Undo straight after merging two people are all under the people. Since 0.36.5 they could only be reached from a page nothing opened.
+- **One size for your server's disk:** Home and the Server tab now both count in powers of 1,000 (as phones and drives do), so the same disk no longer shows as 8.4 TB on one and 9.2 TB on the other.
+- **The switching guide and the welcome find your apps:** an app already on your phone now shows Open or Join, not Get.

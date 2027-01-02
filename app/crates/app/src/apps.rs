@@ -33,6 +33,17 @@ pub fn package_of(key: &str) -> Option<&'static str> {
         .map(|a| a.package)
 }
 
+/// The app called `key` as it is on this phone: its release package, or its debug one (0.36.7). Core lists only the
+/// Plenty apps of this build's kind (debug apps for a debug build), so a debug Connect finds debug apps.
+pub fn installed_package(installed: &[(String, Option<String>)], key: &str) -> Option<String> {
+    let pkg = package_of(key)?;
+    installed
+        .iter()
+        .map(|(p, _)| p)
+        .find(|p| family::app_id(p) == pkg)
+        .cloned()
+}
+
 /// What an app page's main button does (plan A3), in this order: the admin has the app off, Turn on; installed and
 /// not joined, Join; installed and joined, Open (Sync now and Resync stay beside it); not on this phone, Install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1070,6 +1081,20 @@ mod tests {
     #[test]
     fn talk_keeps_phone_messages_and_contacts() {
         assert_eq!(key_of("org.plentysoftware.phone.debug"), "talk");
+        // 0.36.7: an app is found on the phone by its release or its debug package
+        let here = |p: &str| vec![(p.to_string(), None::<String>)];
+        assert_eq!(
+            installed_package(&here("org.plentysoftware.notes.debug"), "notes").as_deref(),
+            Some("org.plentysoftware.notes.debug")
+        );
+        assert_eq!(
+            installed_package(&here("org.plentysoftware.notes"), "notes").as_deref(),
+            Some("org.plentysoftware.notes")
+        );
+        assert_eq!(
+            installed_package(&here("org.plentysoftware.todo"), "notes"),
+            None
+        );
         assert_eq!(key_of("org.plentysoftware.notes"), "notes");
         assert_eq!(cap("notes and lists"), "Notes and lists");
     }

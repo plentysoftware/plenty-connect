@@ -128,6 +128,8 @@ const NEW: &[(&str, &str)] = &[
     ("rd_access", "Access"),
     ("rd_admin_line", "Can use this app and the web page"),
     ("rd_remove_person", "Remove %1$s"),
+    ("rd_welcome_pack", "Make a welcome pack"),
+    ("rd_people_more", "More"),
     ("rd_synced", "synced %1$s"),
     ("rd_ts_title", "Is this you signing in?"),
     ("rd_ts_home", "%1$s on a computer at home wants to open the web page as you. Tap the number it shows."),
@@ -243,6 +245,7 @@ const NEW: &[(&str, &str)] = &[
 
 /// The redesign's new plurals ("one" and "other", with `%d`).
 const NEW_PLURALS: &[(&str, &str, &str)] = &[
+    ("rd_bin_count", "%d person", "%d people"),
     (
         "rd_need_quiet",
         "%2$s hasn't synced for %d day",

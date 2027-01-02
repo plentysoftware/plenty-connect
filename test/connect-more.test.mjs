@@ -192,6 +192,32 @@ only('member-pack', 'the new member pack makes the person, shares what was ticke
   assert.equal(ok(await alice.call('GET', '/api/v1/hello')).you.pack, null, 'someone added another way has no pack');
 });
 
+only('member-pack-person', 'a welcome pack for someone already on the server keeps their name and role, and its QR code joins another phone as them', async () => {
+  const theo = await joinAs(T, 'Theo Later', { app: 'calendar' });
+  assert.equal((await T.web('PUT', `/api/v1/web/people/${theo.person}/role`, { role: 'carer' })).status, 200);
+  await sync(alice, { c: 'calendars', id: 'mp-later', share: 'private', data: { name: 'Later calendar (made up)' } });
+  const apps = ok(await T.web('GET', '/api/v1/web/member-pack')).apps.slice(0, 1).map((a) => a.key);
+  assert.equal((await T.web('POST', '/api/v1/web/member-pack', { person: 'per_nobody12', apps })).status, 400, 'someone not on the server');
+  const gone = await joinAs(T, 'Gone Later', { app: 'calendar' });
+  assert.equal((await T.web('DELETE', `/api/v1/web/people/${gone.person}`)).status, 200);
+  assert.equal((await T.web('POST', '/api/v1/web/member-pack', { person: gone.person, apps })).status, 400, 'someone removed');
+  const made = ok(await T.web('POST', '/api/v1/web/member-pack', {
+    person: theo.person, name: 'Not Theo', role: 'child', simple: true, apps,
+    share: [{ c: 'calendars', id: 'mp-later', right: 'view' }],
+  }));
+  assert.equal(made.person.id, theo.person, 'no one new is made');
+  assert.equal(made.person.name, 'Theo Later', 'their name stays');
+  assert.equal(made.role, 'carer', 'their role stays');
+  assert.deepEqual(made.shared, [{ c: 'calendars', id: 'mp-later', right: 'view' }]);
+  assert.equal(made.link.person, theo.person);
+  const second = await joinWith(made.code, 'Theo Later');
+  assert.equal(second.person, theo.person, 'the second phone joins as him');
+  const hello = ok(await second.call('GET', '/api/v1/hello'));
+  assert.deepEqual(hello.you.pack, { simple: true, apps, byName: 'Alice', shared: ['Later calendar (made up)'] });
+  assert.equal(hello.you.role, 'carer');
+  assert.equal((await recordAs(second, 'calendars', 'mp-later'))?.data?.name, 'Later calendar (made up)');
+});
+
 // ---------------------------------------------------------------- X14, the switching guide
 
 only('switching-guide', 'the switching guide ticks each step once something of that kind came in', async () => {

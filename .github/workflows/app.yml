@@ -409,7 +409,7 @@ jobs:
             OUT=phone-out/takeover bash app/tests/takeover.sh older/connect-0.34.0.apk apk/app-x86_64-debug.apk bin/plenty-connect || touch takeover-failed
             OUT=phone-out/door bash app/tests/door.sh apk/app-x86_64-debug.apk older/sample-0.33.0.apk bin/plenty-connect || touch door-failed
             mkdir -p phone-out && adb logcat -d -v brief 'StrictMode:D' '*:S' > phone-out/strictmode.txt
-            echo "StrictMode in the debug build (Plenty Core 0.35.2): $(grep -c . phone-out/strictmode.txt) lines, in the phone-checks files"
+            echo "StrictMode in the debug build: $(grep -c . phone-out/strictmode.txt) lines, in the phone-checks files"
             test ! -f takeover-failed
             test ! -f door-failed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

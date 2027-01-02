@@ -233,24 +233,11 @@ pub fn short_name(app: &str) -> String {
         .map_or(name.clone(), str::to_string)
 }
 
-/// A size in words, as Android's short file size ("1.2 MB").
+/// A size in words ("1.2 MB", "9.2 TB"): Plenty Core's, in powers of 1,000 as phones and drives show them (0.36.7:
+/// the same unit as the Server tab's storage meter; this used to count in 1,024s but say TB, so Home said 8.4 TB
+/// where the Server tab said 9.2 TB).
 pub fn size(bytes: i64) -> String {
-    let b = bytes.max(0) as f64;
-    if b < 1024.0 {
-        return format!("{} B", b as i64);
-    }
-    let units = ["kB", "MB", "GB", "TB"];
-    let mut v = b / 1024.0;
-    let mut i = 0;
-    while v >= 1000.0 && i + 1 < units.len() {
-        v /= 1024.0;
-        i += 1;
-    }
-    if v < 10.0 {
-        format!("{v:.1} {}", units[i])
-    } else {
-        format!("{} {}", v.round() as i64, units[i])
-    }
+    plenty_ui::foundations::size(u64::try_from(bytes).unwrap_or(0))
 }
 
 // ------------------------------------------------------------------ loading and changing
@@ -1352,6 +1339,7 @@ fn act(app: &Rc<App>, page: &str, id: &str, s_: usize, r: usize) {
             "add_phone" => add_phone(app, Some(pid)),
             "download" => open(app, format!("download:{pid}")),
             "remove" => remove_person(app, pid, name),
+            "pack" => rest::more::open_pack(app, Some((pid, name))),
             "mail_backup" => {
                 // the backup's id is kept in the row's place: the person's mail backups, in order
                 let u = app.admin.borrow().data.get(USERS).cloned();
@@ -2431,10 +2419,13 @@ pub fn menu_items(app: &App) -> Vec<(String, bool, &'static str)> {
         return Vec::new();
     }
     let name = person_name(app, id);
-    vec![
-        (w("cn_rename").to_string(), false, "rename"),
-        (fill("rd_remove_person", &[&name]), true, "remove"),
-    ]
+    let mut items = vec![(w("cn_rename").to_string(), false, "rename")];
+    // 0.36.7: a welcome pack for someone already here, so another phone of theirs opens on their welcome
+    if rest::more::has_pack_for_someone(app) {
+        items.push((w("rd_welcome_pack").to_string(), false, "pack"));
+    }
+    items.push((fill("rd_remove_person", &[&name]), true, "remove"));
+    items
 }
 
 /// Whether the page on top is your own person page (Rename in the top bar).
@@ -7373,19 +7364,15 @@ pub fn draw_tabs(app: &App) {
         .into(),
     );
     // Devices left the People tab (0.36.4, A11): each person's page has theirs, and Server › Devices has everyone's.
-    // What's left under the people is invite links still waiting (A9)
-    let invites = if app.home.borrow().admin() {
-        rest::invites_waiting(app)
+    // Under the people: invite links (A9), guests, the recycle bin and Undo after a merge (0.36.7: these were only on
+    // the old People page, which nothing opens since the redesign)
+    let more = if app.home.borrow().admin() {
+        people_more(app, ov.as_ref())
     } else {
-        None
+        Vec::new()
     };
-    win.set_people_more(rows_model(
-        invites
-            .map(|(title, line)| main_row("link", title, line, true, rest::INVITES))
-            .into_iter()
-            .collect(),
-    ));
-    win.set_people_devices_label(rest::rw("invites").to_uppercase().into());
+    win.set_people_more(rows_model(more));
+    win.set_people_devices_label(w("rd_people_more").to_uppercase().into());
     win.set_w_add_person(w("rd_add_person").into());
     // Server: the household's things, then the server
     // the server's own Home Assistant page says whether it's linked (hello's "homeAssistant" only says whether
@@ -7571,6 +7558,42 @@ pub fn draw_tabs(app: &App) {
     );
 }
 
+/// The rows under the people on the People tab, for admins (0.36.7): invite links ("1 invite link waiting" while one
+/// is), guests, the recycle bin (how many are in it), and Undo for a merge just made.
+fn people_more(app: &App, ov: Option<&Value>) -> Vec<MainRow> {
+    let mut rows = Vec::new();
+    if rest::has(app, "invite-links") {
+        let (title, line) =
+            rest::invites_waiting(app).unwrap_or_else(|| (rest::rw("invites"), String::new()));
+        rows.push(main_row("link", title, line, true, rest::INVITES));
+    }
+    if rest::has(app, "guests") {
+        rows.push(main_row(
+            "people",
+            rest::rw("guests"),
+            String::new(),
+            true,
+            rest::GUESTS,
+        ));
+    }
+    let removed = list(ov, "removed").len();
+    rows.push(main_row(
+        "bin",
+        w("cn_bin").into(),
+        if removed > 0 {
+            plural("rd_bin_count", removed, &[])
+        } else {
+            String::new()
+        },
+        true,
+        BIN,
+    ));
+    if let Some(row) = rest::merge_undo_row(app) {
+        rows.push(main_row("history", row.0, row.1, false, "rest_merge_undo"));
+    }
+    rows
+}
+
 /// "Search people" on the People tab.
 pub fn people_searched(app: &App, text: &str) {
     app.admin.borrow_mut().people_query = text.to_string();
@@ -7583,7 +7606,10 @@ pub fn tab_row(app: &Rc<App>, id: &str) {
         "" => {}
         "scan_signin" => crate::signin::scan(app),
         "add_device" => add_phone(app, None),
+        // the new member pack when the server has it (0.36.7); the old name-only form for a server without it
+        "add_person" if rest::more::has_pack(app) => rest::more::open_pack(app, None),
         "add_person" => act(app, PEOPLE, "add_person", 0, 0),
+        "rest_merge_undo" => act(app, PEOPLE, "rest_merge_undo", 0, 0),
         id => open(app, id.to_string()),
     }
 }
@@ -7602,9 +7628,27 @@ mod tests {
         assert_eq!(medium_date(0, 0), "1 Jan 1970");
         assert_eq!(size(512), "512 B");
         assert_eq!(size(1_258_291), "1.2 MB");
-        assert_eq!(size(30 * 1024 * 1024), "30 MB");
+        assert_eq!(size(30_000_000), "30 MB");
+        assert_eq!(size(-5), "0 B");
         assert_eq!(app_name("todo"), "Plenty To Do");
         assert_eq!(percent("a b/c"), "a%20b%2Fc");
+    }
+
+    #[test]
+    fn disk_sizes_are_in_one_unit_everywhere() {
+        // 0.36.7: Home's health card and the Server tab's storage meter say the same size for the same disk
+        let total: u64 = 9_236_000_000_000; // 8.4 TiB, as the test server's disk
+        assert_eq!(size(9_236_000_000_000), "9.2 TB");
+        for b in [0u64, 999, 1_000, 249_000_000_000, 8_950_000_000_000, total] {
+            let i = i64::try_from(b).unwrap_or(i64::MAX);
+            assert_eq!(size(i), plenty_ui::foundations::size(b), "{b}");
+        }
+        let m = plenty_ui::foundations::meter(&[("Used".into(), 249_000_000_000)], total);
+        assert!(
+            m.summary.contains(&size(9_236_000_000_000)),
+            "{}",
+            m.summary
+        );
     }
 
     #[test]

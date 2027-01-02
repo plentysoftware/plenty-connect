@@ -70,7 +70,7 @@ pub const COLLECTIONS: [&str; 36] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 82] = [
+pub const FEATURES: [&str; 83] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -189,6 +189,7 @@ pub const FEATURES: [&str; 82] = [
     "offsite",
     "away-guide",
     "member-pack",
+    "member-pack-person",
     "switching-guide",
     "dav",
     "friend-copy",

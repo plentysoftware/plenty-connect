@@ -2,6 +2,14 @@
 
 _STATUS.md says where Plenty Connect is now (at most 40 lines, Plenty Core 0.35.2's rule); everything before is here, newest first. This file was `docs/STATUS-history.md` until 0.36.3. The full STATUS as it stood on 26 December 2026, kept when STATUS.md was cut to its short form (under 40 lines). Each release's runs, decisions and Carry rows up to 0.35.5 are here._
 
+## 0.36.6 (moved here from STATUS.md on 2 Jan 2027, for 0.36.7)
+- **Released** from 47fc0fd on 2 Jan (server `v0.36.6`, app `android-v0.36.6`, version code 51), on Plenty Core 0.35.3.
+- **The I'm OK check asked on this phone** (`admin/okask.rs`): 2 hours before the check-by time a notice asks, 1 hour before a reminder, at the check-by time the server tells the people picked (9:00, 10:00, 11:00 with the new 11:00 default; the same timing as Talk). Core's reminders, no buttons: a tap opens Core's full-screen `ImOkScreen`, so it's answered only unlocked. A phone whose Talk says `?can=ok-check` is asked by Talk only (`canOk`, feature `ok-check-talk`); `canOk` and `canRing` last 2 days from that Talk's last GET that said them.
+- **The switching guide (X14) on Core 0.35.3's `GuideScreen` and `GuideStepScreen`**, Connect's own words, web addresses on the line.
+- **StrictMode in phone-checks:** the first Connect process 10 → 7 (both 27 → 24); library lookups 21 → 3 with Core's PlentyStart; what's left is Android's own NativeActivity start.
+- **Runs:** App 53195845618 and Server 53195845674 green on 47fc0fd. One walk on d645e29 lost its emulator image download ("Premature EOF"); its rerun was cancelled for the next commit's full round.
+- **A15's phone check (2 Jan, the 6a, test server 0.36.5):** the member pack couldn't be reached from the redesigned app; fixed in 0.36.7. Home and the Server tab counted the disk in different units; fixed in 0.36.7.
+
 ## 0.36.5 (moved here from STATUS.md on 1 Jan 2027, for 0.36.6)
 
 - **Released:** server `v0.36.3` and app `android-v0.36.3` (31 Dec, f6bccf6, version code 48): K3 a copy with a friend, K15 the emergency sheet, X7 each person's own card, K16 card links, Plenty Core 0.35.2. Declan's server is his own: never touched. Earlier releases, runs and decisions: `docs/HISTORY.md`.

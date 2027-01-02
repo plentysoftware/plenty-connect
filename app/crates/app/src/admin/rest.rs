@@ -354,6 +354,14 @@ pub fn people_rows(app: &App) -> Vec<Row> {
     rows
 }
 
+/// Undo for a merge just made, while it can be undone (the People tab's row, 0.36.7): its title and line.
+pub fn merge_undo_row(app: &App) -> Option<(String, String)> {
+    let until = app.admin.borrow().guest_draft.merge_undo_until;
+    until
+        .filter(|t| *t > now())
+        .map(|_| (rw("merge_undo"), rw("merge_undo_info")))
+}
+
 /// Server settings' extra rows: the old devices tidy-up.
 pub fn server_rows(app: &App) -> Vec<Row> {
     let mut rows = Vec::new();

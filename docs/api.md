@@ -607,6 +607,12 @@ Everything is checked first and nothing changes when any is refused: 400 `name`,
 `you.pack` (`{ simple, apps, byName, shared }`; null for someone added another way; 0.36.4 adds `byName`, the admin who made it, and `shared`, the names of what it gave them, for the welcome their phone opens on): the Plenty Connect app turns Simple mode on when
 it's asked, and offers those apps.
 
+**For someone already on the server (0.36.7, feature `member-pack-person`):** `POST` with `person` (their id) makes a
+pack for them instead of someone new: no `name` or `role` is read, and theirs stay as they are (change a role on their
+page). Everything else is the same: what's shared, the apps, Simple mode, and the QR code (a link for them that works
+once and ends in 48 hours, so another phone joins as them and opens on their welcome). 400 `person` for someone not on
+the server or removed. A new pack replaces one they had.
+
 ## The switching guide (0.36.2, X14, feature `switching-guide`)
 
 Phones, everyone. `GET /api/v1/switching`: `{ steps: [{ id, kinds, count, done }] }` for `contacts`, `calendar`,

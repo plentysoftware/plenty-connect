@@ -208,6 +208,10 @@ const WORDS: &[(&str, &str)] = &[
     ("away_via_away", "It works from outside: this phone reached the server at its away address."),
     ("away_via_home", "This phone reached the server from home. Turn Wi-Fi off and test again to try it from outside."),
     ("pack_row", "Add a person"),
+    ("pack_for_title", "Welcome pack"),
+    ("pack_for_desc", "One QR code sets up another phone for them"),
+    ("pack_for", "For %1$s"),
+    ("pack_for_line", "Their name and role stay as they are. Change their role on their page."),
     ("pack_row_info", "Prepare their phone with one QR code"),
     ("pack", "New person"),
     ("pack_desc", "Prepare their phone with one QR code"),
@@ -299,6 +303,8 @@ fn rfill(name: &str, values: &[&str]) -> String {
 /// A new person being prepared.
 #[derive(Default)]
 pub struct Pack {
+    /// Someone already on the server the pack is for (0.36.7, `member-pack-person`): their id. None for someone new.
+    person: Option<String>,
     name: String,
     role: Option<String>,
     simple: bool,
@@ -326,6 +332,30 @@ pub fn page(app: &App, id: &str) -> Page {
     } else {
         friends(app)
     }
+}
+
+/// Whether People's Add a person opens the new member pack (the server has it; 0.36.7).
+pub fn has_pack(app: &App) -> bool {
+    has(app, "member-pack")
+}
+
+/// Whether a person's ⋮ offers Make a welcome pack (0.36.7: the server makes one for someone already there).
+pub fn has_pack_for_someone(app: &App) -> bool {
+    has(app, "member-pack-person")
+}
+
+/// Opens the member pack, fresh: for someone new (None), or for someone already on the server (their id and name).
+pub fn open_pack(app: &Rc<App>, person: Option<(String, String)>) {
+    let draft = match person {
+        Some((id, name)) => Pack {
+            person: Some(id),
+            name,
+            ..Pack::default()
+        },
+        None => Pack::default(),
+    };
+    app.admin.borrow_mut().guest_draft.pack = draft;
+    super::super::open(app, PACK.to_string());
 }
 
 /// People's extra row: Add a person with the new member pack.
@@ -1072,10 +1102,11 @@ fn pack_things(app: &App) -> Result<Vec<super::Candidate>, String> {
 }
 
 fn pack(app: &App) -> Page {
-    let (name, role, simple, ticks, not_offered) = {
+    let (person, name, role, simple, ticks, not_offered) = {
         let a = app.admin.borrow();
         let p = &a.guest_draft.pack;
         (
+            p.person.clone(),
             p.name.clone(),
             p.role.clone().unwrap_or_else(|| "adult".into()),
             p.simple,
@@ -1098,36 +1129,44 @@ fn pack(app: &App) -> Page {
                 .and_then(|r| s(r, "line"))
                 .unwrap_or("")
                 .to_string();
+            // for someone already on the server: their name, and no role to pick (0.36.7)
+            let who = if person.is_some() {
+                vec![Row::Note {
+                    text: format!("{}. {}", rfill("pack_for", &[&name]), rw("pack_for_line")),
+                }]
+            } else {
+                vec![
+                    action_with(
+                        rw("pack_name"),
+                        "rest_m_pack_name",
+                        None,
+                        Some(if name.is_empty() {
+                            rw("pack_name_none")
+                        } else {
+                            name.clone()
+                        }),
+                        false,
+                    ),
+                    Row::Choice {
+                        title: rw("pack_role"),
+                        info: Some(rw("pack_role_info")),
+                        key: "rest_m_pack_role",
+                        options: roles
+                            .iter()
+                            .map(|r| {
+                                let k = s(r, "key").unwrap_or("").to_string();
+                                (V::Text(k), s(r, "name").unwrap_or("").to_string())
+                            })
+                            .collect(),
+                        chosen: V::Text(role.clone()),
+                    },
+                    Row::Note { text: line },
+                ]
+            };
             let mut out = vec![
                 Section {
                     label: None,
-                    rows: vec![
-                        action_with(
-                            rw("pack_name"),
-                            "rest_m_pack_name",
-                            None,
-                            Some(if name.is_empty() {
-                                rw("pack_name_none")
-                            } else {
-                                name.clone()
-                            }),
-                            false,
-                        ),
-                        Row::Choice {
-                            title: rw("pack_role"),
-                            info: Some(rw("pack_role_info")),
-                            key: "rest_m_pack_role",
-                            options: roles
-                                .iter()
-                                .map(|r| {
-                                    let k = s(r, "key").unwrap_or("").to_string();
-                                    (V::Text(k), s(r, "name").unwrap_or("").to_string())
-                                })
-                                .collect(),
-                            chosen: V::Text(role.clone()),
-                        },
-                        Row::Note { text: line },
-                    ],
+                    rows: who,
                 },
                 Section {
                     label: Some(rfill("pack_phone_of", &[&them])),
@@ -1212,10 +1251,15 @@ fn pack(app: &App) -> Page {
             out
         }
     };
+    let (title, description) = if person.is_some() {
+        (rw("pack_for_title"), rw("pack_for_desc"))
+    } else {
+        (rw("pack"), rw("pack_desc"))
+    };
     Page {
         id: PACK.into(),
-        title: rw("pack"),
-        description: rw("pack_desc"),
+        title,
+        description,
         sections,
     }
 }
@@ -1279,10 +1323,11 @@ fn pack_tick(app: &App, pick: &str) {
 
 fn pack_make(app: &Rc<App>) {
     let d = get(app, PACK_PATH).unwrap_or(Value::Null);
-    let (name, role, simple, ticks, not_offered) = {
+    let (person, name, role, simple, ticks, not_offered) = {
         let a = app.admin.borrow();
         let p = &a.guest_draft.pack;
         (
+            p.person.clone(),
             p.name.clone(),
             p.role.clone().unwrap_or_else(|| "adult".into()),
             p.simple,
@@ -1304,8 +1349,7 @@ fn pack_make(app: &Rc<App>) {
         .filter(|k| !not_offered.iter().any(|x| x == k))
         .collect();
     let hours = int(&d, "hours").to_string();
-    let body =
-        json!({ "name": name, "role": role, "simple": simple, "share": share, "apps": apps });
+    let body = pack_body(person.as_deref(), &name, &role, simple, share, apps);
     change(
         app,
         "POST",
@@ -1322,6 +1366,23 @@ fn pack_make(app: &Rc<App>) {
             show_text_code(app, &title, &url, &rfill("pack_steps", &[&name, &hours]));
         },
     );
+}
+
+/// What Make the QR code sends: someone new's name and role, or (0.36.7) the id of someone already on the server.
+fn pack_body(
+    person: Option<&str>,
+    name: &str,
+    role: &str,
+    simple: bool,
+    share: Vec<Value>,
+    apps: Vec<&str>,
+) -> Value {
+    match person {
+        Some(id) => json!({ "person": id, "simple": simple, "share": share, "apps": apps }),
+        None => {
+            json!({ "name": name, "role": role, "simple": simple, "share": share, "apps": apps })
+        }
+    }
 }
 
 // ------------------------------------------------------------------ the switching guide (X14)
@@ -1405,8 +1466,7 @@ fn step_labels(app: &App, i: usize) -> (String, String) {
         return (String::new(), String::new());
     };
     let main = to.map_or_else(String::new, |(key, name)| {
-        let here = crate::apps::package_of(key)
-            .is_some_and(|pkg| app.sys.installed().iter().any(|(p, _)| p == pkg));
+        let here = crate::apps::installed_package(&app.sys.installed(), key).is_some();
         rfill(if here { "sw_open" } else { "sw_get" }, &[name])
     });
     (main, rw(&format!("sw_{id}_web")))
@@ -1423,8 +1483,8 @@ pub fn step_main(app: &Rc<App>) {
     let Some(pkg) = crate::apps::package_of(key) else {
         return;
     };
-    if app.sys.installed().iter().any(|(p, _)| p == pkg) {
-        app.sys.open_app(pkg);
+    if let Some(here) = crate::apps::installed_package(&app.sys.installed(), key) {
+        app.sys.open_app(&here);
     } else {
         app.sys.install(pkg);
     }

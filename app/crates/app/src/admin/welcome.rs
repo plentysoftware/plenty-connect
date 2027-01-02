@@ -70,8 +70,12 @@ fn apps_for_you(h: &Value) -> Vec<(String, &'static str, String)> {
         .unwrap_or_default()
 }
 
+/// Whether the app `pkg` (its release package) is on this phone, as its release or (a debug build's) debug app.
 fn installed(app: &App, pkg: &str) -> bool {
-    app.sys.installed().iter().any(|(p, _)| p == pkg)
+    app.sys
+        .installed()
+        .iter()
+        .any(|(p, _)| family::app_id(p) == family::app_id(pkg))
 }
 
 /// After each hello: the first time this phone sees its member pack on this server, the welcome opens.
@@ -189,8 +193,8 @@ pub fn act(app: &Rc<App>, id: &str, r: usize) {
             let Some((key, pkg, _)) = apps_for_you(&h).into_iter().nth(r) else {
                 return;
             };
-            if installed(app, pkg) {
-                crate::apps::open(app, key, Some(pkg.to_string()));
+            if let Some(here) = crate::apps::installed_package(&app.sys.installed(), &key) {
+                crate::apps::open(app, key, Some(here));
             } else {
                 app.sys.install(pkg);
             }
