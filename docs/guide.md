@@ -37,9 +37,9 @@ It's optional: every Plenty app works fully without it.
 
 **You need:**
 
-- A computer that's always on and can run **Docker**: a NAS (TrueNAS, Unraid, Synology, QNAP), a mini PC, a
-  Raspberry Pi 4 or 5, or an old laptop. Plenty Connect is light. It needs a little memory, and disk space for
-  your things, pictures, recordings and backups. Each person's phones can put up to 20 GB on it by default.
+- A computer or NAS that's always on and runs **Docker**, such as an old laptop, a Proxmox mini PC, TrueNAS,
+  Unraid or a Raspberry Pi 4 or newer; dedicated installs are coming. Plenty Connect is light. It needs a little
+  memory, and disk space for your things, pictures, recordings and backups. Each person's phones can put up to 20 GB on it by default.
 - Your phones on the same network at home. To sync away from home too, see [section 8](#8-getting-to-it-away-from-home).
 - The **Plenty Connect app** on each phone (from the [Plenty F-Droid repo](https://apps.plentysoftware.org/) or the
   [releases](https://github.com/plentysoftware/plenty-connect/releases) marked "Android app"). It's not strictly

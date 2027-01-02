@@ -207,7 +207,7 @@ The full **[Plenty Connect guide](docs/guide.md)** covers everything step by ste
 <details>
 <summary><b>What do I need to run it?</b></summary>
 
-Any computer that can run Docker and stays on: a NAS (TrueNAS, Unraid, Synology, QNAP), a mini PC, a Raspberry Pi 4 or 5, or an old laptop. It's light: a little memory, and disk space for your things and backups.
+Any computer or NAS that runs Docker and stays on, such as an old laptop, a Proxmox mini PC, TrueNAS, Unraid or a Raspberry Pi 4 or newer; dedicated installs are coming. It's light: a little memory, and disk space for your things and backups.
 
 </details>
 
