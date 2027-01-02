@@ -1,0 +1,52 @@
+# Measures the server for the website's requirements (a one-off, on the measure-server branch only; never required).
+name: Measure server
+on:
+  push:
+    branches: [measure-server]
+    paths: ['measure/**', '.github/workflows/measure.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: The runner
+        run: |
+          nproc; free -m; lscpu | grep -E 'Model name|Architecture'
+          sudo apt-get install -y -q sqlite3 >/dev/null || true; sqlite3 --version
+      - name: Image sizes
+        run: |
+          mkdir -p measure-out
+          for i in latest fixtures; do
+            docker pull -q ghcr.io/plentysoftware/plenty-connect:$i
+            docker image inspect ghcr.io/plentysoftware/plenty-connect:$i --format "$i {{.Size}} bytes {{index .Config.Labels \"org.opencontainers.image.version\"}}" | tee -a measure-out/images.txt
+          done
+          docker history ghcr.io/plentysoftware/plenty-connect:latest --format '{{.Size}}\t{{.CreatedBy}}' | cut -c1-160 | tee measure-out/history.txt
+      - name: The release image, idle
+        run: |
+          mkdir -p "$RUNNER_TEMP/pcdata" && chmod 777 "$RUNNER_TEMP/pcdata"
+          docker run -d --name pc -p 8787:8787 -v "$RUNNER_TEMP/pcdata:/data" ghcr.io/plentysoftware/plenty-connect:latest
+          sleep 20; docker logs pc 2>&1 | tail -5
+          for s in 1 2 3; do docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' pc | tee -a measure-out/idle-image.txt; sleep 20; done
+          cat /sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' pc).scope/memory.peak 2>/dev/null | tee -a measure-out/idle-image.txt || true
+          du -sb "$RUNNER_TEMP/pcdata" | tee -a measure-out/idle-image.txt
+          docker rm -f pc
+      - name: Households of 2, 4 and 8
+        run: |
+          id=$(docker create ghcr.io/plentysoftware/plenty-connect:fixtures)
+          mkdir -p server/target/debug
+          docker cp "$id:/app/plenty-connect" server/target/debug/plenty-connect
+          docker rm "$id"; ls -la server/target/debug/plenty-connect
+          node measure/measure.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measure-out
+          path: measure-out
