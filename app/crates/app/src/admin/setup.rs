@@ -346,6 +346,7 @@ pub fn open(app: &Rc<App>) {
     app.settings.borrow_mut().open = false;
     draw(app);
     if let Some(win) = app.w.upgrade() {
+        win.set_back_to_rerun(false);
         win.set_screen(SCREEN);
     }
 }
@@ -386,6 +387,15 @@ pub fn pressed(app: &Rc<App>, what: &str, i: usize) {
                 leave(app);
             }
         }
+        // Back on the People or Apps tab a choice opened: the same step again
+        "return" => {
+            app.admin.borrow_mut().rerun_open = true;
+            app.settings.borrow_mut().open = false;
+            draw(app);
+            if let Some(win) = app.w.upgrade() {
+                win.set_screen(SCREEN);
+            }
+        }
         "have" | "new" => {
             let list = if what == "have" {
                 r.have()
@@ -409,6 +419,8 @@ fn open_choice(app: &Rc<App>, to: &str) {
             app.settings.borrow_mut().open = false;
             if let Some(win) = app.w.upgrade() {
                 win.set_tab(if to == TAB_PEOPLE { 2 } else { 1 });
+                // Back on the tab comes back to this step (the window counts it as one more page)
+                win.set_back_to_rerun(true);
                 win.set_screen(0);
             }
             super::draw_tabs(app);

@@ -15,8 +15,9 @@ name: App
 #             to app/android/permissions.txt, with Android's own backup and device transfer off (Plenty Core's
 #             tools/apk_check.py);
 #   screens:  Plenty Core's screens walk (app/plenty-core/tools/screens.py) on an emulator in every variant, joined
-#             to the Rust test server with made-up people, then the detail pages it doesn't open (an app's page and a
-#             person's page, app/tests/screens-detail.sh); its pictures and report as workflow artifacts.
+#             to the Rust test server with made-up people, each variant in shards (2, or 3 for bigger text) joined by
+#             screens-report (Core's tools/screens-merge.py), then the detail pages it doesn't open (an app's page and
+#             a person's page, app/tests/screens-detail.sh, in shard 1); its pictures and reports as workflow artifacts.
 on:
   push:
     paths: ['app/**', 'tools/version-check.sh', 'server/Cargo.toml', '.github/workflows/app.yml']
@@ -216,18 +217,50 @@ jobs:
           path: app/android/app/build/outputs/apk/debug/*.apk
           retention-days: 7
 
+  # The screens walk in shards (0.36.7, as Plenty Core's app-screens.yml): each screen is walked by 2 emulators side by
+  # side (3 for the bigger-text screens), each its share of Settings' top-level rows (PLENTY_SCREENS_SHARD=k/n), and
+  # screens-report joins each screen's shards with Core's tools/screens-merge.py, which fails when a shard is missing
+  # or found a problem, or when any row a shard saw was walked by none (one shard walked large-text for 102 minutes,
+  # past the walk's 100, on f3c4793). Every screen still walks first open, the tabs and every Settings page.
+  screens-plan:
+    name: screens (plan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      walks: ${{ steps.plan.outputs.walks }}
+      screens: ${{ steps.plan.outputs.screens }}
+    steps:
+      - name: The walks (screen × shard)
+        id: plan
+        env:
+          VARIANTS: '["normal", "large-text", "small-phone", "small-phone+large-text", "tablet", "sideways", "dark"]'
+          LONG: '["large-text", "small-phone+large-text"]'
+          SHARDS: 2
+          LONG_SHARDS: 3
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          variants, long = (json.loads(os.environ[k]) for k in ("VARIANTS", "LONG"))
+          n, ln = int(os.environ["SHARDS"]), int(os.environ["LONG_SHARDS"])
+          screens = [{"app": "connect", "package": "org.plentysoftware.connect.debug", "variant": v, "of": ln if v in long else n}
+                     for v in variants]
+          walks = [dict(s, shard=k) for s in screens for k in range(1, s["of"] + 1)]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"walks={json.dumps({'include': walks})}\nscreens={json.dumps(screens)}\n")
+          print(f"{len(walks)} walks of {len(screens)} screens")
+          EOF
+
   screens:
-    name: screens (${{ matrix.variant }})
-    needs: [tests, apk]
+    name: screens (${{ matrix.variant }}, ${{ matrix.shard }}/${{ matrix.of }})
+    needs: [tests, apk, screens-plan]
     # the walk needs only the APK and the test server (uploaded before the tests run), so a failing test or lint
     # elsewhere never hides what the walk finds: every fault in one run
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.apk.result == 'success' && needs.screens-plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:
-        variant: [normal, large-text, small-phone, small-phone+large-text, tablet, sideways, dark]
+      matrix: ${{ fromJSON(needs.screens-plan.outputs.walks) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # only the walk's tools from Plenty Core: the pinned Core's own (0.34.2's, which is 0.34.1's walk with the
@@ -256,8 +289,34 @@ jobs:
           PLENTY_TEST_FIXTURES=1 NODE_ENV=test nohup bin/plenty-connect test-server 18990 > test-server.log 2>&1 &
           for i in $(seq 1 50); do curl -sf http://127.0.0.1:18990/api/v1/health > /dev/null && break; sleep 0.5; done
           echo "JOIN_LINK=$(PLENTY_TEST_URL=http://127.0.0.1:18990 node app/tests/screens-household.mjs)" >> "$GITHUB_ENV"
-      - name: Go through every screen
+      # one shard's walk in one shell (the emulator runner runs each line of its script on its own), as Core's: its
+      # exit code in screens-out/exit.txt for the join; the detail pages (an app's and a person's) in shard 1
+      - name: The walk's script
+        run: |
+          cat > "$RUNNER_TEMP/walk.sh" <<'EOF'
+          #!/usr/bin/env bash
+          set -u
+          mkdir -p screens-out
+          adb install -r apk/app-x86_64-debug.apk || { echo 1 > screens-out/exit.txt; exit 1; }
+          bash app/tests/screens-join.sh "$JOIN_LINK" 18990 || { echo 1 > screens-out/exit.txt; exit 1; }
+          PLENTY_SCREENS_INERT=app/tests/screens-inert.txt PLENTY_SCREEN_VARIANTS="$VARIANT" PLENTY_SCREENS_SHARD="$SHARD" python3 -u app/plenty-core/tools/screens.py "$PKG" screens-out 2>&1 | tee walk.log
+          code=${PIPESTATUS[0]}
+          echo "$code" > screens-out/exit.txt
+          if [ "$code" != 0 ]; then
+            echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80
+            exit "$code"
+          fi
+          if [ "${SHARD%%/*}" = 1 ]; then
+            bash app/tests/screens-detail.sh 18990 || exit 1
+          fi
+          exit 0
+          EOF
+      - name: Go through every screen (this shard's share of Settings)
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          PKG: ${{ matrix.package }}
+          VARIANT: ${{ matrix.variant }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.of }}
         with:
           api-level: 35
           target: google_apis
@@ -267,22 +326,95 @@ jobs:
           # the first line: a bounded shutdown, so a finished walk never waits on a stuck emulator (app/tests/emulator-stop.sh)
           script: |
             setsid nohup bash app/tests/emulator-stop.sh > emulator-stop.log 2>&1 < /dev/null &
-            adb install -r apk/app-x86_64-debug.apk
-            bash app/tests/screens-join.sh "$JOIN_LINK" 18990
-            bash -c 'set -o pipefail; PLENTY_SCREENS_INERT=app/tests/screens-inert.txt PLENTY_SCREEN_VARIANTS="${{ matrix.variant }}" python3 app/plenty-core/tools/screens.py org.plentysoftware.connect.debug screens-out 2>&1 | tee walk.log || { echo "what was in front, and any crash:"; adb shell dumpsys activity activities | grep -m1 topResumedActivity; adb logcat -d -b crash | tail -80; exit 1; }'
-            bash app/tests/screens-detail.sh 18990
+            bash "$RUNNER_TEMP/walk.sh"
       - name: The pictures and the report
         if: ${{ !cancelled() }}
         run: |
           mkdir -p screens-out
           cp test-server.log walk.log emulator-stop.log screens-out/ 2>/dev/null || true
+          cp walk.log screens-out/build.log 2>/dev/null || true
           echo "variant=$(echo '${{ matrix.variant }}' | tr '+' '-')" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
-          name: screens-${{ env.variant }}
+          name: screens-${{ env.variant }}-${{ matrix.shard }}
           path: screens-out
           retention-days: 14
+      # the text the join reads, under Core's name for it (screens-<app>-<screen>-<k>-text)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screens-${{ matrix.app }}-${{ matrix.variant }}-${{ matrix.shard }}-text
+          path: |
+            screens-out/report.md
+            screens-out/rows.txt
+            screens-out/top-walked-rows.txt
+            screens-out/seen-rows.txt
+            screens-out/walked-rows.txt
+            screens-out/exit.txt
+            screens-out/build.log
+            screens-out/layout.txt
+          retention-days: 14
+          if-no-files-found: warn
+
+  # each screen's shards joined and checked for coverage (Core's report job, without its ci-results copy): fails when
+  # a shard is missing or didn't pass, a screen wasn't joined, or any row a shard saw was walked by none
+  screens-report:
+    name: screens (report)
+    needs: [screens-plan, screens]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Plenty Core's tools
+        run: git submodule update --init --depth 1 app/plenty-core
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.screens-plan.result == 'success'
+        with:
+          pattern: screens-*-text
+          path: shards
+      - name: Each screen's shards joined and checked for coverage
+        env:
+          SCREENS: ${{ needs.screens-plan.outputs.screens }}
+          PLAN: ${{ needs.screens-plan.result }}
+          WALK: ${{ needs.screens.result }}
+        run: |
+          [ "$PLAN" = success ] || { echo "::error::The walks weren't planned ($PLAN)"; exit 1; }
+          failed=0
+          mkdir -p reports
+          python3 - > screens.tsv <<'EOF'
+          import json, os
+          for s in json.loads(os.environ["SCREENS"]):
+              print(f"{s['app']}\t{s['variant']}\t{s['of']}")
+          EOF
+          want=$(wc -l < screens.tsv)
+          [ "$want" -gt 0 ] || { echo "::error::No screens to join"; exit 1; }
+          joined=0
+          while IFS=$'\t' read -r app variant of; do
+            dir="merge/$app/$variant"; mkdir -p "$dir"
+            for k in $(seq 1 "$of"); do
+              src="shards/screens-$app-$variant-$k-text"
+              [ -d "$src/screens-out" ] && src="$src/screens-out"
+              [ -d "$src" ] && cp -r "$src" "$dir/shard-$k"
+            done
+            joined=$((joined + 1))
+            status=success
+            python3 app/plenty-core/tools/screens-merge.py "$dir" "$of" "$dir/report.md" || { status=failure; failed=1; }
+            cp "$dir/report.md" "reports/screens-$app-$(echo "$variant" | tr '+' '-').md" 2>/dev/null || true
+            echo "$app $variant ($of shards): $status"
+          done < screens.tsv
+          [ "$joined" = "$want" ] || { echo "::error::Joined $joined of $want screens"; failed=1; }
+          [ "$WALK" = success ] || { echo "::error::A walk job didn't pass ($WALK)"; failed=1; }
+          exit $failed
+      - name: Keep the joined reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screens-reports
+          path: reports
+          retention-days: 14
+          if-no-files-found: warn
 
   # what's already on phones, built from its own tags as debug apps with the family's debug key: Plenty Connect
   # 0.34.0 (on Plenty Core 0.11.1) for the takeover, and Plenty Core 0.33.0's sample (what the 0.22.0 family apps are

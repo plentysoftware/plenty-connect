@@ -158,7 +158,7 @@ export component ConnectWindow inherits PlentyWindow {
     // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
     // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0) + (root.screen == 10 || root.screen == 12 ? 2 : 0) + (root.screen == 11 ? 3 : 0) + (root.screen == 13 ? 1 : 0);
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0) + (root.screen == 10 || root.screen == 12 ? 2 : 0) + (root.screen == 11 ? 3 : 0) + (root.screen == 13 ? 1 : 0) + (root.screen == 0 && root.back-to-rerun ? 1 : 0);
     go-back => {
         if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -178,6 +178,7 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 11) { root.gd-pressed("step-back", 0); }
         else if (root.screen == 12) { root.sr-pressed("back", 0); }
         else if (root.screen == 13) { root.gt-done(); }
+        else if (root.screen == 0 && root.back-to-rerun) { root.back-to-rerun = false; root.sr-pressed("return", 0); }
         else { root.screen = 0; }
     }
     in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join,
@@ -218,6 +219,8 @@ export component ConnectWindow inherits PlentyWindow {
     in property <[SetupChoice]> sr-new;
     in property <string> sr-next-label;
     callback sr-pressed(string, int);
+    // a set-up choice opened the People or Apps tab: Back there comes back to the rerun's step
+    in-out property <bool> back-to-rerun;
     // 13 Getting your things after joining (Plenty Core 0.35.4's join-progress hook and ProgressCard; 0.36.7, A23)
     in property <string> gt-title;
     in property <string> gt-line;
