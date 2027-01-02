@@ -176,7 +176,9 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 9) { root.imok-back(); }
         else if (root.screen == 10) { root.gd-pressed("back", 0); }
         else if (root.screen == 11) { root.gd-pressed("step-back", 0); }
-        else if (root.screen == 12) { root.sr-pressed("back", 0); }
+        // Android's Back leaves Set-up, as its top bar's back does (the page's own Back button steps back): with
+        // Back stepping, a walk two steps in needed Back twice and left Plenty Connect's other rows unwalked
+        else if (root.screen == 12) { root.sr-pressed("leave", 0); }
         else if (root.screen == 13) { root.gt-done(); }
         else if (root.screen == 0 && root.back-to-rerun) { root.back-to-rerun = false; root.sr-pressed("return", 0); }
         else { root.screen = 0; }
@@ -208,8 +210,8 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> gs-main;
     in property <string> gs-second;
     callback gd-pressed(string, int);
-    // 12 Settings › Set-up, rerun (Plenty Core 0.35.4's SetupRerunScreen; 0.36.7, A14): Back steps back, the top
-    // bar's back leaves
+    // 12 Settings › Set-up, rerun (Plenty Core 0.35.4's SetupRerunScreen; 0.36.7, A14): the page's Back button steps
+    // back; Android's Back and the top bar's back leave
     in property <string> sr-title;
     in property <int> sr-step: 1;
     in property <int> sr-steps: 1;
