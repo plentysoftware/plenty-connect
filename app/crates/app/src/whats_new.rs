@@ -16,7 +16,9 @@ const NOTES: &str = r#"[
   {"version":"0.36.7","date":"2 January 2027","items":[
     {"icon":"people","title":"A welcome pack for each person","line":"Role, Simple mode, what's shared and their apps, in one QR code"},
     {"icon":"history","title":"Everything on People","line":"Invite links, guests and the recycle bin are back under the people"},
-    {"icon":"data","title":"One size for your server's disk","line":"Home and the Server tab now count it the same way"}]},
+    {"icon":"data","title":"One size for your server's disk","line":"Home and the Server tab now count it the same way"},
+    {"icon":"download","title":"Getting your things","line":"After joining, how far every app has got and about how long is left"},
+    {"icon":"gear","title":"Set-up, again","line":"Every set-up step with what you have now, and what's new since"}]},
   {"version":"0.36.6","date":"1 January 2027","items":[
     {"icon":"bell","title":"\u201cI'm OK\u201d asks you first","line":"2 hours before your check-by time, then a reminder an hour before"},
     {"icon":"apps","title":"Switching to Plenty, step by step","line":"Each step opens its Plenty app and the page to bring your things across"}]},

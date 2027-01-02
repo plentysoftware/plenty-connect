@@ -45,7 +45,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET, POST | `/api/v1/mine/download/<kind>` | A joined phone (signed) | 0.22.0: their own things (`all`: everything in one .zip); POST with `{ password }` for a locked one. |
 | POST | `/api/v1/leave` | A joined phone (signed) | This app leaves the server; with all: true, every Plenty app on this phone. |
 | POST | `/api/v1/web/logout` | The web page (signed in) | Web page: logout |
-| GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. |
+| GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. 0.36.7: `made`, when the household was set up (ms), for Settings › Set-up, rerun. |
 | POST | `/api/v1/web/invite` | The web page (signed in) | Web page: invite |
 | PUT | `/api/v1/web/addresses` | The web page (signed in) | Web page: addresses |
 | PATCH | `/api/v1/web/phones/(dev_[A-Za-z0-9_-]{12})` | The web page (signed in) | Rename or remove one app's join (the People tab works on whole devices). |

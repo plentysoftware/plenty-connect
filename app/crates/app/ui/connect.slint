@@ -5,6 +5,8 @@ import { SheetGroupData, EmergencySheetPage, ImOkScreen } from "@plenty/plenty.s
 // Plenty Core 0.35.3's switching guide pages (X14, 0.36.6)
 import { GuideStep, GuideInstruction, GuideScreen, GuideStepScreen } from "@plenty/plenty.slint";
 export { GuideStep, GuideInstruction }
+import { SetupChoice, SetupRerunScreen, ProgressCard } from "@plenty/plenty.slint";
+export { SetupChoice }
 import { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, IconTile, QrCode, PeopleRow, PlentyBackdrop, MenuPlace, GroupedItem, TopAction, BarKind, PullToRefresh, CardList, PlentyWindow, FirstOpen, Point, JoinScreen, TopBar, BottomBar, SelectBar, BarAction, Tab, Card, Row, Button, EmptyScreen, Message, SectionTitle, Dialog, TextBox, ColourPicker, ShareSheet, MainAction, BigChoices, MenuItem, NumberItem, NeedRow, Chip, SwitchRow, SharePlace, SharePerson, SettingsList, SettingsSectionData, SettingsPage, PlentyJoin, RowLine, HeaderCard, HeaderShortcut, HelpScreen, HelpItem, FeedbackScreen, PlentyLockHost, WhatsNewRow, WhatsNewScreen, HealthCard, MeterPart, StorageMeter } from "@plenty/plenty.slint";
 export { PlentyTheme, PlentyBusy, PlentyMenuHost, PlentyAskHost, PlentyLockHost, PlentyBackdrop, MenuPlace, GroupedItem, PlentyJoin, Point, SettingsSectionData, SharePlace, SharePerson, NumberItem, NeedRow, MenuItem, HeaderShortcut }
 
@@ -156,7 +158,7 @@ export component ConnectWindow inherits PlentyWindow {
     // App lock is Plenty Core's from 0.34.9: PlentyWindow draws it over everything and takes Back on it first (it
     // cancels turning App lock on or off, and leaves the app when opening it), so it isn't counted here
     // Join Plenty Connect (Plenty Core's one join flow) sits over everything but the lock
-    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0) + (root.screen == 10 ? 2 : 0) + (root.screen == 11 ? 3 : 0);
+    depth: (PlentyJoin.open ? 1 : 0) + (root.dialog != 0 ? 1 : 0) + (root.screen == 5 || root.screen == 1 || root.screen == 3 || root.screen == 4 || root.screen == 6 || root.screen == 7 || root.screen == 8 || root.screen == 9 ? 1 : 0) + (root.screen == 10 || root.screen == 12 ? 2 : 0) + (root.screen == 11 ? 3 : 0) + (root.screen == 13 ? 1 : 0);
     go-back => {
         if (PlentyJoin.open) { PlentyJoin.tapped("back"); }
         else if (root.dialog == 0 && root.screen == 4) { root.ap-back(); }
@@ -174,6 +176,8 @@ export component ConnectWindow inherits PlentyWindow {
         else if (root.screen == 9) { root.imok-back(); }
         else if (root.screen == 10) { root.gd-pressed("back", 0); }
         else if (root.screen == 11) { root.gd-pressed("step-back", 0); }
+        else if (root.screen == 12) { root.sr-pressed("back", 0); }
+        else if (root.screen == 13) { root.gt-done(); }
         else { root.screen = 0; }
     }
     in-out property <int> screen: 2; // 0 main, 1 settings, 2 first open, 3 this phone's apps, 4 an app's page, 5 join,
@@ -203,6 +207,28 @@ export component ConnectWindow inherits PlentyWindow {
     in property <string> gs-main;
     in property <string> gs-second;
     callback gd-pressed(string, int);
+    // 12 Settings › Set-up, rerun (Plenty Core 0.35.4's SetupRerunScreen; 0.36.7, A14): Back steps back, the top
+    // bar's back leaves
+    in property <string> sr-title;
+    in property <int> sr-step: 1;
+    in property <int> sr-steps: 1;
+    in property <string> sr-step-words;
+    in property <string> sr-spoken;
+    in property <[SetupChoice]> sr-have;
+    in property <[SetupChoice]> sr-new;
+    in property <string> sr-next-label;
+    callback sr-pressed(string, int);
+    // 13 Getting your things after joining (Plenty Core 0.35.4's join-progress hook and ProgressCard; 0.36.7, A23)
+    in property <string> gt-title;
+    in property <string> gt-line;
+    in property <string> gt-card-title;
+    in property <float> gt-fraction;
+    in property <string> gt-left;
+    in property <string> gt-right;
+    in property <[MainRow]> gt-apps;
+    in property <string> gt-done-label: "Done";
+    callback gt-done();
+    callback gt-app(int);
     in property <string> wn-title;
     in property <string> wn-version;
     in property <[WhatsNewRow]> wn-rows;
@@ -1047,6 +1073,72 @@ export component ConnectWindow inherits PlentyWindow {
             main => { root.gd-pressed("main", 0); }
             second => { root.gd-pressed("second", 0); }
             go-back => { root.gd-pressed("step-back", 0); }
+        }
+
+        if root.screen == 12: SetupRerunScreen {
+            title: root.sr-title;
+            step: root.sr-step;
+            steps: root.sr-steps;
+            step-words: root.sr-step-words;
+            spoken: root.sr-spoken;
+            have: root.sr-have;
+            new-since: root.sr-new;
+            next-label: root.sr-next-label;
+            open-have(i) => { root.sr-pressed("have", i); }
+            open-new(i) => { root.sr-pressed("new", i); }
+            back => { root.sr-pressed("back", 0); }
+            next => { root.sr-pressed("next", 0); }
+            go-back => { root.sr-pressed("leave", 0); }
+        }
+
+        if root.screen == 13: Rectangle {
+            background: PlentyTheme.page;
+            VerticalLayout {
+                padding-bottom: PlentyTheme.inset-bottom;
+                TopBar { title: root.gt-title; back: true; go-back => { root.gt-done(); } }
+                // the redesign's §4.4: the line, one progress card, each app's line, and Done at the foot
+                CardList {
+                    has-main-action: false;
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: PlentyTheme.gap;
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            padding-right: 4px;
+                            Text { text: root.gt-line; color: PlentyTheme.quiet; wrap: word-wrap; accessible-role: text; }
+                        }
+                        ProgressCard {
+                            title: root.gt-card-title;
+                            fraction: root.gt-fraction;
+                            left-line: root.gt-left;
+                            right-line: root.gt-right;
+                        }
+                        if root.gt-apps.length > 0: Card {
+                            VerticalLayout {
+                                for a[i] in root.gt-apps: VerticalLayout {
+                                    if i > 0: RowLine { }
+                                    Row {
+                                        icon: a.icon;
+                                        has-icon: true;
+                                        icon-own-colours: true;
+                                        label: a.title;
+                                        line: a.line;
+                                        opens: a.opens;
+                                        clicked => { root.gt-app(i); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 8px;
+                    padding-bottom: 12px;
+                    Button { label: root.gt-done-label; main: true; clicked => { root.gt-done(); } }
+                }
+            }
         }
 
         if root.screen == 7: FeedbackScreen {

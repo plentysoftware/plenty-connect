@@ -48,6 +48,18 @@ impl crate::System for Android {
         plenty_shell::family::ask_within(self.0, pkg, "status", None, None, 3_000)
             .map(|b| plenty_sync::family::Status::from_bundle(&b))
     }
+    fn sync_state(&self, pkg: &str) -> Option<plenty_sync::state::SyncState> {
+        // Getting your things (0.36.7, A23): the app's state, with its first pull's progress (Plenty Core 0.35.4)
+        let b = plenty_shell::family::ask_within(
+            self.0,
+            pkg,
+            plenty_sync::family::STATE,
+            None,
+            None,
+            3_000,
+        );
+        plenty_sync::family::state_from(b.as_ref())
+    }
     fn label(&self, pkg: &str) -> Option<String> {
         plenty_shell::family::app_label(self.0, pkg)
     }

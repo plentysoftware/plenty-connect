@@ -13,6 +13,7 @@ mod admin;
 mod apps;
 mod dialog;
 pub mod door;
+mod getting;
 mod home;
 mod join;
 pub mod phone;
@@ -89,6 +90,11 @@ pub trait System: Send + Sync {
     /// The other Plenty apps on this phone this app trusts (packages).
     fn others(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// Another app's sync state through its door (Plenty Core 0.35.4's `state`, with its first pull's progress), for
+    /// Getting your things (0.36.7, A23); None when it has no door or didn't answer.
+    fn sync_state(&self, _pkg: &str) -> Option<plenty_sync::state::SyncState> {
+        None
     }
     /// Another app's status through its door; None when it has no door (too old) or didn't answer.
     fn status(&self, _pkg: &str) -> Option<plenty_sync::family::Status> {
@@ -301,6 +307,8 @@ struct App {
     apps: RefCell<apps::Tab>,
     page: RefCell<Option<apps::AppPage>>,
     admin: RefCell<admin::Admin>,
+    /// Getting your things after joining (0.36.7, A23).
+    getting: RefCell<getting::Getting>,
     dialog: RefCell<dialog::Open>,
     add: RefCell<admin::AddPhone>,
     two_step: RefCell<signin::TwoStep>,
@@ -333,6 +341,7 @@ pub fn run(
         apps: RefCell::new(apps::Tab::default()),
         page: RefCell::new(None),
         admin: RefCell::new(admin::Admin::default()),
+        getting: RefCell::new(getting::Getting::default()),
         dialog: RefCell::new(dialog::Open::default()),
         add: RefCell::new(admin::AddPhone::default()),
         two_step: RefCell::new(signin::TwoStep::default()),
@@ -388,6 +397,20 @@ pub fn run(
     win.on_gd_pressed({
         let app = app.clone();
         move |what, i| admin::guide_pressed(&app, what.as_str(), i)
+    });
+    // Settings › Set-up, rerun (0.36.7, A14)
+    win.on_sr_pressed({
+        let app = app.clone();
+        move |what, i| admin::rerun_pressed(&app, what.as_str(), usize::try_from(i).unwrap_or(0))
+    });
+    // Getting your things (0.36.7, A23)
+    win.on_gt_done({
+        let app = app.clone();
+        move || getting::done(&app)
+    });
+    win.on_gt_app({
+        let app = app.clone();
+        move |i| getting::tapped(&app, usize::try_from(i).unwrap_or(0))
     });
     win.on_imok_back({
         let app = app.clone();

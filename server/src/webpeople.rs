@@ -323,6 +323,8 @@ pub fn overview(c: &mut Ctx) -> Result<Answer, HttpError> {
     }
     json(json!({
         "house": h.get("name").cloned().unwrap_or(Value::Null),
+        // 0.36.7 (A14): when the household was set up, so Settings › Set-up, rerun can mark what came since
+        "made": h.get("made").cloned().unwrap_or(Value::Null),
         "me": me.out(),
         "version": crate::VERSION,
         "addresses": addresses(Some(&h)),

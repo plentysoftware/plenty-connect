@@ -310,6 +310,7 @@ fn connect_page(app: &App) -> settings::Page {
                     },
                 ]
                 .into_iter()
+                .chain(crate::admin::setup_row(app))
                 .chain(crate::admin::switching_row(app))
                 .chain(crate::admin::dav_row(app))
                 .chain(crate::admin::sheet_row(app))
@@ -835,6 +836,8 @@ fn act(app: &Rc<App>, id: &str) {
         "join_all" => crate::home::join_all(app),
         // 0.36.2 (X14): Switching from Google or Microsoft
         "switching" => crate::admin::open_switching(app),
+        // 0.36.7 (A14): Set-up, rerun (admins)
+        "setup_rerun" => crate::admin::open_rerun(app),
         // 0.36.2 (K2): calendars and contacts in other apps (CalDAV and CardDAV)
         "dav_apps" => crate::admin::open_dav(app),
         // 0.36.3 (K15): the family emergency sheet

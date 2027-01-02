@@ -23,6 +23,7 @@ pub mod okask;
 /// Plenty Refuel's pages (prices and chargers the server fetches with the admin's keys).
 mod refuel;
 mod rest;
+pub mod setup;
 pub mod welcome;
 
 /// The server's overview (people, devices, who you are).
@@ -132,6 +133,11 @@ pub struct Admin {
     /// Where the switching guide was opened from, and the step open (0.36.6, Core's GuideScreen).
     guide_from: Option<i32>,
     guide_step: Option<usize>,
+    /// Settings › Set-up, rerun (0.36.7, A14): the step showing, whether it's open, and whether Back from a page
+    /// one of its choices opened comes back to it.
+    rerun_at: usize,
+    rerun_open: bool,
+    back_to_rerun: bool,
 }
 
 fn now() -> i64 {
@@ -288,6 +294,7 @@ fn get(app: &App, key: &str) -> Option<Value> {
                 okask::arrived(app);
             }
             rest::more::guide_arrived(app, &key);
+            setup::arrived(app, &key);
         });
     });
     None
@@ -532,6 +539,31 @@ pub fn switching_row(app: &App) -> Option<Row> {
     rest::more::switching_row(app)
 }
 
+/// Settings › Plenty Connect's Set-up row (0.36.7, A14), for admins: every set-up step again, changing nothing.
+pub fn setup_row(app: &App) -> Option<Row> {
+    app.home.borrow().admin().then(|| {
+        let (title, line) = setup::row_words();
+        Row::Action {
+            title,
+            info: Some(line),
+            id: "setup_rerun",
+            value: None,
+            danger: false,
+            icon: Some("gear"),
+        }
+    })
+}
+
+/// A press on Settings › Set-up, rerun (0.36.7, A14).
+pub fn rerun_pressed(app: &Rc<App>, what: &str, i: usize) {
+    setup::pressed(app, what, i);
+}
+
+/// Opens Settings › Set-up, rerun.
+pub fn open_rerun(app: &Rc<App>) {
+    setup::open(app);
+}
+
 /// Opens the switching guide (0.36.6: Plenty Core's GuideScreen, over Settings; Back comes back to it).
 pub fn open_switching(app: &Rc<App>) {
     rest::more::open_guide(app);
@@ -627,6 +659,8 @@ pub fn back(app: &Rc<App>) {
     let to_settings = !showing(app) && std::mem::take(&mut app.admin.borrow_mut().back_to_settings);
     if showing(app) {
         draw(app);
+    } else if setup::back_here(app) {
+        // Back from a page Settings › Set-up, rerun opened: the rerun's step again (0.36.7, A14)
     } else if to_settings {
         app.settings.borrow_mut().open = true;
         crate::settings::draw(app);
@@ -7558,6 +7592,38 @@ pub fn draw_tabs(app: &App) {
     );
 }
 
+/// People's + (0.36.7, the redesign's §4.5): one centred menu, Add a person (the welcome pack), Invite link and Add
+/// a guest (each when the server has it); with neither of the others, the welcome pack opens straight away.
+fn add_menu(app: &Rc<App>) {
+    let mut ways: Vec<(String, String, bool, dialog::Then)> = vec![(
+        w("rd_add_person").into(),
+        w("rd_add_person_line").into(),
+        false,
+        Box::new(|app: &Rc<App>| rest::more::open_pack(app, None)),
+    )];
+    if rest::has(app, "invite-links") {
+        ways.push((
+            w("rd_add_invite").into(),
+            w("rd_add_invite_line").into(),
+            false,
+            Box::new(|app: &Rc<App>| open(app, rest::INVITES.to_string())),
+        ));
+    }
+    if rest::has(app, "guests") {
+        ways.push((
+            w("rd_add_guest").into(),
+            w("rd_add_guest_line").into(),
+            false,
+            Box::new(|app: &Rc<App>| open(app, rest::GUESTS.to_string())),
+        ));
+    }
+    if ways.len() == 1 {
+        rest::more::open_pack(app, None);
+        return;
+    }
+    dialog::choose(app, w("rd_add_title").into(), String::new(), ways);
+}
+
 /// The rows under the people on the People tab, for admins (0.36.7): invite links ("1 invite link waiting" while one
 /// is), guests, the recycle bin (how many are in it), and Undo for a merge just made.
 fn people_more(app: &App, ov: Option<&Value>) -> Vec<MainRow> {
@@ -7589,7 +7655,7 @@ fn people_more(app: &App, ov: Option<&Value>) -> Vec<MainRow> {
         BIN,
     ));
     if let Some(row) = rest::merge_undo_row(app) {
-        rows.push(main_row("history", row.0, row.1, false, "rest_merge_undo"));
+        rows.push(main_row("undo", row.0, row.1, false, "rest_merge_undo"));
     }
     rows
 }
@@ -7607,7 +7673,7 @@ pub fn tab_row(app: &Rc<App>, id: &str) {
         "scan_signin" => crate::signin::scan(app),
         "add_device" => add_phone(app, None),
         // the new member pack when the server has it (0.36.7); the old name-only form for a server without it
-        "add_person" if rest::more::has_pack(app) => rest::more::open_pack(app, None),
+        "add_person" if rest::more::has_pack(app) => add_menu(app),
         "add_person" => act(app, PEOPLE, "add_person", 0, 0),
         "rest_merge_undo" => act(app, PEOPLE, "rest_merge_undo", 0, 0),
         id => open(app, id.to_string()),

@@ -853,6 +853,10 @@ fn next_join(app: &Rc<App>) {
             }
         }
         check_now(app);
+        // 0.36.7 (A23): Getting your things, while each app brings its things down, once any app joined now
+        if joined > 0 {
+            crate::getting::open(app);
+        }
         return;
     };
     let device = app.sys.device_name();

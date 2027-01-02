@@ -194,6 +194,8 @@ only('member-pack', 'the new member pack makes the person, shares what was ticke
 
 only('member-pack-person', 'a welcome pack for someone already on the server keeps their name and role, and its QR code joins another phone as them', async () => {
   const theo = await joinAs(T, 'Theo Later', { app: 'calendar' });
+  // 0.36.7 (A14): the overview says when the household was set up, for Settings › Set-up, rerun
+  assert.equal(typeof ok(await T.web('GET', '/api/v1/web/overview')).made, 'number');
   assert.equal((await T.web('PUT', `/api/v1/web/people/${theo.person}/role`, { role: 'carer' })).status, 200);
   await sync(alice, { c: 'calendars', id: 'mp-later', share: 'private', data: { name: 'Later calendar (made up)' } });
   const apps = ok(await T.web('GET', '/api/v1/web/member-pack')).apps.slice(0, 1).map((a) => a.key);
