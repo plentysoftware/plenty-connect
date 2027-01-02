@@ -242,7 +242,8 @@ fn connect_state(app: &App) -> settings::Connect {
 
 /// Settings › Plenty Connect as the redesign has it (§9.2): no "Sync in the background" (Connect keeps nothing of
 /// its own; each app keeps its own interval), Join all my apps, Scan and Paste for another household's code, and
-/// one "Leave <household>" (for Connect, leaving is the whole phone leaving).
+/// one "Leave <household>" (for Connect, leaving is the whole phone leaving). 0.36.8: with "Remove this phone only"
+/// just before it, for a phone being given away or reset (the person, their role and passphrase stay on the server).
 fn connect_page(app: &App) -> settings::Page {
     let st = connect_state(app);
     let joined = st.joined;
@@ -264,6 +265,7 @@ fn connect_page(app: &App) -> settings::Page {
             if let settings::Row::Action {
                 id: "leave_all",
                 title,
+                info,
                 ..
             } = r
             {
@@ -273,7 +275,19 @@ fn connect_page(app: &App) -> settings::Page {
                     .and_then(|p| p.client.server_name())
                     .unwrap_or_default();
                 *title = fill("rd_leave_house", &[&house]);
+                *info = Some(fill("rd_leave_house_info", &[&house]));
             }
+        }
+        if let Some(at) = sec.rows.iter().position(|r| {
+            matches!(
+                r,
+                settings::Row::Action {
+                    id: "leave_all",
+                    ..
+                }
+            )
+        }) {
+            sec.rows.insert(at, leave_phone_row(app));
         }
     }
     page.sections.retain(|s| !s.rows.is_empty());
@@ -844,6 +858,7 @@ fn act(app: &Rc<App>, id: &str) {
         "emergency_sheet" => crate::admin::open_sheet(app),
         "leave" => leave_this(app),
         "leave_all" => leave_server(app),
+        "leave_phone" => leave_phone(app),
         // About's What's new: every version's changes (Plenty Core 0.35.0's WhatsNewScreen)
         "whats_new" => crate::whats_new::open_every(app),
         "camera" => {
@@ -979,6 +994,68 @@ pub(crate) fn leave_this(app: &Rc<App>) {
             std::thread::spawn(move || {
                 let _ = p.client.leave(false);
                 later(|app| {
+                    draw(app);
+                    crate::home::check(app);
+                });
+            });
+        },
+        |_| {},
+    );
+}
+
+/// Settings › Plenty Connect's "Remove this phone only" (0.36.8), just before "Leave <household>".
+fn leave_phone_row(app: &App) -> settings::Row {
+    let house = app
+        .phone
+        .as_ref()
+        .and_then(|p| p.client.server_name())
+        .unwrap_or_default();
+    settings::Row::Action {
+        title: w("rd_leave_phone").into(),
+        info: Some(fill("rd_leave_phone_info", &[&house])),
+        id: "leave_phone",
+        value: None,
+        danger: true,
+        icon: None,
+    }
+}
+
+/// "Remove this phone only" (0.36.8): every Plenty app on this phone leaves the server (`leave` with `all`), and the
+/// person stays on it, with their other phones, data, role, passphrase and codes. A phone being given away or reset.
+fn leave_phone(app: &Rc<App>) {
+    let house = app
+        .phone
+        .as_ref()
+        .and_then(|p| p.client.server_name())
+        .unwrap_or_default();
+    dialog::ask(
+        app,
+        fill("rd_leave_phone_title", &[&house]),
+        fill("rd_leave_phone_confirm", &[&house]),
+        w("rd_leave_phone_go").into(),
+        true,
+        |app| {
+            let Some(p) = app.phone.clone() else { return };
+            let house = p.client.server_name().unwrap_or_default();
+            let sys = app.sys.clone();
+            std::thread::spawn(move || {
+                // the phone always forgets the server (Plenty Core's `leave`); if the server couldn't be told, the
+                // phone can still be removed on People, and the person stays on the server either way
+                let left = p.client.leave(true).is_ok();
+                if left {
+                    for pkg in sys.others() {
+                        sys.leave_app(&pkg);
+                    }
+                }
+                later(move |app| {
+                    if let Some(win) = app.w.upgrade() {
+                        let said = if left {
+                            "rd_left_phone"
+                        } else {
+                            "rd_left_phone_failed"
+                        };
+                        win.set_message(fill(said, &[&house]).into());
+                    }
                     draw(app);
                     crate::home::check(app);
                 });

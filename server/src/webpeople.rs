@@ -799,6 +799,8 @@ pub fn person_remove(c: &mut Ctx) -> Result<Answer, HttpError> {
     let delete_at =
         (c.q("data") == Some("delete")).then(|| app.clock.now() + LEAVE_DAYS * 86_400_000);
     s.set_gone(&p.id, delete_at)?;
+    // 0.36.8: their invite and welcome-pack links still waiting end with them
+    crate::invites::person_gone(&mut s, &p.id, app.clock.now())?;
     crate::ha::person_removed(&s, &p.id)?;
     s.note(
         "person-removed",

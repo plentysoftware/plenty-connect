@@ -43,7 +43,7 @@ Every route, who may use it, and what it does. The wire format, signing and the 
 | GET | `/api/v1/mine/deleted` | A joined phone (signed) | 0.22.0: what this person deleted in the last 30 days (only their own). |
 | POST | `/api/v1/mine/deleted/restore` | A joined phone (signed) | 0.22.0: put one of their own things back: `{ c, id }`. |
 | GET, POST | `/api/v1/mine/download/<kind>` | A joined phone (signed) | 0.22.0: their own things (`all`: everything in one .zip); POST with `{ password }` for a locked one. |
-| POST | `/api/v1/leave` | A joined phone (signed) | This app leaves the server; with all: true, every Plenty app on this phone. |
+| POST | `/api/v1/leave` | A joined phone (signed) | This app leaves the server; with all: true, every Plenty app on this phone (the Connect app's Remove this phone only, 0.36.8): the person stays, with their other phones, data, role, passphrase and codes. With everywhere: true (and deleteData), the person leaves the server altogether: every phone of theirs comes off, their admin role, passphrase, codes and waiting links go, and the last admin is refused with 409 `last-admin`. |
 | POST | `/api/v1/web/logout` | The web page (signed in) | Web page: logout |
 | GET | `/api/v1/web/overview` | The web page (signed in) | The household at a glance. 0.20.0: `using: { coll: [{ name, person, app }] }` (devices that sync each kind), `storage` with `phoneBackups`, `parcels` and `maps`. 0.36.7: `made`, when the household was set up (ms), for Settings › Set-up, rerun. |
 | POST | `/api/v1/web/invite` | The web page (signed in) | Web page: invite |
@@ -431,6 +431,13 @@ hours, or sooner if an admin ends it. The QR code on the web page (`POST /api/v1
   404 `not-found`; 409 `not-waiting` if it was already used or has ended.
 - Joining with it is the usual `POST /api/v1/join` with its `code`; a used, ended or run-out link gets 403 `code`.
   Logged as `invite-link-made` and `invite-link-ended`.
+- **A removed person's links (0.36.8, feature `invite-links-removed`):** when a person is removed
+  (`DELETE /api/v1/web/people/<id>`) or leaves the server (`POST /api/v1/leave` with `everywhere`), every link for them
+  still waiting ends with them: `status` `ended`, `endedAt`, and `endedWhy: "removed"` (logged once as
+  `invite-links-ended` with how many). This covers welcome-pack links too. Making a link (or a pack) for someone
+  removed is refused with 400 `person`, and a link's code whose person is removed gets 403 `code` at the join, even if
+  it was somehow still kept. An admin's own QR code from the person's page (`POST /api/v1/web/invite`) still brings
+  someone back from the recycle bin.
 
 ## The old devices tidy-up (0.36.2, K25, feature `device-tidy`)
 

@@ -6,6 +6,11 @@
 //! The code is a join code like any other (its hash in `invites`); the link's label, role and what became of it are
 //! kept in `meta` as `invite-links`, so the data folder's shape doesn't change. Routes (admins): `GET` and
 //! `POST /api/v1/web/invite-links`, `POST /api/v1/web/invite-links/<id>/end`.
+//!
+//! 0.36.8 (`invite-links-removed` in hello.features): when a person is removed (or leaves the server), every link
+//! for them still waiting is ended with them (`endedWhy: "removed"`), as their codes already stopped working; a link
+//! for someone removed can't be made; and a link's code whose person is removed is refused at the join even so.
+//! (An admin's own QR code from the recycle bin, `POST /api/v1/web/invite`, still brings someone back.)
 
 use crate::api::{Answer, Ctx};
 use crate::error::HttpError;
@@ -131,7 +136,8 @@ pub fn make(c: &mut Ctx) -> Result<Answer, HttpError> {
         Some(v) => {
             let id = crate::jsstr::js_string(Some(v));
             let p = s.person(&id)?;
-            let Some(p) = p else {
+            // 0.36.8: not for someone removed (the recycle bin's own QR code brings them back)
+            let Some(p) = p.filter(|p| p.gone.is_none()) else {
                 return Err(HttpError::new(400, "person", NO_PERSON));
             };
             Some(p.id)
@@ -214,6 +220,37 @@ pub fn end(c: &mut Ctx) -> Result<Answer, HttpError> {
     Ok(Answer::Json(json!({ "ok": true, "link": out })))
 }
 
+/// `person` was removed or left the server (0.36.8): every link for them still waiting ends now, with them (their
+/// codes were deleted with them), so the list never shows a removed person's link as waiting. How many ended.
+pub fn person_gone(s: &mut Store, person: &str, now: i64) -> Result<usize, HttpError> {
+    let mut list = all(s)?;
+    let mut ended = 0;
+    for l in list
+        .iter_mut()
+        .filter(|l| text(l, "person") == person && status(l, now) == "waiting")
+    {
+        let hash = text(l, "hash").to_string();
+        s.db.execute("DELETE FROM invites WHERE hash = ?", params![hash])?;
+        crate::json::set(l, "endedAt", json!(now));
+        crate::json::set(l, "endedWhy", json!("removed"));
+        ended += 1;
+    }
+    if ended > 0 {
+        keep(s, list, now)?;
+        s.note(
+            "invite-links-ended",
+            &json!({ "person": person, "links": ended, "why": "removed" }),
+        )?;
+    }
+    Ok(ended)
+}
+
+/// Whether `code` is an invite link's (or a member pack's) code, rather than an admin's own QR code (0.36.8).
+pub fn is_link(s: &Store, code: &str) -> Result<bool, HttpError> {
+    let hash = b64u(&sha256(code.as_bytes()));
+    Ok(all(s)?.iter().any(|l| text(l, "hash") == hash))
+}
+
 /// A phone joined with `code` (after the join went through): if it was an invite link, it's used now, by `person`,
 /// and someone new gets the link's role.
 pub fn used(s: &Store, code: &str, person: &str, is_new: bool, now: i64) -> Result<(), HttpError> {
@@ -249,5 +286,8 @@ mod tests {
         assert_eq!(status(&ended, 30), "ended");
         assert_eq!(done_at(&ended), 20);
         assert_eq!(LASTS, 172_800_000);
+        // 0.36.8: a link ended with its removed person is ended, not waiting
+        let removed = json!({ "expires": 100, "endedAt": 40, "endedWhy": "removed" });
+        assert_eq!(status(&removed, 50), "ended");
     }
 }

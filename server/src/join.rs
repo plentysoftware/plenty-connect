@@ -70,7 +70,7 @@ pub const COLLECTIONS: [&str; 36] = [
 ];
 
 /// What this server can do that older ones couldn't (`FEATURES`): apps check these, never a version number.
-pub const FEATURES: [&str; 83] = [
+pub const FEATURES: [&str; 84] = [
     "weather",
     "mailsettings",
     "parcels",
@@ -190,6 +190,7 @@ pub const FEATURES: [&str; 83] = [
     "away-guide",
     "member-pack",
     "member-pack-person",
+    "invite-links-removed",
     "switching-guide",
     "dav",
     "friend-copy",
@@ -491,6 +492,15 @@ pub fn join(c: &mut Ctx) -> Result<Answer, HttpError> {
             })?),
             None => None,
         };
+        // 0.36.8: an invite or welcome-pack link for someone removed is refused, whenever it was made (only an
+        // admin's own QR code from the recycle bin brings them back)
+        if person.as_ref().is_some_and(|p| p.gone.is_some()) && crate::invites::is_link(s, &code)? {
+            return Err(HttpError::new(
+                403,
+                "code",
+                "The person that link was made for isn't on this server any more.",
+            ));
+        }
         if let Some(p) = person.as_ref().filter(|p| p.gone.is_some()) {
             s.bring_back(&p.id)?;
             s.note(
@@ -835,6 +845,8 @@ pub fn leave(c: &mut Ctx) -> Result<Answer, HttpError> {
         let delete_at = (c.body.get("deleteData") == Some(&Value::Bool(true)))
             .then(|| app.clock.now() + LEAVE_DAYS * 86_400_000);
         s.set_gone(&dev.person, delete_at)?;
+        // 0.36.8: their invite and welcome-pack links still waiting end with them
+        crate::invites::person_gone(&mut s, &dev.person, app.clock.now())?;
         crate::ha::person_removed(&s, &dev.person)?;
         s.note(
             "person-left",
